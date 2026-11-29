@@ -211,7 +211,7 @@ fun MovieBoxDetailScreen(
                                 .background(MaterialTheme.colorScheme.surfaceVariant)
                         ) {
                             AsyncImage(
-                                model = displayPoster,
+                                model = com.aistudio.cinemios.fxtyr.utils.fullQualityImageUrl(displayPoster),
                                 contentDescription = null,
                                 modifier = Modifier.fillMaxSize(),
                                 contentScale = ContentScale.Crop
@@ -226,7 +226,7 @@ fun MovieBoxDetailScreen(
                                     )
                             )
                             AsyncImage(
-                                model = displayPoster,
+                                model = com.aistudio.cinemios.fxtyr.utils.fullQualityImageUrl(displayPoster),
                                 contentDescription = displayTitle,
                                 modifier = Modifier
                                     .width(110.dp)

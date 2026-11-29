@@ -15,6 +15,7 @@ class WatcheraApplication : Application(), ImageLoaderFactory {
     override fun newImageLoader(): ImageLoader {
         return ImageLoader.Builder(this)
             .crossfade(200)
+            .components { add(com.aistudio.cinemios.fxtyr.utils.PosterImageInterceptor()) }
             .memoryCachePolicy(CachePolicy.ENABLED)
             .memoryCache {
                 MemoryCache.Builder(this)
