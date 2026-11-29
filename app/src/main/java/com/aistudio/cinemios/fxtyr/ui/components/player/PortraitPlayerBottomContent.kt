@@ -129,7 +129,7 @@ fun PortraitPlayerBottomContent(
                 if (isTv) {
                     Surface(
                         shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
+                        color = MaterialTheme.colorScheme.surfaceVariant
                     ) {
                         Text(
                             text = "الموسم $currentSeason • الحلقة $currentEpisode",
@@ -140,30 +140,32 @@ fun PortraitPlayerBottomContent(
                     }
                 }
 
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
-                    Text(
-                        text = if (isStream) (if (streamResolution.isNotEmpty()) streamResolution else "بث مباشر") else "ملف محلي",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    Icon(
+                        imageVector = if (isStream) Icons.Default.Cloud else Icons.Default.PhoneAndroid,
+                        contentDescription = if (isStream) "بث مباشر" else "ملف محلي",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
                     )
+                    if (isStream && streamResolution.isNotEmpty()) {
+                        Text(
+                            text = streamResolution,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
 
                 if (parsedSubtitles.isNotEmpty() && !isSubtitleHidden) {
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = Color(0xFF2E7D32).copy(alpha = 0.15f)
-                    ) {
-                        Text(
-                            text = "الترجمة مفعلة",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = Color(0xFF2E7D32),
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
-                    }
+                    Icon(
+                        imageVector = IosIcons.ClosedCaptions,
+                        contentDescription = "الترجمة مفعلة",
+                        tint = Color(0xFF2E7D32),
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
             }
         }
@@ -585,168 +587,170 @@ fun PortraitPlayerBottomContent(
                     .fillMaxWidth()
                     .weight(1f)
                     .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                // Status & Toggle Card
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                    modifier = Modifier.fillMaxWidth()
+                // Status & Toggle
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "حالة الترجمة",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp,
-                                color = MaterialTheme.colorScheme.onBackground
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = if (parsedSubtitles.isNotEmpty()) subtitleStatusText else "لا توجد ملفات ترجمة مدمجة حالياً",
-                                fontSize = 12.sp,
-                                color = if (parsedSubtitles.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f)
-                            )
-                        }
-
-                        if (parsedSubtitles.isNotEmpty()) {
-                            Button(
-                                onClick = onToggleSubtitleHidden,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = if (isSubtitleHidden) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.primary
-                                ),
-                                shape = CircleShape,
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                            ) {
-                                Text(
-                                    text = if (isSubtitleHidden) "إظهار" else "إخفاء",
-                                    fontSize = 12.sp,
-                                    color = if (isSubtitleHidden) MaterialTheme.colorScheme.onSurfaceVariant else Color.White
-                                )
-                            }
-                        }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "حالة الترجمة",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = if (parsedSubtitles.isNotEmpty()) subtitleStatusText else "لا توجد ملفات ترجمة مدمجة حالياً",
+                            fontSize = 12.sp,
+                            color = if (parsedSubtitles.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f)
+                        )
                     }
-                }
 
-                // Subtitle Delay Offset Row
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+                    if (parsedSubtitles.isNotEmpty()) {
+                        TextButton(onClick = onToggleSubtitleHidden) {
                             Text(
-                                text = "مزامنة توقيت الترجمة",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp
-                            )
-                            Text(
-                                text = "${subtitleTimeOffsetMs / 1000f} ثانية",
-                                fontWeight = FontWeight.Bold,
+                                text = if (isSubtitleHidden) "إظهار" else "إخفاء",
                                 fontSize = 13.sp,
                                 color = MaterialTheme.colorScheme.primary
                             )
                         }
-
-                        Spacer(modifier = Modifier.height(10.dp))
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            OutlinedButton(
-                                onClick = { onSubtitleTimeOffsetChange(subtitleTimeOffsetMs - 500L) },
-                                modifier = Modifier.weight(1f),
-                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
-                            ) {
-                                Text("-0.5s", fontSize = 11.sp)
-                            }
-                            OutlinedButton(
-                                onClick = { onSubtitleTimeOffsetChange(subtitleTimeOffsetMs - 100L) },
-                                modifier = Modifier.weight(1f),
-                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
-                            ) {
-                                Text("-0.1s", fontSize = 11.sp)
-                            }
-                            Button(
-                                onClick = { onSubtitleTimeOffsetChange(0L) },
-                                modifier = Modifier.weight(1f),
-                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
-                            ) {
-                                Text("إعادة ضبط", fontSize = 10.sp)
-                            }
-                            OutlinedButton(
-                                onClick = { onSubtitleTimeOffsetChange(subtitleTimeOffsetMs + 100L) },
-                                modifier = Modifier.weight(1f),
-                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
-                            ) {
-                                Text("+0.1s", fontSize = 11.sp)
-                            }
-                            OutlinedButton(
-                                onClick = { onSubtitleTimeOffsetChange(subtitleTimeOffsetMs + 500L) },
-                                modifier = Modifier.weight(1f),
-                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
-                            ) {
-                                Text("+0.5s", fontSize = 11.sp)
-                            }
-                        }
                     }
                 }
 
-                // Subtitle Size Row
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                    modifier = Modifier.fillMaxWidth()
+                HorizontalDivider(
+                    thickness = 0.5.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                )
+
+                // Subtitle Delay Offset Row
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 12.dp)
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("حجم خط الترجمة", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "مزامنة توقيت الترجمة",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp
+                        )
+                        Text(
+                            text = "${subtitleTimeOffsetMs / 1000f} ثانية",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
 
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            IconButton(
-                                onClick = { onSubtitleSizeChange((subtitleSize - 2f).coerceAtLeast(14f)) }
-                            ) {
-                                Text("A-", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                            }
-                            Text("${subtitleSize.toInt()} sp", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                            IconButton(
-                                onClick = { onSubtitleSizeChange((subtitleSize + 2f).coerceAtMost(32f)) }
-                            ) {
-                                Text("A+", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                            }
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        TextButton(
+                            onClick = { onSubtitleTimeOffsetChange(subtitleTimeOffsetMs - 500L) },
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)
+                        ) {
+                            Text("-0.5s", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
+                        }
+                        TextButton(
+                            onClick = { onSubtitleTimeOffsetChange(subtitleTimeOffsetMs - 100L) },
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)
+                        ) {
+                            Text("-0.1s", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
+                        }
+                        TextButton(
+                            onClick = { onSubtitleTimeOffsetChange(0L) },
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)
+                        ) {
+                            Text("إعادة ضبط", fontSize = 11.sp, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f))
+                        }
+                        TextButton(
+                            onClick = { onSubtitleTimeOffsetChange(subtitleTimeOffsetMs + 100L) },
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)
+                        ) {
+                            Text("+0.1s", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
+                        }
+                        TextButton(
+                            onClick = { onSubtitleTimeOffsetChange(subtitleTimeOffsetMs + 500L) },
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)
+                        ) {
+                            Text("+0.5s", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
                         }
                     }
                 }
 
+                HorizontalDivider(
+                    thickness = 0.5.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                )
+
+                // Subtitle Size Row
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("حجم خط الترجمة", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        IconButton(
+                            onClick = { onSubtitleSizeChange((subtitleSize - 2f).coerceAtLeast(14f)) }
+                        ) {
+                            Text("A-", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MaterialTheme.colorScheme.primary)
+                        }
+                        Text("${subtitleSize.toInt()} sp", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        IconButton(
+                            onClick = { onSubtitleSizeChange((subtitleSize + 2f).coerceAtMost(32f)) }
+                        ) {
+                            Text("A+", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                }
+
+                HorizontalDivider(
+                    thickness = 0.5.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                )
+
                 // Search Online Subtitles Button
-                Button(
+                TextButton(
                     onClick = onOpenSubtitleSourceSheet,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                        .height(48.dp)
                 ) {
-                    Icon(AppIcons.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(
+                        imageVector = AppIcons.Search,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("البحث عن ترجمات إضافية (SubDL / OpenSubtitles)", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Text(
+                        text = "البحث عن ترجمات إضافية (SubDL / OpenSubtitles)",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.primary
+                    )
                 }
             }
         }
