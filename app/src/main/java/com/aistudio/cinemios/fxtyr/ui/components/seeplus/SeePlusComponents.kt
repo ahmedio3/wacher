@@ -82,31 +82,6 @@ fun SeePlusWordmark(
 }
 
 @Composable
-fun SeePlusChip(modifier: Modifier = Modifier) {
-    Row(
-        modifier = modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(MaterialTheme.colorScheme.tertiary.copy(alpha = 0.16f))
-            .padding(horizontal = 6.dp, vertical = 2.5.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(3.5.dp)
-    ) {
-        Icon(
-            imageVector = IosIcons.Sparkle,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.tertiary,
-            modifier = Modifier.size(10.dp)
-        )
-        Text(
-            text = "seePlus",
-            fontSize = 9.sp,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.tertiary
-        )
-    }
-}
-
-@Composable
 fun ProfileAvatar(
     photoUrl: String?,
     isPremium: Boolean,
@@ -262,7 +237,7 @@ private fun PremiumBadge(modifier: Modifier = Modifier, size: Dp = 22.dp) {
         contentAlignment = Alignment.Center
     ) {
         Icon(
-            imageVector = IosIcons.Sparkle,
+            imageVector = IosIcons.PremiumMark,
             contentDescription = "عضو seePlus",
             tint = SeePlusColors.Espresso,
             modifier = Modifier.size(11.dp * scale)

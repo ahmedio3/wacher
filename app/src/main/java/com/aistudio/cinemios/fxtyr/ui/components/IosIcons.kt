@@ -484,6 +484,33 @@ object IosIcons {
         }.build()
     }
 
+    val PremiumMark: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "IosPremiumMark",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            path(
+                fill = SolidColor(Color.Black),
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(4.3f, 18.9f)
+                lineTo(4.3f, 8.9f)
+                lineTo(8.6f, 12.6f)
+                lineTo(12f, 6.1f)
+                lineTo(15.4f, 12.6f)
+                lineTo(19.7f, 8.9f)
+                lineTo(19.7f, 18.9f)
+                close()
+            }
+        }.build()
+    }
+
     val Crown: ImageVector by lazy {
         ImageVector.Builder(
             name = "IosCrown",

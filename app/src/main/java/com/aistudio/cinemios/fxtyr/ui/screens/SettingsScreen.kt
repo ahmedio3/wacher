@@ -36,7 +36,6 @@ import com.aistudio.cinemios.fxtyr.BuildConfig
 import com.aistudio.cinemios.fxtyr.auth.AuthManager
 import com.aistudio.cinemios.fxtyr.subscription.formatSubscriptionDate
 import com.aistudio.cinemios.fxtyr.ui.components.seeplus.ProfileAvatar
-import com.aistudio.cinemios.fxtyr.ui.components.seeplus.SeePlusChip
 import com.aistudio.cinemios.fxtyr.ui.components.seeplus.SeePlusColors
 import com.aistudio.cinemios.fxtyr.ui.components.seeplus.SeePlusSettingsCard
 import com.aistudio.cinemios.fxtyr.ui.theme.AppIcons
@@ -104,7 +103,7 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.height(8.dp))
                 SettingsGroup {
                     SettingsRow(
-                        icon = IosIcons.Sparkle,
+                        icon = IosIcons.PremiumMark,
                         iconTint = SeePlusColors.DeepGold,
                         iconBackground = SeePlusColors.Gold.copy(alpha = 0.16f),
                         title = "إدارة الاشتراك",
@@ -336,9 +335,6 @@ private fun ProfileCard(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        if (isPremium) {
-                            SeePlusChip()
-                        }
                     }
                     Text(
                         text = user?.email ?: "سجّل الدخول لمزامنة مكتبتك وترجماتك",
