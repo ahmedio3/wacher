@@ -52,7 +52,6 @@ fun SettingsScreen(
     onNavigateToSubtitleDownloads: () -> Unit = {},
     onNavigateToSubscription: () -> Unit = {},
     onNavigateToExplore: () -> Unit = {},
-    onNavigateToAdult: () -> Unit = {},
     onNavigateToMovieBoxHome: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -140,17 +139,6 @@ fun SettingsScreen(
                 title = "الرائج الآن",
                 subtitle = "أفلام ومسلسلات وأنمي مختارة من MovieBox",
                 onClick = onNavigateToExplore
-            )
-            SettingsDivider()
-            SettingsRow(
-                icon = IosIcons.Lock,
-                iconTint = PaletteMutedRed,
-                iconBackground = PaletteMutedRed.copy(alpha = 0.13f),
-                title = "محتوى +18",
-                subtitle = "تصفح البالغين حسب الكلمات المفتاحية",
-                value = "18+",
-                valueColor = PaletteMutedRed,
-                onClick = onNavigateToAdult
             )
         }
 

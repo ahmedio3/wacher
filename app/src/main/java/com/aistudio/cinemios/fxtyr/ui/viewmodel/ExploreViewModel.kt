@@ -26,21 +26,6 @@ data class TrendingUiState(
     val error: String? = null
 )
 
-data class AdultUiState(
-    val items: List<SearchResult> = emptyList(),
-    val isLoading: Boolean = false,
-    val isLoadingMore: Boolean = false,
-    val hasMore: Boolean = true,
-    val error: String? = null,
-    val type: String = "all",
-    val sort: String = "random",
-    val keywords: List<String> = emptyList(),
-    val selectedKeywords: List<String> = emptyList(),
-    val isLoadingKeywords: Boolean = false,
-    val keywordsError: String? = null,
-    val keywordLimitReached: Boolean = false
-)
-
 class ExploreViewModel(
     private val repository: MovieBoxRepository
 ) : ViewModel() {
@@ -48,14 +33,8 @@ class ExploreViewModel(
     private val _trendingState = MutableStateFlow(TrendingUiState())
     val trendingState: StateFlow<TrendingUiState> = _trendingState.asStateFlow()
 
-    private val _adultState = MutableStateFlow(AdultUiState())
-    val adultState: StateFlow<AdultUiState> = _adultState.asStateFlow()
-
     private var trendingPage = 0
     private var trendingRequestId = 0
-
-    private var adultRequestId = 0
-    private var keywordsRequestId = 0
 
     // ── Trending ─────────────────────────────────────────────────────────────
 
@@ -142,157 +121,6 @@ class ExploreViewModel(
         }
     }
 
-    // ── Adult discovery ──────────────────────────────────────────────────────
-
-    fun startAdult() {
-        ensureAdultKeywordsLoaded()
-        if (_adultState.value.items.isEmpty() && !_adultState.value.isLoading) {
-            startAdultRequest(reset = true, force = true)
-        }
-    }
-
-    fun refreshAdult() {
-        startAdultRequest(reset = true, force = true)
-    }
-
-    fun loadMoreAdult() {
-        startAdultRequest(reset = false)
-    }
-
-    fun setAdultType(type: String) {
-        if (_adultState.value.type == type) return
-        _adultState.update { it.copy(type = type, items = emptyList(), hasMore = true) }
-        startAdultRequest(reset = true, force = true)
-    }
-
-    fun setAdultSort(sort: String) {
-        if (_adultState.value.sort == sort) return
-        _adultState.update { it.copy(sort = sort, items = emptyList(), hasMore = true) }
-        startAdultRequest(reset = true, force = true)
-    }
-
-    fun toggleAdultKeyword(keyword: String) {
-        _adultState.update { state ->
-            val selected = state.selectedKeywords
-            when {
-                keyword in selected -> state.copy(
-                    selectedKeywords = selected - keyword,
-                    keywordLimitReached = false
-                )
-                selected.size >= ADULT_MAX_KEYWORDS -> state.copy(keywordLimitReached = true)
-                else -> state.copy(
-                    selectedKeywords = selected + keyword,
-                    keywordLimitReached = false
-                )
-            }
-        }
-    }
-
-    fun clearAdultKeywords() {
-        _adultState.update {
-            it.copy(selectedKeywords = emptyList(), keywordLimitReached = false)
-        }
-    }
-
-    fun applyAdultFilters() {
-        startAdultRequest(reset = true, force = true)
-    }
-
-    fun ensureAdultKeywordsLoaded() {
-        val state = _adultState.value
-        if (state.keywords.isNotEmpty() || state.isLoadingKeywords) return
-
-        val requestId = ++keywordsRequestId
-        _adultState.update { it.copy(isLoadingKeywords = true, keywordsError = null) }
-
-        viewModelScope.launch {
-            val result = repository.adultKeywords()
-            if (requestId != keywordsRequestId) return@launch
-
-            result.onSuccess { keywords ->
-                _adultState.update {
-                    it.copy(
-                        keywords = keywords,
-                        isLoadingKeywords = false,
-                        keywordsError = null
-                    )
-                }
-            }.onFailure { error ->
-                _adultState.update {
-                    it.copy(
-                        isLoadingKeywords = false,
-                        keywordsError = friendlyError(error)
-                    )
-                }
-            }
-        }
-    }
-
-    private fun startAdultRequest(reset: Boolean, force: Boolean = false) {
-        val snapshot = _adultState.value
-        if (!force && (snapshot.isLoading || snapshot.isLoadingMore)) return
-        if (!reset && !snapshot.hasMore) return
-
-        val type = snapshot.type
-        val sort = snapshot.sort
-        val queries = snapshot.selectedKeywords.joinToString(",")
-        val requestId = ++adultRequestId
-
-        _adultState.update {
-            it.copy(
-                items = if (reset) emptyList() else it.items,
-                isLoading = reset,
-                isLoadingMore = !reset,
-                hasMore = if (reset) true else it.hasMore,
-                error = null,
-                keywordLimitReached = false
-            )
-        }
-
-        viewModelScope.launch {
-            val result = repository.adult(
-                type = type,
-                queries = queries,
-                sort = sort,
-                limit = ADULT_PAGE_SIZE
-            )
-
-            val current = _adultState.value
-            if (requestId != adultRequestId ||
-                current.type != type ||
-                current.sort != sort ||
-                current.selectedKeywords.joinToString(",") != queries
-            ) return@launch
-
-            result.onSuccess { fetched ->
-                val distinct = fetched
-                    .distinctBy { it.subjectId }
-                    .filter { it.subjectId.isNotBlank() }
-                val existingIds = _adultState.value.items.map { it.subjectId }.toSet()
-                val added = distinct.filter { it.subjectId !in existingIds }
-                val merged = _adultState.value.items + added
-
-                _adultState.update {
-                    it.copy(
-                        items = merged,
-                        isLoading = false,
-                        isLoadingMore = false,
-                        hasMore = distinct.isNotEmpty() && (reset || added.isNotEmpty()),
-                        error = null
-                    )
-                }
-            }.onFailure { error ->
-                _adultState.update {
-                    it.copy(
-                        isLoading = false,
-                        isLoadingMore = false,
-                        error = friendlyError(error)
-                    )
-                }
-            }
-        }
-    }
-
     private fun friendlyError(error: Throwable): String {
         val raw = error.message.orEmpty()
         return when {
@@ -303,8 +131,6 @@ class ExploreViewModel(
     }
 
     companion object {
-        const val ADULT_MAX_KEYWORDS = 10
         private const val TRENDING_PAGE_SIZE = 30
-        private const val ADULT_PAGE_SIZE = 30
     }
 }

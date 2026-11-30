@@ -448,7 +448,6 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                     onNavigateToSubtitleDownloads = { navController.navigate("subtitle-downloads") },
                     onNavigateToSubscription = { navController.navigate("subscription") },
                     onNavigateToExplore = { navController.navigate("explore") },
-                    onNavigateToAdult = { navController.navigate("adult") },
                     onNavigateToMovieBoxHome = { navController.navigate("moviebox-home") }
                 )
             }
@@ -469,20 +468,6 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                 val appContext = LocalContext.current.applicationContext as android.app.Application
                 val exploreViewModel: ExploreViewModel = viewModel(factory = ViewModelFactory(appContext))
                 ExploreScreen(
-                    viewModel = exploreViewModel,
-                    onBackClick = { navController.popBackStack() },
-                    onNavigateToMovieBoxDetails = { id, type, title, posterUrl ->
-                        navController.navigate(
-                            "mb_details/$id/$type?title=${java.net.URLEncoder.encode(title, "UTF-8")}&posterUrl=${java.net.URLEncoder.encode(posterUrl, "UTF-8")}"
-                        )
-                    }
-                )
-            }
-
-            composable("adult") {
-                val appContext = LocalContext.current.applicationContext as android.app.Application
-                val exploreViewModel: ExploreViewModel = viewModel(factory = ViewModelFactory(appContext))
-                AdultScreen(
                     viewModel = exploreViewModel,
                     onBackClick = { navController.popBackStack() },
                     onNavigateToMovieBoxDetails = { id, type, title, posterUrl ->

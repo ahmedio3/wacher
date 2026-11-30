@@ -22,8 +22,6 @@ interface MovieBoxApi {
     suspend fun browse(genre: String?, type: String?, sort: String?, safeMode: Boolean?, limit: Int): Result<List<SearchResult>>
     suspend fun trending(tab: String?, page: Int, safeMode: Boolean, limit: Int): Result<List<SearchResult>>
     suspend fun randomContent(type: String?, safeMode: Boolean?, limit: Int): Result<List<SearchResult>>
-    suspend fun adult(type: String?, queries: String?, sort: String, limit: Int): Result<List<SearchResult>>
-    suspend fun adultKeywords(): Result<List<String>>
     suspend fun itemDetails(subjectId: String): Result<ItemDetailResult>
     suspend fun suggest(query: String, limit: Int = 10): Result<List<SearchSuggestion>>
     suspend fun recommend(subjectId: String, page: Int = 1, limit: Int = 12): Result<List<SearchResult>>
@@ -351,67 +349,6 @@ class MovieBoxApiImpl : MovieBoxApi {
                 }
 
                 Result.success(rootJson.parseSearchResults())
-            } catch (e: Exception) {
-                Result.failure(e)
-            }
-        }
-    }
-
-    override suspend fun adult(type: String?, queries: String?, sort: String, limit: Int): Result<List<SearchResult>> {
-        return withContext(Dispatchers.IO) {
-            try {
-                val urlBuilder = "$baseUrl/adult".toHttpUrlOrNull()?.newBuilder()?.apply {
-                    if (type != null) addQueryParameter("type", type)
-                    if (!queries.isNullOrBlank()) addQueryParameter("queries", queries)
-                    addQueryParameter("sort", sort)
-                    addQueryParameter("limit", limit.toString())
-                } ?: return@withContext Result.failure(Exception("Invalid URL"))
-
-                val request = Request.Builder().url(urlBuilder.build()).get().build()
-                val response = httpClient.newCall(request).execute()
-
-                if (!response.isSuccessful) {
-                    return@withContext Result.failure(Exception("HTTP error: ${response.code}"))
-                }
-
-                val bodyStr = response.body?.string() ?: ""
-                val rootJson = JSONObject(bodyStr)
-                if (rootJson.optString("status") != "success") {
-                    return@withContext Result.failure(Exception("API returned error: $bodyStr"))
-                }
-
-                Result.success(rootJson.parseSearchResults())
-            } catch (e: Exception) {
-                Result.failure(e)
-            }
-        }
-    }
-
-    override suspend fun adultKeywords(): Result<List<String>> {
-        return withContext(Dispatchers.IO) {
-            try {
-                val request = Request.Builder().url("$baseUrl/adult_keywords").get().build()
-                val response = httpClient.newCall(request).execute()
-
-                if (!response.isSuccessful) {
-                    return@withContext Result.failure(Exception("HTTP error: ${response.code}"))
-                }
-
-                val bodyStr = response.body?.string() ?: ""
-                val rootJson = JSONObject(bodyStr)
-                if (rootJson.optString("status") != "success") {
-                    return@withContext Result.failure(Exception("API returned error: $bodyStr"))
-                }
-
-                val array = rootJson.optJSONArray("keywords")
-                val keywords = if (array != null) {
-                    (0 until array.length()).mapNotNull { index ->
-                        array.optString(index).takeIf { it.isNotBlank() }
-                    }
-                } else {
-                    emptyList()
-                }
-                Result.success(keywords)
             } catch (e: Exception) {
                 Result.failure(e)
             }

@@ -23,8 +23,6 @@ interface MovieBoxRepository {
     suspend fun browse(genre: String?, type: String?, sort: String?, safeMode: Boolean?, limit: Int): Result<List<SearchResult>>
     suspend fun trending(tab: String?, page: Int, safeMode: Boolean = true, limit: Int, forceRefresh: Boolean = false): Result<List<SearchResult>>
     suspend fun randomContent(type: String?, safeMode: Boolean?, limit: Int): Result<List<SearchResult>>
-    suspend fun adult(type: String?, queries: String?, sort: String, limit: Int): Result<List<SearchResult>>
-    suspend fun adultKeywords(): Result<List<String>>
     suspend fun itemDetails(subjectId: String): Result<ItemDetailResult>
     suspend fun suggest(query: String, limit: Int = 10): Result<List<SearchSuggestion>>
     suspend fun recommend(subjectId: String, page: Int = 1, limit: Int = 12): Result<List<SearchResult>>
@@ -51,7 +49,6 @@ class MovieBoxRepositoryImpl(
     private val linkCache = ConcurrentHashMap<String, CachedDownloadLinks>()
     private val LINK_CACHE_TTL_MS = 15 * 60 * 1000L // 15 minutes TTL for in-memory links
     @Volatile
-    private var adultKeywordsCache: List<String>? = null
     private val tag = "MovieBoxRepo"
 
     init {
@@ -117,17 +114,6 @@ class MovieBoxRepositoryImpl(
         return api.trending(tab, page, safeMode, limit).onSuccess {
             searchCache[cacheKey] = it
         }
-    }
-
-    override suspend fun adult(type: String?, queries: String?, sort: String, limit: Int): Result<List<SearchResult>> {
-        // Adult discovery is intentionally not cached: random sorting is meant to
-        // surface a fresh mix every time the user refreshes.
-        return api.adult(type, queries, sort, limit)
-    }
-
-    override suspend fun adultKeywords(): Result<List<String>> {
-        adultKeywordsCache?.let { return Result.success(it) }
-        return api.adultKeywords().onSuccess { adultKeywordsCache = it }
     }
 
     override suspend fun randomContent(type: String?, safeMode: Boolean?, limit: Int): Result<List<SearchResult>> {
