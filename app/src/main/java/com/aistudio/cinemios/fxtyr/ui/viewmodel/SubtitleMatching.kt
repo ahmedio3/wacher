@@ -21,6 +21,7 @@ import java.nio.ByteBuffer
 import java.nio.charset.StandardCharsets
 import java.util.zip.GZIPInputStream
 import java.util.zip.ZipInputStream
+import kotlin.math.abs
 import com.aistudio.cinemios.fxtyr.ui.viewmodel.SubtitleHelper.SubtitleError
 import com.aistudio.cinemios.fxtyr.ui.viewmodel.SubtitleHelper.SubtitleItem
 import com.aistudio.cinemios.fxtyr.ui.viewmodel.SubtitleHelper.VideoFingerprint
