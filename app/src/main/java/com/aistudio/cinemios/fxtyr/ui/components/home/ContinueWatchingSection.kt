@@ -81,7 +81,7 @@ private fun ContinueWatchingCard(
     val imageUrl = when {
         item.imagePath.isBlank() -> ""
         item.imagePath.startsWith("http") -> item.imagePath
-        else -> "https://image.tmdb.org/t/p/w780${item.imagePath}"
+        else -> "https://image.tmdb.org/t/p/w500${item.imagePath}"
     }
     val progress = if (item.durationMs > 0L) {
         (item.positionMs.toFloat() / item.durationMs.toFloat()).coerceIn(0f, 1f)
