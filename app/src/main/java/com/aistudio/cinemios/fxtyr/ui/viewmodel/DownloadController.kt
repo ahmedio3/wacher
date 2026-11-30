@@ -1,0 +1,327 @@
+package com.aistudio.cinemios.fxtyr.ui.viewmodel
+
+import android.app.Application
+import android.widget.Toast
+import com.aistudio.cinemios.fxtyr.data.local.DownloadEntity
+import com.aistudio.cinemios.fxtyr.data.repository.MovieRepository
+import com.aistudio.cinemios.fxtyr.data.remote.moviebox.repository.MovieBoxRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/**
+ * Single-queue (one at a time, FIFO) download manager: queueing, pause/resume/delete,
+ * link refresh and progress persistence. Owned by [MovieViewModel].
+ */
+class DownloadController(
+    private val application: Application,
+    private val repository: MovieRepository,
+    private val movieBoxRepository: MovieBoxRepository,
+    private val scope: CoroutineScope,
+    private val onActivity: (action: String, title: String) -> Unit
+) {
+
+    // DOWNLOAD OPERATIONS - Single queue (one at a time, FIFO)
+    private var currentDownloadId: String? = null
+
+    fun requestDownload(
+        mediaId: String,
+        title: String,
+        posterPath: String,
+        stillPath: String = "",
+        mediaType: String,
+        season: Int = 0,
+        episode: Int = 0,
+        quality: String = "1080p",
+        customUrl: String? = null,
+        customHeaders: Map<String, String>? = null
+    ) {
+        val downloadId = if (mediaType == "tv") "$mediaId-s$season-e$episode" else mediaId
+        scope.launch {
+            val existing = repository.getDownload(downloadId)
+            if (existing != null && existing.status == "completed") {
+                Toast.makeText(application, "هذا المحتوى تم تنزيله مسبقاً", Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            if (existing != null && (existing.status == "queued" || existing.status == "downloading")) {
+                Toast.makeText(application, "هذا المحتوى موجود بالفعل في قائمة التحميل", Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+
+            val nameSuffix = if (mediaType == "tv") " - الموسم $season الحلقة $episode" else ""
+            val fullTitle = "$title$nameSuffix"
+
+            val storedUrl = if (!customHeaders.isNullOrEmpty()) {
+                val headersJson = org.json.JSONObject(customHeaders as Map<*, *>).toString()
+                "${customUrl ?: ""}|HEADERS|$headersJson"
+            } else {
+                customUrl ?: ""
+            }
+
+            val entity = DownloadEntity(
+                id = downloadId,
+                mediaId = mediaId,
+                title = fullTitle,
+                posterPath = posterPath,
+                stillPath = stillPath,
+                mediaType = mediaType,
+                season = season,
+                episode = episode,
+                progress = 0,
+                status = "queued",
+                quality = quality,
+                downloadedBytes = 0L,
+                totalBytes = 0L,
+                downloadSpeed = "في الانتظار",
+                sourceUrl = storedUrl
+            )
+            repository.addDownload(entity)
+            processQueue()
+        }
+    }
+
+    fun pauseDownload(downloadId: String) {
+        scope.launch {
+            com.aistudio.cinemios.fxtyr.utils.MultiThreadDownloader.pauseDownload(downloadId)
+            if (currentDownloadId == downloadId) {
+                currentDownloadId = null
+            }
+            val entity = repository.getDownload(downloadId) ?: return@launch
+            val updated = entity.copy(status = "paused", downloadSpeed = "متوقف مؤقتاً")
+            repository.addDownload(updated)
+            processQueue()
+        }
+    }
+
+    fun resumeDownload(downloadId: String) {
+        scope.launch {
+            val entity = repository.getDownload(downloadId) ?: return@launch
+            val updated = entity.copy(status = "queued", downloadSpeed = "في الانتظار")
+            repository.addDownload(updated)
+            processQueue()
+        }
+    }
+
+    fun deleteDownload(downloadId: String) {
+        scope.launch {
+            com.aistudio.cinemios.fxtyr.utils.MultiThreadDownloader.pauseDownload(downloadId)
+            if (currentDownloadId == downloadId) {
+                currentDownloadId = null
+            }
+            val file = File(application.filesDir, "downloads/$downloadId.mp4")
+            if (file.exists()) {
+                file.delete()
+            }
+            val dashDir = File(application.filesDir, "downloads/$downloadId")
+            if (dashDir.exists()) {
+                dashDir.deleteRecursively()
+            }
+            val progressFile = File(application.filesDir, "downloads/$downloadId.mp4.progress")
+            if (progressFile.exists()) {
+                progressFile.delete()
+            }
+            val vttFile = File(application.filesDir, "downloads/$downloadId.vtt")
+            if (vttFile.exists()) {
+                vttFile.delete()
+            }
+            repository.removeDownload(downloadId)
+            processQueue()
+        }
+    }
+
+    // Process the queue: start the oldest queued download if nothing is running
+    private fun processQueue() {
+        scope.launch {
+            // If something is already downloading, return
+            if (currentDownloadId != null) {
+                val cur = currentDownloadId?.let { repository.getDownload(it) }
+                if (cur != null && cur.status == "downloading") {
+                    return@launch
+                }
+                // Current download might have finished/failed, clear it
+                currentDownloadId = null
+            }
+
+            // Find the oldest queued item
+            val all = repository.downloads.first()
+            val next = all
+                .filter { it.status == "queued" }
+                .minByOrNull { it.addedAt }
+
+            if (next != null) {
+                val updated = next.copy(status = "downloading", downloadSpeed = "0 KB/s")
+                repository.addDownload(updated)
+                currentDownloadId = next.id
+                var (rawUrl, headers) = unpackSourceUrl(next.sourceUrl)
+                val isDash = rawUrl.contains(".mpd") || rawUrl.contains("/dash/")
+                val isStale = (System.currentTimeMillis() - next.addedAt) > 15 * 60 * 1000L
+                if (isDash && (headers == null || !headers.containsKey("Cookie") || isStale)) {
+                    val refreshed = refreshDownloadHeaders(next.id, forceRefresh = isStale)
+                    if (refreshed != null) {
+                        rawUrl = refreshed.first
+                        headers = refreshed.second
+                    }
+                }
+                triggerNetworkDownload(next.id, next.quality, rawUrl.takeIf { it.isNotEmpty() }, headers)
+            }
+        }
+    }
+
+    private suspend fun refreshDownloadHeaders(downloadId: String, forceRefresh: Boolean = true): Pair<String, Map<String, String>?>? {
+        return withContext(Dispatchers.IO) {
+            try {
+                val entity = repository.getDownload(downloadId) ?: return@withContext null
+                val rawSource = entity.sourceUrl.substringBefore("|HEADERS|")
+
+                // Extract MovieBox subjectId from sourceUrl (e.g. /dash/6391474290696802080_... or /stream/...)
+                // or fallback to entity.mediaId if numeric and long enough
+                val subjectIdFromUrl = Regex("""/(?:dash|stream)/(\d+)""").find(rawSource)?.groupValues?.get(1)
+                val subjectId = subjectIdFromUrl
+                    ?: if (entity.mediaId.length >= 10 && entity.mediaId.all { it.isDigit() }) entity.mediaId else null
+
+                if (subjectId == null) return@withContext null
+
+                val res = kotlinx.coroutines.withTimeoutOrNull(25_000L) {
+                    movieBoxRepository.getDownloadLinks(
+                        subjectId = subjectId,
+                        season = if (entity.mediaType == "tv") entity.season else null,
+                        episode = if (entity.mediaType == "tv") entity.episode else null,
+                        forceRefresh = forceRefresh
+                    )
+                } ?: return@withContext null
+
+                val links = res.getOrNull() ?: return@withContext null
+                val targetQualityInt = Regex("""(\d+)""").find(entity.quality)?.groupValues?.get(1)?.toIntOrNull() ?: 1080
+
+                val matched = if (entity.mediaType == "tv") {
+                    links.find { it.season == entity.season && it.episode == entity.episode && it.resolution == targetQualityInt }
+                        ?: links.filter { it.season == entity.season && it.episode == entity.episode }.minByOrNull { Math.abs(it.resolution - targetQualityInt) }
+                } else {
+                    links.find { it.resolution == targetQualityInt }
+                        ?: links.minByOrNull { Math.abs(it.resolution - targetQualityInt) }
+                } ?: links.firstOrNull() ?: return@withContext null
+
+                val freshHeaders = matched.headers
+                val freshUrl = if (matched.url.isNotEmpty()) matched.url else rawSource
+
+                if (!freshHeaders.isNullOrEmpty()) {
+                    val headersJson = org.json.JSONObject(freshHeaders as Map<*, *>).toString()
+                    val newSourceUrl = "$freshUrl|HEADERS|$headersJson"
+                    repository.addDownload(entity.copy(sourceUrl = newSourceUrl))
+                }
+
+                Pair(freshUrl, freshHeaders)
+            } catch (_: Exception) {
+                null
+            }
+        }
+    }
+
+    private fun unpackSourceUrl(sourceUrl: String): Pair<String, Map<String, String>?> {
+        if (sourceUrl.contains("|HEADERS|")) {
+            val parts = sourceUrl.split("|HEADERS|", limit = 2)
+            val url = parts[0]
+            val headersMap = mutableMapOf<String, String>()
+            try {
+                val json = org.json.JSONObject(parts[1])
+                val keys = json.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    val v = json.optString(k)
+                    if (v.isNotEmpty()) headersMap[k] = v
+                }
+            } catch (_: Exception) {}
+            return Pair(url, if (headersMap.isNotEmpty()) headersMap else null)
+        }
+        return Pair(sourceUrl, null)
+    }
+
+    fun triggerNetworkDownload(
+        downloadId: String,
+        quality: String,
+        customUrl: String? = null,
+        customHeaders: Map<String, String>? = null
+    ) {
+        val finalUrl = customUrl ?: return
+        val isDash = finalUrl.contains(".mpd") || finalUrl.contains("/dash/")
+        
+        val file = if (isDash) {
+            File(application.filesDir, "downloads/$downloadId/index.mpd")
+        } else {
+            File(application.filesDir, "downloads/$downloadId.mp4")
+        }
+        if (!file.parentFile!!.exists()) {
+            file.parentFile!!.mkdirs()
+        }
+
+        com.aistudio.cinemios.fxtyr.utils.MultiThreadDownloader.startDownload(
+            downloadId = downloadId,
+            url = finalUrl,
+            outputFile = file,
+            scope = scope,
+            headers = customHeaders,
+            targetQuality = quality,
+            onRefreshHeaders = {
+                refreshDownloadHeaders(downloadId)
+            },
+            onProgress = { progress, downloaded, total, speedStr ->
+                scope.launch(Dispatchers.Main) {
+                    val current = repository.getDownload(downloadId)
+                    if (current != null && current.status != "paused") {
+                         repository.addDownload(current.copy(
+                             progress = progress,
+                             downloadedBytes = downloaded,
+                             totalBytes = total,
+                             status = "downloading",
+                             downloadSpeed = speedStr
+                         ))
+                    }
+                }
+            },
+            onComplete = { success ->
+                scope.launch(Dispatchers.Main) {
+                    if (currentDownloadId == downloadId) {
+                        currentDownloadId = null
+                    }
+                    val current = repository.getDownload(downloadId)
+                    if (current != null) {
+                          if (success) {
+                              repository.addDownload(current.copy(
+                                  progress = 100,
+                                  status = "completed",
+                                  localFilePath = file.absolutePath,
+                                  downloadSpeed = "مكتمل"
+                              ))
+                              // Log the completed download to the activity history
+                              onActivity("DOWNLOADED", current.title)
+                         } else if (current.status != "paused") {
+                             repository.addDownload(current.copy(
+                                 status = "error",
+                                 downloadSpeed = "خطأ في التحميل"
+                             ))
+                         }
+                    }
+                    // Process next item in queue
+                    processQueue()
+                }
+            }
+        )
+    }
+
+    // Resume any pending downloads on startup
+    fun resumePendingDownloads() {
+        scope.launch {
+            val all = repository.downloads.first()
+            val hasRunning = all.any { it.status == "downloading" }
+            // Reset any stuck "downloading" items back to "queued"
+            all.filter { it.status == "downloading" }.forEach {
+                repository.addDownload(it.copy(status = "queued", downloadSpeed = "في الانتظار"))
+            }
+            currentDownloadId = null
+            processQueue()
+        }
+    }
+}
