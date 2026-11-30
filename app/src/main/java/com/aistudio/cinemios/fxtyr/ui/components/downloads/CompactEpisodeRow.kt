@@ -42,6 +42,7 @@ import kotlinx.coroutines.launch
 import java.io.File
 import com.aistudio.cinemios.fxtyr.ui.components.CircularSelectionIndicator
 import com.aistudio.cinemios.fxtyr.ui.viewmodel.SubtitleHelper
+import com.aistudio.cinemios.fxtyr.ui.viewmodel.SubtitleSources
 
 // Compact row for bottom sheet episode list (no card background, larger thumb, gradient progress bar)
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
@@ -447,7 +448,7 @@ fun CompactEpisodeRow(
                         .edit().putBoolean("has_fetched_subtitle_once", true).apply()
                     compactScope.launch {
                         val tmdbId = if (item.mediaType == "tv") item.mediaId.substringBefore("-s") else item.mediaId
-                        val file = SubtitleHelper.fetchAndSaveMovieBoxSubtitle(
+                        val file = SubtitleSources.fetchAndSaveMovieBoxSubtitle(
                             context, tmdbId, item.mediaType == "tv", item.season, item.episode, item.title, item.id
                         )
                         isDownloadingSubtitle = false

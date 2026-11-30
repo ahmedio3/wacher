@@ -33,6 +33,9 @@ import com.aistudio.cinemios.fxtyr.ui.screens.SectionHeader
 import com.aistudio.cinemios.fxtyr.ui.screens.SourceSubtitleCard
 import com.aistudio.cinemios.fxtyr.ui.theme.AppIcons
 import com.aistudio.cinemios.fxtyr.ui.viewmodel.SubtitleHelper
+import com.aistudio.cinemios.fxtyr.ui.viewmodel.SubtitleDownloader
+import com.aistudio.cinemios.fxtyr.ui.viewmodel.SubtitleMatching
+import com.aistudio.cinemios.fxtyr.ui.viewmodel.SubtitleSources
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -77,7 +80,7 @@ fun SubtitleSourceSheet(
     subtitlePage = currentSubPage
 
     val defaultDownload: suspend (String, (SubtitleHelper.SubtitleError) -> Unit) -> List<Pair<File, Int>> = { url, onError ->
-        SubtitleHelper.downloadSubtitleStandalone(context, url, UUID.randomUUID().toString(), onError)
+        SubtitleDownloader.downloadSubtitleStandalone(context, url, UUID.randomUUID().toString(), onError)
     }
     val downloadFn = customDownload ?: defaultDownload
 
@@ -88,10 +91,10 @@ fun SubtitleSourceSheet(
         onError: (SubtitleHelper.SubtitleError) -> Unit
     ): List<SubtitleHelper.SubtitleItem> {
         val fingerprint = withContext(Dispatchers.IO) {
-            SubtitleHelper.buildVideoFingerprint(context, videoFilePath)
+            SubtitleMatching.buildVideoFingerprint(context, videoFilePath)
         }
         return withContext(Dispatchers.IO) {
-            SubtitleHelper.fetchOpenSubtitles(
+            SubtitleSources.fetchOpenSubtitles(
                 tmdbId = tmdbId,
                 isTv = isTv,
                 season = season,
@@ -304,7 +307,7 @@ fun SubtitleSourceSheet(
                         LaunchedEffect(Unit) {
                             currentlyDownloadingUrl = "__loading__"
                             searchSubsList = withContext(Dispatchers.IO) {
-                                SubtitleHelper.fetchSubtitles(tmdbId, isTv, season, episode, titleFallback)
+                                SubtitleSources.fetchSubtitles(tmdbId, isTv, season, episode, titleFallback)
                             }
                             currentlyDownloadingUrl = null
                         }
@@ -329,7 +332,7 @@ fun SubtitleSourceSheet(
                                         movieScope.launch {
                                             currentlyDownloadingUrl = "__loading__"
                                             searchSubsList = withContext(Dispatchers.IO) {
-                                                SubtitleHelper.fetchSubtitles(tmdbId, isTv, season, episode, titleFallback)
+                                                SubtitleSources.fetchSubtitles(tmdbId, isTv, season, episode, titleFallback)
                                             }
                                             currentlyDownloadingUrl = null
                                         }
@@ -410,7 +413,7 @@ fun SubtitleSourceSheet(
                             subdlError = null
                             var fetchError: String? = null
                             val result = withContext(Dispatchers.IO) {
-                                SubtitleHelper.fetchSubdlSubtitles(
+                                SubtitleSources.fetchSubdlSubtitles(
                                     tmdbId = tmdbId,
                                     isTv = isTv,
                                     season = season,
@@ -448,7 +451,7 @@ fun SubtitleSourceSheet(
                                             subdlError = null
                                             var fetchError: String? = null
                                             val result = withContext(Dispatchers.IO) {
-                                                SubtitleHelper.fetchSubdlSubtitles(
+                                                SubtitleSources.fetchSubdlSubtitles(
                                                     tmdbId = tmdbId,
                                                     isTv = isTv,
                                                     season = season,
@@ -622,7 +625,7 @@ fun SubtitleSourceSheet(
                                                         val batchId = UUID.randomUUID().toString()
                                                         var downloadFailure: String? = null
                                                         val downloadUrl = if (sub.fileId != null) {
-                                                            SubtitleHelper.getOpenSubtitleDownloadUrl(sub.fileId) { error ->
+                                                            SubtitleSources.getOpenSubtitleDownloadUrl(sub.fileId) { error ->
                                                                 downloadFailure = error.userMessage
                                                             } ?: sub.url
                                                         } else {

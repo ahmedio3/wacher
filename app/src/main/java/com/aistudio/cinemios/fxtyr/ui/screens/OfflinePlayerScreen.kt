@@ -86,6 +86,8 @@ import com.aistudio.cinemios.fxtyr.ui.components.player.PortraitPlayerVideoOverl
 import com.aistudio.cinemios.fxtyr.ui.components.player.SeekDirection
 import com.aistudio.cinemios.fxtyr.ui.viewmodel.MovieViewModel
 import com.aistudio.cinemios.fxtyr.ui.viewmodel.SubtitleHelper
+import com.aistudio.cinemios.fxtyr.ui.viewmodel.SubtitleDownloader
+import com.aistudio.cinemios.fxtyr.ui.viewmodel.SubtitleSources
 import com.aistudio.cinemios.fxtyr.ui.viewmodel.SubtitleLine
 import com.aistudio.cinemios.fxtyr.ui.viewmodel.SubtitleParser
 import kotlinx.coroutines.Dispatchers
@@ -293,7 +295,7 @@ fun OfflinePlayerScreen(
         if (row != null) {
             val rowFile = File(row.localFilePath)
             if (rowFile.exists() && rowFile.length() > 0L) {
-                return SubtitleHelper.copyToCanonicalPlayerPath(context, rowFile, activeId) ?: rowFile
+                return SubtitleDownloader.copyToCanonicalPlayerPath(context, rowFile, activeId) ?: rowFile
             }
             // The file was removed outside the app; drop the stale row.
             viewModel.deleteSubtitleDownload(row.id)
@@ -613,7 +615,7 @@ fun OfflinePlayerScreen(
                         val tmdbIdStr = parentTmdbId
                         val seasonSub = if (isTv) currentSeason else 0
                         val episodeSub = if (isTv) currentEpisode else 0
-                        val subFile = SubtitleHelper.fetchAndSaveMovieBoxSubtitle(
+                        val subFile = SubtitleSources.fetchAndSaveMovieBoxSubtitle(
                             context, tmdbIdStr, isTv, seasonSub, episodeSub,
                             activeTitle, activeId
                         )
@@ -677,22 +679,22 @@ fun OfflinePlayerScreen(
                             var downloadedSubFile: File? = null
                             var registeredByHelper = false
                             if (chosenQuality.hasArabicSubtitle && chosenQuality.arabicSubtitleUrl != null) {
-                                downloadedSubFile = SubtitleHelper.downloadAndExtractSubtitle(context, chosenQuality.arabicSubtitleUrl, activeId)
+                                downloadedSubFile = SubtitleDownloader.downloadAndExtractSubtitle(context, chosenQuality.arabicSubtitleUrl, activeId)
                             } else if (chosenQuality.allSubtitles.isNotEmpty()) {
                                 val ar = chosenQuality.allSubtitles.find { it.languageCode.equals("ar", true) || it.languageName.contains("Arabic", true) }
                                 if (ar != null) {
-                                    downloadedSubFile = SubtitleHelper.downloadAndExtractSubtitle(context, ar.url, activeId)
+                                    downloadedSubFile = SubtitleDownloader.downloadAndExtractSubtitle(context, ar.url, activeId)
                                 }
                             } else if (chosenQuality.resourceId.isNotEmpty()) {
                                 val subRes = viewModel.movieBoxRepository.getSubtitles(subjectId, chosenQuality.resourceId).getOrNull()
                                 if (subRes != null && subRes.hasArabic && subRes.arabicSubtitle != null) {
-                                    downloadedSubFile = SubtitleHelper.downloadAndExtractSubtitle(context, subRes.arabicSubtitle.url, activeId)
+                                    downloadedSubFile = SubtitleDownloader.downloadAndExtractSubtitle(context, subRes.arabicSubtitle.url, activeId)
                                 }
                             }
 
                             if (downloadedSubFile == null) {
                                 val tmdbIdStr = parentTmdbId
-                                downloadedSubFile = SubtitleHelper.fetchAndSaveMovieBoxSubtitle(
+                                downloadedSubFile = SubtitleSources.fetchAndSaveMovieBoxSubtitle(
                                     context, tmdbIdStr, isTv, startSeason, startEpisode, activeTitle, activeId
                                 )
                                 registeredByHelper = downloadedSubFile != null
@@ -700,7 +702,7 @@ fun OfflinePlayerScreen(
 
                             if (downloadedSubFile != null && downloadedSubFile.exists()) {
                                 if (!registeredByHelper) {
-                                    SubtitleHelper.registerDownloadedSubtitle(
+                                    SubtitleDownloader.registerDownloadedSubtitle(
                                         context = context,
                                         file = downloadedSubFile,
                                         tmdbId = parentTmdbId,
@@ -2100,12 +2102,12 @@ fun OfflinePlayerScreen(
                                                                 val allEpisodes = downloadsList.filter { it.mediaId == parentTmdbId && it.status == "completed" }
                                                                 for (ep in allEpisodes) {
                                                                     try {
-                                                                        val subs = SubtitleHelper.fetchSubtitles(parentTmdbId, true, ep.season, ep.episode, activeTitle.substringBefore(" - "))
+                                                                        val subs = SubtitleSources.fetchSubtitles(parentTmdbId, true, ep.season, ep.episode, activeTitle.substringBefore(" - "))
                                                                         val arSub = subs.firstOrNull { it.lang.contains("AR", ignoreCase = true) } ?: subs.firstOrNull()
                                                                         if (arSub != null) {
-                                                                            val subFile = SubtitleHelper.downloadAndExtractSubtitle(context, arSub.url, ep.id)
+                                                                            val subFile = SubtitleDownloader.downloadAndExtractSubtitle(context, arSub.url, ep.id)
                                                                             if (subFile != null) {
-                                                                                SubtitleHelper.registerDownloadedSubtitle(
+                                                                                SubtitleDownloader.registerDownloadedSubtitle(
                                                                                     context = context,
                                                                                     file = subFile,
                                                                                     tmdbId = parentTmdbId,
@@ -2255,13 +2257,13 @@ fun OfflinePlayerScreen(
                                                     batchId = batchId,
                                                     mediaId = activeId,
                                                     releaseName = name,
-                                                    format = SubtitleHelper.detectSubtitleFormat(file),
+                                                    format = SubtitleDownloader.detectSubtitleFormat(file),
                                                     isSelected = true
                                                 )
                                                 showSubtitleDrawer = false
                                             },
                                             customDownload = { downloadUrl, onError ->
-                                                val file = SubtitleHelper.downloadAndExtractSubtitle(context, downloadUrl, activeId, onError)
+                                                val file = SubtitleDownloader.downloadAndExtractSubtitle(context, downloadUrl, activeId, onError)
                                                 if (file != null) listOf(Pair(file, 0)) else emptyList()
                                             }
                                         )

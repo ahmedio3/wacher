@@ -5,6 +5,7 @@ import com.aistudio.cinemios.fxtyr.ui.components.IosIcons
 import java.io.File
 import kotlinx.coroutines.launch
 import com.aistudio.cinemios.fxtyr.ui.viewmodel.SubtitleHelper
+import com.aistudio.cinemios.fxtyr.ui.viewmodel.SubtitleSources
 
 import android.content.Context
 import androidx.compose.animation.*
@@ -435,7 +436,7 @@ fun DownloadItemRow(
                         .edit().putBoolean("has_fetched_subtitle_once", true).apply()
                     downloadScope.launch {
                         val tmdbId = if (item.mediaType == "tv") item.mediaId.substringBefore("-s") else item.mediaId
-                        val file = SubtitleHelper.fetchAndSaveMovieBoxSubtitle(
+                        val file = SubtitleSources.fetchAndSaveMovieBoxSubtitle(
                             context, tmdbId, item.mediaType == "tv", item.season, item.episode, item.title, item.id
                         )
                         isDownloadingSubtitle = false

@@ -1461,7 +1461,7 @@ class MovieViewModel(
                 // No rows left: also remove the canonical copy, otherwise the
                 // player's legacy file scan would keep showing a deleted subtitle.
                 withContext(Dispatchers.IO) {
-                    SubtitleHelper.deleteCanonicalPlayerSubtitles(getApplication<Application>(), mediaId)
+                    SubtitleDownloader.deleteCanonicalPlayerSubtitles(getApplication<Application>(), mediaId)
                 }
             } else if (row.isSelected) {
                 // Promote the newest remaining row and refresh the canonical copy
@@ -1472,7 +1472,7 @@ class MovieViewModel(
                     repository.selectSubtitleDownload(replacement.id)
                     val replacementFile = File(replacement.localFilePath)
                     if (replacementFile.isFile) {
-                        SubtitleHelper.copyToCanonicalPlayerPath(
+                        SubtitleDownloader.copyToCanonicalPlayerPath(
                             getApplication<Application>(),
                             replacementFile,
                             mediaId

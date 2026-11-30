@@ -1,0 +1,511 @@
+package com.aistudio.cinemios.fxtyr.ui.viewmodel
+
+import android.content.Context
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.provider.OpenableColumns
+import com.aistudio.cinemios.fxtyr.BuildConfig
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.IOException
+import java.io.RandomAccessFile
+import java.net.HttpURLConnection
+import java.net.URL
+import java.nio.ByteBuffer
+import java.nio.charset.StandardCharsets
+import java.util.zip.GZIPInputStream
+import java.util.zip.ZipInputStream
+import com.aistudio.cinemios.fxtyr.ui.viewmodel.SubtitleHelper.SubtitleError
+import com.aistudio.cinemios.fxtyr.ui.viewmodel.SubtitleHelper.SubtitleItem
+import com.aistudio.cinemios.fxtyr.ui.viewmodel.SubtitleHelper.VideoFingerprint
+import com.aistudio.cinemios.fxtyr.ui.viewmodel.SubtitleHelper.TvMediaInfo
+
+object SubtitleSources {
+    suspend fun fetchSubtitles(tmdbId: String, isTv: Boolean, season: Int = 0, episode: Int = 0, searchTitle: String? = null): List<SubtitleItem> = withContext(Dispatchers.IO) {
+        val list = mutableListOf<SubtitleItem>()
+
+        // First try: use tmdbId directly as subject_id (works for MovieBox IDs)
+        val resourceId = findResourceId(tmdbId, isTv, season, episode)
+        if (resourceId != null) {
+            fetchSubtitlesByResource(tmdbId, resourceId, list)
+        }
+
+        // If no results and we have a title, try searching MovieBox to find the subject_id
+        if (list.isEmpty() && !searchTitle.isNullOrBlank()) {
+            try {
+                val searchUrl = "https://moviebox-fastapi.vercel.app/search?query=${java.net.URLEncoder.encode(searchTitle, "UTF-8")}&limit=5"
+                val searchConn = URL(searchUrl).openConnection() as HttpURLConnection
+                searchConn.requestMethod = "GET"
+                searchConn.connect()
+                if (searchConn.responseCode == 200) {
+                    val searchResponse = searchConn.inputStream.bufferedReader().readText()
+                    val searchJson = JSONObject(searchResponse)
+                    if (searchJson.optString("status") == "success") {
+                        val results = searchJson.optJSONArray("results")
+                        if (results != null) {
+                            for (i in 0 until results.length()) {
+                                val item = results.getJSONObject(i)
+                                val subjectId = item.optString("subject_id", "")
+                                if (subjectId.isNotEmpty()) {
+                                    val rid = findResourceId(subjectId, isTv, season, episode)
+                                    if (rid != null) {
+                                        fetchSubtitlesByResource(subjectId, rid, list)
+                                        if (list.isNotEmpty()) break
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                searchConn.disconnect()
+            } catch (_: Exception) { }
+        }
+
+        // Sort by 'AR' first, then others
+        list.distinctBy { it.url }.sortedByDescending { it.langCode.lowercase() == "ar" }
+    }
+
+    private suspend fun findResourceId(subjectId: String, isTv: Boolean, season: Int, episode: Int): String? = withContext(Dispatchers.IO) {
+        try {
+            val urlStr = "https://moviebox-fastapi.vercel.app/get_download_links?subject_id=$subjectId"
+            val conn = URL(urlStr).openConnection() as HttpURLConnection
+            conn.requestMethod = "GET"
+            conn.connect()
+            var resourceId: String? = null
+            if (conn.responseCode == 200) {
+                val response = conn.inputStream.bufferedReader().readText()
+                val json = JSONObject(response)
+                if (json.optString("status") == "success") {
+                    val links = json.optJSONArray("download_links")
+                    if (links != null) {
+                        for (i in 0 until links.length()) {
+                            val linkObj = links.getJSONObject(i)
+                            val rSeason = linkObj.optInt("season", 0)
+                            val rEpisode = linkObj.optInt("episode", 0)
+
+                            if (isTv) {
+                                if (rSeason == season && rEpisode == episode) {
+                                    resourceId = linkObj.optString("resource_id")
+                                    break
+                                }
+                            } else {
+                                resourceId = linkObj.optString("resource_id")
+                                break
+                            }
+                        }
+                    }
+                }
+            }
+            conn.disconnect()
+            resourceId
+        } catch (_: Exception) { null }
+    }
+
+    private suspend fun fetchSubtitlesByResource(subjectId: String, resourceId: String, list: MutableList<SubtitleItem>) = withContext(Dispatchers.IO) {
+        try {
+            val subUrlStr = "https://moviebox-fastapi.vercel.app/get_subtitles?subject_id=$subjectId&resource_id=$resourceId"
+            val subConn = URL(subUrlStr).openConnection() as HttpURLConnection
+            subConn.requestMethod = "GET"
+            subConn.connect()
+            if (subConn.responseCode == 200) {
+                val subResponse = subConn.inputStream.bufferedReader().readText()
+                val subJson = JSONObject(subResponse)
+                if (subJson.optString("status") == "success") {
+                    val hasArabic = subJson.optBoolean("has_arabic", false)
+                    if (hasArabic) {
+                        val arSub = subJson.optJSONObject("arabic_subtitle")
+                        if (arSub != null) {
+                            val url = arSub.optString("url", "")
+                            val langName = arSub.optString("language_name", "العربية")
+                            if (url.isNotEmpty()) {
+                                list.add(SubtitleItem(langName, "Arabic", url, "ar"))
+                            }
+                        }
+                    }
+                    val allSubs = subJson.optJSONArray("all_subtitles")
+                    if (allSubs != null) {
+                        for (i in 0 until allSubs.length()) {
+                            val s = allSubs.getJSONObject(i)
+                            val url = s.optString("url", "")
+                            val langName = s.optString("language_name", "")
+                            val langCode = s.optString("language_code", "")
+                            if (url.isNotEmpty()) {
+                                list.add(SubtitleItem(langName, langName, url, langCode))
+                            }
+                        }
+                    }
+                }
+            }
+            subConn.disconnect()
+        } catch (_: Exception) { }
+    }
+
+    // ===== Shared download plumbing =====
+
+    // ===== NEW: Direct Subdl API =====
+    suspend fun fetchSubdlSubtitles(
+        tmdbId: String,
+        isTv: Boolean,
+        season: Int = 0,
+        episode: Int = 0,
+        videoFileName: String = "",
+        videoFps: Double? = null,
+        onError: ((SubtitleError) -> Unit)? = null
+    ): List<SubtitleItem> = withContext(Dispatchers.IO) {
+        val list = mutableListOf<SubtitleItem>()
+        var conn: HttpURLConnection? = null
+        try {
+            if (BuildConfig.SUBDL_API_KEY.isBlank()) {
+                SubtitleDownloader.reportError(onError, SubtitleError.MissingKey)
+                return@withContext emptyList()
+            }
+
+            val numericTmdbId = tmdbId.toLongOrNull() != null
+            val searchName = SubtitleMatching.cleanVideoSearchName(videoFileName)
+            if (!numericTmdbId && searchName.isBlank()) {
+                SubtitleDownloader.reportError(onError, SubtitleError.NoResults)
+                return@withContext emptyList()
+            }
+
+            val url = StringBuilder("https://api.subdl.com/api/v1/subtitles")
+                .append("?api_key=").append(BuildConfig.SUBDL_API_KEY)
+            if (numericTmdbId) {
+                url.append("&tmdb_id=").append(tmdbId)
+            } else {
+                // Local files have no TMDB id; search by the cleaned release name.
+                url.append("&film_name=")
+                    .append(java.net.URLEncoder.encode(searchName, "UTF-8"))
+            }
+            url.append("&type=").append(if (isTv) "tv" else "movie")
+                .append("&languages=AR")
+                .append("&unpack=1")
+                .append("&subs_per_page=30")
+                .append("&client=cinemios")
+            if (isTv && season > 0) {
+                url.append("&season_number=").append(season)
+                if (episode > 0) url.append("&episode_number=").append(episode)
+            }
+
+            conn = URL(url.toString()).openConnection() as HttpURLConnection
+            conn.requestMethod = "GET"
+            conn.connectTimeout = 15000
+            conn.readTimeout = 20000
+            conn.setRequestProperty("User-Agent", SubtitleHelper.USER_AGENT)
+            conn.setRequestProperty("Accept", "application/json")
+            conn.connect()
+
+            if (conn.responseCode != 200) {
+                SubtitleDownloader.reportError(onError, SubtitleDownloader.mapHttpError(conn.responseCode, conn.getHeaderField("Retry-After")))
+                return@withContext emptyList()
+            }
+
+            val json = JSONObject(conn.inputStream.bufferedReader().readText())
+            if (!json.optBoolean("status")) {
+                val statusCode = json.optInt("statusCode", 0)
+                val error = when (statusCode) {
+                    401, 403 -> SubtitleError.Unauthorized
+                    429 -> SubtitleError.RateLimited()
+                    in 400..599 -> SubtitleError.Http(statusCode)
+                    else -> SubtitleError.ServerRefused
+                }
+                SubtitleDownloader.reportError(onError, error)
+                return@withContext emptyList()
+            }
+
+            val subtitles = json.optJSONArray("subtitles")
+            if (subtitles != null) {
+                for (i in 0 until subtitles.length()) {
+                    val sub = subtitles.getJSONObject(i)
+                    val subUrl = sub.optString("url", "")
+                    val lang = sub.optString("language", "")
+                    val releaseName = sub.optString("release_name", "")
+                    val subFormat = sub.optString("format", "")
+                    val fps = sub.optDouble("fps", 0.0).takeIf { it > 0.0 }
+                        ?: sub.optDouble("framerate", 0.0).takeIf { it > 0.0 }
+                    val downloadCount = sub.optInt("download_count", 0)
+                    val name = sub.optString("name", releaseName)
+                    var matchedAny = false
+
+                    // Check for unpacked files (individual files)
+                    val unpackFiles = sub.optJSONArray("unpack_files")
+                    if (unpackFiles != null && unpackFiles.length() > 0) {
+                        for (j in 0 until unpackFiles.length()) {
+                            val f = unpackFiles.getJSONObject(j)
+                            val fileUrl = f.optString("url", "")
+                            val fileName = f.optString("name", "")
+                            val fileLang = f.optString("language", lang)
+                            val fileFormat = f.optString("format", subFormat)
+                            val fileFps = f.optDouble("fps", 0.0).takeIf { it > 0.0 }
+                                ?: f.optDouble("framerate", 0.0).takeIf { it > 0.0 }
+                                ?: fps
+                            val ep = f.optInt("episode", 0)
+                            // 0 / missing means "unknown", not "wrong episode".
+                            if (fileUrl.isNotEmpty() && (!isTv || ep <= 0 || ep == episode)) {
+                                list.add(SubtitleItem(
+                                    name = fileName.ifEmpty { name },
+                                    lang = SubtitleDownloader.localizedLanguageName(fileLang),
+                                    url = SubtitleDownloader.normalizeDownloadUrl(fileUrl),
+                                    langCode = fileLang.lowercase(),
+                                    source = "Subdl",
+                                    downloadCount = downloadCount,
+                                    releaseName = releaseName,
+                                    fps = fileFps,
+                                    format = fileFormat
+                                ))
+                                matchedAny = true
+                            }
+                        }
+                    }
+
+                    // Parent archive is a valid fallback when no per-file match exists.
+                    if (!matchedAny && subUrl.isNotEmpty()) {
+                        list.add(SubtitleItem(
+                            name = name,
+                            lang = SubtitleDownloader.localizedLanguageName(lang),
+                            url = SubtitleDownloader.normalizeDownloadUrl(subUrl),
+                            langCode = lang.lowercase(),
+                            source = "Subdl",
+                            downloadCount = downloadCount,
+                            releaseName = releaseName,
+                            fps = fps,
+                            format = subFormat
+                        ))
+                    }
+                }
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            e.printStackTrace()
+            SubtitleDownloader.reportError(onError, SubtitleError.Network(e.message ?: "خطأ غير متوقع"))
+        } finally {
+            try { conn?.disconnect() } catch (_: Exception) { }
+        }
+        SubtitleMatching.rankSubtitleItems(list.distinctBy { it.url }, videoFileName, videoFps)
+    }
+
+    // ===== NEW: OpenSubtitles API =====
+    suspend fun fetchOpenSubtitles(
+        tmdbId: String,
+        isTv: Boolean,
+        season: Int = 0,
+        episode: Int = 0,
+        videoFileName: String = "",
+        videoFps: Double? = null,
+        movieHash: String? = null,
+        movieFileSize: Long? = null,
+        onError: ((SubtitleError) -> Unit)? = null
+    ): List<SubtitleItem> = withContext(Dispatchers.IO) {
+        if (BuildConfig.OPENSUBTITLES_API_KEY.isBlank()) {
+            SubtitleDownloader.reportError(onError, SubtitleError.MissingKey)
+            return@withContext emptyList()
+        }
+
+        fun buildUrl(useHash: Boolean): String {
+            val url = StringBuilder(
+                "https://api.opensubtitles.com/api/v1/subtitles?languages=ar&order_by=download_count"
+            )
+            if (useHash && !movieHash.isNullOrBlank()) {
+                url.append("&moviehash=").append(movieHash)
+                if (movieFileSize != null && movieFileSize > 0L) {
+                    url.append("&moviebytesize=").append(movieFileSize)
+                }
+            } else if (isTv) {
+                url.append("&parent_tmdb_id=").append(tmdbId).append("&type=episode")
+                if (season > 0) url.append("&season_number=").append(season)
+                if (episode > 0) url.append("&episode_number=").append(episode)
+            } else {
+                url.append("&tmdb_id=").append(tmdbId).append("&type=movie")
+            }
+            return url.toString()
+        }
+
+        fun parseItems(json: JSONObject): List<SubtitleItem> {
+            val parsed = mutableListOf<SubtitleItem>()
+            val data = json.optJSONArray("data") ?: return parsed
+            for (i in 0 until data.length()) {
+                val item = data.getJSONObject(i)
+                val attrs = item.optJSONObject("attributes") ?: continue
+                val lang = attrs.optString("language", "")
+                val subId = attrs.optString("subtitle_id", "")
+                val downloadCount = attrs.optInt("download_count", 0)
+                val release = attrs.optString("release", "")
+                val subFormat = attrs.optString("format", "")
+                val fps = attrs.optDouble("fps", 0.0).takeIf { it > 0.0 }
+                val hashMatch = attrs.optBoolean("moviehash_match", false)
+                val featureTitle = attrs.optJSONObject("feature_details")
+                    ?.optString("title", "")
+                    .orEmpty()
+                val files = attrs.optJSONArray("files") ?: continue
+                for (j in 0 until files.length()) {
+                    val file = files.getJSONObject(j)
+                    val fileId = file.optInt("file_id", 0)
+                    val fileName = file.optString("file_name", "")
+                    if (fileId > 0) {
+                        parsed.add(
+                            SubtitleItem(
+                                name = fileName.ifEmpty { "OpenSubtitles #$subId" },
+                                lang = SubtitleDownloader.localizedLanguageName(lang),
+                                url = "",
+                                langCode = when (lang.uppercase()) {
+                                    "ARABIC" -> "ar"
+                                    "ENGLISH" -> "en"
+                                    else -> lang.lowercase().take(2)
+                                },
+                                source = "OpenSubtitles",
+                                fileId = fileId.toString(),
+                                downloadCount = downloadCount,
+                                releaseName = release.ifEmpty { featureTitle },
+                                fps = fps,
+                                format = subFormat,
+                                hashMatch = hashMatch
+                            )
+                        )
+                    }
+                }
+            }
+            return parsed
+        }
+
+        fun requestItems(url: String, reportFailure: Boolean): List<SubtitleItem>? {
+            var conn: HttpURLConnection? = null
+            return try {
+                conn = URL(url).openConnection() as HttpURLConnection
+                conn.setRequestProperty("Api-Key", BuildConfig.OPENSUBTITLES_API_KEY)
+                conn.setRequestProperty("User-Agent", SubtitleHelper.USER_AGENT)
+                conn.setRequestProperty("Accept", "application/json")
+                conn.connectTimeout = 15000
+                conn.readTimeout = 20000
+                conn.connect()
+
+                if (conn.responseCode != 200) {
+                    if (reportFailure) {
+                        SubtitleDownloader.reportError(onError, SubtitleDownloader.mapHttpError(conn.responseCode, conn.getHeaderField("Retry-After")))
+                    }
+                    null
+                } else {
+                    parseItems(JSONObject(conn.inputStream.bufferedReader().readText()))
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (reportFailure) {
+                    e.printStackTrace()
+                    SubtitleDownloader.reportError(onError, SubtitleError.Network(e.message ?: "خطأ غير متوقع"))
+                }
+                null
+            } finally {
+                try { conn?.disconnect() } catch (_: Exception) { }
+            }
+        }
+
+        val collected = mutableListOf<SubtitleItem>()
+        // Exact hash search is the most accurate path, but only when the local
+        // video is available. Failures fall back silently to the TMDB search.
+        if (!movieHash.isNullOrBlank()) {
+            collected += requestItems(buildUrl(useHash = true), reportFailure = false).orEmpty()
+        }
+        if (collected.isEmpty() && tmdbId.toLongOrNull() != null) {
+            collected += requestItems(buildUrl(useHash = false), reportFailure = true).orEmpty()
+        }
+        if (collected.isEmpty()) {
+            SubtitleDownloader.reportError(onError, SubtitleError.NoResults)
+        }
+        SubtitleMatching.rankSubtitleItems(
+            collected.distinctBy { it.fileId ?: it.url },
+            videoFileName,
+            videoFps
+        )
+    }
+
+    // ===== NEW: Get actual download URL from OpenSubtitles =====
+    suspend fun getOpenSubtitleDownloadUrl(fileId: String, onError: ((SubtitleError) -> Unit)? = null): String? = withContext(Dispatchers.IO) {
+        var conn: HttpURLConnection? = null
+        try {
+            if (BuildConfig.OPENSUBTITLES_API_KEY.isBlank()) {
+                SubtitleDownloader.reportError(onError, SubtitleError.MissingKey)
+                return@withContext null
+            }
+            conn = URL("https://api.opensubtitles.com/api/v1/download").openConnection() as HttpURLConnection
+            conn.requestMethod = "POST"
+            conn.doOutput = true
+            conn.setRequestProperty("Api-Key", BuildConfig.OPENSUBTITLES_API_KEY)
+            conn.setRequestProperty("User-Agent", SubtitleHelper.USER_AGENT)
+            conn.setRequestProperty("Content-Type", "application/json")
+            conn.setRequestProperty("Accept", "application/json")
+            conn.connectTimeout = 15000
+            conn.readTimeout = 20000
+            val body = "{\"file_id\":$fileId}"
+            conn.outputStream.write(body.toByteArray())
+            conn.connect()
+
+            val responseCode = conn.responseCode
+            if (responseCode != 200) {
+                SubtitleDownloader.reportError(onError, SubtitleDownloader.mapHttpError(responseCode, conn.getHeaderField("Retry-After")))
+                return@withContext null
+            }
+
+            val json = JSONObject(conn.inputStream.bufferedReader().readText())
+            val link = json.optString("link", "")
+            if (link.isBlank() || link == "null") {
+                SubtitleDownloader.reportError(onError, SubtitleError.Empty)
+                null
+            } else {
+                link
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            e.printStackTrace()
+            SubtitleDownloader.reportError(onError, SubtitleError.Network(e.message ?: "خطأ غير متوقع"))
+            null
+        } finally {
+            try { conn?.disconnect() } catch (_: Exception) { }
+        }
+    }
+
+    // Shared: fetch MovieBox Arabic subtitle → download → save to Room → return File
+    suspend fun fetchAndSaveMovieBoxSubtitle(
+        context: Context,
+        tmdbId: String,
+        isTv: Boolean,
+        season: Int,
+        episode: Int,
+        title: String,
+        mediaId: String
+    ): File? = withContext(Dispatchers.IO) {
+        try {
+            val subs = fetchSubtitles(tmdbId, isTv, season, episode, title.substringBefore(" - "))
+            val arSub = subs.firstOrNull { it.langCode.equals("ar", ignoreCase = true) }
+                ?: subs.firstOrNull { it.lang.contains("AR", ignoreCase = true) }
+                ?: subs.firstOrNull() ?: return@withContext null
+            val file = SubtitleDownloader.downloadAndExtractSubtitle(context, arSub.url, mediaId) ?: return@withContext null
+
+            SubtitleDownloader.registerDownloadedSubtitle(
+                context = context,
+                file = file,
+                tmdbId = tmdbId,
+                mediaId = mediaId,
+                title = title,
+                mediaType = if (isTv) "tv" else "movie",
+                season = season,
+                episode = episode,
+                language = arSub.lang,
+                languageCode = arSub.langCode,
+                source = arSub.source,
+                fileName = arSub.name,
+                releaseName = arSub.releaseName,
+                fps = arSub.fps,
+                originalUrl = arSub.url,
+                batchId = "auto_$mediaId"
+            )
+
+            file
+        } catch (_: Exception) { null }
+}
