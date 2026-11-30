@@ -1,0 +1,249 @@
+package com.aistudio.cinemios.fxtyr.ui.viewmodel
+
+import com.aistudio.cinemios.fxtyr.data.remote.*
+import com.aistudio.cinemios.fxtyr.data.repository.MovieRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+/** TMDB movie/TV/season details, ratings, similar and recommendations (cached per id). Owned by [MovieViewModel]. */
+class DetailsController(
+    private val repository: MovieRepository,
+    private val scope: CoroutineScope,
+    private val currentLang: () -> String
+) {
+
+    // Cache details states to prevent redundant network calls when reloading
+    private val _movieDetails = MutableStateFlow<Map<Int, RequestState<TmdbMovieDetails>>>(emptyMap())
+    val movieDetails: StateFlow<Map<Int, RequestState<TmdbMovieDetails>>> = _movieDetails.asStateFlow()
+
+    private val _tvDetails = MutableStateFlow<Map<Int, RequestState<TmdbTvDetails>>>(emptyMap())
+    val tvDetails: StateFlow<Map<Int, RequestState<TmdbTvDetails>>> = _tvDetails.asStateFlow()
+
+    private val _seasonDetails = MutableStateFlow<Map<String, RequestState<TmdbSeasonDetails>>>(emptyMap())
+    val seasonDetails: StateFlow<Map<String, RequestState<TmdbSeasonDetails>>> = _seasonDetails.asStateFlow()
+
+    private val _movieCertifications = MutableStateFlow<Map<Int, RequestState<String>>>(emptyMap())
+    val movieCertifications: StateFlow<Map<Int, RequestState<String>>> = _movieCertifications.asStateFlow()
+
+    private val _tvContentRatings = MutableStateFlow<Map<Int, RequestState<String>>>(emptyMap())
+    val tvContentRatings: StateFlow<Map<Int, RequestState<String>>> = _tvContentRatings.asStateFlow()
+
+    private val _movieSimilar = MutableStateFlow<Map<Int, RequestState<List<TmdbMediaItem>>>>(emptyMap())
+    val movieSimilar: StateFlow<Map<Int, RequestState<List<TmdbMediaItem>>>> = _movieSimilar.asStateFlow()
+
+    private val _movieRecommendations = MutableStateFlow<Map<Int, RequestState<List<TmdbMediaItem>>>>(emptyMap())
+    val movieRecommendations: StateFlow<Map<Int, RequestState<List<TmdbMediaItem>>>> = _movieRecommendations.asStateFlow()
+
+    private val _tvSimilar = MutableStateFlow<Map<Int, RequestState<List<TmdbMediaItem>>>>(emptyMap())
+    val tvSimilar: StateFlow<Map<Int, RequestState<List<TmdbMediaItem>>>> = _tvSimilar.asStateFlow()
+
+    private val _tvRecommendations = MutableStateFlow<Map<Int, RequestState<List<TmdbMediaItem>>>>(emptyMap())
+    val tvRecommendations: StateFlow<Map<Int, RequestState<List<TmdbMediaItem>>>> = _tvRecommendations.asStateFlow()
+
+    fun fetchMovieDetails(movieId: Int) {
+        if (_movieDetails.value.containsKey(movieId) && _movieDetails.value[movieId] is RequestState.Success) return
+        
+        scope.launch {
+            val currentMap = _movieDetails.value.toMutableMap()
+            currentMap[movieId] = RequestState.Loading
+            _movieDetails.value = currentMap
+            
+            try {
+                val details = repository.getMovieDetails(movieId, currentLang())
+                val updatedMap = _movieDetails.value.toMutableMap()
+                updatedMap[movieId] = RequestState.Success(details)
+                _movieDetails.value = updatedMap
+            } catch (e: Exception) {
+                val updatedMap = _movieDetails.value.toMutableMap()
+                updatedMap[movieId] = RequestState.Error(e.localizedMessage ?: "فشل تحميل تفاصيل الفيلم")
+                _movieDetails.value = updatedMap
+            }
+        }
+    }
+
+    fun fetchTvDetails(tvId: Int) {
+        if (_tvDetails.value.containsKey(tvId) && _tvDetails.value[tvId] is RequestState.Success) return
+
+        scope.launch {
+            val currentMap = _tvDetails.value.toMutableMap()
+            currentMap[tvId] = RequestState.Loading
+            _tvDetails.value = currentMap
+
+            try {
+                val details = repository.getTvDetails(tvId, currentLang())
+                val updatedMap = _tvDetails.value.toMutableMap()
+                updatedMap[tvId] = RequestState.Success(details)
+                _tvDetails.value = updatedMap
+            } catch (e: Exception) {
+                val updatedMap = _tvDetails.value.toMutableMap()
+                updatedMap[tvId] = RequestState.Error(e.localizedMessage ?: "فشل تحميل تفاصيل المسلسل")
+                _tvDetails.value = updatedMap
+            }
+        }
+    }
+
+    fun fetchSeasonDetails(tvId: Int, seasonNumber: Int) {        val key = "$tvId-$seasonNumber"
+        if (_seasonDetails.value.containsKey(key) && _seasonDetails.value[key] is RequestState.Success) return
+
+        scope.launch {
+            val currentMap = _seasonDetails.value.toMutableMap()
+            currentMap[key] = RequestState.Loading
+            _seasonDetails.value = currentMap
+
+            try {
+                val details = repository.getSeasonDetails(tvId, seasonNumber, currentLang())
+                val updatedMap = _seasonDetails.value.toMutableMap()
+                updatedMap[key] = RequestState.Success(details)
+                _seasonDetails.value = updatedMap
+            } catch (e: Exception) {
+                val updatedMap = _seasonDetails.value.toMutableMap()
+                updatedMap[key] = RequestState.Error(e.localizedMessage ?: "فشل تحميل تفاصيل الموسم")
+                _seasonDetails.value = updatedMap
+            }
+        }
+    }
+
+    fun fetchMovieCertification(movieId: Int) {
+        if (_movieCertifications.value.containsKey(movieId) && _movieCertifications.value[movieId] is RequestState.Success) return
+        scope.launch {
+            val currentMap = _movieCertifications.value.toMutableMap()
+            currentMap[movieId] = RequestState.Loading
+            _movieCertifications.value = currentMap
+            try {
+                val response = repository.getMovieReleaseDates(movieId)
+                val usCert = response.results
+                    ?.firstOrNull { it.iso31661 == "US" }
+                    ?.releaseDates
+                    ?.firstOrNull { !it.certification.isNullOrEmpty() }
+                    ?.certification
+                val updatedMap = _movieCertifications.value.toMutableMap()
+                updatedMap[movieId] = if (usCert != null) RequestState.Success(usCert)
+                    else RequestState.Error("No certification")
+                _movieCertifications.value = updatedMap
+            } catch (e: Exception) {
+                val updatedMap = _movieCertifications.value.toMutableMap()
+                updatedMap[movieId] = RequestState.Error(e.localizedMessage ?: "فشل")
+                _movieCertifications.value = updatedMap
+            }
+        }
+    }
+
+    fun fetchTvContentRating(tvId: Int) {
+        if (_tvContentRatings.value.containsKey(tvId) && _tvContentRatings.value[tvId] is RequestState.Success) return
+        scope.launch {
+            val currentMap = _tvContentRatings.value.toMutableMap()
+            currentMap[tvId] = RequestState.Loading
+            _tvContentRatings.value = currentMap
+            try {
+                val response = repository.getTvContentRatings(tvId)
+                val usRating = response.results?.firstOrNull { it.iso31661 == "US" }?.rating
+                val updatedMap = _tvContentRatings.value.toMutableMap()
+                updatedMap[tvId] = if (usRating != null) RequestState.Success(usRating)
+                    else RequestState.Error("No rating")
+                _tvContentRatings.value = updatedMap
+            } catch (e: Exception) {
+                val updatedMap = _tvContentRatings.value.toMutableMap()
+                updatedMap[tvId] = RequestState.Error(e.localizedMessage ?: "فشل")
+                _tvContentRatings.value = updatedMap
+            }
+        }
+    }
+
+    fun fetchMovieSimilar(movieId: Int) {
+        if (_movieSimilar.value.containsKey(movieId) && _movieSimilar.value[movieId] is RequestState.Success) return
+        scope.launch {
+            val currentMap = _movieSimilar.value.toMutableMap()
+            currentMap[movieId] = RequestState.Loading
+            _movieSimilar.value = currentMap
+            try {
+                val response = repository.getMovieSimilar(movieId, language = currentLang())
+                val list = response.results?.filter { !it.posterPath.isNullOrEmpty() } ?: emptyList()
+                val updatedMap = _movieSimilar.value.toMutableMap()
+                updatedMap[movieId] = if (list.isNotEmpty()) RequestState.Success(list)
+                    else RequestState.Error("No similar")
+                _movieSimilar.value = updatedMap
+            } catch (e: Exception) {
+                val updatedMap = _movieSimilar.value.toMutableMap()
+                updatedMap[movieId] = RequestState.Error(e.localizedMessage ?: "فشل")
+                _movieSimilar.value = updatedMap
+            }
+        }
+    }
+
+    fun fetchMovieRecommendations(movieId: Int) {
+        if (_movieRecommendations.value.containsKey(movieId) && _movieRecommendations.value[movieId] is RequestState.Success) return
+        scope.launch {
+            val currentMap = _movieRecommendations.value.toMutableMap()
+            currentMap[movieId] = RequestState.Loading
+            _movieRecommendations.value = currentMap
+            try {
+                val response = repository.getMovieRecommendations(movieId, language = currentLang())
+                val list = response.results?.filter { !it.posterPath.isNullOrEmpty() } ?: emptyList()
+                val updatedMap = _movieRecommendations.value.toMutableMap()
+                updatedMap[movieId] = if (list.isNotEmpty()) RequestState.Success(list)
+                    else RequestState.Error("No recommendations")
+                _movieRecommendations.value = updatedMap
+            } catch (e: Exception) {
+                val updatedMap = _movieRecommendations.value.toMutableMap()
+                updatedMap[movieId] = RequestState.Error(e.localizedMessage ?: "فشل")
+                _movieRecommendations.value = updatedMap
+            }
+        }
+    }
+
+    fun fetchTvSimilar(tvId: Int) {
+        if (_tvSimilar.value.containsKey(tvId) && _tvSimilar.value[tvId] is RequestState.Success) return
+        scope.launch {
+            val currentMap = _tvSimilar.value.toMutableMap()
+            currentMap[tvId] = RequestState.Loading
+            _tvSimilar.value = currentMap
+            try {
+                val response = repository.getTvSimilar(tvId, language = currentLang())
+                val list = response.results?.filter { !it.posterPath.isNullOrEmpty() } ?: emptyList()
+                val updatedMap = _tvSimilar.value.toMutableMap()
+                updatedMap[tvId] = if (list.isNotEmpty()) RequestState.Success(list)
+                    else RequestState.Error("No similar")
+                _tvSimilar.value = updatedMap
+            } catch (e: Exception) {
+                val updatedMap = _tvSimilar.value.toMutableMap()
+                updatedMap[tvId] = RequestState.Error(e.localizedMessage ?: "فشل")
+                _tvSimilar.value = updatedMap
+            }
+        }
+    }
+
+    fun fetchTvRecommendations(tvId: Int) {
+        if (_tvRecommendations.value.containsKey(tvId) && _tvRecommendations.value[tvId] is RequestState.Success) return
+        scope.launch {
+            val currentMap = _tvRecommendations.value.toMutableMap()
+            currentMap[tvId] = RequestState.Loading
+            _tvRecommendations.value = currentMap
+            try {
+                val response = repository.getTvRecommendations(tvId, language = currentLang())
+                val list = response.results?.filter { !it.posterPath.isNullOrEmpty() } ?: emptyList()
+                val updatedMap = _tvRecommendations.value.toMutableMap()
+                updatedMap[tvId] = if (list.isNotEmpty()) RequestState.Success(list)
+                    else RequestState.Error("No recommendations")
+                _tvRecommendations.value = updatedMap
+            } catch (e: Exception) {
+                val updatedMap = _tvRecommendations.value.toMutableMap()
+                updatedMap[tvId] = RequestState.Error(e.localizedMessage ?: "فشل")
+                _tvRecommendations.value = updatedMap
+            }
+        }
+    }
+
+    /** Drops the language-dependent caches so they reload (used when the poster language changes). */
+    fun clearLanguageCaches() {
+        _movieDetails.value = emptyMap()
+        _tvDetails.value = emptyMap()
+        _seasonDetails.value = emptyMap()
+        _movieSimilar.value = emptyMap()
+        _movieRecommendations.value = emptyMap()
+        _tvSimilar.value = emptyMap()
+        _tvRecommendations.value = emptyMap()
+    }
+}
