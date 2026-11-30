@@ -382,80 +382,9 @@ class MovieViewModel(
 
     fun clearRecentViewedShows() = recentHistory.clearRecentViewedShows()
 
-    // Continue watching (local, persisted as JSON)
-    private val _continueWatching = MutableStateFlow<List<ContinueWatchingItem>>(loadContinueWatching())
-    val continueWatching: StateFlow<List<ContinueWatchingItem>> = _continueWatching.asStateFlow()
-
-    private fun loadContinueWatching(): List<ContinueWatchingItem> {
-        val json = sharedPrefs.getString("continue_watching_v1", "[]") ?: "[]"
-        return try {
-            val arr = org.json.JSONArray(json)
-            val list = mutableListOf<ContinueWatchingItem>()
-            for (i in 0 until arr.length()) {
-                val obj = arr.optJSONObject(i) ?: continue
-                val id = obj.optString("id", "")
-                val parentId = obj.optString("parentId", "")
-                if (id.isEmpty() || parentId.isEmpty()) continue
-                list.add(
-                    ContinueWatchingItem(
-                        id = id,
-                        parentId = parentId,
-                        title = obj.optString("title", ""),
-                        episodeTitle = obj.optString("episodeTitle", ""),
-                        posterPath = obj.optString("posterPath", ""),
-                        imagePath = obj.optString("imagePath", ""),
-                        mediaType = obj.optString("mediaType", "movie"),
-                        season = obj.optInt("season", 0),
-                        episode = obj.optInt("episode", 0),
-                        positionMs = obj.optLong("positionMs", 0L),
-                        durationMs = obj.optLong("durationMs", 0L),
-                        updatedAt = obj.optLong("updatedAt", 0L),
-                        localFilePath = obj.optString("localFilePath", "")
-                    )
-                )
-            }
-            list.filter {
-                val progress = if (it.durationMs > 0L) {
-                    it.positionMs.toFloat() / it.durationMs.toFloat()
-                } else 0f
-                it.durationMs > 0L &&
-                    it.positionMs >= 5_000L &&
-                    it.positionMs <= it.durationMs &&
-                    progress < 0.97f &&
-                    !(it.durationMs - it.positionMs <= 20_000L && progress >= 0.90f)
-            }
-                .sortedByDescending { it.updatedAt }
-                .distinctBy { if (it.mediaType == "tv") "tv:${it.parentId}" else "movie:${it.id}" }
-                .take(12)
-        } catch (_: Exception) {
-            emptyList()
-        }
-    }
-
-    private fun persistContinueWatching(items: List<ContinueWatchingItem>) {
-        try {
-            val arr = org.json.JSONArray()
-            for (item in items) {
-                val obj = org.json.JSONObject()
-                obj.put("id", item.id)
-                obj.put("parentId", item.parentId)
-                obj.put("title", item.title)
-                obj.put("episodeTitle", item.episodeTitle)
-                obj.put("posterPath", item.posterPath)
-                obj.put("imagePath", item.imagePath)
-                obj.put("mediaType", item.mediaType)
-                obj.put("season", item.season)
-                obj.put("episode", item.episode)
-                obj.put("positionMs", item.positionMs)
-                obj.put("durationMs", item.durationMs)
-                obj.put("updatedAt", item.updatedAt)
-                obj.put("localFilePath", item.localFilePath)
-                arr.put(obj)
-            }
-            sharedPrefs.edit().putString("continue_watching_v1", arr.toString()).apply()
-        } catch (_: Exception) {
-        }
-    }
+    // Continue watching (stored in ContinueWatchingStore)
+    private val continueWatchingStore = ContinueWatchingStore(sharedPrefs)
+    val continueWatching: StateFlow<List<ContinueWatchingItem>> = continueWatchingStore.continueWatching
 
     /**
      * Called periodically by the player. Keeps one entry per series (latest episode)
@@ -478,7 +407,7 @@ class MovieViewModel(
         val episode = tvInfo?.episode ?: 0
 
         val progress = positionMs.toFloat() / durationMs.toFloat()
-        val current = _continueWatching.value
+        val current = continueWatchingStore.continueWatching.value
         val existing = current.firstOrNull { it.id == mediaId }
         val seriesEntry = if (isTv) {
             current.firstOrNull { it.mediaType == "tv" && it.parentId == parentId }
@@ -496,8 +425,7 @@ class MovieViewModel(
                 else it.id == mediaId
             }
             if (cleaned.size != current.size) {
-                _continueWatching.value = cleaned
-                persistContinueWatching(cleaned)
+                continueWatchingStore.replace(cleaned)
             }
             return
         }
@@ -584,8 +512,7 @@ class MovieViewModel(
             )
         }.sortedByDescending { it.updatedAt }.take(12)
 
-        _continueWatching.value = updated
-        persistContinueWatching(updated)
+        continueWatchingStore.replace(updated)
     }
 
     private var activeSearchJob: Job? = null
