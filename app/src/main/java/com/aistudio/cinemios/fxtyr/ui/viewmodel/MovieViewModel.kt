@@ -129,7 +129,7 @@ class MovieViewModel(
         _isArabicPosters.value = enabled
         // Clear detail caches so they refresh with new language
         details.clearLanguageCaches()
-        if (_searchQuery.value.isNotBlank()) performSearch(_searchQuery.value, saveToHistory = false)
+        if (search.searchQuery.value.isNotBlank()) performSearch(search.searchQuery.value, saveToHistory = false)
         // The curated MovieBox rails are language-dependent; invalidate them so
         // the dedicated screen reloads with the new language on its next visit.
         _homeSections.value = RequestState.Idle
@@ -162,12 +162,40 @@ class MovieViewModel(
         }
     }
 
-    // Search query and results State
-    private val _searchQuery = MutableStateFlow("")
-    val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
+    // Search state and logic (owned by SearchController, created before init so init can start it)
+    private val search: SearchController by lazy {
+        SearchController(repository, movieBoxRepository, viewModelScope, { currentLang }, { addRecentSearch(it) })
+    }
 
-    private val _searchResults = MutableStateFlow<RequestState<List<TmdbMediaItem>>>(RequestState.Idle)
-    val searchResults: StateFlow<RequestState<List<TmdbMediaItem>>> = _searchResults.asStateFlow()
+    val searchQuery: StateFlow<String>
+        get() = search.searchQuery
+
+    val searchResults: StateFlow<RequestState<List<TmdbMediaItem>>>
+        get() = search.searchResults
+
+    val isMovieBoxSearchMode: StateFlow<Boolean>
+        get() = search.isMovieBoxSearchMode
+
+    val movieBoxSearchResults: StateFlow<RequestState<List<com.aistudio.cinemios.fxtyr.data.remote.moviebox.models.SearchResult>>>
+        get() = search.movieBoxSearchResults
+
+    val searchSuggestions: StateFlow<List<SearchSuggestion>>
+        get() = search.searchSuggestions
+
+    val searchV2Tabs: StateFlow<List<SearchV2Tab>>
+        get() = search.searchV2Tabs
+
+    val selectedSearchTab: StateFlow<String>
+        get() = search.selectedSearchTab
+
+    val searchV2Groups: StateFlow<List<SearchV2Group>>
+        get() = search.searchV2Groups
+
+    val popularSearches: StateFlow<RequestState<PopularSearches>>
+        get() = search.popularSearches
+
+    val isSearchActive: StateFlow<Boolean>
+        get() = search.isSearchActive
 
     // Cached details states (owned by DetailsController)
     val movieDetails: StateFlow<Map<Int, RequestState<TmdbMovieDetails>>>
@@ -245,32 +273,6 @@ class MovieViewModel(
         _showDownloadErrorDialog.value = false
     }
 
-    // MovieBox feature state. Declared before `init` so the coroutines started
-    // from the init block always observe fully-initialized backing fields.
-    private val _isMovieBoxSearchMode = MutableStateFlow(false)
-    val isMovieBoxSearchMode: StateFlow<Boolean> = _isMovieBoxSearchMode.asStateFlow()
-
-    private val _movieBoxSearchResults = MutableStateFlow<RequestState<List<com.aistudio.cinemios.fxtyr.data.remote.moviebox.models.SearchResult>>>(RequestState.Idle)
-    val movieBoxSearchResults: StateFlow<RequestState<List<com.aistudio.cinemios.fxtyr.data.remote.moviebox.models.SearchResult>>> = _movieBoxSearchResults.asStateFlow()
-
-    // Autocomplete suggestions from MovieBox `/suggest`
-    private val _searchSuggestions = MutableStateFlow<List<SearchSuggestion>>(emptyList())
-    val searchSuggestions: StateFlow<List<SearchSuggestion>> = _searchSuggestions.asStateFlow()
-
-    // Tabs and selected tab for the advanced MovieBox search (`/search_v2`)
-    private val _searchV2Tabs = MutableStateFlow<List<SearchV2Tab>>(emptyList())
-    val searchV2Tabs: StateFlow<List<SearchV2Tab>> = _searchV2Tabs.asStateFlow()
-
-    private val _selectedSearchTab = MutableStateFlow("all")
-    val selectedSearchTab: StateFlow<String> = _selectedSearchTab.asStateFlow()
-
-    private val _searchV2Groups = MutableStateFlow<List<SearchV2Group>>(emptyList())
-    val searchV2Groups: StateFlow<List<SearchV2Group>> = _searchV2Groups.asStateFlow()
-
-    // Popular searches + hot rails shown on the empty search screen
-    private val _popularSearches = MutableStateFlow<RequestState<PopularSearches>>(RequestState.Idle)
-    val popularSearches: StateFlow<RequestState<PopularSearches>> = _popularSearches.asStateFlow()
-
     // Curated MovieBox homepage rails (dedicated screen, loaded on demand)
     private val _homeSections = MutableStateFlow<RequestState<List<HomeSection>>>(RequestState.Idle)
     val homeSections: StateFlow<RequestState<List<HomeSection>>> = _homeSections.asStateFlow()
@@ -312,51 +314,12 @@ class MovieViewModel(
 
         FirebaseAuth.getInstance().addAuthStateListener(subscriptionAuthListener)
 
-        // Debounced auto-search: waits 750ms of inactivity, min 2 chars, cancels previous queries
-        viewModelScope.launch {
-            _searchQuery
-                .debounce(750)
-                .filter { it.trim().length >= 2 }
-                .distinctUntilChanged()
-                .collect { query ->
-                    performSearch(query.trim(), saveToHistory = false)
-                }
-        }
-
-        // Fast autocomplete for MovieBox: 250ms debounce, min 2 chars
-        viewModelScope.launch {
-            _searchQuery
-                .debounce(250)
-                .map { it.trim() }
-                .distinctUntilChanged()
-                .collect { query ->
-                    if (query.length >= 2 && _isMovieBoxSearchMode.value) {
-                        fetchSuggestions(query)
-                    } else if (query.length < 2) {
-                        _searchSuggestions.value = emptyList()
-                    }
-                }
-        }
+        search.startDebouncedSearch()
     }
 
     override fun onCleared() {
         FirebaseAuth.getInstance().removeAuthStateListener(subscriptionAuthListener)
         super.onCleared()
-    }
-
-    // Floating search active state
-    private val _isSearchActive = MutableStateFlow(false)
-    val isSearchActive: StateFlow<Boolean> = _isSearchActive.asStateFlow()
-
-    fun openSearch() {
-        _isSearchActive.value = true
-        // No-op when already loaded; retries automatically after an error.
-        fetchPopularSearches()
-    }
-
-    fun closeSearch() {
-        _isSearchActive.value = false
-        setSearchQueryOnly("")
     }
 
     // Recent search queries and recently viewed shows (stored in RecentHistoryStore)
@@ -509,175 +472,35 @@ class MovieViewModel(
         continueWatchingStore.replace(updated)
     }
 
-    private var activeSearchJob: Job? = null
-    private var suggestionsJob: Job? = null
-    // Set when the user submits a suggestion/popular term so the debounce does
-    // not immediately re-open the suggestion chips for that same text.
-    private var suppressSuggestionQuery: String? = null
+    fun openSearch() = search.openSearch()
 
-    fun updateSearchMode(isMovieBox: Boolean) {
-        _isMovieBoxSearchMode.value = isMovieBox
-        _searchV2Tabs.value = emptyList()
-        _searchV2Groups.value = emptyList()
-        _selectedSearchTab.value = "all"
-        val q = _searchQuery.value.trim()
-        if (isMovieBox && q.length >= 2) {
-            fetchSuggestions(q)
-        } else {
-            _searchSuggestions.value = emptyList()
-        }
-        if (q.length >= 2) {
-            performSearch(q, saveToHistory = false)
-        }
-    }
+    fun closeSearch() = search.closeSearch()
 
-    fun setSearchQueryOnly(query: String) {
-        _searchQuery.value = query
-        if (query.trim() != suppressSuggestionQuery) {
-            suppressSuggestionQuery = null
-        }
-        if (query.trim().isEmpty()) {
-            activeSearchJob?.cancel()
-            suggestionsJob?.cancel()
-            _searchResults.value = RequestState.Idle
-            _movieBoxSearchResults.value = RequestState.Idle
-            _searchSuggestions.value = emptyList()
-            _searchV2Tabs.value = emptyList()
-            _searchV2Groups.value = emptyList()
-            _selectedSearchTab.value = "all"
-        }
-    }
+    fun updateSearchMode(isMovieBox: Boolean) = search.updateSearchMode(isMovieBox)
 
-    fun onSearchQueryChange(query: String) = setSearchQueryOnly(query)
+    fun setSearchQueryOnly(query: String) = search.setSearchQueryOnly(query)
+
+    fun onSearchQueryChange(query: String) = search.setSearchQueryOnly(query)
 
     /** Called when the user taps an autocomplete chip. */
-    fun applySearchSuggestion(text: String) {
-        val suggestion = text.trim()
-        if (suggestion.isEmpty()) return
-        suppressSuggestionQuery = suggestion
-        _searchQuery.value = suggestion
-        _searchSuggestions.value = emptyList()
-        performSearch(suggestion, saveToHistory = true)
-    }
+    fun applySearchSuggestion(text: String) = search.applySearchSuggestion(text)
 
     /** Called when the user switches between `/search_v2` tabs. */
-    fun selectSearchTab(tabKey: String) {
-        if (_selectedSearchTab.value == tabKey) return
-        _selectedSearchTab.value = tabKey
-        val q = _searchQuery.value.trim()
-        if (q.length >= 2) {
-            performSearch(q, saveToHistory = false, preserveTab = true)
-        }
-    }
+    fun selectSearchTab(tabKey: String) = search.selectSearchTab(tabKey)
 
-    fun fetchPopularSearches(force: Boolean = false) {
-        if (!force && _popularSearches.value is RequestState.Success) return
-        viewModelScope.launch {
-            _popularSearches.value = RequestState.Loading
-            movieBoxRepository.popularSearches(limit = 12)
-                .onSuccess { _popularSearches.value = RequestState.Success(it) }
-                .onFailure {
-                    if (_popularSearches.value !is RequestState.Success) {
-                        _popularSearches.value = RequestState.Error(
-                            it.localizedMessage ?: "تعذر تحميل عمليات البحث الشائعة"
-                        )
-                    }
-                }
-        }
-    }
+    fun fetchPopularSearches(force: Boolean = false) = search.fetchPopularSearches(force)
 
-    private fun fetchSuggestions(query: String) {
-        if (query == suppressSuggestionQuery) {
-            _searchSuggestions.value = emptyList()
-            return
-        }
-        suggestionsJob?.cancel()
-        suggestionsJob = viewModelScope.launch {
-            val response = movieBoxRepository.suggest(query, limit = 8)
-            if (_searchQuery.value.trim() != query) return@launch
-            response.onSuccess { _searchSuggestions.value = it }
-        }
-    }
-
-    fun logActivity(action: String, title: String) {
-        android.util.Log.d("MovieViewModel", "Activity: $action - $title")
-    }
-
-    fun triggerSearch() {
-        val query = _searchQuery.value.trim()
-        if (query.isEmpty()) return
-        suppressSuggestionQuery = query
-        _searchSuggestions.value = emptyList()
-        performSearch(query, saveToHistory = true)
-    }
+    fun triggerSearch() = search.triggerSearch()
 
     fun performSearch(
         query: String,
         saveToHistory: Boolean = false,
         preserveTab: Boolean = false
-    ) {
-        val q = query.trim()
-        if (q.length < 2) {
-            activeSearchJob?.cancel()
-            _searchResults.value = RequestState.Idle
-            _movieBoxSearchResults.value = RequestState.Idle
-            _searchSuggestions.value = emptyList()
-            _searchV2Groups.value = emptyList()
-            return
-        }
-        if (saveToHistory) {
-            addRecentSearch(q)
-        }
-        if (!preserveTab) {
-            _selectedSearchTab.value = "all"
-        }
-        activeSearchJob?.cancel()
-        activeSearchJob = viewModelScope.launch {
-            _searchResults.value = RequestState.Loading
-            _movieBoxSearchResults.value = RequestState.Loading
-            _searchV2Groups.value = emptyList()
-            if (_isMovieBoxSearchMode.value) {
-                try {
-                    val response = movieBoxRepository.searchV2(
-                        query = q,
-                        tab = _selectedSearchTab.value
-                    )
-                    if (response.isSuccess) {
-                        val data = response.getOrNull()
-                        if (data != null && data.tabs.isNotEmpty()) {
-                            _searchV2Tabs.value = data.tabs
-                        }
-                        _searchV2Groups.value = data?.groups ?: emptyList()
-                        _movieBoxSearchResults.value =
-                            RequestState.Success(data?.results ?: emptyList())
-                    } else {
-                        _searchV2Groups.value = emptyList()
-                        _movieBoxSearchResults.value = RequestState.Error(
-                            response.exceptionOrNull()?.message ?: "Unknown error"
-                        )
-                    }
-                } catch (e: Exception) {
-                    if (e !is kotlinx.coroutines.CancellationException) {
-                        _searchV2Groups.value = emptyList()
-                        _movieBoxSearchResults.value =
-                            RequestState.Error(e.localizedMessage ?: "Unknown error")
-                    }
-                }
-            } else {
-                try {
-                    val response = repository.searchMulti(q, language = currentLang)
-                    val filtered = response.results?.filter {
-                        (it.mediaType == "movie" || it.mediaType == "tv") &&
-                        !(it.title.isNullOrEmpty() && it.name.isNullOrEmpty())
-                    } ?: emptyList()
-                    _searchResults.value = RequestState.Success(filtered)
-                } catch (e: Exception) {
-                    if (e !is kotlinx.coroutines.CancellationException) {
-                        _searchResults.value = RequestState.Error(e.localizedMessage ?: "فشل البحث، حاول مرة أخرى")
-                    }
-                }
-            }
-        }
+    ) = search.performSearch(query, saveToHistory, preserveTab)
+
+
+    fun logActivity(action: String, title: String) {
+        android.util.Log.d("MovieViewModel", "Activity: $action - $title")
     }
 
     fun fetchHomeContent() {
