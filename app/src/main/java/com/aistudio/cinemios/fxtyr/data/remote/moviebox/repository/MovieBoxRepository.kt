@@ -48,7 +48,6 @@ class MovieBoxRepositoryImpl(
     )
     private val linkCache = ConcurrentHashMap<String, CachedDownloadLinks>()
     private val LINK_CACHE_TTL_MS = 15 * 60 * 1000L // 15 minutes TTL for in-memory links
-    @Volatile
     private val tag = "MovieBoxRepo"
 
     init {
