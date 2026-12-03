@@ -12,6 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -53,6 +54,7 @@ fun SettingsScreen(
     onNavigateToSubscription: () -> Unit = {},
     onNavigateToExplore: () -> Unit = {},
     onNavigateToMovieBoxHome: () -> Unit = {},
+    onNavigateToSavedImages: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val isArabicPosters by viewModel.isArabicPosters.collectAsState()
@@ -159,6 +161,13 @@ fun SettingsScreen(
                 title = "الترجمات المحملة",
                 subtitle = "عرض وإدارة ملفات الترجمة المحفوظة",
                 onClick = onNavigateToSubtitleDownloads
+            )
+            SettingsDivider()
+            SettingsRow(
+                icon = Icons.Outlined.Image,
+                title = "الصور المحفوظة",
+                subtitle = "بوسترات وأغلفة حفظتها من صفحات التفاصيل",
+                onClick = onNavigateToSavedImages
             )
         }
 

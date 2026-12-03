@@ -1,6 +1,10 @@
 package com.aistudio.cinemios.fxtyr.ui.components.detail
 
 import com.aistudio.cinemios.fxtyr.ui.theme.AppIcons
+import android.widget.Toast
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.animation.*
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -52,6 +56,8 @@ fun MovieDetailContent(
     onDownloadClick: (String, String, String, String) -> Unit,
     onNavigateToDetails: (Int, String) -> Unit = { _, _ -> }
 ) {
+    val clipboardManager = LocalClipboardManager.current
+    val context = LocalContext.current
     val backupUrl = "https://image.tmdb.org/t/p/w780${movie.backdropPath ?: movie.posterPath}"
 
     Column {
@@ -92,6 +98,13 @@ fun MovieDetailContent(
         ) {
             Text(
                 text = movie.title ?: "فيلم سينمائي",
+                modifier = Modifier.combinedClickable(
+                    onClick = {},
+                    onLongClick = {
+                        clipboardManager.setText(AnnotatedString(movie.title ?: ""))
+                        Toast.makeText(context, "تم نسخ الاسم", Toast.LENGTH_SHORT).show()
+                    }
+                ),
                 style = MaterialTheme.typography.displaySmall.copy(
                     fontWeight = FontWeight.Bold,
                     fontFamily = if (isLatinText(movie.title ?: "")) JetBrainsMonoFontFamily else null,

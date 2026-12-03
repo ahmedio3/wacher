@@ -13,9 +13,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         DownloadEntity::class,
         SubtitleDownloadEntity::class,
         EpisodeWatchStatusEntity::class,
-        SeasonMetaEntity::class
+        SeasonMetaEntity::class,
+        SavedImageEntity::class
     ],
-    version = 18,
+    version = 19,
     exportSchema = false
 )
 abstract class MovieDatabase : RoomDatabase() {
@@ -50,6 +51,21 @@ abstract class MovieDatabase : RoomDatabase() {
                 db.execSQL("DROP TABLE IF EXISTS `ai_messages`")
                 db.execSQL("DROP TABLE IF EXISTS `ai_conversations`")
                 db.execSQL("DROP TABLE IF EXISTS `saved_images`")
+            }
+        }
+
+        val MIGRATION_18_19 = object : Migration(18, 19) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `saved_images` (" +
+                        "`id` TEXT NOT NULL, " +
+                        "`title` TEXT NOT NULL, " +
+                        "`kind` TEXT NOT NULL, " +
+                        "`sourceUrl` TEXT NOT NULL, " +
+                        "`localFilePath` TEXT NOT NULL, " +
+                        "`savedAt` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`id`))"
+                )
             }
         }
 
@@ -107,7 +123,7 @@ abstract class MovieDatabase : RoomDatabase() {
                     "cinemios_database"
                 ).addMigrations(
                     MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16,
-                    MIGRATION_16_17, MIGRATION_17_18
+                    MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19
                 )
                     .fallbackToDestructiveMigrationOnDowngrade()
                     .build()

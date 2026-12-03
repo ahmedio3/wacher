@@ -441,6 +441,35 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                 )
             }
 
+            composable("saved-images") {
+                SavedImagesScreen(
+                    onBackClick = { navController.popBackStack() },
+                    onViewImage = { url, imgTitle, kind, localPath ->
+                        navController.navigate(
+                            "image_viewer?imageUrl=${Uri.encode(url)}&title=${Uri.encode(imgTitle)}&kind=$kind&localPath=${Uri.encode(localPath)}"
+                        )
+                    }
+                )
+            }
+
+            composable(
+                route = "image_viewer?imageUrl={imageUrl}&title={title}&kind={kind}&localPath={localPath}",
+                arguments = listOf(
+                    navArgument("imageUrl") { type = NavType.StringType; defaultValue = "" },
+                    navArgument("title") { type = NavType.StringType; defaultValue = "" },
+                    navArgument("kind") { type = NavType.StringType; defaultValue = "poster" },
+                    navArgument("localPath") { type = NavType.StringType; defaultValue = "" }
+                )
+            ) { entry ->
+                ImageViewerScreen(
+                    imageUrl = entry.arguments?.getString("imageUrl") ?: "",
+                    title = entry.arguments?.getString("title") ?: "",
+                    kind = entry.arguments?.getString("kind") ?: "poster",
+                    localPath = entry.arguments?.getString("localPath") ?: "",
+                    onBackClick = { navController.popBackStack() }
+                )
+            }
+
             composable("settings") {
                 SettingsScreen(
                     viewModel = movieViewModel,
@@ -448,7 +477,8 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                     onNavigateToSubtitleDownloads = { navController.navigate("subtitle-downloads") },
                     onNavigateToSubscription = { navController.navigate("subscription") },
                     onNavigateToExplore = { navController.navigate("explore") },
-                    onNavigateToMovieBoxHome = { navController.navigate("moviebox-home") }
+                    onNavigateToMovieBoxHome = { navController.navigate("moviebox-home") },
+                    onNavigateToSavedImages = { navController.navigate("saved-images") }
                 )
             }
 
@@ -500,6 +530,11 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                     mediaType = mediaType,
                     viewModel = movieViewModel,
                     onBackClick = { navController.popBackStack() },
+                    onViewImage = { url, imgTitle, kind ->
+                        navController.navigate(
+                            "image_viewer?imageUrl=${Uri.encode(url)}&title=${Uri.encode(imgTitle)}&kind=$kind"
+                        )
+                    },
                     onNavigateToPlayer = { id, title, localPath ->
                         val encodedId = Uri.encode(id)
                         val encodedTitle = Uri.encode(title)
@@ -563,6 +598,11 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                     posterParams = posterUrl,
                     viewModel = movieViewModel,
                     onBackClick = { navController.popBackStack() },
+                    onViewImage = { url, imgTitle, kind ->
+                        navController.navigate(
+                            "image_viewer?imageUrl=${Uri.encode(url)}&title=${Uri.encode(imgTitle)}&kind=$kind"
+                        )
+                    },
                     onPlayClick = { id, playTitle, season, episode ->
                         val routedId =
                             if (season > 0 && episode > 0) "$id-s$season-e$episode" else id

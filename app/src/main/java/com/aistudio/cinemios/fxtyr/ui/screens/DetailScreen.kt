@@ -65,6 +65,7 @@ fun DetailScreen(
     onBackClick: () -> Unit,
     onNavigateToPlayer: (String, String, String) -> Unit,
     onNavigateToDetails: (Int, String) -> Unit = { _, _ -> },
+    onViewImage: (String, String, String) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val scrollState = rememberScrollState()
@@ -187,6 +188,30 @@ fun DetailScreen(
 
     val shareTarget: PendingShare? = watchlistTarget?.let {
         PendingShare(title = it.title, id = it.id, mediaType = it.mediaType)
+    }
+
+    // Original-quality poster/backdrop for the header three-dots image menu.
+    var showPosterMenu by remember { mutableStateOf(false) }
+    val detailImageUrls: Pair<String, String>? = remember(
+        mediaType,
+        movieDetailsMap[mediaId],
+        tvDetailsMap[mediaId]
+    ) {
+        if (mediaType == "movie") {
+            val movie = (movieDetailsMap[mediaId] as? RequestState.Success)?.data
+            val poster = movie?.posterPath?.takeIf { it.isNotBlank() }
+                ?.let { "https://image.tmdb.org/t/p/original$it" }
+            val backdrop = movie?.backdropPath?.takeIf { it.isNotBlank() }
+                ?.let { "https://image.tmdb.org/t/p/original$it" }
+            if (poster != null) poster to (backdrop ?: poster) else null
+        } else {
+            val tv = (tvDetailsMap[mediaId] as? RequestState.Success)?.data
+            val poster = tv?.posterPath?.takeIf { it.isNotBlank() }
+                ?.let { "https://image.tmdb.org/t/p/original$it" }
+            val backdrop = tv?.backdropPath?.takeIf { it.isNotBlank() }
+                ?.let { "https://image.tmdb.org/t/p/original$it" }
+            if (poster != null) poster to (backdrop ?: poster) else null
+        }
     }
 
     val favoriteFlow = remember(mediaId) { viewModel.isItemInWatchlist(mediaId.toString()) }
@@ -316,6 +341,26 @@ fun DetailScreen(
                                 }
                             }
                         )
+                        if (detailImageUrls != null) {
+                            Box {
+                                DetailCapsuleAction(
+                                    icon = Icons.Default.MoreVert,
+                                    contentDescription = "خيارات الصور",
+                                    tint = MaterialTheme.colorScheme.onBackground,
+                                    onClick = { showPosterMenu = true }
+                                )
+                                PosterActionsMenu(
+                                    expanded = showPosterMenu,
+                                    onDismiss = { showPosterMenu = false },
+                                    onViewPoster = {
+                                        onViewImage(detailImageUrls.first, watchlistTarget?.title ?: "", "poster")
+                                    },
+                                    onViewBackdrop = {
+                                        onViewImage(detailImageUrls.second, watchlistTarget?.title ?: "", "backdrop")
+                                    }
+                                )
+                            }
+                        }
                     }
                 }
                 Column(
@@ -568,34 +613,6 @@ fun DetailScreen(
                 }
             )
         }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun DetailCapsuleAction(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    contentDescription: String,
-    tint: Color,
-    onClick: () -> Unit,
-    onLongClick: (() -> Unit)? = null
-) {
-    Box(
-        modifier = Modifier
-            .size(40.dp)
-            .clip(CircleShape)
-            .combinedClickable(
-                onClick = onClick,
-                onLongClick = onLongClick
-            ),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = tint,
-            modifier = Modifier.size(20.dp)
-        )
     }
 }
 

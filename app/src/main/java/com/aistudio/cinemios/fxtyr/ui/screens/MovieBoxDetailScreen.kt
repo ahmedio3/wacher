@@ -21,8 +21,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
@@ -59,9 +61,11 @@ fun MovieBoxDetailScreen(
     viewModel: MovieViewModel,
     onBackClick: () -> Unit,
     onPlayClick: (String, String, Int, Int) -> Unit,
-    onNavigateToMovieBoxDetails: (String, String, String, String) -> Unit = { _, _, _, _ -> }
+    onNavigateToMovieBoxDetails: (String, String, String, String) -> Unit = { _, _, _, _ -> },
+    onViewImage: (String, String, String) -> Unit = { _, _, _ -> }
 ) {
     val appContext = LocalContext.current.applicationContext as android.app.Application
+    val clipboardManager = LocalClipboardManager.current
     val movieBoxViewModel: MovieBoxViewModel = viewModel(factory = ViewModelFactory(appContext))
 
     val decodedTitle = remember(titleParams) { titleParams.replace("+", " ") }
@@ -92,6 +96,7 @@ fun MovieBoxDetailScreen(
     val scrollState = rememberScrollState()
 
     var showMovieBoxSheet by remember { mutableStateOf(false) }
+    var showPosterMenu by remember { mutableStateOf(false) }
     var pendingDownloadSeason by remember { mutableIntStateOf(0) }
     var pendingDownloadEpisode by remember { mutableIntStateOf(0) }
 
@@ -148,15 +153,13 @@ fun MovieBoxDetailScreen(
                     .fillMaxSize()
                     .background(MaterialTheme.colorScheme.background)
             ) {
-                Row(
+                // Floating back button — same placement and border as the TMDB detail header.
+                Box(
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .fillMaxWidth()
                         .zIndex(1f)
                         .statusBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
                 ) {
                     IconButton(
                         onClick = onBackClick,
@@ -164,6 +167,11 @@ fun MovieBoxDetailScreen(
                             .size(40.dp)
                             .clip(CircleShape)
                             .background(MaterialTheme.colorScheme.surface)
+                            .border(
+                                width = 1.dp,
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                                shape = CircleShape
+                            )
                     ) {
                         Icon(
                             imageVector = IosIcons.ChevronRight,
@@ -171,25 +179,65 @@ fun MovieBoxDetailScreen(
                             tint = MaterialTheme.colorScheme.onBackground
                         )
                     }
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(MaterialTheme.colorScheme.surface)
-                                .padding(horizontal = 16.dp, vertical = 8.dp)
-                        ) {
-                            Text(
-                                text = displayTitle,
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = if (isLatinText(displayTitle)) JetBrainsMonoFontFamily else null,
-                                    textDirection = if (isLatinText(displayTitle)) TextDirection.Ltr else TextDirection.Rtl
-                                ),
-                                color = MaterialTheme.colorScheme.onBackground,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                }
+
+                // Floating action capsule top-left (like TMDB): watchlist + three-dots image menu.
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .zIndex(1f)
+                        .statusBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                        .height(40.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(MaterialTheme.colorScheme.surface)
+                        .border(
+                            width = 1.dp,
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                            shape = RoundedCornerShape(50)
+                        )
+                        .padding(horizontal = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    DetailCapsuleAction(
+                        icon = if (isFavorited) IosIcons.BookmarkFilled else IosIcons.Bookmark,
+                        contentDescription = "قائمة المشاهدة",
+                        tint = if (isFavorited) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground,
+                        onClick = {
+                            viewModel.toggleWatchlist(
+                                id = mbWatchlistId,
+                                title = displayTitle,
+                                posterPath = displayPoster,
+                                mediaType = if (isTv) "tv" else "movie",
+                                rating = itemDetail?.rating ?: 0.0
                             )
                         }
+                    )
+                    Box {
+                        DetailCapsuleAction(
+                            icon = Icons.Default.MoreVert,
+                            contentDescription = "خيارات الصور",
+                            tint = MaterialTheme.colorScheme.onBackground,
+                            onClick = { showPosterMenu = true }
+                        )
+                        PosterActionsMenu(
+                            expanded = showPosterMenu,
+                            onDismiss = { showPosterMenu = false },
+                            onViewPoster = {
+                                if (displayPoster.isNotBlank()) {
+                                    onViewImage(com.aistudio.cinemios.fxtyr.utils.fullQualityImageUrl(displayPoster), displayTitle, "poster")
+                                } else {
+                                    Toast.makeText(appContext, "لا توجد صورة متاحة", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            onViewBackdrop = {
+                                if (displayPoster.isNotBlank()) {
+                                    onViewImage(com.aistudio.cinemios.fxtyr.utils.fullQualityImageUrl(displayPoster), displayTitle, "backdrop")
+                                } else {
+                                    Toast.makeText(appContext, "لا توجد صورة متاحة", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        )
                     }
                 }
 
@@ -248,6 +296,13 @@ fun MovieBoxDetailScreen(
                         ) {
                             Text(
                                 text = displayTitle,
+                                modifier = Modifier.combinedClickable(
+                                    onClick = {},
+                                    onLongClick = {
+                                        clipboardManager.setText(AnnotatedString(displayTitle))
+                                        Toast.makeText(appContext, "تم نسخ الاسم", Toast.LENGTH_SHORT).show()
+                                    }
+                                ),
                                 style = MaterialTheme.typography.displaySmall.copy(
                                     fontWeight = FontWeight.Bold,
                                     fontFamily = if (isLatinText(displayTitle)) JetBrainsMonoFontFamily else null,

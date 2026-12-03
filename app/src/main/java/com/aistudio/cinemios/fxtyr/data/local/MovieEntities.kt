@@ -179,3 +179,13 @@ data class ContinueWatchingItem(
     val updatedAt: Long = 0L,
     val localFilePath: String = ""
 )
+
+@Entity(tableName = "saved_images")
+data class SavedImageEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val kind: String,                    // "poster" or "backdrop"
+    val sourceUrl: String,
+    val localFilePath: String,
+    val savedAt: Long = System.currentTimeMillis()
+)

@@ -121,5 +121,15 @@ interface MovieDao {
     @Query("SELECT * FROM season_meta WHERE tmdbId = :id")
     suspend fun getSeasonMeta(id: Int): List<SeasonMetaEntity>
 
+    // ---- Saved images (posters/backdrops from detail pages) ----
+    @Query("SELECT * FROM saved_images ORDER BY savedAt DESC")
+    fun getSavedImages(): Flow<List<SavedImageEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSavedImage(item: SavedImageEntity)
+
+    @Query("DELETE FROM saved_images WHERE id = :id")
+    suspend fun deleteSavedImageById(id: String)
+
 }
 

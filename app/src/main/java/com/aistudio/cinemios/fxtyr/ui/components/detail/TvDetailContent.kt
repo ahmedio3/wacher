@@ -1,6 +1,10 @@
 package com.aistudio.cinemios.fxtyr.ui.components.detail
 
+import android.widget.Toast
 import androidx.compose.animation.*
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
@@ -58,6 +62,8 @@ fun TvDetailContent(
     onSubtitleDownloadClick: (String, String, String, Int, Int) -> Unit = { _, _, _, _, _ -> },
     onNavigateToDetails: (Int, String) -> Unit = { _, _ -> }
 ) {
+    val clipboardManager = LocalClipboardManager.current
+    val context = LocalContext.current
     val backupUrl = "https://image.tmdb.org/t/p/w780${tv.backdropPath ?: tv.posterPath}"
 
     // Season switcher selector states
@@ -105,6 +111,13 @@ fun TvDetailContent(
         ) {
             Text(
                 text = tv.name ?: "مسلسل درامي",
+                modifier = Modifier.combinedClickable(
+                    onClick = {},
+                    onLongClick = {
+                        clipboardManager.setText(AnnotatedString(tv.name ?: ""))
+                        Toast.makeText(context, "تم نسخ الاسم", Toast.LENGTH_SHORT).show()
+                    }
+                ),
                 style = MaterialTheme.typography.displaySmall.copy(
                     fontWeight = FontWeight.Bold,
                     fontFamily = if (isLatinText(tv.name ?: "")) JetBrainsMonoFontFamily else null,
