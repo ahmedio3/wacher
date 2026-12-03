@@ -60,6 +60,7 @@ fun TvDetailContent(
     onDownloadEpisode: (String, String, String, String, String, Int, Int) -> Unit,
     onDownloadFullSeries: () -> Unit = {},
     onSubtitleDownloadClick: (String, String, String, Int, Int) -> Unit = { _, _, _, _, _ -> },
+    onViewEpisodeStill: (String, String) -> Unit = { _, _ -> },
     onNavigateToDetails: (Int, String) -> Unit = { _, _ -> }
 ) {
     val clipboardManager = LocalClipboardManager.current
@@ -327,6 +328,14 @@ fun TvDetailContent(
                                             selectedSeasonNumber,
                                             episode.episodeNumber
                                         )
+                                    },
+                                    onViewStill = {
+                                        episode.stillPath?.takeIf { it.isNotBlank() }?.let { still ->
+                                            onViewEpisodeStill(
+                                                "https://image.tmdb.org/t/p/original$still",
+                                                "${tv.name ?: ""} - الموسم $selectedSeasonNumber الحلقة ${episode.episodeNumber}"
+                                            )
+                                        }
                                     }
                                 )
                             }

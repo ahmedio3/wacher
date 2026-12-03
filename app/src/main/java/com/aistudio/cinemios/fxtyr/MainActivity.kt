@@ -164,6 +164,7 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
 
     val isDetailRoute = currentRoute?.startsWith("detail") == true ||
                         currentRoute?.startsWith("mb_details") == true ||
+                        currentRoute?.startsWith("image_viewer") == true ||
                         currentRoute?.startsWith("player") == true ||
                         currentRoute?.startsWith("offline_player") == true
 

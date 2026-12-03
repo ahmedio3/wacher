@@ -1,13 +1,16 @@
 package com.aistudio.cinemios.fxtyr.ui.screens
 
 import android.widget.Toast
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -26,6 +29,8 @@ import coil.compose.AsyncImage
 import com.aistudio.cinemios.fxtyr.data.local.MovieDatabase
 import com.aistudio.cinemios.fxtyr.data.local.SavedImageEntity
 import com.aistudio.cinemios.fxtyr.ui.components.IosIcons
+import com.aistudio.cinemios.fxtyr.ui.components.detail.AppActionsMenu
+import com.aistudio.cinemios.fxtyr.ui.components.detail.AppMenuAction
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -127,18 +132,24 @@ fun SavedImagesScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SavedImageCard(
     item: SavedImageEntity,
     onClick: () -> Unit,
     onDelete: () -> Unit
 ) {
+    // Long-press opens the shared menu with the delete action (no overlay button).
+    var showMenu by remember { mutableStateOf(false) }
     Box(
         modifier = Modifier
             .aspectRatio(2f / 3f)
             .clip(RoundedCornerShape(12.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
-            .clickable(onClick = onClick)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = { showMenu = true }
+            )
     ) {
         AsyncImage(
             model = File(item.localFilePath),
@@ -146,21 +157,12 @@ private fun SavedImageCard(
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize()
         )
-        IconButton(
-            onClick = onDelete,
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(6.dp)
-                .size(26.dp)
-                .clip(CircleShape)
-                .background(Color.Black.copy(alpha = 0.55f))
-        ) {
-            Icon(
-                imageVector = IosIcons.Close,
-                contentDescription = "حذف",
-                tint = Color.White,
-                modifier = Modifier.size(13.dp)
+        AppActionsMenu(
+            expanded = showMenu,
+            onDismiss = { showMenu = false },
+            actions = listOf(
+                AppMenuAction("حذف الصورة", Icons.Outlined.Delete, onDelete)
             )
-        }
+        )
     }
 }

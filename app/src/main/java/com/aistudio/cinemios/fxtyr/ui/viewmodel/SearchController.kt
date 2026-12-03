@@ -194,23 +194,48 @@ class SearchController(
             _searchV2Groups.value = emptyList()
             if (_isMovieBoxSearchMode.value) {
                 try {
-                    val response = movieBoxRepository.searchV2(
-                        query = q,
-                        tab = _selectedSearchTab.value
-                    )
-                    if (response.isSuccess) {
-                        val data = response.getOrNull()
-                        if (data != null && data.tabs.isNotEmpty()) {
-                            _searchV2Tabs.value = data.tabs
-                        }
-                        _searchV2Groups.value = data?.groups ?: emptyList()
-                        _movieBoxSearchResults.value =
-                            RequestState.Success(data?.results ?: emptyList())
-                    } else {
+                    if (_selectedSearchTab.value == "all") {
+                        // The classic /search endpoint ranks the real titles first.
+                        // search_v2's "all" tab returns only a few "main" hits and
+                        // pads the rest with unrelated video groups, which made
+                        // searches like "game of thrones" look broken.
+                        val response = movieBoxRepository.search(q, limit = 15)
                         _searchV2Groups.value = emptyList()
-                        _movieBoxSearchResults.value = RequestState.Error(
-                            response.exceptionOrNull()?.message ?: "Unknown error"
+                        if (response.isSuccess) {
+                            _movieBoxSearchResults.value =
+                                RequestState.Success(response.getOrNull().orEmpty())
+                        } else {
+                            _movieBoxSearchResults.value = RequestState.Error(
+                                response.exceptionOrNull()?.message ?: "Unknown error"
+                            )
+                        }
+                        // The tab row comes from search_v2; fetch it once (it is static).
+                        if (_searchV2Tabs.value.isEmpty()) {
+                            movieBoxRepository.searchV2(q).onSuccess { data ->
+                                if (data.tabs.isNotEmpty()) {
+                                    _searchV2Tabs.value = data.tabs
+                                }
+                            }
+                        }
+                    } else {
+                        val response = movieBoxRepository.searchV2(
+                            query = q,
+                            tab = _selectedSearchTab.value
                         )
+                        if (response.isSuccess) {
+                            val data = response.getOrNull()
+                            if (data != null && data.tabs.isNotEmpty()) {
+                                _searchV2Tabs.value = data.tabs
+                            }
+                            _searchV2Groups.value = data?.groups ?: emptyList()
+                            _movieBoxSearchResults.value =
+                                RequestState.Success(data?.results ?: emptyList())
+                        } else {
+                            _searchV2Groups.value = emptyList()
+                            _movieBoxSearchResults.value = RequestState.Error(
+                                response.exceptionOrNull()?.message ?: "Unknown error"
+                            )
+                        }
                     }
                 } catch (e: Exception) {
                     if (e !is kotlinx.coroutines.CancellationException) {

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -35,8 +36,11 @@ fun EpisodeRowCard(
     episode: TmdbEpisode,
     onPlay: () -> Unit,
     onDownload: () -> Unit,
-    onDownloadSubtitle: () -> Unit = {}
+    onDownloadSubtitle: () -> Unit = {},
+    onViewStill: () -> Unit = {}
 ) {
+    // Long-press opens the shared menu (episode subtitles / view episode poster).
+    var showEpisodeMenu by remember { mutableStateOf(false) }
     val backdropUrl = "https://image.tmdb.org/t/p/w300${episode.stillPath}"
 
     // Custom press effect (replaces default ripple) — subtle scale + alpha on touch-down
@@ -45,6 +49,7 @@ fun EpisodeRowCard(
     val pressAlpha by animateFloatAsState(if (pressed) 0.91f else 1f, animationSpec = tween(150))
     val pressScale by animateFloatAsState(if (pressed) 0.92f else 1f, animationSpec = tween(150))
 
+    Box {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -54,7 +59,7 @@ fun EpisodeRowCard(
                 interactionSource = interactionSource,
                 indication = null,
                 onClick = onPlay,
-                onLongClick = onDownloadSubtitle
+                onLongClick = { showEpisodeMenu = true }
             )
             .padding(vertical = 6.dp, horizontal = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -127,5 +132,15 @@ fun EpisodeRowCard(
                 modifier = Modifier.size(18.dp)
             )
         }
+    }
+
+    AppActionsMenu(
+        expanded = showEpisodeMenu,
+        onDismiss = { showEpisodeMenu = false },
+        actions = listOf(
+            AppMenuAction("ترجمات الحلقة", IosIcons.ClosedCaptions, onDownloadSubtitle),
+            AppMenuAction("عرض بوستر الحلقة", Icons.Outlined.Image, onViewStill)
+        )
+    )
     }
 }

@@ -55,16 +55,22 @@ fun DetailCapsuleAction(
     }
 }
 
+/** One action row inside [AppActionsMenu]. */
+data class AppMenuAction(
+    val text: String,
+    val icon: ImageVector,
+    val onClick: () -> Unit
+)
+
 /**
- * Shared three-dots menu on detail headers: full-screen poster/backdrop viewing.
- * Flat list of DropdownMenuItems so new actions can be appended later.
+ * The shared dropdown menu used across the app. Flat list of actions so new
+ * items can be appended wherever it is reused.
  */
 @Composable
-fun PosterActionsMenu(
+fun AppActionsMenu(
     expanded: Boolean,
     onDismiss: () -> Unit,
-    onViewPoster: () -> Unit,
-    onViewBackdrop: () -> Unit
+    actions: List<AppMenuAction>
 ) {
     DropdownMenu(
         expanded = expanded,
@@ -75,27 +81,36 @@ fun PosterActionsMenu(
         shadowElevation = 8.dp,
         tonalElevation = 0.dp
     ) {
-        DropdownMenuItem(
-            text = { Text("عرض البوستر") },
-            onClick = { onDismiss(); onViewPoster() },
-            leadingIcon = {
-                Icon(
-                    Icons.Outlined.Image,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-        )
-        DropdownMenuItem(
-            text = { Text("عرض الغلاف") },
-            onClick = { onDismiss(); onViewBackdrop() },
-            leadingIcon = {
-                Icon(
-                    Icons.Outlined.Landscape,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-        )
+        actions.forEach { action ->
+            DropdownMenuItem(
+                text = { Text(action.text) },
+                onClick = { onDismiss(); action.onClick() },
+                leadingIcon = {
+                    Icon(
+                        action.icon,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            )
+        }
     }
+}
+
+/** Detail-header three-dots menu: full-screen poster/backdrop viewing. */
+@Composable
+fun PosterActionsMenu(
+    expanded: Boolean,
+    onDismiss: () -> Unit,
+    onViewPoster: () -> Unit,
+    onViewBackdrop: () -> Unit
+) {
+    AppActionsMenu(
+        expanded = expanded,
+        onDismiss = onDismiss,
+        actions = listOf(
+            AppMenuAction("عرض البوستر", Icons.Outlined.Image, onViewPoster),
+            AppMenuAction("عرض الغلاف", Icons.Outlined.Landscape, onViewBackdrop)
+        )
+    )
 }

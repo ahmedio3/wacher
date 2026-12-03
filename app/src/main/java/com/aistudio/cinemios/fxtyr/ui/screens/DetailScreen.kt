@@ -424,6 +424,9 @@ fun DetailScreen(
                                     val tvRecommendationsList = if (tvRecState is RequestState.Success) tvRecState.data else emptyList()
 
                                     TvDetailContent(
+                                        onViewEpisodeStill = { url, epTitle ->
+                                            onViewImage(url, epTitle, "backdrop")
+                                        },
                                         tv = tv,
                                         certification = tvCertification,
                                         similarShows = tvSimilarList,
