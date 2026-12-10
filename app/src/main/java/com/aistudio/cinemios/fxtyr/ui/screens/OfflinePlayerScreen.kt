@@ -142,18 +142,13 @@ fun OfflinePlayerScreen(
         }
     }
 
-    // Dynamic Orientation & Insets based on isPortrait
+    // Dynamic orientation based on isPortrait (system bars are handled below)
     LaunchedEffect(isPortrait) {
         activity?.let { act ->
-            val window = act.window
-            val insetsController = WindowCompat.getInsetsController(window, window.decorView)
-            if (isPortrait) {
-                act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT
-                insetsController.show(WindowInsetsCompat.Type.systemBars())
+            act.requestedOrientation = if (isPortrait) {
+                ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT
             } else {
-                act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                insetsController.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                insetsController.hide(WindowInsetsCompat.Type.systemBars())
+                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
             }
         }
     }
@@ -181,6 +176,10 @@ fun OfflinePlayerScreen(
     val prefs = context.getSharedPreferences("player_prefs", android.content.Context.MODE_PRIVATE)
 
     var showControls by remember { mutableStateOf(true) }
+    // Where the subtitle now playing came from (source, its name, manual or automatic).
+    var subtitleProvenance by remember { mutableStateOf<SubtitleProvenance?>(null) }
+    // Landscape quality menu lives here so the system-bar effect can watch it.
+    var landscapeQualityMenuExpanded by remember { mutableStateOf(false) }
     var isPlaying by remember { mutableStateOf(true) }
     var isBuffering by remember { mutableStateOf(false) }
     var currentPosition by remember { mutableLongStateOf(0L) }
@@ -427,6 +426,11 @@ fun OfflinePlayerScreen(
         }
     }
 
+    // Compact "where did this subtitle come from" line for the status row
+    val subtitleSourceText = remember(subtitleProvenance, parsedSubtitles) {
+        if (parsedSubtitles.isEmpty()) null else subtitleProvenance?.displayLine() ?: "المصدر غير معروف"
+    }
+
     // Update active subtitle
     LaunchedEffect(currentPosition, subtitleTimeOffsetMs, parsedSubtitles) {
         // Positive offset means "تأخير": show each line later in the video.
@@ -444,10 +448,24 @@ fun OfflinePlayerScreen(
     }
 
     // Auto-hide controls
-    LaunchedEffect(showControls, isPlaying, showEpisodesDrawer, showSubtitleDrawer, isDraggingSlider) {
-        if (showControls && isPlaying && !showEpisodesDrawer && !showSubtitleDrawer && !isDraggingSlider) {
+    LaunchedEffect(showControls, isPlaying, showEpisodesDrawer, showSubtitleDrawer, isDraggingSlider, landscapeQualityMenuExpanded) {
+        if (showControls && isPlaying && !showEpisodesDrawer && !showSubtitleDrawer && !isDraggingSlider && !landscapeQualityMenuExpanded) {
             delay(4000)
             showControls = false
+        }
+    }
+
+    // The system status bar follows the controls overlay. Re-applied on every popup
+    // (quality menu, drawers) so a menu can never leave the bar stuck on screen.
+    LaunchedEffect(isPortrait, showControls, showEpisodesDrawer, showSubtitleDrawer, landscapeQualityMenuExpanded, isSpeedUp) {
+        val act = activity ?: return@LaunchedEffect
+        val controller = WindowInsetsControllerCompat(act.window, act.window.decorView)
+        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        val barsWanted = isPortrait || showControls || showEpisodesDrawer || showSubtitleDrawer || landscapeQualityMenuExpanded || isSpeedUp
+        if (barsWanted) {
+            controller.show(WindowInsetsCompat.Type.systemBars())
+        } else {
+            controller.hide(WindowInsetsCompat.Type.systemBars())
         }
     }
 
@@ -607,6 +625,17 @@ fun OfflinePlayerScreen(
                 } else {
                     emptyList()
                 }
+                subtitleProvenance = if (resolvedSubtitle != null) {
+                    activeSubtitleRow?.let { row ->
+                        SubtitleProvenance(
+                            source = row.source.ifBlank { "ترجمة محمّلة" },
+                            name = row.fileName.ifBlank { row.releaseName },
+                            automatic = true
+                        )
+                    } ?: SubtitleProvenance(source = "ملف محمّل", name = resolvedSubtitle.name, automatic = true)
+                } else {
+                    null
+                }
 
                 exoPlayer.setMediaItem(mediaItemBuilder.build())
                 val lastPos = prefs.getLong("pos_$activeId", 0L)
@@ -627,6 +656,11 @@ fun OfflinePlayerScreen(
                         )
                         if (subFile != null) {
                             parsedSubtitles = SubtitleParser.parseBlock(subFile)
+                            subtitleProvenance = SubtitleProvenance(
+                                source = "MovieBox",
+                                name = subFile.name,
+                                automatic = true
+                            )
                             withContext(Dispatchers.Main) {
                                 Toast.makeText(context, "✓ تم تحميل الترجمة العربية", Toast.LENGTH_SHORT).show()
                             }
@@ -693,6 +727,17 @@ fun OfflinePlayerScreen(
                     } else {
                         emptyList()
                     }
+                    subtitleProvenance = if (resolvedStreamSubtitle != null) {
+                        activeSubtitleRow?.let { row ->
+                            SubtitleProvenance(
+                                source = row.source.ifBlank { "ترجمة محمّلة" },
+                                name = row.fileName.ifBlank { row.releaseName },
+                                automatic = true
+                            )
+                        } ?: SubtitleProvenance(source = "ملف محمّل", name = resolvedStreamSubtitle.name, automatic = true)
+                    } else {
+                        null
+                    }
 
                     if (parsedSubtitles.isEmpty()) {
                         launch(Dispatchers.IO) {
@@ -740,6 +785,11 @@ fun OfflinePlayerScreen(
                                     )
                                 }
                                 parsedSubtitles = SubtitleParser.parseBlock(downloadedSubFile)
+                                subtitleProvenance = SubtitleProvenance(
+                                    source = "MovieBox",
+                                    name = downloadedSubFile.name,
+                                    automatic = true
+                                )
                                 withContext(Dispatchers.Main) {
                                     Toast.makeText(context, "✓ تم تحميل الترجمة العربية تلقائياً", Toast.LENGTH_SHORT).show()
                                 }
@@ -1471,8 +1521,13 @@ fun OfflinePlayerScreen(
                             modifier = Modifier.weight(1f),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
-                                Icon(IosIcons.ChevronRight, contentDescription = "رجوع", tint = Color.White)
+                            // In landscape this returns to portrait; it never leaves the episode.
+                            IconButton(onClick = { isPortrait = true }, modifier = Modifier.size(40.dp)) {
+                                Icon(
+                                    imageVector = Icons.Default.ScreenRotation,
+                                    contentDescription = "الوضع الرأسي",
+                                    tint = Color.White
+                                )
                             }
                             Spacer(modifier = Modifier.width(8.dp))
                             if (isTv) {
@@ -1575,7 +1630,7 @@ fun OfflinePlayerScreen(
 
                             // Quality Selector in Landscape (for online streams)
                             if (availableVideoFiles.isNotEmpty()) {
-                                var landscapeQualityMenuExpanded by remember { mutableStateOf(false) }
+                                Spacer(modifier = Modifier.width(12.dp))
                                 Box {
                                     IconButton(
                                         onClick = { landscapeQualityMenuExpanded = true },
@@ -1897,7 +1952,7 @@ fun OfflinePlayerScreen(
                                 modifier = Modifier.size(36.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.CropPortrait,
+                                    imageVector = Icons.Default.StayCurrentPortrait,
                                     contentDescription = "الوضع الرأسي",
                                     tint = Color.White,
                                     modifier = Modifier.size(26.dp)
@@ -1935,6 +1990,7 @@ fun OfflinePlayerScreen(
                 },
                 parsedSubtitles = parsedSubtitles,
                 subtitleStatusText = subtitleStatusText,
+                subtitleSourceText = subtitleSourceText,
                 subtitleTimeOffsetMs = subtitleTimeOffsetMs,
                 onSubtitleTimeOffsetChange = { offset -> subtitleTimeOffsetMs = offset },
                 subtitleSize = subtitleSize,
@@ -2067,8 +2123,18 @@ fun OfflinePlayerScreen(
                                                 text = subtitleStatusText,
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.padding(bottom = 8.dp)
+                                                modifier = Modifier.padding(bottom = 2.dp)
                                             )
+                                            if (!subtitleSourceText.isNullOrBlank()) {
+                                                Text(
+                                                    text = subtitleSourceText,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.padding(bottom = 8.dp)
+                                                )
+                                            }
 
                                             // Controls for offset (only when subtitles loaded)
                                             if (parsedSubtitles.isNotEmpty()) {
@@ -2272,6 +2338,11 @@ fun OfflinePlayerScreen(
                                             onNavigateBack = { subtitlePage = 0 },
                                             onSubtitleLoaded = { file, language, langCode, source, name, matchedEpisode, batchId ->
                                                 parsedSubtitles = SubtitleParser.parseBlock(file)
+                                                subtitleProvenance = SubtitleProvenance(
+                                                    source = source.ifBlank { "ترجمة محمّلة" },
+                                                    name = name.ifBlank { file.name },
+                                                    automatic = false
+                                                )
                                                 viewModel.saveSubtitleDownload(
                                                     tmdbId = parentTmdbId,
                                                     title = activeTitle,
@@ -2328,6 +2399,11 @@ fun OfflinePlayerScreen(
                                                 if (file.exists()) {
                                                     viewModel.selectSubtitleDownload(item.id)
                                                     parsedSubtitles = SubtitleParser.parseBlock(file)
+                                                    subtitleProvenance = SubtitleProvenance(
+                                                        source = "ترجمة محمّلة",
+                                                        name = file.name,
+                                                        automatic = false
+                                                    )
                                                     showSubtitleDrawer = false
                                                     subtitlePage = 0
                                                     Toast.makeText(context, "تم تفعيل ترجمة ${item.language}", Toast.LENGTH_SHORT).show()
@@ -2400,6 +2476,11 @@ fun OfflinePlayerScreen(
                                                             if (file.exists()) {
                                                                 viewModel.selectSubtitleDownload(item.id)
                                                                 parsedSubtitles = SubtitleParser.parseBlock(file)
+                                                                subtitleProvenance = SubtitleProvenance(
+                                                                    source = "ترجمة محمّلة",
+                                                                    name = file.name,
+                                                                    automatic = false
+                                                                )
                                                                 showSubtitleDrawer = false
                                                                 subtitlePage = 0
                                                             }
@@ -2572,6 +2653,11 @@ fun OfflinePlayerScreen(
                                                                                     tempFile.outputStream().use { output -> input.copyTo(output) }
                                                                                 }
                                                                                 parsedSubtitles = SubtitleParser.parseBlock(tempFile)
+                                                                                subtitleProvenance = SubtitleProvenance(
+                                                                                    source = "من الجهاز",
+                                                                                    name = originalName,
+                                                                                    automatic = false
+                                                                                )
                                                                                 if (parsedSubtitles.isNotEmpty()) {
                                                                                     showSubtitleDrawer = false
                                                                                     subtitlePage = 0
@@ -2784,6 +2870,22 @@ fun OfflinePlayerScreen(
             onDismiss = { showOverrideSheet = false }
         )
     }
+
+/** Where the subtitle in use came from, shown as a small line under the status row. */
+data class SubtitleProvenance(
+    val source: String,
+    val name: String = "",
+    val automatic: Boolean = true
+)
+
+fun SubtitleProvenance.displayLine(): String = buildString {
+    append(source)
+    append(if (automatic) " · تلقائي" else " · اختيارك")
+    if (name.isNotBlank()) {
+        append(" · ")
+        append(if (name.length > 36) name.take(36) + "…" else name)
+    }
+}
 
 private fun formatTimeRange(millis: Long): String {
     val totalSeconds = millis / 1000

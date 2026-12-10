@@ -64,6 +64,7 @@ fun PortraitPlayerBottomContent(
     // Subtitles
     parsedSubtitles: List<SubtitleLine>,
     subtitleStatusText: String,
+    subtitleSourceText: String? = null,
     subtitleTimeOffsetMs: Long,
     onSubtitleTimeOffsetChange: (Long) -> Unit,
     subtitleSize: Float,
@@ -610,6 +611,16 @@ fun PortraitPlayerBottomContent(
                             fontSize = 12.sp,
                             color = if (parsedSubtitles.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f)
                         )
+                        if (parsedSubtitles.isNotEmpty() && !subtitleSourceText.isNullOrBlank()) {
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = subtitleSourceText,
+                                fontSize = 10.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f)
+                            )
+                        }
                     }
 
                     if (parsedSubtitles.isNotEmpty()) {
