@@ -26,7 +26,9 @@ object ShareLinks {
     fun webUrl(mediaType: String, id: String, title: String = ""): String {
         val base = "https://$HOST/show/$mediaType/$id"
         if (title.isBlank()) return base
-        val encoded = java.net.URLEncoder.encode(title, "UTF-8")
+        // Uri.encode percent-encodes spaces as %20, so the page decodes the same
+        // way whether it uses URLSearchParams or decodeURIComponent.
+        val encoded = android.net.Uri.encode(title)
         return "$base?t=$encoded"
     }
 
