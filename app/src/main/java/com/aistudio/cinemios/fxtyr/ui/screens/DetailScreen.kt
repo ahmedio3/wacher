@@ -368,31 +368,34 @@ fun DetailScreen(
                                 onClick = { showOverrideInfo = true }
                             )
                         }
-                        if (detailImageUrls != null) {
-                            Box {
-                                DetailCapsuleAction(
-                                    icon = Icons.Default.MoreVert,
-                                    contentDescription = "خيارات الصور",
-                                    tint = MaterialTheme.colorScheme.onBackground,
-                                    onClick = { showPosterMenu = true }
+                        Box {
+                            DetailCapsuleAction(
+                                icon = Icons.Default.MoreVert,
+                                contentDescription = "خيارات",
+                                tint = MaterialTheme.colorScheme.onBackground,
+                                onClick = { showPosterMenu = true }
+                            )
+                            PosterActionsMenu(
+                                expanded = showPosterMenu,
+                                onDismiss = { showPosterMenu = false },
+                                onViewPoster = {
+                                    detailImageUrls?.let {
+                                        onViewImage(it.first, watchlistTarget?.title ?: "", "poster")
+                                    }
+                                },
+                                onViewBackdrop = {
+                                    detailImageUrls?.let {
+                                        onViewImage(it.second, watchlistTarget?.title ?: "", "backdrop")
+                                    }
+                                },
+                                showImageActions = detailImageUrls != null,
+                                extraActions = listOf(
+                                    AppMenuAction("تخصيص النتيجة", Icons.Outlined.SyncAlt) {
+                                        overrideSheetMessage = null
+                                        showOverrideSheet = true
+                                    }
                                 )
-                                PosterActionsMenu(
-                                    expanded = showPosterMenu,
-                                    onDismiss = { showPosterMenu = false },
-                                    onViewPoster = {
-                                        onViewImage(detailImageUrls.first, watchlistTarget?.title ?: "", "poster")
-                                    },
-                                    onViewBackdrop = {
-                                        onViewImage(detailImageUrls.second, watchlistTarget?.title ?: "", "backdrop")
-                                    },
-                                    extraActions = listOf(
-                                        AppMenuAction("تخصيص النتيجة", Icons.Outlined.SyncAlt) {
-                                            overrideSheetMessage = null
-                                            showOverrideSheet = true
-                                        }
-                                    )
-                                )
-                            }
+                            )
                         }
                     }
                 }

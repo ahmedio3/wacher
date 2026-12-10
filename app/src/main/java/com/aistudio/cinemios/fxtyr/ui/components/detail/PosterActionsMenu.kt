@@ -104,14 +104,20 @@ fun PosterActionsMenu(
     onDismiss: () -> Unit,
     onViewPoster: () -> Unit,
     onViewBackdrop: () -> Unit,
-    extraActions: List<AppMenuAction> = emptyList()
+    extraActions: List<AppMenuAction> = emptyList(),
+    showImageActions: Boolean = true
 ) {
+    val imageActions = if (showImageActions) {
+        listOf(
+            AppMenuAction("عرض البوستر", Icons.Outlined.Image, onViewPoster),
+            AppMenuAction("عرض الغلاف", Icons.Outlined.Landscape, onViewBackdrop)
+        )
+    } else {
+        emptyList()
+    }
     AppActionsMenu(
         expanded = expanded,
         onDismiss = onDismiss,
-        actions = listOf(
-            AppMenuAction("عرض البوستر", Icons.Outlined.Image, onViewPoster),
-            AppMenuAction("عرض الغلاف", Icons.Outlined.Landscape, onViewBackdrop)
-        ) + extraActions
+        actions = imageActions + extraActions
     )
 }
