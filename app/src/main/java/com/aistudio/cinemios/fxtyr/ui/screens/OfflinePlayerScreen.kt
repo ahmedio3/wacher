@@ -2770,21 +2770,20 @@ fun OfflinePlayerScreen(
                 }
             }
         }
-    }
 
-    // Manual MovieBox match: opened from the failure path so the user can pick
-    // the right title instead of hitting a dead end.
-    MovieBoxOverrideSheet(
-        visible = showOverrideSheet,
-        parentTmdbId = parentTmdbId,
-        originalTitle = overrideOriginalTitle.ifBlank { activeTitle.split("-").first().trim() },
-        displayTitle = activeTitle,
-        isTv = isTv,
-        viewModel = viewModel,
-        message = overrideSheetMessage,
-        onDismiss = { showOverrideSheet = false }
-    )
-}
+        // Manual MovieBox match: opened from the failure path so the user can pick
+        // the right title instead of hitting a dead end.
+        MovieBoxOverrideSheet(
+            visible = showOverrideSheet,
+            parentTmdbId = parentTmdbId,
+            originalTitle = overrideOriginalTitle.ifBlank { activeTitle.split("-").first().trim() },
+            displayTitle = activeTitle,
+            isTv = isTv,
+            viewModel = viewModel,
+            message = overrideSheetMessage,
+            onDismiss = { showOverrideSheet = false }
+        )
+    }
 
 private fun formatTimeRange(millis: Long): String {
     val totalSeconds = millis / 1000
