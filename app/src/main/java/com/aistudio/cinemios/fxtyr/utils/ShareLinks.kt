@@ -8,8 +8,11 @@ package com.aistudio.cinemios.fxtyr.utils
  * read from this object.
  */
 object ShareLinks {
-    /** Share landing site (no scheme). */
-    const val HOST: String = "watchera.com"
+    /** Share landing site (host only, no scheme). */
+    const val HOST: String = "wacher-app.vercel.app"
+
+    /** Old host, still accepted so links shared before the switch keep opening the app. */
+    const val LEGACY_HOST: String = "watchera.com"
 
     /** Custom scheme that opens the same paths inside the app. */
     const val SCHEME: String = "wacher"
@@ -19,8 +22,13 @@ object ShareLinks {
 
     const val PACKAGE_NAME: String = "com.aistudio.cinemios.fxtyr"
 
-    /** https://<host>/show/<movie|tv>/<id> */
-    fun webUrl(mediaType: String, id: String): String = "https://$HOST/show/$mediaType/$id"
+    /** https://<host>/show/<movie|tv>/<id>?t=<title> */
+    fun webUrl(mediaType: String, id: String, title: String = ""): String {
+        val base = "https://$HOST/show/$mediaType/$id"
+        if (title.isBlank()) return base
+        val encoded = java.net.URLEncoder.encode(title, "UTF-8")
+        return "$base?t=$encoded"
+    }
 
     /** intent://show/<movie|tv>/<id>#Intent;scheme=wacher;package=...;end */
     fun intentUrl(mediaType: String, id: String): String =

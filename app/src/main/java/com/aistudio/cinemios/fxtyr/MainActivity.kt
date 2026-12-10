@@ -125,7 +125,7 @@ class MainActivity : ComponentActivity() {
         val segments: List<String> = when {
             // https://<host>/show/<movie|tv>/<id>
             uri.scheme == "https" &&
-                (uri.host == share.HOST || uri.host == "www.${share.HOST}" || uri.host == "watchera.com") ->
+                (uri.host == share.HOST || uri.host == "www.${share.HOST}" || uri.host == share.LEGACY_HOST) ->
                 listOf(uri.pathSegments.getOrNull(1) ?: "", uri.pathSegments.getOrNull(2) ?: "")
             // wacher://show/<movie|tv>/<id> and the legacy cinemios://show/...
             (uri.scheme == share.SCHEME || uri.scheme == share.LEGACY_SCHEME) && uri.host == "show" ->
