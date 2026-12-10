@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,7 +56,9 @@ fun MovieBoxDownloadSheet(
     episodeStillPaths: Map<Pair<Int, Int>, String> = emptyMap(),
     alreadyDownloaded: (Int, Int, String) -> Boolean = { _, _, _ -> false },
     initialSubjectId: String? = null,
-    initialLinks: List<VideoFile>? = null
+    initialLinks: List<VideoFile>? = null,
+    overrideSubjectId: String? = null,
+    onRequestOverride: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val isTv = mediaType == "tv"
@@ -104,16 +107,24 @@ fun MovieBoxDownloadSheet(
     var subjectId by remember { mutableStateOf<String?>(initialSubjectId) }
     var searchInitiated by remember { mutableStateOf(false) }
 
+    // A manual MovieBox match skips the name search completely.
+    val effectiveSubjectId = initialSubjectId?.takeIf { it.isNotBlank() }
+        ?: overrideSubjectId?.takeIf { it.isNotBlank() }
+
     val targetSeason = if (seasonInfo != null && seasonInfo > 0) seasonInfo else null
     val targetPage = if (isTv) initialPage else null
     val targetLimit = if (isTv) 10 else null
 
-    LaunchedEffect(movieTitle, initialSubjectId, hasDirectLinks) {
+    // The MovieBox state is shared, so the failure check only starts once this
+    // sheet's own request has had time to replace whatever was there before.
+    var failureArmed by remember { mutableStateOf(false) }
+
+    LaunchedEffect(movieTitle, effectiveSubjectId, hasDirectLinks) {
         if (!hasDirectLinks && !searchInitiated) {
             searchInitiated = true
-            if (!initialSubjectId.isNullOrEmpty()) {
+            if (!effectiveSubjectId.isNullOrEmpty()) {
                 viewModel.getDownloadLinks(
-                    subjectId = initialSubjectId,
+                    subjectId = effectiveSubjectId,
                     season = targetSeason,
                     page = targetPage,
                     limit = targetLimit
@@ -121,11 +132,24 @@ fun MovieBoxDownloadSheet(
             } else {
                 viewModel.search(movieTitle)
             }
+            delay(1200)
+            failureArmed = true
         }
     }
 
+    // Dead end (no match or no links): let the user pick the right MovieBox title.
+    val overrideFailure = failureArmed && remember(searchState, downloadLinksState, hasDirectLinks, effectiveSubjectId) {
+        val links = downloadLinksState
+        (!hasDirectLinks && effectiveSubjectId.isNullOrEmpty() && searchState is MovieBoxState.Error) ||
+            links is MovieBoxState.Error ||
+            (links is MovieBoxState.Success && links.data.isEmpty())
+    }
+    LaunchedEffect(overrideFailure) {
+        if (overrideFailure) onRequestOverride()
+    }
+
     LaunchedEffect(searchState) {
-        if (!hasDirectLinks && initialSubjectId.isNullOrEmpty() && searchState is MovieBoxState.Success) {
+        if (!hasDirectLinks && effectiveSubjectId.isNullOrEmpty() && searchState is MovieBoxState.Success) {
             val results = (searchState as MovieBoxState.Success).data
             val matchedResult = results.firstOrNull { 
                 it.title.equals(movieTitle, ignoreCase = true) && 
@@ -236,7 +260,7 @@ fun MovieBoxDownloadSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                !hasDirectLinks && initialSubjectId.isNullOrEmpty() && searchState is MovieBoxState.Idle -> {
+                !hasDirectLinks && effectiveSubjectId.isNullOrEmpty() && searchState is MovieBoxState.Idle -> {
                     CircularProgressIndicator(modifier = Modifier.padding(32.dp))
                     Text(
                         text = "جاري البحث...",
@@ -244,7 +268,7 @@ fun MovieBoxDownloadSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                !hasDirectLinks && !initialSubjectId.isNullOrEmpty() && (downloadLinksState is MovieBoxState.Loading || downloadLinksState is MovieBoxState.Idle) -> {
+                !hasDirectLinks && !effectiveSubjectId.isNullOrEmpty() && (downloadLinksState is MovieBoxState.Loading || downloadLinksState is MovieBoxState.Idle) -> {
                     CircularProgressIndicator(modifier = Modifier.padding(32.dp))
                     Text(
                         text = "جاري جلب روابط التحميل...",

@@ -16,6 +16,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.SyncAlt
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -37,6 +39,8 @@ import com.aistudio.cinemios.fxtyr.ui.components.IosIcons
 import com.aistudio.cinemios.fxtyr.ui.components.ShowShareSheet
 import com.aistudio.cinemios.fxtyr.ui.components.shareShow
 import com.aistudio.cinemios.fxtyr.ui.components.detail.*
+import com.aistudio.cinemios.fxtyr.ui.components.moviebox.MovieBoxOverrideInfoSheet
+import com.aistudio.cinemios.fxtyr.ui.components.moviebox.MovieBoxOverrideSheet
 import com.aistudio.cinemios.fxtyr.ui.components.VideoPlayerView
 import com.aistudio.cinemios.fxtyr.ui.viewmodel.MovieViewModel
 import com.aistudio.cinemios.fxtyr.ui.viewmodel.RequestState
@@ -192,6 +196,21 @@ fun DetailScreen(
 
     // Original-quality poster/backdrop for the header three-dots image menu.
     var showPosterMenu by remember { mutableStateOf(false) }
+
+    // Manual MovieBox match for this title (keyed by the TMDB id).
+    val movieBoxOverrides by viewModel.movieBoxOverrides.collectAsState()
+    val currentMovieBoxOverride = movieBoxOverrides[mediaId.toString()]
+    var showOverrideSheet by remember { mutableStateOf(false) }
+    var showOverrideInfo by remember { mutableStateOf(false) }
+    var overrideSheetMessage by remember { mutableStateOf<String?>(null) }
+
+    val originalTitle = remember(mediaType, movieDetailsMap[mediaId], tvDetailsMap[mediaId]) {
+        if (mediaType == "movie") {
+            (movieDetailsMap[mediaId] as? RequestState.Success)?.data?.originalTitle.orEmpty()
+        } else {
+            (tvDetailsMap[mediaId] as? RequestState.Success)?.data?.originalName.orEmpty()
+        }
+    }
     val detailImageUrls: Pair<String, String>? = remember(
         mediaType,
         movieDetailsMap[mediaId],
@@ -341,6 +360,14 @@ fun DetailScreen(
                                 }
                             }
                         )
+                        if (currentMovieBoxOverride != null) {
+                            DetailCapsuleAction(
+                                icon = Icons.Outlined.Link,
+                                contentDescription = "نتيجة MovieBox مخصّصة",
+                                tint = MaterialTheme.colorScheme.primary,
+                                onClick = { showOverrideInfo = true }
+                            )
+                        }
                         if (detailImageUrls != null) {
                             Box {
                                 DetailCapsuleAction(
@@ -357,7 +384,13 @@ fun DetailScreen(
                                     },
                                     onViewBackdrop = {
                                         onViewImage(detailImageUrls.second, watchlistTarget?.title ?: "", "backdrop")
-                                    }
+                                    },
+                                    extraActions = listOf(
+                                        AppMenuAction("تخصيص النتيجة", Icons.Outlined.SyncAlt) {
+                                            overrideSheetMessage = null
+                                            showOverrideSheet = true
+                                        }
+                                    )
                                 )
                             }
                         }
@@ -487,6 +520,7 @@ fun DetailScreen(
 
         // CUSTOM iOS PREMIUM QUALITY SELECTION BOTTOM SHEET / CARD DIALOG
         if (showMovieBoxSheet) {
+            val downloadOverride = movieBoxOverrides[pendingDownloadId]
             val episodeStillPaths = remember(seasonDetailsMap) {
                 val map = mutableMapOf<Pair<Int, Int>, String>()
                 seasonDetailsMap.values.forEach { st ->
@@ -505,11 +539,23 @@ fun DetailScreen(
                 movieTitle = if (pendingDownloadMediaType == "movie") pendingDownloadTitle else pendingDownloadTitle.split(" - ").firstOrNull()?.trim() ?: pendingDownloadTitle,
                 movieYear = pendingDownloadYear,
                 mediaType = pendingDownloadMediaType,
-                seasonInfo = if (pendingDownloadSeason > 0) pendingDownloadSeason else null,
-                episodeInfo = if (pendingDownloadEpisode > 0) pendingDownloadEpisode else null,
+                seasonInfo = if (pendingDownloadMediaType == "tv") {
+                    val mapped = downloadOverride?.seasonOverride
+                        ?: pendingDownloadSeason.takeIf { it > 0 }
+                    mapped?.takeIf { it > 0 }
+                } else null,
+                episodeInfo = if (pendingDownloadMediaType == "tv" && pendingDownloadEpisode > 0) {
+                    pendingDownloadEpisode + (downloadOverride?.episodeOffset ?: 0)
+                } else null,
                 viewModel = movieBoxViewModel,
+                overrideSubjectId = downloadOverride?.subjectId,
                 onDismissRequest = { showMovieBoxSheet = false },
                 onTryOtherMethod = { showMovieBoxSheet = false },
+                onRequestOverride = {
+                    showMovieBoxSheet = false
+                    overrideSheetMessage = "لم يتم العثور على روابط لهذا العمل على MovieBox. اختَر النتيجة الصحيحة من القائمة."
+                    showOverrideSheet = true
+                },
                 episodeStillPaths = episodeStillPaths,
                 onDownloadClick = { url, quality, s, ep, still, headers ->
                     viewModel.requestDownload(
@@ -600,6 +646,29 @@ fun DetailScreen(
                     )
                 }
             }
+        }
+
+        // MANUAL MOVIEBOX MATCH SHEETS
+        MovieBoxOverrideSheet(
+            visible = showOverrideSheet,
+            parentTmdbId = mediaId.toString(),
+            originalTitle = originalTitle,
+            displayTitle = watchlistTarget?.title ?: "",
+            isTv = mediaType == "tv",
+            viewModel = viewModel,
+            message = overrideSheetMessage,
+            onDismiss = { showOverrideSheet = false }
+        )
+
+        if (currentMovieBoxOverride != null) {
+            MovieBoxOverrideInfoSheet(
+                visible = showOverrideInfo,
+                parentTmdbId = mediaId.toString(),
+                tmdbTitle = watchlistTarget?.title ?: "",
+                tmdbPosterUrl = watchlistTarget?.posterPath ?: "",
+                viewModel = viewModel,
+                onDismiss = { showOverrideInfo = false }
+            )
         }
 
         // SHARE SHEET (same feature used by long-press on show cards)

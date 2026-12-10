@@ -103,7 +103,8 @@ fun PosterActionsMenu(
     expanded: Boolean,
     onDismiss: () -> Unit,
     onViewPoster: () -> Unit,
-    onViewBackdrop: () -> Unit
+    onViewBackdrop: () -> Unit,
+    extraActions: List<AppMenuAction> = emptyList()
 ) {
     AppActionsMenu(
         expanded = expanded,
@@ -111,6 +112,6 @@ fun PosterActionsMenu(
         actions = listOf(
             AppMenuAction("عرض البوستر", Icons.Outlined.Image, onViewPoster),
             AppMenuAction("عرض الغلاف", Icons.Outlined.Landscape, onViewBackdrop)
-        )
+        ) + extraActions
     )
 }

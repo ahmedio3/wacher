@@ -58,6 +58,7 @@ data class TmdbMediaItem(
 data class TmdbMovieDetails(
     val id: Int,
     val title: String?,
+    @Json(name = "original_title") val originalTitle: String? = null,
     @Json(name = "poster_path") val posterPath: String?,
     @Json(name = "backdrop_path") val backdropPath: String?,
     @Json(name = "vote_average") val voteAverage: Double?,
@@ -72,6 +73,7 @@ data class TmdbMovieDetails(
 data class TmdbTvDetails(
     val id: Int,
     val name: String?,
+    @Json(name = "original_name") val originalName: String? = null,
     @Json(name = "poster_path") val posterPath: String?,
     @Json(name = "backdrop_path") val backdropPath: String?,
     @Json(name = "vote_average") val voteAverage: Double?,

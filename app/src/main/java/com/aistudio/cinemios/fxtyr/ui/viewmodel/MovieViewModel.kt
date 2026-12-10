@@ -374,6 +374,23 @@ class MovieViewModel(
         continueWatchingStore.remove(mediaId)
     }
 
+    // Manual MovieBox matches, keyed by the TMDB id of the title.
+    private val movieBoxOverrideStore = MovieBoxOverrideStore(sharedPrefs)
+    val movieBoxOverrides: StateFlow<Map<String, MovieBoxOverride>> =
+        movieBoxOverrideStore.overrides
+
+    fun movieBoxOverrideFor(parentId: String): MovieBoxOverride? =
+        movieBoxOverrideStore.get(parentId)
+
+    fun setMovieBoxOverride(parentId: String, override: MovieBoxOverride) {
+        if (parentId.isBlank() || override.subjectId.isBlank()) return
+        movieBoxOverrideStore.put(parentId, override)
+    }
+
+    fun clearMovieBoxOverride(parentId: String) {
+        movieBoxOverrideStore.remove(parentId)
+    }
+
     /**
      * Called periodically by the player. Keeps one entry per series (latest episode)
      * and one per movie, and drops entries that are effectively finished.

@@ -75,6 +75,7 @@ import com.aistudio.cinemios.fxtyr.data.local.DownloadEntity
 import com.aistudio.cinemios.fxtyr.data.remote.moviebox.models.VideoFile
 import com.aistudio.cinemios.fxtyr.ui.viewmodel.RequestState
 import com.aistudio.cinemios.fxtyr.ui.components.IosIcons
+import com.aistudio.cinemios.fxtyr.ui.components.moviebox.MovieBoxOverrideSheet
 import com.aistudio.cinemios.fxtyr.ui.components.DownloadedSubtitleBrowser
 import com.aistudio.cinemios.fxtyr.ui.components.SubtitleBatchCard
 import com.aistudio.cinemios.fxtyr.ui.components.SubtitleDownloadViewType
@@ -224,6 +225,11 @@ fun OfflinePlayerScreen(
     // Overlays
     var showEpisodesDrawer by remember { mutableStateOf(false) }
     var showSubtitleDrawer by remember { mutableStateOf(false) }
+
+    // Opened automatically when this title has no MovieBox match or no links.
+    var showOverrideSheet by remember { mutableStateOf(false) }
+    var overrideSheetMessage by remember { mutableStateOf<String?>(null) }
+    var overrideOriginalTitle by remember { mutableStateOf("") }
 
     var isDraggingSlider by remember { mutableStateOf(false) }
     var dragPosition by remember { mutableFloatStateOf(0f) }
@@ -636,22 +642,36 @@ fun OfflinePlayerScreen(
                 val startEpisode = if (isTv) currentEpisode else 0
                 val isTmdb = parentTmdbId.length < 10 && parentTmdbId.toLongOrNull() != null
 
+                // A manual MovieBox match wins over the automatic name search.
+                val manualMatch = if (isTmdb) viewModel.movieBoxOverrideFor(parentTmdbId) else null
+                val mbSeason = if (isTv) (manualMatch?.seasonOverride ?: startSeason) else 0
+                val mbEpisode = if (isTv) (startEpisode + (manualMatch?.episodeOffset ?: 0)) else 0
+
                 val subjectId: String = if (isTmdb) {
-                    val searchTypeFallback = if (isTv) "series" else "movie"
-                    val cleanQuery = activeTitle.split("-").first().trim().replace("\\s*\\([^)]*\\)\\s*".toRegex(), "")
-                    val searchRes = viewModel.movieBoxRepository.search(query = cleanQuery)
-                    val results = searchRes.getOrNull() ?: emptyList()
-                    val match = results.firstOrNull { it.type == searchTypeFallback } ?: results.firstOrNull()
-                    if (match == null) throw Exception("لم يتم العثور على العرض على سيرفرات البث")
-                    match.subjectId
+                    if (manualMatch != null) {
+                        manualMatch.subjectId
+                    } else {
+                        val searchTypeFallback = if (isTv) "series" else "movie"
+                        val cleanQuery = activeTitle.split("-").first().trim().replace("\\s*\\([^)]*\\)\\s*".toRegex(), "")
+                        val searchRes = viewModel.movieBoxRepository.search(query = cleanQuery)
+                        val results = searchRes.getOrNull() ?: emptyList()
+                        val match = results.firstOrNull { it.type == searchTypeFallback } ?: results.firstOrNull()
+                        if (match == null) {
+                            overrideOriginalTitle = cleanQuery
+                            overrideSheetMessage = "لم يتم العثور على العرض على سيرفرات البث. اختَر النتيجة الصحيحة من MovieBox."
+                            showOverrideSheet = true
+                            throw Exception("لم يتم العثور على العرض على سيرفرات البث")
+                        }
+                        match.subjectId
+                    }
                 } else {
                     parentTmdbId
                 }
 
                 val linksRes = viewModel.movieBoxRepository.getDownloadLinks(
                     subjectId = subjectId,
-                    season = if (isTv) startSeason else null,
-                    episode = if (isTv) startEpisode else null
+                    season = if (isTv) mbSeason else null,
+                    episode = if (isTv) mbEpisode else null
                 )
                 var videoList = linksRes.getOrNull() ?: emptyList()
 
@@ -727,6 +747,16 @@ fun OfflinePlayerScreen(
                         }
                     }
                 } else {
+                    // Only TMDB titles can be re-matched by hand.
+                    if (isTmdb) {
+                        overrideOriginalTitle = if (overrideOriginalTitle.isBlank()) {
+                            activeTitle.split("-").first().trim()
+                        } else {
+                            overrideOriginalTitle
+                        }
+                        overrideSheetMessage = "لم يتم العثور على روابط تشغيل لهذا العمل على MovieBox. اختَر النتيجة الصحيحة."
+                        showOverrideSheet = true
+                    }
                     withContext(Dispatchers.Main) {
                         Toast.makeText(context, "لم يتم العثور على روابط تشغيل", Toast.LENGTH_LONG).show()
                     }
@@ -2741,6 +2771,20 @@ fun OfflinePlayerScreen(
             }
         }
     }
+
+    // Manual MovieBox match: opened from the failure path so the user can pick
+    // the right title instead of hitting a dead end.
+    MovieBoxOverrideSheet(
+        visible = showOverrideSheet,
+        parentTmdbId = parentTmdbId,
+        originalTitle = overrideOriginalTitle.ifBlank { activeTitle.split("-").first().trim() },
+        displayTitle = activeTitle,
+        isTv = isTv,
+        viewModel = viewModel,
+        message = overrideSheetMessage,
+        onDismiss = { showOverrideSheet = false }
+    )
+}
 
 private fun formatTimeRange(millis: Long): String {
     val totalSeconds = millis / 1000
