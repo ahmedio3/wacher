@@ -35,6 +35,7 @@ fun HomeScreen(
     onNavigateToWatchlist: () -> Unit = {},
     onNavigateToProfile: () -> Unit = {},
     onResumePlayback: (String, String, String) -> Unit = { _, _, _ -> },
+    onViewImage: (String, String, String) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val scrollState = rememberScrollState()
@@ -126,7 +127,37 @@ fun HomeScreen(
                             (it.startsWith("content://") || java.io.File(it).exists())
                     }.orEmpty()
                     onResumePlayback(item.id, playbackTitle, localPath)
-                }
+                },
+                onOpenDetails = { item ->
+                    if (item.isMovieBox) {
+                        onNavigateToMovieBoxDetails(
+                            item.parentId,
+                            item.mediaType,
+                            item.title,
+                            item.posterPath
+                        )
+                    } else {
+                        item.parentId.toIntOrNull()?.let { parentId ->
+                            onNavigateToDetails(parentId, item.mediaType)
+                        }
+                    }
+                },
+                onViewPoster = { item ->
+                    val raw = item.imagePath.ifBlank { item.posterPath }
+                    val url = when {
+                        raw.isBlank() -> ""
+                        raw.startsWith("http") -> com.aistudio.cinemios.fxtyr.utils.fullQualityImageUrl(raw)
+                        else -> "https://image.tmdb.org/t/p/original$raw"
+                    }
+                    if (url.isNotBlank()) {
+                        onViewImage(
+                            url,
+                            item.title,
+                            if (item.mediaType == "tv") "backdrop" else "poster"
+                        )
+                    }
+                },
+                onRemove = { item -> viewModel.removeFromContinueWatching(item.id) }
             )
             Spacer(modifier = Modifier.height(28.dp))
         }

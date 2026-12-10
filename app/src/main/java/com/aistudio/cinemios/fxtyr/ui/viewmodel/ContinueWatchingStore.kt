@@ -36,7 +36,8 @@ class ContinueWatchingStore(private val sharedPrefs: SharedPreferences) {
                         positionMs = obj.optLong("positionMs", 0L),
                         durationMs = obj.optLong("durationMs", 0L),
                         updatedAt = obj.optLong("updatedAt", 0L),
-                        localFilePath = obj.optString("localFilePath", "")
+                        localFilePath = obj.optString("localFilePath", ""),
+                        isMovieBox = obj.optBoolean("isMovieBox", false)
                     )
                 )
             }
@@ -76,6 +77,7 @@ class ContinueWatchingStore(private val sharedPrefs: SharedPreferences) {
                 obj.put("durationMs", item.durationMs)
                 obj.put("updatedAt", item.updatedAt)
                 obj.put("localFilePath", item.localFilePath)
+                obj.put("isMovieBox", item.isMovieBox)
                 arr.put(obj)
             }
             sharedPrefs.edit().putString("continue_watching_v1", arr.toString()).apply()
@@ -87,5 +89,18 @@ class ContinueWatchingStore(private val sharedPrefs: SharedPreferences) {
     fun replace(items: List<ContinueWatchingItem>) {
         _continueWatching.value = items
         persistContinueWatching(items)
+    }
+
+    /** Drops one entry (the whole series for an episode id) from the shelf. */
+    fun remove(mediaId: String) {
+        val tvInfo = SubtitleHelper.parseTvMediaId(mediaId)
+        val current = _continueWatching.value
+        val cleaned = current.filterNot {
+            if (tvInfo != null) it.mediaType == "tv" && it.parentId == tvInfo.parentId
+            else it.id == mediaId
+        }
+        if (cleaned.size != current.size) {
+            replace(cleaned)
+        }
     }
 }

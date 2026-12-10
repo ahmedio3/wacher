@@ -143,6 +143,19 @@ fun MovieBoxDetailScreen(
     val displayPoster = itemDetail?.posterUrl?.takeIf { it.isNotBlank() } ?: decodedPoster
     val isTv = mediaType == "tv" || itemDetail?.type == "series"
 
+    // MovieBox ids are not TMDB ids, so the player can only get this artwork
+    // from here. Registered before any play button can be pressed.
+    LaunchedEffect(subjectId, displayTitle, displayPoster) {
+        if (displayTitle.isNotBlank()) {
+            viewModel.rememberPlaybackSource(
+                parentId = subjectId,
+                title = displayTitle,
+                posterPath = displayPoster,
+                isMovieBox = true
+            )
+        }
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             topBar = { },

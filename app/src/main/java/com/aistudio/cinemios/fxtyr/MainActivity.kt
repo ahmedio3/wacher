@@ -385,6 +385,11 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                         } else {
                             navController.navigate("player/$encodedId/$encodedTitle?localFilePath=")
                         }
+                    },
+                    onViewImage = { url, imgTitle, kind ->
+                        navController.navigate(
+                            "image_viewer?imageUrl=${Uri.encode(url)}&title=${Uri.encode(imgTitle)}&kind=$kind"
+                        )
                     }
                 )
             }

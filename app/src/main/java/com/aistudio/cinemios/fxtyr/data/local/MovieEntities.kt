@@ -177,7 +177,9 @@ data class ContinueWatchingItem(
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
     val updatedAt: Long = 0L,
-    val localFilePath: String = ""
+    val localFilePath: String = "",
+    /** True when the item was opened from a MovieBox details page. */
+    val isMovieBox: Boolean = false
 )
 
 @Entity(tableName = "saved_images")

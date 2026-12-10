@@ -344,6 +344,37 @@ class MovieViewModel(
     val continueWatching: StateFlow<List<ContinueWatchingItem>> = continueWatchingStore.continueWatching
 
     /**
+     * Poster/title of the page the user pressed play from, keyed by parent id.
+     * MovieBox ids are not TMDB ids, so their artwork can only come from here.
+     */
+    private data class PlaybackSource(
+        val title: String,
+        val posterPath: String,
+        val isMovieBox: Boolean
+    )
+
+    private val playbackSources = mutableMapOf<String, PlaybackSource>()
+
+    /** Registers the artwork of a details page before playback starts. */
+    fun rememberPlaybackSource(
+        parentId: String,
+        title: String,
+        posterPath: String,
+        isMovieBox: Boolean
+    ) {
+        if (parentId.isBlank() || title.isBlank()) return
+        playbackSources[parentId] = PlaybackSource(title, posterPath, isMovieBox)
+        if (playbackSources.size > 60) {
+            playbackSources.remove(playbackSources.keys.first())
+        }
+    }
+
+    /** Removes one show from the continue-watching shelf (long-press menu). */
+    fun removeFromContinueWatching(mediaId: String) {
+        continueWatchingStore.remove(mediaId)
+    }
+
+    /**
      * Called periodically by the player. Keeps one entry per series (latest episode)
      * and one per movie, and drops entries that are effectively finished.
      */
@@ -359,7 +390,9 @@ class MovieViewModel(
         val tvInfo = SubtitleHelper.parseTvMediaId(mediaId)
         val isTv = tvInfo != null
         val parentId = tvInfo?.parentId ?: mediaId
-        val parentInt = parentId.toIntOrNull() ?: return
+        // TMDB ids are numeric; MovieBox subject ids are too long for Int and
+        // must still be recorded, so only the TMDB lookups need the number.
+        val parentInt = parentId.toIntOrNull()
         val season = tvInfo?.season ?: 0
         val episode = tvInfo?.episode ?: 0
 
@@ -394,7 +427,7 @@ class MovieViewModel(
         var episodeTitle = if (existing?.id == mediaId) existing.episodeTitle else ""
 
         if (isTv) {
-            val tvState = details.tvDetails.value[parentInt]
+            val tvState = parentInt?.let { details.tvDetails.value[it] }
             if (tvState is RequestState.Success) {
                 val tv = tvState.data
                 if (!tv.name.isNullOrBlank()) resolvedTitle = tv.name
@@ -413,7 +446,7 @@ class MovieViewModel(
                 }
             }
         } else {
-            val movieState = details.movieDetails.value[parentInt]
+            val movieState = parentInt?.let { details.movieDetails.value[it] }
             if (movieState is RequestState.Success) {
                 val movie = movieState.data
                 if (!movie.title.isNullOrBlank()) resolvedTitle = movie.title
@@ -429,8 +462,14 @@ class MovieViewModel(
                 playbackTitle.trim()
             }
         }
+        val source = playbackSources[parentId]
+        val fromMovieBox = source?.isMovieBox == true ||
+            existing?.isMovieBox == true ||
+            seriesEntry?.isMovieBox == true
+
         if (poster.isBlank()) {
-            poster = download?.posterPath
+            poster = source?.posterPath
+                ?: download?.posterPath
                 ?: recentHistory.recentViewedShows.value.firstOrNull { it.id == parentId }?.posterPath
                 ?: ""
         }
@@ -440,6 +479,9 @@ class MovieViewModel(
             } else {
                 download?.posterPath ?: poster
             }
+        }
+        if (resolvedTitle.isBlank() && source != null) {
+            resolvedTitle = source.title
         }
         if (resolvedTitle.isBlank()) return
 
@@ -456,7 +498,8 @@ class MovieViewModel(
             positionMs = positionMs,
             durationMs = durationMs,
             updatedAt = System.currentTimeMillis(),
-            localFilePath = download?.localFilePath ?: existing?.localFilePath ?: ""
+            localFilePath = download?.localFilePath ?: existing?.localFilePath ?: "",
+            isMovieBox = fromMovieBox
         )
 
         val updated = buildList {
