@@ -2,6 +2,8 @@ package com.aistudio.cinemios.fxtyr.ui.screens
 
 import com.aistudio.cinemios.fxtyr.ui.theme.AppIcons
 import com.aistudio.cinemios.fxtyr.ui.components.IosIcons
+import com.aistudio.cinemios.fxtyr.ui.components.ShowShareSheet
+import com.aistudio.cinemios.fxtyr.ui.components.shareShow
 import android.widget.Toast
 import androidx.compose.foundation.*
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -97,6 +99,8 @@ fun MovieBoxDetailScreen(
 
     var showMovieBoxSheet by remember { mutableStateOf(false) }
     var showPosterMenu by remember { mutableStateOf(false) }
+    var showShareSheet by remember { mutableStateOf(false) }
+    val shareContext = LocalContext.current
     var pendingDownloadSeason by remember { mutableIntStateOf(0) }
     var pendingDownloadEpisode by remember { mutableIntStateOf(0) }
 
@@ -213,6 +217,12 @@ fun MovieBoxDetailScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     DetailCapsuleAction(
+                        icon = IosIcons.Share,
+                        contentDescription = "مشاركة العرض",
+                        tint = MaterialTheme.colorScheme.onBackground,
+                        onClick = { showShareSheet = true }
+                    )
+                    DetailCapsuleAction(
                         icon = if (isFavorited) IosIcons.BookmarkFilled else IosIcons.Bookmark,
                         contentDescription = "قائمة المشاهدة",
                         tint = if (isFavorited) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground,
@@ -253,6 +263,19 @@ fun MovieBoxDetailScreen(
                         )
                     }
                 }
+
+                // Same share sheet the TMDB detail page uses.
+                ShowShareSheet(
+                    visible = showShareSheet,
+                    title = displayTitle,
+                    id = subjectId,
+                    mediaType = if (isTv) "tv" else "movie",
+                    onDismiss = { showShareSheet = false },
+                    onNativeShare = {
+                        shareShow(shareContext, displayTitle, subjectId, if (isTv) "tv" else "movie")
+                        showShareSheet = false
+                    }
+                )
 
                 Column(
                     modifier = Modifier

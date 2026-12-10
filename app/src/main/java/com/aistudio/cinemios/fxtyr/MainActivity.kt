@@ -121,21 +121,23 @@ class MainActivity : ComponentActivity() {
 
     private fun extractDeepLink(intent: Intent): String? {
         val uri = intent.data ?: return null
-        if (uri.scheme == "cinemios" && uri.host == "show") {
-            val mediaType = uri.pathSegments.getOrNull(0)
-            val id = uri.pathSegments.getOrNull(1)
-            if (mediaType != null && id != null && id.toIntOrNull() != null) {
-                return "detail/$id/$mediaType"
-            }
+        val share = com.aistudio.cinemios.fxtyr.utils.ShareLinks
+        val segments: List<String> = when {
+            // https://<host>/show/<movie|tv>/<id>
+            uri.scheme == "https" &&
+                (uri.host == share.HOST || uri.host == "www.${share.HOST}" || uri.host == "watchera.com") ->
+                listOf(uri.pathSegments.getOrNull(1) ?: "", uri.pathSegments.getOrNull(2) ?: "")
+            // wacher://show/<movie|tv>/<id> and the legacy cinemios://show/...
+            (uri.scheme == share.SCHEME || uri.scheme == share.LEGACY_SCHEME) && uri.host == "show" ->
+                listOf(uri.pathSegments.getOrNull(0) ?: "", uri.pathSegments.getOrNull(1) ?: "")
+            else -> return null
         }
-        if (uri.scheme == "https" && uri.host == "watchera.com") {
-            val mediaType = uri.pathSegments.getOrNull(1)
-            val id = uri.pathSegments.getOrNull(2)
-            if (mediaType != null && id != null && id.toIntOrNull() != null) {
-                return "detail/$id/$mediaType"
-            }
-        }
-        return null
+        val mediaType = segments[0]
+        val id = segments[1]
+        if (mediaType != "movie" && mediaType != "tv") return null
+        if (id.isEmpty() || id.length > 19 || !id.all { it.isDigit() }) return null
+        // Short numbers are TMDB titles; 19-digit ones are MovieBox subjects.
+        return if (share.isMovieBoxId(id)) "mb_details/$id/$mediaType" else "detail/$id/$mediaType"
     }
 
 
