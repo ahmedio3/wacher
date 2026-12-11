@@ -31,7 +31,8 @@ jobs:
 
       # Everyday commits build debug (fast) and go out as a prerelease, so the
       # site's "latest version" line keeps pointing at the last real release.
-      # A commit message containing [release] builds and publishes a release.
+      # A commit whose SUBJECT contains [release] builds and publishes a release;
+      # the tag is ignored in the body so a mention in the notes cannot trigger it.
       - name: Decide the build type
         id: kind
         env:
@@ -39,7 +40,8 @@ jobs:
           MANUAL_RELEASE: ${{ inputs.release }}
         run: |
           set -euo pipefail
-          if [[ "$COMMIT_MSG" == *"[release]"* || "$MANUAL_RELEASE" == "true" ]]; then
+          subject=$(printf '%s\n' "$COMMIT_MSG" | head -n 1)
+          if [[ "$subject" == *"[release]"* || "$MANUAL_RELEASE" == "true" ]]; then
             echo "is_release=true" >> "$GITHUB_OUTPUT"
             echo "Building a release (signed, minified)."
           else
@@ -91,13 +93,18 @@ jobs:
         if: success()
         env:
           GH_TOKEN: ${{ github.token }}
+          COMMIT_SHA: ${{ github.sha }}
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
         run: |
           set -euo pipefail
           tag="build-${{ github.run_id }}"
+          short_sha="${COMMIT_SHA:0:7}"
+          subject=$(printf '%s\n' "$COMMIT_MSG" | head -n 1)
           if [[ "${{ steps.kind.outputs.is_release }}" == "true" ]]; then
             gh release create "$tag" --title "$tag" --generate-notes --latest
           else
             # Prerelease: /releases/latest keeps pointing at the last release.
-            gh release create "$tag" --title "$tag" --generate-notes --prerelease
+            notes=$(printf 'Debug build (not a release).\n\n`%s` %s\n' "$short_sha" "$subject")
+            gh release create "$tag" --title "$tag" --notes "$notes" --prerelease
           fi
           gh release upload "$tag" dist/app-debug.apk --clobber
