@@ -234,6 +234,18 @@ fun OfflinePlayerScreen(
     var overrideOriginalTitle by remember { mutableStateOf("") }
 
     var isDraggingSlider by remember { mutableStateOf(false) }
+    // The preview only appears once the finger rests on a position, so frames do
+    // not flash while the bar is being dragged.
+    var sliderSettled by remember { mutableStateOf(false) }
+    LaunchedEffect(isDraggingSlider, dragPosition) {
+        if (!isDraggingSlider) {
+            sliderSettled = false
+            return@LaunchedEffect
+        }
+        sliderSettled = false
+        delay(350)
+        sliderSettled = true
+    }
     var dragPosition by remember { mutableFloatStateOf(0f) }
 
     // Subtitle Custom Variables
@@ -464,11 +476,32 @@ fun OfflinePlayerScreen(
         val act = activity ?: return@LaunchedEffect
         val controller = WindowInsetsControllerCompat(act.window, act.window.decorView)
         controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        val barsWanted = isPortrait || showControls || showEpisodesDrawer || showSubtitleDrawer || landscapeQualityMenuExpanded || isSpeedUp
-        if (barsWanted) {
-            controller.show(WindowInsetsCompat.Type.systemBars())
+        val chromeWanted = isPortrait || showControls || showEpisodesDrawer || showSubtitleDrawer || landscapeQualityMenuExpanded
+        val navWanted = chromeWanted || isSpeedUp
+        if (navWanted) {
+            controller.show(WindowInsetsCompat.Type.navigationBars())
         } else {
-            controller.hide(WindowInsetsCompat.Type.systemBars())
+            controller.hide(WindowInsetsCompat.Type.navigationBars())
+        }
+        // The long-press speed gesture must not pull the status bar back down.
+        if (chromeWanted) {
+            controller.show(WindowInsetsCompat.Type.statusBars())
+        } else {
+            controller.hide(WindowInsetsCompat.Type.statusBars())
+        }
+    }
+
+    // Immersive sticky status bar: a transient reveal, a dialog or a toast can
+    // bring it back; while the chrome is not wanted it is put away again.
+    LaunchedEffect(isPortrait, showControls, showEpisodesDrawer, showSubtitleDrawer, landscapeQualityMenuExpanded) {
+        val act = activity ?: return@LaunchedEffect
+        val chromeWanted = isPortrait || showControls || showEpisodesDrawer || showSubtitleDrawer || landscapeQualityMenuExpanded
+        if (chromeWanted) return@LaunchedEffect
+        val controller = WindowInsetsControllerCompat(act.window, act.window.decorView)
+        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        while (true) {
+            delay(1500)
+            controller.hide(WindowInsetsCompat.Type.statusBars())
         }
     }
 
@@ -485,7 +518,7 @@ fun OfflinePlayerScreen(
         if (resolvedLocalVideoPath.isNotBlank()) null else selectedVideoFile?.headers
     val scrubFrame = rememberScrubFrame(
         path = scrubPreviewPath,
-        positionMs = if (isDraggingSlider && totalDuration > 0) {
+        positionMs = if (isDraggingSlider && sliderSettled && totalDuration > 0) {
             (dragPosition * totalDuration).toLong()
         } else {
             -1L
@@ -1883,7 +1916,7 @@ fun OfflinePlayerScreen(
                                 )
                             }
                             // Frame preview while dragging (local files only)
-                            if (isDraggingSlider && totalDuration > 0) {
+                            if (isDraggingSlider && sliderSettled && totalDuration > 0) {
                                 val previewPos = (dragPosition * totalDuration).toLong()
                                 ScrubPreviewCard(
                                     state = scrubFrame,

@@ -21,6 +21,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 
 @Composable
 fun PortraitPlayerVideoOverlay(
@@ -111,6 +112,18 @@ fun PortraitPlayerVideoOverlay(
                 // Seekbar slider (slim, matching landscape mode)
                 var isDragging by remember { mutableStateOf(false) }
                 var dragFraction by remember { mutableFloatStateOf(0f) }
+                // Show the preview only once the finger rests, so it does not
+                // flicker while the bar is being dragged.
+                var settled by remember { mutableStateOf(false) }
+                LaunchedEffect(isDragging, dragFraction) {
+                    if (!isDragging) {
+                        settled = false
+                        return@LaunchedEffect
+                    }
+                    settled = false
+                    delay(350)
+                    settled = true
+                }
 
                 val progress = if (isDragging) dragFraction else if (totalDuration > 0) (currentPosition.toFloat() / totalDuration.toFloat()).coerceIn(0f, 1f) else 0f
                 val trackColor = MaterialTheme.colorScheme.primary
@@ -186,7 +199,7 @@ fun PortraitPlayerVideoOverlay(
                     }
 
                     // Frame preview on drag (file or stream)
-                    if (isDragging && totalDuration > 0) {
+                    if (isDragging && settled && totalDuration > 0) {
                         val previewPos = (dragFraction * totalDuration).toLong()
                         ScrubPreviewCard(
                             state = rememberScrubFrame(
