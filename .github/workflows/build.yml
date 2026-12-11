@@ -66,28 +66,31 @@ jobs:
         run: gradle assembleRelease
 
       - name: Collect the APK under the published name
+        id: collect
         if: success()
         run: |
           set -euo pipefail
+          # A release build ships as wacher.apk, a debug build as wacher-debug.apk,
+          # so the file name always says which kind it is. The tag stays per-build.
           if [[ "${{ steps.kind.outputs.is_release }}" == "true" ]]; then
             apk=$(ls app/build/outputs/apk/release/*.apk | head -1)
+            asset="wacher.apk"
           else
             apk=$(ls app/build/outputs/apk/debug/*.apk | head -1)
+            asset="wacher-debug.apk"
           fi
           echo "built: $apk"
           mkdir -p dist
-          # The website installs from releases/latest/download/app-debug.apk and the
-          # per-build URL is .../download/build-<run>/app-debug.apk, so the asset
-          # keeps that name for both build types.
-          cp "$apk" dist/app-debug.apk
-          ls -l dist/app-debug.apk
+          cp "$apk" "dist/$asset"
+          ls -l "dist/$asset"
+          echo "asset=$asset" >> "$GITHUB_OUTPUT"
 
       - name: Upload APK as Artifact
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: app-debug
-          path: dist/app-debug.apk
+          name: apk
+          path: dist/${{ steps.collect.outputs.asset }}
 
       - name: Publish the build
         if: success()
@@ -111,4 +114,4 @@ jobs:
             notes=$(printf 'Debug build (not a release).\n\n`%s` %s\n' "$short_sha" "$subject")
             gh release create "$tag" --title "$tag" --notes "$notes" --prerelease
           fi
-          gh release upload "$tag" dist/app-debug.apk --clobber
+          gh release upload "$tag" "dist/${{ steps.collect.outputs.asset }}" --clobber
