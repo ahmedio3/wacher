@@ -26,6 +26,11 @@ fun MediaCategoryCarousel(
     onToggleMyList: (TmdbMediaItem) -> Unit = {},
     onShare: (TmdbMediaItem) -> Unit = {}
 ) {
+    // Error or an empty result: draw nothing at all, so no section title is left
+    // hanging over empty space (same rule as MovieBoxHomeRail).
+    if (state is RequestState.Error) return
+    if (state is RequestState.Success && state.data.isEmpty()) return
+
     Column {
         Text(
             text = title,

@@ -41,6 +41,8 @@ fun LocalFilesTab(
     var playlists by remember { mutableStateOf<List<com.aistudio.cinemios.fxtyr.data.local.LocalPlaylist>>(emptyList()) }
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
     var currentPlaylistName by remember { mutableStateOf("") }
+    // Playlist opened from its card: shows its videos in a sheet.
+    var openPlaylist by remember { mutableStateOf<com.aistudio.cinemios.fxtyr.data.local.LocalPlaylist?>(null) }
 
     // Load user-picked files from prefs
     fun loadUserPickedFiles(): List<String> {
@@ -207,10 +209,7 @@ fun LocalFilesTab(
                     ElevatedCard(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable {
-                                // Navigate to playlist — just show videos in this playlist
-                                // Show videos in playlist
-                            },
+                            .clickable { openPlaylist = pl },
                         shape = RoundedCornerShape(10.dp)
                     ) {
                         Row(
@@ -223,6 +222,91 @@ fun LocalFilesTab(
                                 Text("${playlistVideos.size} فيديو", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Icon(Icons.Default.PlaylistPlay, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                }
+            }
+        }
+
+        openPlaylist?.let { playlist ->
+            val playlistVideos = playlist.videoIds.mapNotNull { id -> localFiles.find { it.id == id } }
+            ModalBottomSheet(
+                onDismissRequest = { openPlaylist = null },
+                containerColor = MaterialTheme.colorScheme.surface
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = playlist.name,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                    )
+                    Text(
+                        text = "${playlistVideos.size} فيديو",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (playlistVideos.isEmpty()) {
+                        Text(
+                            text = "مفيش فيديوهات في القائمة دي",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 16.dp)
+                        )
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.height((playlistVideos.size * 68).dp.coerceAtMost(420.dp)),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(playlistVideos, key = { it.id }) { video ->
+                                ElevatedCard(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            openPlaylist = null
+                                            onNavigateToPlayer(video.id, video.name, video.filePath)
+                                        },
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(MaterialTheme.colorScheme.surfaceVariant),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                Icons.Default.Movie,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(24.dp)
+                                            )
+                                        }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = video.name,
+                                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = formatBytes(video.size),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
