@@ -418,9 +418,7 @@ fun DetailScreen(
                             liked = isLiked,
                             count = likeCount,
                             onToggle = { toggleLike() },
-                            onLongPress = {
-                                if (likeCount > 0) showLikers = true else toggleLike()
-                            }
+                            onLongPress = { showLikers = true }
                         )
                         DetailCapsuleAction(
                             icon = IosIcons.Share,
