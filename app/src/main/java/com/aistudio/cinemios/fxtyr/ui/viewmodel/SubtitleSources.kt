@@ -150,6 +150,15 @@ object SubtitleSources {
     // ===== Shared download plumbing =====
 
     // ===== NEW: Direct Subdl API =====
+    /** One SubDL search: either a TMDB id with a type, or a plain name search. */
+    private data class SubdlQuery(
+        val tmdbId: String? = null,
+        val filmName: String? = null,
+        val type: String? = null,
+        val season: Int = 0,
+        val episode: Int = 0
+    )
+
     suspend fun fetchSubdlSubtitles(
         tmdbId: String,
         isTv: Boolean,
@@ -159,38 +168,79 @@ object SubtitleSources {
         videoFps: Double? = null,
         onError: ((SubtitleError) -> Unit)? = null
     ): List<SubtitleItem> = withContext(Dispatchers.IO) {
+        if (BuildConfig.SUBDL_API_KEY.isBlank()) {
+            SubtitleDownloader.reportError(onError, SubtitleError.MissingKey)
+            return@withContext emptyList()
+        }
+
+        val numericTmdbId = tmdbId.toLongOrNull() != null
+        val searchName = SubtitleMatching.cleanVideoSearchName(videoFileName)
+        if (!numericTmdbId && searchName.isBlank()) {
+            SubtitleDownloader.reportError(onError, SubtitleError.NoResults)
+            return@withContext emptyList()
+        }
+
+        // SubDL does not always file a title the way TMDB does: the anime
+        // "Overflow" is a series here and a movie there, so the tv query with a
+        // season and episode comes back empty while three Arabic files exist.
+        // The first query stays exactly as it was; only an empty answer falls
+        // back to the other type and then to a plain name search.
+        val ownType = if (isTv) "tv" else "movie"
+        val queries = mutableListOf<SubdlQuery>()
+        if (numericTmdbId) {
+            queries += SubdlQuery(tmdbId = tmdbId, type = ownType, season = season, episode = episode)
+            if (isTv) {
+                queries += SubdlQuery(tmdbId = tmdbId, type = "movie")
+            }
+        }
+        if (searchName.isNotBlank()) {
+            // The typed name search is what this app has always sent for a local
+            // file; the untyped one is only a second chance.
+            queries += SubdlQuery(filmName = searchName, type = ownType)
+            queries += SubdlQuery(filmName = searchName)
+        }
+
+        var lastError: SubtitleError? = null
+        for (query in queries) {
+            val items = fetchSubdlPage(query) { lastError = it }
+            if (items.isNotEmpty()) {
+                return@withContext SubtitleMatching.rankSubtitleItems(
+                    items.distinctBy { it.url },
+                    videoFileName,
+                    videoFps
+                )
+            }
+        }
+        lastError?.let { SubtitleDownloader.reportError(onError, it) }
+        emptyList()
+    }
+
+    private suspend fun fetchSubdlPage(
+        query: SubdlQuery,
+        onError: (SubtitleError) -> Unit
+    ): List<SubtitleItem> = withContext(Dispatchers.IO) {
         val list = mutableListOf<SubtitleItem>()
         var conn: HttpURLConnection? = null
         try {
-            if (BuildConfig.SUBDL_API_KEY.isBlank()) {
-                SubtitleDownloader.reportError(onError, SubtitleError.MissingKey)
-                return@withContext emptyList()
-            }
-
-            val numericTmdbId = tmdbId.toLongOrNull() != null
-            val searchName = SubtitleMatching.cleanVideoSearchName(videoFileName)
-            if (!numericTmdbId && searchName.isBlank()) {
-                SubtitleDownloader.reportError(onError, SubtitleError.NoResults)
-                return@withContext emptyList()
-            }
-
             val url = StringBuilder("https://api.subdl.com/api/v1/subtitles")
                 .append("?api_key=").append(BuildConfig.SUBDL_API_KEY)
-            if (numericTmdbId) {
-                url.append("&tmdb_id=").append(tmdbId)
+            if (query.tmdbId != null) {
+                url.append("&tmdb_id=").append(query.tmdbId)
             } else {
-                // Local files have no TMDB id; search by the cleaned release name.
                 url.append("&film_name=")
-                    .append(java.net.URLEncoder.encode(searchName, "UTF-8"))
+                    .append(java.net.URLEncoder.encode(query.filmName ?: "", "UTF-8"))
             }
-            url.append("&type=").append(if (isTv) "tv" else "movie")
-                .append("&languages=AR")
+            if (query.type != null) {
+                url.append("&type=").append(query.type)
+            }
+            url.append("&languages=AR")
                 .append("&unpack=1")
                 .append("&subs_per_page=30")
                 .append("&client=cinemios")
-            if (isTv && season > 0) {
-                url.append("&season_number=").append(season)
-                if (episode > 0) url.append("&episode_number=").append(episode)
+            val withEpisodes = query.type == "tv" && query.season > 0
+            if (withEpisodes) {
+                url.append("&season_number=").append(query.season)
+                if (query.episode > 0) url.append("&episode_number=").append(query.episode)
             }
 
             conn = URL(url.toString()).openConnection() as HttpURLConnection
@@ -202,20 +252,21 @@ object SubtitleSources {
             conn.connect()
 
             if (conn.responseCode != 200) {
-                SubtitleDownloader.reportError(onError, SubtitleDownloader.mapHttpError(conn.responseCode, conn.getHeaderField("Retry-After")))
+                onError(SubtitleDownloader.mapHttpError(conn.responseCode, conn.getHeaderField("Retry-After")))
                 return@withContext emptyList()
             }
 
             val json = JSONObject(conn.inputStream.bufferedReader().readText())
             if (!json.optBoolean("status")) {
                 val statusCode = json.optInt("statusCode", 0)
-                val error = when (statusCode) {
-                    401, 403 -> SubtitleError.Unauthorized
-                    429 -> SubtitleError.RateLimited()
-                    in 400..599 -> SubtitleError.Http(statusCode)
-                    else -> SubtitleError.ServerRefused
-                }
-                SubtitleDownloader.reportError(onError, error)
+                onError(
+                    when (statusCode) {
+                        401, 403 -> SubtitleError.Unauthorized
+                        429 -> SubtitleError.RateLimited()
+                        in 400..599 -> SubtitleError.Http(statusCode)
+                        else -> SubtitleError.ServerRefused
+                    }
+                )
                 return@withContext emptyList()
             }
 
@@ -247,7 +298,7 @@ object SubtitleSources {
                                 ?: fps
                             val ep = f.optInt("episode", 0)
                             // 0 / missing means "unknown", not "wrong episode".
-                            if (fileUrl.isNotEmpty() && (!isTv || ep <= 0 || ep == episode)) {
+                            if (fileUrl.isNotEmpty() && (!withEpisodes || ep <= 0 || ep == query.episode)) {
                                 list.add(SubtitleItem(
                                     name = fileName.ifEmpty { name },
                                     lang = SubtitleDownloader.localizedLanguageName(fileLang),
@@ -284,11 +335,11 @@ object SubtitleSources {
             throw e
         } catch (e: Exception) {
             e.printStackTrace()
-            SubtitleDownloader.reportError(onError, SubtitleError.Network(e.message ?: "خطأ غير متوقع"))
+            onError(SubtitleError.Network(e.message ?: "خطأ غير متوقع"))
         } finally {
             try { conn?.disconnect() } catch (_: Exception) { }
         }
-        SubtitleMatching.rankSubtitleItems(list.distinctBy { it.url }, videoFileName, videoFps)
+        list
     }
 
     // ===== NEW: OpenSubtitles API =====
