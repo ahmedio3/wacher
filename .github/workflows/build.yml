@@ -1,4 +1,4 @@
-name: Build Debug APK
+name: Build Release APK
 on:
   push:
     branches: [ "main", "master" ]
@@ -24,25 +24,38 @@ jobs:
         with:
           gradle-version: "9.3.1"
 
-      - name: Build Debug APK
+      - name: Build Release APK
         env:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
           SUBDL_API_KEY: ${{ secrets.SUBDL_API_KEY }}
           OPENSUBTITLES_API_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
-        run: gradle assembleDebug
+        run: gradle assembleRelease
+
+      - name: Collect the APK under the published name
+        if: success()
+        run: |
+          set -euo pipefail
+          apk=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          echo "built: $apk"
+          mkdir -p dist
+          # The website installs from releases/latest/download/app-debug.apk, so the
+          # asset keeps that name even though this is a release build.
+          cp "$apk" dist/app-debug.apk
+          ls -l dist/app-debug.apk
 
       - name: Upload APK as Artifact
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: app-debug
-          path: app/build/outputs/apk/debug/*.apk
+          name: app-release
+          path: dist/app-debug.apk
 
       - name: Upload APK as Release Asset
         if: success() && contains(github.event.head_commit.message, '[release]')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           tag="build-${{ github.run_id }}"
-          gh release create "$tag" --title "$tag" --generate-notes
-          gh release upload "$tag" app/build/outputs/apk/debug/*.apk --clobber
+          gh release create "$tag" --title "$tag" --generate-notes --latest
+          gh release upload "$tag" dist/app-debug.apk --clobber
