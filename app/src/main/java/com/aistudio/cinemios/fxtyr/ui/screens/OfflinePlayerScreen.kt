@@ -1973,7 +1973,21 @@ fun OfflinePlayerScreen(
                                 // Next episode (only for TV series). The TMDB episode
                                 // list covers streaming too; downloads are the fallback.
                                 if (isTv) {
-                                    val episodePool = if (episodesList.isNotEmpty()) episodesList else seriesEpisodes
+                                    val episodePool: List<PlayerEpisodeItem> =
+                                        if (episodesList.isNotEmpty()) {
+                                            episodesList
+                                        } else {
+                                            seriesEpisodes.map { dl ->
+                                                PlayerEpisodeItem(
+                                                    id = dl.id,
+                                                    season = dl.season,
+                                                    episode = dl.episode,
+                                                    title = dl.title,
+                                                    localFilePath = dl.localFilePath,
+                                                    isDownloaded = true
+                                                )
+                                            }
+                                        }
                                     val nextEp = episodePool
                                         .filter { it.episode > currentEpisode && it.season == currentSeason }
                                         .minByOrNull { it.episode }
