@@ -119,7 +119,11 @@ fun ShowCardContextMenu(
 }
 
 fun shareShow(context: Context, title: String, id: String, mediaType: String) {
-    val url = com.aistudio.cinemios.fxtyr.utils.ShareLinks.webUrl(mediaType, id)
+    shareShowUrl(context, title, com.aistudio.cinemios.fxtyr.utils.ShareLinks.webUrl(mediaType, id))
+}
+
+/** Shares an already-built link (used when the override toggle changes the URL). */
+fun shareShowUrl(context: Context, title: String, url: String) {
     val intent = android.content.Intent().apply {
         action = android.content.Intent.ACTION_SEND
         putExtra(android.content.Intent.EXTRA_TEXT, "$title\n$url")
@@ -290,16 +294,29 @@ fun ShowShareSheet(
     id: String,
     mediaType: String,
     onDismiss: () -> Unit,
-    onNativeShare: () -> Unit
+    onNativeShare: (String) -> Unit,
+    overrideSubjectId: String? = null,
+    overrideSeason: Int? = null,
+    overrideEpisodeOffset: Int? = null
 ) {
     if (visible) {
         val clipboardManager = LocalClipboardManager.current
+        // ON by default when this title has a MovieBox override on this device.
+        var shareWithOverride by remember(overrideSubjectId) {
+            mutableStateOf(!overrideSubjectId.isNullOrBlank())
+        }
+        val link = com.aistudio.cinemios.fxtyr.utils.ShareLinks.webUrl(
+            mediaType = mediaType,
+            id = id,
+            mb = if (shareWithOverride) overrideSubjectId else null,
+            season = if (shareWithOverride) overrideSeason else null,
+            episodeOffset = if (shareWithOverride) overrideEpisodeOffset else null
+        )
         ModalBottomSheet(
             onDismissRequest = onDismiss,
             shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
             containerColor = MaterialTheme.colorScheme.surface
         ) {
-            val link = com.aistudio.cinemios.fxtyr.utils.ShareLinks.webUrl(mediaType, id)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -311,6 +328,23 @@ fun ShowShareSheet(
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.onBackground
                 )
+                if (!overrideSubjectId.isNullOrBlank()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "مشاركة بالتخصيص",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        androidx.compose.material3.Switch(
+                            checked = shareWithOverride,
+                            onCheckedChange = { shareWithOverride = it }
+                        )
+                    }
+                }
                 Text(
                     text = link,
                     style = MaterialTheme.typography.bodyMedium,
@@ -335,7 +369,7 @@ fun ShowShareSheet(
                     Text("Copy Link", fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 }
                 Button(
-                    onClick = onNativeShare,
+                    onClick = { onNativeShare(link) },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp),

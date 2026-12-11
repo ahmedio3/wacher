@@ -22,8 +22,21 @@ object ShareLinks {
 
     const val PACKAGE_NAME: String = "com.aistudio.cinemios.fxtyr"
 
-    /** https://<host>/show/<movie|tv>/<id> */
-    fun webUrl(mediaType: String, id: String): String = "https://$HOST/show/$mediaType/$id"
+    /** https://<host>/show/<movie|tv>/<id>[?mb=<subjectId>&mbs=<season>&mbo=<offset>] */
+    fun webUrl(
+        mediaType: String,
+        id: String,
+        mb: String? = null,
+        season: Int? = null,
+        episodeOffset: Int? = null
+    ): String {
+        val base = "https://$HOST/show/$mediaType/$id"
+        if (mb.isNullOrBlank()) return base
+        val params = mutableListOf("mb=$mb")
+        season?.let { params += "mbs=$it" }
+        if (episodeOffset != null && episodeOffset != 0) params += "mbo=$episodeOffset"
+        return "$base?${params.joinToString("&")}"
+    }
 
     /** intent://show/<movie|tv>/<id>#Intent;scheme=wacher;package=...;end */
     fun intentUrl(mediaType: String, id: String): String =

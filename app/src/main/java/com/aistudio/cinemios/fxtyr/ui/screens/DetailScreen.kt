@@ -38,6 +38,7 @@ import com.aistudio.cinemios.fxtyr.data.remote.*
 import com.aistudio.cinemios.fxtyr.ui.components.IosIcons
 import com.aistudio.cinemios.fxtyr.ui.components.ShowShareSheet
 import com.aistudio.cinemios.fxtyr.ui.components.shareShow
+import com.aistudio.cinemios.fxtyr.ui.components.shareShowUrl
 import com.aistudio.cinemios.fxtyr.ui.components.detail.*
 import com.aistudio.cinemios.fxtyr.ui.components.moviebox.MovieBoxOverrideInfoSheet
 import com.aistudio.cinemios.fxtyr.ui.components.moviebox.MovieBoxOverrideSheet
@@ -203,6 +204,33 @@ fun DetailScreen(
     var showOverrideSheet by remember { mutableStateOf(false) }
     var showOverrideInfo by remember { mutableStateOf(false) }
     var overrideSheetMessage by remember { mutableStateOf<String?>(null) }
+
+    // An override that arrived inside a shared link (see IncomingSharedOverride).
+    var incomingSharedOverride by remember { mutableStateOf<com.aistudio.cinemios.fxtyr.ui.viewmodel.MovieBoxOverride?>(null) }
+    LaunchedEffect(mediaId) {
+        val payload = com.aistudio.cinemios.fxtyr.utils.IncomingSharedOverride.pending ?: return@LaunchedEffect
+        if (payload.tmdbId != mediaId.toString()) return@LaunchedEffect
+        com.aistudio.cinemios.fxtyr.utils.IncomingSharedOverride.pending = null
+        val details = viewModel.movieBoxRepository.itemDetails(payload.subjectId).getOrNull()
+        val incoming = com.aistudio.cinemios.fxtyr.ui.viewmodel.MovieBoxOverride(
+            subjectId = payload.subjectId,
+            title = details?.title.orEmpty(),
+            posterUrl = details?.posterUrl.orEmpty(),
+            type = details?.type ?: if (mediaType == "tv") "series" else "movie",
+            seasonOverride = payload.season,
+            episodeOffset = payload.episodeOffset ?: 0,
+            createdAt = System.currentTimeMillis()
+        )
+        val existing = viewModel.movieBoxOverrideFor(mediaId.toString())
+        when {
+            existing == null -> {
+                viewModel.setMovieBoxOverride(mediaId.toString(), incoming)
+                Toast.makeText(shareContext, "تم تطبيق تخصيص المُرسل", Toast.LENGTH_SHORT).show()
+            }
+            // Never replace the receiver's own pick without asking.
+            existing.subjectId != incoming.subjectId -> incomingSharedOverride = incoming
+        }
+    }
 
     val originalTitle = remember(mediaType, movieDetailsMap[mediaId], tvDetailsMap[mediaId]) {
         if (mediaType == "movie") {
@@ -674,6 +702,24 @@ fun DetailScreen(
             )
         }
 
+        incomingSharedOverride?.let { incoming ->
+            AlertDialog(
+                onDismissRequest = { incomingSharedOverride = null },
+                title = { Text("تخصيص مختلف") },
+                text = { Text("عندك تخصيص مختلف للعمل ده. تحب تستخدم تخصيص المُرسل بدل تخصيصك؟") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        viewModel.setMovieBoxOverride(mediaId.toString(), incoming)
+                        incomingSharedOverride = null
+                        Toast.makeText(shareContext, "تم تطبيق تخصيص المُرسل", Toast.LENGTH_SHORT).show()
+                    }) { Text("استخدام تخصيص المُرسل") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { incomingSharedOverride = null }) { Text("الإبقاء على تخصيصي") }
+                }
+            )
+        }
+
         // SHARE SHEET (same feature used by long-press on show cards)
         pendingShare?.let { target ->
             ShowShareSheet(
@@ -681,9 +727,12 @@ fun DetailScreen(
                 title = target.title,
                 id = target.id,
                 mediaType = target.mediaType,
+                overrideSubjectId = movieBoxOverrides[target.id]?.subjectId,
+                overrideSeason = movieBoxOverrides[target.id]?.seasonOverride,
+                overrideEpisodeOffset = movieBoxOverrides[target.id]?.episodeOffset,
                 onDismiss = { showShareSheet = false },
-                onNativeShare = {
-                    shareShow(shareContext, target.title, target.id, target.mediaType)
+                onNativeShare = { url ->
+                    shareShowUrl(shareContext, target.title, url)
                     showShareSheet = false
                 }
             )

@@ -19,6 +19,7 @@ import com.aistudio.cinemios.fxtyr.ui.components.SkeletonItem
 import com.aistudio.cinemios.fxtyr.ui.components.WatchlistPosterCard
 import com.aistudio.cinemios.fxtyr.ui.components.ShowShareSheet
 import com.aistudio.cinemios.fxtyr.ui.components.shareShow
+import com.aistudio.cinemios.fxtyr.ui.components.shareShowUrl
 import com.aistudio.cinemios.fxtyr.ui.components.home.*
 import com.aistudio.cinemios.fxtyr.ui.viewmodel.MovieViewModel
 import com.aistudio.cinemios.fxtyr.ui.viewmodel.RequestState
@@ -285,8 +286,8 @@ fun HomeScreen(
             id = shareItem.id,
             mediaType = shareItem.mediaType,
             onDismiss = { showShareSheet = false },
-            onNativeShare = {
-                shareShow(context, shareItem.title, shareItem.id, shareItem.mediaType)
+            onNativeShare = { url ->
+                shareShowUrl(context, shareItem.title, url)
                 showShareSheet = false
             }
         )
