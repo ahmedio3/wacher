@@ -394,7 +394,15 @@ object MultiThreadDownloader {
                                             }
                                         }
                                     }
-                                    if (tmpFile.exists() && tmpFile.length() > 0) {
+                                    // A connection that ends early still returns -1 from
+                                    // read(); compare against the length the server
+                                    // announced so a half segment is never accepted.
+                                    val expectedLength = conn.contentLengthLong
+                                    val gotLength = tmpFile.length()
+                                    if (expectedLength > 0L && gotLength != expectedLength) {
+                                        throw Exception("Short segment: $gotLength of $expectedLength")
+                                    }
+                                    if (gotLength > 0L) {
                                         if (targetFile.exists()) targetFile.delete()
                                         tmpFile.renameTo(targetFile)
                                         completedCount.incrementAndGet()
@@ -462,6 +470,7 @@ object MultiThreadDownloader {
         }
 
         // Prepare file and random access bounds
+        val hadContent = outputFile.exists() && outputFile.length() > 0L
         val randomAccessFile = RandomAccessFile(outputFile, "rw")
         if (randomAccessFile.length() != fileSize) {
             randomAccessFile.setLength(fileSize)
@@ -478,6 +487,9 @@ object MultiThreadDownloader {
         // Check for existing progress (for pause/resume)
         val progressFile = File(outputFile.parentFile, "${outputFile.name}.progress")
         val startOffsets = LongArray(numThreads)
+        // Offsets from an earlier attempt only mean something when the bytes they
+        // point at are still on disk.
+        if (!hadContent) progressFile.delete()
 
         if (progressFile.exists()) {
             try {
@@ -505,7 +517,7 @@ object MultiThreadDownloader {
                 async(Dispatchers.IO) {
                     try {
                         val endByte = if (i == numThreads - 1) fileSize - 1 else ((i + 1) * chunkSize) - 1
-                        val startByte = startOffsets[i]
+                        var startByte = startOffsets[i]
 
                         if (startByte > endByte) return@async true
 
@@ -522,6 +534,12 @@ object MultiThreadDownloader {
                                 chunkConnection.connect()
 
                                 val responseCode = chunkConnection.responseCode
+                                // A 200 to a ranged request means the server ignored the
+                                // range and is sending the whole file: writing that at this
+                                // offset would corrupt the download.
+                                if (responseCode == HttpURLConnection.HTTP_OK && startByte > 0L) {
+                                    throw Exception("Server ignored the range request")
+                                }
                                 if (responseCode != HttpURLConnection.HTTP_PARTIAL && responseCode != HttpURLConnection.HTTP_OK) {
                                     throw Exception("Invalid response code for range: $responseCode")
                                 }
@@ -583,6 +601,13 @@ object MultiThreadDownloader {
                                 input.close()
                                 output.close()
                                 chunkConnection.disconnect()
+                                if (currentOffset < endByte + 1) {
+                                    // The connection ended before the chunk did. Keep the
+                                    // bytes we have and ask for the rest instead of calling
+                                    // a short file complete.
+                                    startByte = currentOffset
+                                    throw Exception("Short read, resuming at $startByte")
+                                }
                                 success = true
                             } catch (e: Exception) {
                                 e.printStackTrace()
@@ -599,7 +624,8 @@ object MultiThreadDownloader {
             }
 
             val results = downloadJobs.awaitAll()
-            val allSuccess = results.all { it }
+            val allSuccess = results.all { it } &&
+                outputFile.exists() && outputFile.length() == fileSize
 
             if (allSuccess && isActive) {
                 progressFile.delete()

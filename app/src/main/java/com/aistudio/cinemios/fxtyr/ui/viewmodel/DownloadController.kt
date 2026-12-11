@@ -323,7 +323,18 @@ class DownloadController private constructor(
                     }
                     val current = repository.getDownload(downloadId)
                     if (current != null) {
-                          if (success) {
+                          // A finished row has to mean a finished file on disk. A
+                          // connection that dropped mid-transfer used to be reported
+                          // as success, which left a row marked complete that could
+                          // never play until it was paused and resumed.
+                          val onDisk = if (isDash) {
+                              file.exists() && file.length() > 0L &&
+                                  (file.parentFile?.listFiles()?.any { it.name.startsWith("chunk-") } == true)
+                          } else {
+                              file.exists() && file.length() > 0L &&
+                                  (current.totalBytes <= 0L || file.length() >= current.totalBytes)
+                          }
+                          if (success && onDisk) {
                               repository.addDownload(current.copy(
                                   progress = 100,
                                   status = "completed",
