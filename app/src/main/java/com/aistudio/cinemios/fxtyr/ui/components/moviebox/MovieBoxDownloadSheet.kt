@@ -9,6 +9,9 @@ import android.widget.Toast
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -361,8 +364,14 @@ fun MovieBoxDownloadSheet(
                                             val isSelected = s == selectedSeason
                                             Box(
                                                 modifier = Modifier
-                                                    .clip(RoundedCornerShape(16.dp))
+                                                    .height(38.dp)
+                                                    .clip(RoundedCornerShape(19.dp))
                                                     .background(if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+                                                    .border(
+                                                        width = if (isSelected) 0.dp else 1.dp,
+                                                        color = MaterialTheme.colorScheme.surfaceVariant,
+                                                        shape = RoundedCornerShape(19.dp)
+                                                    )
                                                     .clickable {
                                                         if (selectedSeason != s) {
                                                             selectedSeason = s
@@ -381,12 +390,14 @@ fun MovieBoxDownloadSheet(
                                                             }
                                                         }
                                                     }
-                                                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                                                    .padding(horizontal = 16.dp, vertical = 9.dp),
+                                                contentAlignment = Alignment.Center
                                             ) {
                                                 Text(
                                                     text = "الموسم $s",
                                                     color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                                                    fontWeight = FontWeight.Bold
+                                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                                    fontSize = 13.sp
                                                 )
                                             }
                                         }
@@ -569,51 +580,89 @@ fun MovieBoxDownloadSheet(
                                                     verticalAlignment = Alignment.CenterVertically
                                                 ) {
                                                     val isDownloadedHere = alreadyDownloaded(selectedSeason, episodeId, "${selectedQuality}p")
+                                                    // Number badge on the right (start side).
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(32.dp)
+                                                            .clip(RoundedCornerShape(10.dp))
+                                                            .background(MaterialTheme.colorScheme.surface),
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
+                                                        Text(
+                                                            text = "$episodeId",
+                                                            fontWeight = FontWeight.Bold,
+                                                            fontSize = 13.sp,
+                                                            color = MaterialTheme.colorScheme.primary,
+                                                            fontFamily = JetBrainsMonoFontFamily
+                                                        )
+                                                    }
+                                                    Spacer(modifier = Modifier.width(10.dp))
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(
+                                                            text = "الحلقة $episodeId",
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = MaterialTheme.colorScheme.onSurface,
+                                                            fontSize = 14.sp,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                        val displaySize = if (isExact) getDisplaySize(exactFile, files) else 0L
+                                                        Text(
+                                                            text = if (isExact) {
+                                                                "${formatSize(displaySize)} · ${exactFile.resolution}p"
+                                                            } else {
+                                                                "غير متوفر بـ ${selectedQuality}p"
+                                                            },
+                                                            fontSize = 11.sp,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        )
+                                                    }
+                                                    // Fixed-width status slot: the row never resizes when the state changes.
+                                                    Box(
+                                                        modifier = Modifier.width(56.dp),
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
+                                                        if (isDownloadedHere) {
+                                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                                Icon(
+                                                                    IosIcons.CheckmarkCircle,
+                                                                    "تم التحميل",
+                                                                    tint = PaletteSuccess,
+                                                                    modifier = Modifier.size(18.dp)
+                                                                )
+                                                            }
+                                                        } else if (isExact) {
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .size(36.dp)
+                                                                    .clip(RoundedCornerShape(10.dp))
+                                                                    .background(MaterialTheme.colorScheme.primary)
+                                                                    .clickable {
+                                                                        val still = episodeStillPaths[selectedSeason to episodeId] ?: ""
+                                                                        onDownloadClick(exactFile.url, "${exactFile.resolution}p", selectedSeason, episodeId, still, exactFile.headers)
+                                                                    },
+                                                                contentAlignment = Alignment.Center
+                                                            ) {
+                                                                Icon(
+                                                                    IosIcons.Download,
+                                                                    "تحميل",
+                                                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                                                    modifier = Modifier.size(18.dp)
+                                                                )
+                                                            }
+                                                        } else {
+                                                            Text(
+                                                                text = "—",
+                                                                fontSize = 13.sp,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                                                            )
+                                                        }
+                                                    }
                                                     if (isExact && !isDownloadedHere) {
                                                         CircularSelectionIndicator(
                                                             isSelected = isSelected,
                                                             onClick = { toggleEpisode(episodeId) },
-                                                            modifier = Modifier.padding(end = 12.dp)
-                                                        )
-                                                    } else {
-                                                        Spacer(modifier = Modifier.width(44.dp))
-                                                    }
-                                                    Text(
-                                                        text = "الحلقة $episodeId",
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = MaterialTheme.colorScheme.onSurface,
-                                                        fontSize = 14.sp,
-                                                        modifier = Modifier.weight(1f)
-                                                    )
-                                                    if (isDownloadedHere) {
-                                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                                            Icon(IosIcons.CheckmarkCircle, "تم التحميل", tint = PaletteSuccess, modifier = Modifier.size(18.dp))
-                                                            Spacer(modifier = Modifier.width(4.dp))
-                                                            Text("تم التحميل", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
-                                                        }
-                                                    } else if (isExact) {
-                                                        val displaySize = getDisplaySize(exactFile, files)
-                                                        Text(
-                                                            text = formatSize(displaySize),
-                                                            fontSize = 11.sp,
-                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                            fontFamily = JetBrainsMonoFontFamily
-                                                        )
-                                                        Spacer(modifier = Modifier.width(8.dp))
-                                                        IconButton(
-                                                            onClick = {
-                                                                val still = episodeStillPaths[selectedSeason to episodeId] ?: ""
-                                                                onDownloadClick(exactFile.url, "${exactFile.resolution}p", selectedSeason, episodeId, still, exactFile.headers)
-                                                            },
-                                                            modifier = Modifier.size(32.dp)
-                                                        ) {
-                                                            Icon(IosIcons.Download, "تحميل", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                                                        }
-                                                    } else {
-                                                        Text(
-                                                            text = "غير متوفر",
-                                                            fontSize = 11.sp,
-                                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                                                            modifier = Modifier.padding(start = 6.dp)
                                                         )
                                                     }
                                                 }
@@ -640,7 +689,7 @@ fun MovieBoxDownloadSheet(
                                     }
                                     if (canHaveMore) {
                                         item(key = "load_more_button") {
-                                            OutlinedButton(
+                                            Button(
                                                 onClick = {
                                                     val currentSubId = subjectId ?: initialSubjectId ?: return@OutlinedButton
                                                     if (!isLoadingMore) {
@@ -669,10 +718,13 @@ fun MovieBoxDownloadSheet(
                                                 },
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .padding(vertical = 4.dp),
-                                                shape = RoundedCornerShape(12.dp),
+                                                    .padding(vertical = 6.dp),
+                                                shape = RoundedCornerShape(14.dp),
                                                 enabled = !isLoadingMore,
-                                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
+                                                colors = ButtonDefaults.buttonColors(
+                                                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                                    contentColor = MaterialTheme.colorScheme.primary
+                                                )
                                             ) {
                                                 if (isLoadingMore) {
                                                     CircularProgressIndicator(
