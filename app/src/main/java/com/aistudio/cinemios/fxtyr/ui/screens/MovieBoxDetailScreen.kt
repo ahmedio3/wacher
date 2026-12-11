@@ -119,28 +119,6 @@ fun MovieBoxDetailScreen(
             }
             detailsRes.onSuccess { itemDetail = it }
 
-            // The API caps limit at 50 and defaults to 10, which used to hide every
-            // episode after the tenth. Page until a short page comes back.
-            val allLinks = mutableListOf<com.aistudio.cinemios.fxtyr.data.remote.moviebox.models.VideoFile>()
-            var page = 1
-            while (page <= 8) {
-                val pageRes = kotlinx.coroutines.withTimeout(45_000L) {
-                    viewModel.movieBoxRepository.getDownloadLinks(
-                        subjectId = subjectId,
-                        resolution = null,
-                        season = null,
-                        episode = null,
-                        page = page,
-                        limit = 50
-                    )
-                }
-                val pageLinks = pageRes.getOrNull() ?: emptyList()
-                allLinks += pageLinks
-                if (pageLinks.size < 50) break
-                page += 1
-            }
-            videoLinks = allLinks.distinctBy { "${it.season}_${it.episode}_${it.resolution}" }
-
             if (videoLinks.isEmpty() && itemDetail == null) {
                 errorMessage = "لم يتم العثور على بيانات لهذا المحتوى."
             }
@@ -148,6 +126,40 @@ fun MovieBoxDetailScreen(
             errorMessage = "انتهت مهلة الاتصال."
         } catch (e: Exception) {
             errorMessage = "حدث خطأ: ${e.localizedMessage ?: e.message ?: "غير معروف"}"
+        } finally {
+            isLoading = false
+        }
+    }
+
+    // Links are fetched for the selected season only: the API does not page reliably
+    // across seasons, which left other seasons empty.
+    LaunchedEffect(subjectId, selectedSeason) {
+        if (selectedSeason <= 0) return@LaunchedEffect
+        isLoading = true
+        try {
+            val collected = mutableListOf<com.aistudio.cinemios.fxtyr.data.remote.moviebox.models.VideoFile>()
+            var page = 1
+            while (page <= 8) {
+                val res = kotlinx.coroutines.withTimeout(45_000L) {
+                    viewModel.movieBoxRepository.getDownloadLinks(
+                        subjectId = subjectId,
+                        resolution = null,
+                        season = selectedSeason,
+                        episode = null,
+                        page = page,
+                        limit = 50
+                    )
+                }
+                val links = res.getOrNull() ?: emptyList()
+                collected += links
+                if (links.size < 50) break
+                page += 1
+            }
+            videoLinks = collected
+                .filter { it.season == selectedSeason }
+                .distinctBy { "${'$'}{it.season}_${'$'}{it.episode}_${'$'}{it.resolution}" }
+        } catch (_: Exception) {
+            videoLinks = emptyList()
         } finally {
             isLoading = false
         }

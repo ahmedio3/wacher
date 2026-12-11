@@ -329,6 +329,22 @@ fun MovieBoxDownloadSheet(
                                     selectedSeason = availableSeasons.first()
                                 }
                             }
+                            // Any change of season reloads that season from its first page,
+                            // so the list never keeps another season's data or an empty one.
+                            LaunchedEffect(selectedSeason, subjectId, initialSubjectId) {
+                                val id = subjectId?.takeIf { it.isNotBlank() }
+                                    ?: initialSubjectId?.takeIf { it.isNotBlank() }
+                                    ?: return@LaunchedEffect
+                                minLoadedPage = 1
+                                maxLoadedPage = 1
+                                hasMorePages = true
+                                viewModel.getDownloadLinks(
+                                    subjectId = id,
+                                    season = selectedSeason,
+                                    page = 1,
+                                    limit = 10
+                                )
+                            }
                             
                             val seasonLinks = links.filter { it.season == selectedSeason }
 
@@ -610,7 +626,7 @@ fun MovieBoxDownloadSheet(
                                     val seasonTotalEps = allSeasons.firstOrNull { it.number == selectedSeason }?.episodeCount ?: 0
                                     val loadedEps = episodeIds.size
                                     val distinctEpsInMaxPage = episodeIds.count { it in (maxLoadedPage - 1) * 10 + 1 .. maxLoadedPage * 10 }
-                                    val canHaveMore = if (seasonTotalEps > 0) {
+                                    val canHaveMore = episodeIds.isNotEmpty() && if (seasonTotalEps > 0) {
                                         loadedEps < seasonTotalEps
                                     } else {
                                         hasMorePages && (distinctEpsInMaxPage >= 10)
@@ -666,7 +682,7 @@ fun MovieBoxDownloadSheet(
                                                     Spacer(modifier = Modifier.width(8.dp))
                                                     Text("جاري تحميل المزيد...", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
                                                 } else {
-                                                    Text("تحميل المزيد من الحلقات ($loadMoreStart - $loadMoreEnd)", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                                                    Text("تحميل المزيد من الحلقات (من $loadMoreStart إلى $loadMoreEnd)", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
                                                 }
                                             }
                                         }
