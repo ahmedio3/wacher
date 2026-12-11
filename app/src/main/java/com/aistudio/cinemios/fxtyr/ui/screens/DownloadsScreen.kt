@@ -46,29 +46,6 @@ fun DownloadsScreen(
 
     // Active segment tab: 0 for Series, 1 for Movies, 2 for Local
     var activeSegmentTab by remember { mutableIntStateOf(0) }
-    // Badges: finished downloads the user has not opened yet.
-    var badgeRefresh by remember { mutableIntStateOf(0) }
-    val newDownloads = remember(downloads, badgeRefresh) {
-        com.aistudio.cinemios.fxtyr.utils.DownloadBadges.newDownloads(context, downloads)
-    }
-    val newMovieCount = newDownloads.count { it.mediaType == "movie" }
-    val newByParent = remember(newDownloads) {
-        newDownloads.groupBy { it.mediaId }.mapValues { entry -> entry.value.map { it.id }.toSet() }
-    }
-    LaunchedEffect(activeSegmentTab, downloads) {
-        val ids = if (activeSegmentTab == 1) {
-            newDownloads.filter { it.mediaType == "movie" }.map { it.id }
-        } else if (activeSegmentTab == 0) {
-            newDownloads.filter { it.mediaType == "tv" }.map { it.id }
-        } else {
-            emptyList()
-        }
-        if (ids.isNotEmpty()) {
-            com.aistudio.cinemios.fxtyr.utils.DownloadBadges.markItemsSeen(context, ids)
-            badgeRefresh++
-        }
-    }
-
     // Grouping series downloads by family name/id
     val tvShowDownloads = downloads.filter { it.mediaType == "tv" }
     val playlistGroups = tvShowDownloads.groupBy { it.mediaId }
@@ -152,24 +129,6 @@ fun DownloadsScreen(
                                 ),
                                 color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
                             )
-                            if (index == 1 && newMovieCount > 0) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .padding(top = 3.dp, end = 4.dp)
-                                        .size(16.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(0xFFD64545)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = if (newMovieCount > 9) "9+" else "$newMovieCount",
-                                        color = Color.White,
-                                        fontSize = 9.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
                         }
                     }
                 }
@@ -203,32 +162,9 @@ fun DownloadsScreen(
                                                 completedCount = completedCount,
                                                 downloadingCount = downloadingCount,
                                                 onClick = {
-                                                    newByParent[mediaId]?.let { ids ->
-                                                        com.aistudio.cinemios.fxtyr.utils.DownloadBadges.markItemsSeen(context, ids)
-                                                        badgeRefresh++
-                                                    }
                                                     navController.navigate("series_downloads/$mediaId")
                                                 }
                                             )
-                                            val seriesNew = newByParent[mediaId]?.size ?: 0
-                                            if (seriesNew > 0) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .align(Alignment.TopEnd)
-                                                        .padding(6.dp)
-                                                        .size(18.dp)
-                                                        .clip(CircleShape)
-                                                        .background(Color(0xFFD64545)),
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    Text(
-                                                        text = if (seriesNew > 9) "9+" else "$seriesNew",
-                                                        color = Color.White,
-                                                        fontSize = 9.sp,
-                                                        fontWeight = FontWeight.Bold
-                                                    )
-                                                }
-                                            }
                                         }
                                     }
                                 }
@@ -245,40 +181,15 @@ fun DownloadsScreen(
                                     verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
                                     items(individualDownloads, key = { it.id }) { item ->
-                                        val movieNew = newByParent[item.mediaId]?.size ?: 0
-                                        Box {
-                                        if (movieNew > 0) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .align(Alignment.TopEnd)
-                                                    .padding(6.dp)
-                                                    .size(18.dp)
-                                                    .clip(CircleShape)
-                                                    .background(Color(0xFFD64545)),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Text(
-                                                    text = if (movieNew > 9) "9+" else "$movieNew",
-                                                    color = Color.White,
-                                                    fontSize = 9.sp,
-                                                    fontWeight = FontWeight.Bold
-                                                )
-                                            }
-                                        }
                                         DownloadItemRow(
                                             item = item,
                                             viewModel = viewModel,
                                             onPlayClick = { path ->
-                                                newByParent[item.mediaId]?.let { ids ->
-                                                    com.aistudio.cinemios.fxtyr.utils.DownloadBadges.markItemsSeen(context, ids)
-                                                    badgeRefresh++
-                                                }
                                                 if (path != null) {
                                                     onNavigateToPlayer(item.id, item.title, path)
                                                 }
                                             }
                                         )
-                                        }
                                     }
                                 }
                             }

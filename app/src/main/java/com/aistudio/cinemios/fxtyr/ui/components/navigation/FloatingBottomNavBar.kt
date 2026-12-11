@@ -62,7 +62,6 @@ fun FloatingBottomNavBar(
     onCloseSearch: () -> Unit = {},
     onSearchQueryChange: (String) -> Unit = {},
     onTriggerSearch: () -> Unit = {},
-    downloadsBadge: Int = 0,
     modifier: Modifier = Modifier
 ) {
     val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
@@ -363,32 +362,12 @@ fun FloatingBottomNavBar(
                                             horizontalAlignment = Alignment.CenterHorizontally,
                                             verticalArrangement = Arrangement.Center
                                         ) {
-                                            Box {
-                                                Icon(
-                                                    imageVector = if (isSelected) tab.filledIcon else tab.outlinedIcon,
-                                                    contentDescription = tab.label,
-                                                    tint = iconColor,
-                                                    modifier = Modifier.size(20.dp)
-                                                )
-                                                if (tab.route == "downloads" && downloadsBadge > 0) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .align(Alignment.TopEnd)
-                                                            .offset(x = 10.dp, y = (-6).dp)
-                                                            .size(16.dp)
-                                                            .clip(CircleShape)
-                                                            .background(Color(0xFFD64545)),
-                                                        contentAlignment = Alignment.Center
-                                                    ) {
-                                                        Text(
-                                                            text = if (downloadsBadge > 9) "9+" else "$downloadsBadge",
-                                                            color = Color.White,
-                                                            fontSize = 9.sp,
-                                                            fontWeight = FontWeight.Bold
-                                                        )
-                                                    }
-                                                }
-                                            }
+                                            Icon(
+                                                imageVector = if (isSelected) tab.filledIcon else tab.outlinedIcon,
+                                                contentDescription = tab.label,
+                                                tint = iconColor,
+                                                modifier = Modifier.size(20.dp)
+                                            )
                                             Spacer(modifier = Modifier.height(2.dp))
                                             Text(
                                                 text = tab.label,

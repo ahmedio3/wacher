@@ -243,17 +243,6 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
 
     val downloads by movieViewModel.downloads.collectAsState()
     val activeDownloads = downloads.filter { it.status == "downloading" || it.status == "paused" || it.status == "queued" }
-    // Red badge on the downloads tab: finished downloads not seen yet.
-    var badgeRefresh by remember { mutableIntStateOf(0) }
-    val downloadsBadgeCount = remember(downloads, badgeRefresh, currentRoute) {
-        com.aistudio.cinemios.fxtyr.utils.DownloadBadges.count(context, downloads)
-    }
-    LaunchedEffect(currentRoute) {
-        if (currentRoute == "downloads") {
-            com.aistudio.cinemios.fxtyr.utils.DownloadBadges.markPageOpened(context)
-            badgeRefresh++
-        }
-    }
     var showActiveDownloadsSheet by remember { mutableStateOf(false) }
 
     // Position + visibility of the floating downloads button, kept across launches.
@@ -323,8 +312,7 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                         onOpenSearch = { movieViewModel.openSearch() },
                         onCloseSearch = { movieViewModel.closeSearch() },
                         onSearchQueryChange = { movieViewModel.onSearchQueryChange(it) },
-                        onTriggerSearch = { movieViewModel.triggerSearch() },
-                        downloadsBadge = downloadsBadgeCount
+                        onTriggerSearch = { movieViewModel.triggerSearch() }
                     )
                 }
             },
