@@ -1,8 +1,13 @@
-name: Build Release APK
+name: Build APK
 on:
   push:
     branches: [ "main", "master" ]
   workflow_dispatch:
+    inputs:
+      release:
+        description: "Build and publish a release instead of a debug build"
+        type: boolean
+        default: false
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -24,7 +29,34 @@ jobs:
         with:
           gradle-version: "9.3.1"
 
-      - name: Build Release APK
+      # Everyday commits build debug (fast) and go out as a prerelease, so the
+      # site's "latest version" line keeps pointing at the last real release.
+      # A commit message containing [release] builds and publishes a release.
+      - name: Decide the build type
+        id: kind
+        env:
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+          MANUAL_RELEASE: ${{ inputs.release }}
+        run: |
+          set -euo pipefail
+          if [[ "$COMMIT_MSG" == *"[release]"* || "$MANUAL_RELEASE" == "true" ]]; then
+            echo "is_release=true" >> "$GITHUB_OUTPUT"
+            echo "Building a release (signed, minified)."
+          else
+            echo "is_release=false" >> "$GITHUB_OUTPUT"
+            echo "Building debug (fast)."
+          fi
+
+      - name: Build debug APK
+        if: steps.kind.outputs.is_release != 'true'
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+          SUBDL_API_KEY: ${{ secrets.SUBDL_API_KEY }}
+          OPENSUBTITLES_API_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
+        run: gradle assembleDebug
+
+      - name: Build release APK
+        if: steps.kind.outputs.is_release == 'true'
         env:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
           SUBDL_API_KEY: ${{ secrets.SUBDL_API_KEY }}
@@ -35,11 +67,16 @@ jobs:
         if: success()
         run: |
           set -euo pipefail
-          apk=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          if [[ "${{ steps.kind.outputs.is_release }}" == "true" ]]; then
+            apk=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          else
+            apk=$(ls app/build/outputs/apk/debug/*.apk | head -1)
+          fi
           echo "built: $apk"
           mkdir -p dist
-          # The website installs from releases/latest/download/app-debug.apk, so the
-          # asset keeps that name even though this is a release build.
+          # The website installs from releases/latest/download/app-debug.apk and the
+          # per-build URL is .../download/build-<run>/app-debug.apk, so the asset
+          # keeps that name for both build types.
           cp "$apk" dist/app-debug.apk
           ls -l dist/app-debug.apk
 
@@ -47,15 +84,20 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: app-release
+          name: app-debug
           path: dist/app-debug.apk
 
-      - name: Upload APK as Release Asset
-        if: success() && contains(github.event.head_commit.message, '[release]')
+      - name: Publish the build
+        if: success()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           tag="build-${{ github.run_id }}"
-          gh release create "$tag" --title "$tag" --generate-notes --latest
+          if [[ "${{ steps.kind.outputs.is_release }}" == "true" ]]; then
+            gh release create "$tag" --title "$tag" --generate-notes --latest
+          else
+            # Prerelease: /releases/latest keeps pointing at the last release.
+            gh release create "$tag" --title "$tag" --generate-notes --prerelease
+          fi
           gh release upload "$tag" dist/app-debug.apk --clobber
