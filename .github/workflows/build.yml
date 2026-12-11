@@ -100,6 +100,10 @@ jobs:
           tag="build-${{ github.run_id }}"
           short_sha="${COMMIT_SHA:0:7}"
           subject=$(printf '%s\n' "$COMMIT_MSG" | head -n 1)
+          # A manual run has no commit message in the event; read it from the head.
+          if [[ -z "$subject" ]]; then
+            subject=$(git log -1 --pretty=%s)
+          fi
           if [[ "${{ steps.kind.outputs.is_release }}" == "true" ]]; then
             gh release create "$tag" --title "$tag" --generate-notes --latest
           else
