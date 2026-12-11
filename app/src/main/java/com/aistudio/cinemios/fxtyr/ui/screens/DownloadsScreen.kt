@@ -7,6 +7,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -42,6 +43,9 @@ fun DownloadsScreen(
 ) {
     val context = LocalContext.current
     val downloads by viewModel.downloads.collectAsState(initial = emptyList())
+
+    // Active segment tab: 0 for Series, 1 for Movies, 2 for Local
+    var activeSegmentTab by remember { mutableIntStateOf(0) }
     // Badges: finished downloads the user has not opened yet.
     var badgeRefresh by remember { mutableIntStateOf(0) }
     val newDownloads = remember(downloads, badgeRefresh) {
@@ -64,9 +68,6 @@ fun DownloadsScreen(
             badgeRefresh++
         }
     }
-
-    // Active segment tab: 0 for Series, 1 for Movies, 2 for Local
-    var activeSegmentTab by remember { mutableIntStateOf(0) }
 
     // Grouping series downloads by family name/id
     val tvShowDownloads = downloads.filter { it.mediaType == "tv" }
