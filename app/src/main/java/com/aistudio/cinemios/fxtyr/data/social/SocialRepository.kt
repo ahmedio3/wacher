@@ -5,6 +5,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.AggregateSource
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.tasks.await
 
@@ -166,10 +167,29 @@ object SocialRepository {
             batch.delete(likeRef)
             if (existing.exists()) {
                 val counter = ((existing.getLong("likeCount") ?: 1L) - 1L).coerceAtLeast(0L)
-                batch.update(showRef, mapOf("likeCount" to counter, "updatedAt" to FieldValue.serverTimestamp()))
+                if (counter <= 0L) {
+                    // No likes left, so the show leaves the ordering collection
+                    // entirely instead of lingering at zero.
+                    batch.delete(showRef)
+                } else {
+                    batch.update(showRef, mapOf("likeCount" to counter, "updatedAt" to FieldValue.serverTimestamp()))
+                }
             }
         }
-        batch.commit().await()
+        try {
+            batch.commit().await()
+        } catch (e: FirebaseFirestoreException) {
+            // The deployed rules may not allow deleting a show document yet. Keep
+            // the unlike working by leaving the counter at zero, which the list
+            // query now filters out anyway.
+            if (liked || e.code != FirebaseFirestoreException.Code.PERMISSION_DENIED) throw e
+            val fallback = db.batch()
+            fallback.delete(likeRef)
+            if (existing.exists()) {
+                fallback.update(showRef, mapOf("likeCount" to 0L, "updatedAt" to FieldValue.serverTimestamp()))
+            }
+            fallback.commit().await()
+        }
     }
 
     suspend fun loadLikers(mediaKey: String, limit: Long = 50, after: DocumentSnapshot? = null): LikerPage {
@@ -193,7 +213,11 @@ object SocialRepository {
     // -------------------------------------------------------------- top liked
 
     suspend fun loadTopLiked(limit: Long = 30): List<TopLikedShow> {
+        // Only shows that still have a like. A row whose count dropped to zero is
+        // not a "most liked" show, and without this filter old zero rows would
+        // keep a place in the list forever.
         val snapshot = db.collection(SHOWS)
+            .whereGreaterThan("likeCount", 0L)
             .orderBy("likeCount", com.google.firebase.firestore.Query.Direction.DESCENDING)
             .limit(limit)
             .get()
