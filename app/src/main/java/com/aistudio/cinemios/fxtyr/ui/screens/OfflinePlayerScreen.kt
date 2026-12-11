@@ -281,20 +281,6 @@ fun OfflinePlayerScreen(
             downloadsList.find { it.id == activeId && it.status == "completed" }?.localFilePath.orEmpty()
         }
     }
-    // Scrub preview: frames are read from the downloaded file only. For a
-    // streamed title this stays null, so the scrubber keeps its plain time chip.
-    val scrubFrame = rememberScrubFrame(
-        path = resolvedLocalVideoPath.takeIf { it.isNotBlank() },
-        positionMs = if (isDraggingSlider && totalDuration > 0) {
-            (dragPosition * totalDuration).toLong()
-        } else {
-            -1L
-        }
-    )
-    DisposableEffect(Unit) {
-        onDispose { ScrubFrameLoader.release() }
-    }
-
     val activeTvInfo = remember(activeId) { SubtitleHelper.parseTvMediaId(activeId) }
     val parentTmdbId = activeTvInfo?.parentId ?: activeId
     val seriesEpisodes = remember(downloadsList, parentTmdbId) {
@@ -490,6 +476,25 @@ fun OfflinePlayerScreen(
     var streamResolutionText by remember { mutableStateOf("") }
     var availableVideoFiles by remember { mutableStateOf<List<VideoFile>>(emptyList()) }
     var selectedVideoFile by remember { mutableStateOf<VideoFile?>(null) }
+
+    // Scrub preview: the downloaded file when there is one, otherwise the stream
+    // URL (debounced, cached per five-second bucket, read off the main thread).
+    val scrubPreviewPath = resolvedLocalVideoPath.takeIf { it.isNotBlank() }
+        ?: selectedVideoFile?.url?.takeIf { it.isNotBlank() }
+    val scrubPreviewHeaders =
+        if (resolvedLocalVideoPath.isNotBlank()) null else selectedVideoFile?.headers
+    val scrubFrame = rememberScrubFrame(
+        path = scrubPreviewPath,
+        positionMs = if (isDraggingSlider && totalDuration > 0) {
+            (dragPosition * totalDuration).toLong()
+        } else {
+            -1L
+        },
+        headers = scrubPreviewHeaders
+    )
+    DisposableEffect(Unit) {
+        onDispose { ScrubFrameLoader.release() }
+    }
 
     // Setup ExoPlayer
     val exoPlayer = remember {
@@ -1098,7 +1103,8 @@ fun OfflinePlayerScreen(
                         onExpandToLandscape = {
                             isPortrait = false
                         },
-                        framePreviewPath = resolvedLocalVideoPath.takeIf { it.isNotBlank() }
+                        framePreviewPath = scrubPreviewPath,
+                        framePreviewHeaders = scrubPreviewHeaders
                     )
 
                     // 2x Speed Badge (Portrait)
@@ -1880,7 +1886,7 @@ fun OfflinePlayerScreen(
                             if (isDraggingSlider && totalDuration > 0) {
                                 val previewPos = (dragPosition * totalDuration).toLong()
                                 ScrubPreviewCard(
-                                    frame = scrubFrame,
+                                    state = scrubFrame,
                                     timeText = formatTimeRange(previewPos),
                                     modifier = Modifier
                                         .align(Alignment.TopCenter)

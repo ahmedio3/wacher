@@ -8,6 +8,7 @@ import android.os.Build
 import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -39,14 +40,28 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 
+/** What the scrub preview has to show for the position under the finger. */
+sealed interface ScrubFrameState {
+    /** Nothing to preview (no media, or the finger is not on the bar). */
+    data object Idle : ScrubFrameState
+
+    /** A frame is being read; the card shows a small placeholder. */
+    data object Loading : ScrubFrameState
+
+    data class Ready(val bitmap: Bitmap) : ScrubFrameState
+
+    /** This media cannot produce a frame (for example a DASH manifest). */
+    data object Unavailable : ScrubFrameState
+}
+
 /**
- * Frames for the scrub preview.
+ * Frames for the scrub preview, from a downloaded file or straight from the
+ * stream URL.
  *
- * Frames are read only from files already on the device: opening a frame over
- * the network would spend the user's data on every drag. Reads happen off the
- * main thread, ask for the nearest keyframe at a small size (cheap even on a
- * weak phone), and are cached per five-second bucket so dragging back and forth
- * costs nothing after the first pass.
+ * Reads run off the main thread and are debounced by the caller, so a drag does
+ * not fire a read per pixel. Frames are cached per five-second bucket, so a
+ * second pass over the same region is instant, and only the nearest keyframe at
+ * a small size is decoded, which is the cheapest frame a phone can produce.
  */
 object ScrubFrameLoader {
 
@@ -57,51 +72,70 @@ object ScrubFrameLoader {
     private val cache = object : LruCache<Long, Bitmap>(CACHE_FRAMES) {}
 
     private val mutex = Mutex()
-    private var retrieverPath: String? = null
+    private var retrieverKey: String? = null
     private var retriever: MediaMetadataRetriever? = null
 
-    /** True when the path points at something readable on this device. */
-    fun isLocal(path: String?): Boolean = path != null && path.isNotBlank() &&
-        (path.startsWith("content://") || File(path).exists())
+    fun isRemote(path: String): Boolean =
+        path.startsWith("http://") || path.startsWith("https://")
 
-    suspend fun frame(context: Context, path: String, positionMs: Long): Bitmap? =
-        withContext(Dispatchers.IO) {
-            val bucket = (positionMs.coerceAtLeast(0L) / BUCKET_MS) * BUCKET_MS
-            val key = (path.hashCode().toLong() shl 32) xor bucket
-            cache.get(key)?.let { return@withContext it }
+    private fun bucketOf(positionMs: Long): Long =
+        (positionMs.coerceAtLeast(0L) / BUCKET_MS) * BUCKET_MS
 
-            mutex.withLock {
-                cache.get(key)?.let { return@withLock it }
-                try {
-                    val reader = retrieverFor(context, path) ?: return@withLock null
-                    val frame = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-                        reader.getScaledFrameAtTime(
-                            bucket * 1000L,
-                            MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
-                            TARGET_WIDTH,
-                            TARGET_WIDTH * 9 / 16
-                        )
-                    } else {
-                        reader.getFrameAtTime(bucket * 1000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-                            ?.let { shrink(it) }
-                    }
-                    if (frame != null) cache.put(key, frame)
-                    frame
-                } catch (_: Throwable) {
-                    null
+    private fun keyOf(path: String, positionMs: Long): Long =
+        (path.hashCode().toLong() shl 32) xor bucketOf(positionMs)
+
+    /** The frame for this position when it is already in memory. */
+    fun cached(path: String, positionMs: Long): Bitmap? = cache.get(keyOf(path, positionMs))
+
+    suspend fun frame(
+        context: Context,
+        path: String,
+        positionMs: Long,
+        headers: Map<String, String>? = null
+    ): Bitmap? = withContext(Dispatchers.IO) {
+        val bucket = bucketOf(positionMs)
+        val key = keyOf(path, positionMs)
+        cache.get(key)?.let { return@withContext it }
+
+        mutex.withLock {
+            cache.get(key)?.let { return@withLock it }
+            try {
+                val reader = retrieverFor(context, path, headers) ?: return@withLock null
+                val frame = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                    reader.getScaledFrameAtTime(
+                        bucket * 1000L,
+                        MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                        TARGET_WIDTH,
+                        TARGET_WIDTH * 9 / 16
+                    )
+                } else {
+                    reader.getFrameAtTime(bucket * 1000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                        ?.let { shrink(it) }
                 }
+                if (frame != null) cache.put(key, frame)
+                frame
+            } catch (_: Throwable) {
+                null
             }
         }
+    }
 
-    private fun retrieverFor(context: Context, path: String): MediaMetadataRetriever? {
-        retriever?.let { if (retrieverPath == path) return it }
+    private fun retrieverFor(
+        context: Context,
+        path: String,
+        headers: Map<String, String>?
+    ): MediaMetadataRetriever? {
+        // The header set is part of the identity: the same URL can be refused
+        // without them.
+        val key = path + "#" + (headers?.entries?.sortedBy { it.key }?.joinToString(";") ?: "")
+        retriever?.let { if (retrieverKey == key) return it }
         release()
         val fresh = MediaMetadataRetriever()
         try {
-            if (path.startsWith("content://")) {
-                fresh.setDataSource(context, Uri.parse(path))
-            } else {
-                fresh.setDataSource(path)
+            when {
+                isRemote(path) -> fresh.setDataSource(path, headers ?: emptyMap())
+                path.startsWith("content://") -> fresh.setDataSource(context, Uri.parse(path))
+                else -> fresh.setDataSource(path)
             }
         } catch (_: Throwable) {
             try {
@@ -111,7 +145,7 @@ object ScrubFrameLoader {
             return null
         }
         retriever = fresh
-        retrieverPath = path
+        retrieverKey = key
         return fresh
     }
 
@@ -122,7 +156,7 @@ object ScrubFrameLoader {
         } catch (_: Throwable) {
         }
         retriever = null
-        retrieverPath = null
+        retrieverKey = null
     }
 
     private fun shrink(bitmap: Bitmap): Bitmap {
@@ -135,54 +169,66 @@ object ScrubFrameLoader {
 }
 
 /**
- * The frame at [positionMs] for [path], or null when nothing local is available.
+ * The frame at [positionMs] for [path], debounced: while the finger keeps
+ * moving, each new position cancels the previous read, so only where it settles
+ * is decoded. An already cached frame shows immediately.
  *
- * The read is debounced: while the finger keeps moving, each new position
- * cancels the previous read, so only the place the finger settles on is
- * decoded. The last frame stays on screen until the new one is ready.
+ * Streaming URLs are read too, with a longer debounce, because each miss costs
+ * a small network request.
  */
 @Composable
-fun rememberScrubFrame(path: String?, positionMs: Long): Bitmap? {
+fun rememberScrubFrame(
+    path: String?,
+    positionMs: Long,
+    headers: Map<String, String>? = null
+): ScrubFrameState {
     val context = LocalContext.current
-    val local = ScrubFrameLoader.isLocal(path)
-    val frame by produceState<Bitmap?>(null, path, positionMs, local) {
-        if (!local || path == null || positionMs < 0L) {
-            value = null
+    val state by produceState<ScrubFrameState>(ScrubFrameState.Idle, path, positionMs, headers) {
+        if (path.isNullOrBlank() || positionMs < 0L) {
+            value = ScrubFrameState.Idle
             return@produceState
         }
-        delay(120)
-        value = ScrubFrameLoader.frame(context, path, positionMs)
+        ScrubFrameLoader.cached(path, positionMs)?.let {
+            value = ScrubFrameState.Ready(it)
+            return@produceState
+        }
+        // Keep the previous frame on screen instead of flashing a placeholder.
+        if (value !is ScrubFrameState.Ready) value = ScrubFrameState.Loading
+        delay(if (ScrubFrameLoader.isRemote(path)) 240L else 110L)
+        val frame = ScrubFrameLoader.frame(context, path, positionMs, headers)
+        value = if (frame != null) ScrubFrameState.Ready(frame) else ScrubFrameState.Unavailable
     }
-    return frame
+    return state
 }
 
 /**
- * The preview that floats above the scrubber: the frame when there is one, and
- * the position's time either way. With no frame it falls back to the plain time
- * chip the player already used.
+ * The preview that floats above the scrubber: the frame when there is one, a
+ * small placeholder while it loads, and the position's time either way.
  */
 @Composable
 fun ScrubPreviewCard(
-    frame: Bitmap?,
+    state: ScrubFrameState,
     timeText: String,
     modifier: Modifier = Modifier,
     width: Dp = 132.dp
 ) {
-    val hasFrame = frame != null
+    val bitmap = (state as? ScrubFrameState.Ready)?.bitmap
+    val hasFrame = bitmap != null
+    val loading = state is ScrubFrameState.Loading
     Column(
         modifier = modifier
             .width(width)
             .clip(RoundedCornerShape(10.dp))
             .background(
-                if (hasFrame) Color.Black.copy(alpha = 0.88f)
+                if (hasFrame || loading) Color.Black.copy(alpha = 0.88f)
                 else MaterialTheme.colorScheme.primary.copy(alpha = 0.9f)
             )
-            .padding(if (hasFrame) 4.dp else 0.dp),
+            .padding(if (hasFrame || loading) 4.dp else 0.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         if (hasFrame) {
             Image(
-                bitmap = frame.asImageBitmap(),
+                bitmap = bitmap.asImageBitmap(),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
@@ -190,6 +236,23 @@ fun ScrubPreviewCard(
                     .aspectRatio(16f / 9f)
                     .clip(RoundedCornerShape(6.dp))
             )
+            Spacer(modifier = Modifier.height(3.dp))
+        } else if (loading) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(16f / 9f)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color.White.copy(alpha = 0.10f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "…",
+                    color = Color.White.copy(alpha = 0.7f),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
             Spacer(modifier = Modifier.height(3.dp))
         }
         Text(
