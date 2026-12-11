@@ -422,10 +422,12 @@ class MovieBoxApiImpl : MovieBoxApi {
                 }
 
                 val bodyStr = response.body?.string() ?: ""
-                val item = JSONObject(bodyStr)
-                if (item.optString("status") != "success") {
+                val root = JSONObject(bodyStr)
+                if (root.optString("status") != "success") {
                     return@withContext Result.failure(Exception("API returned error: $bodyStr"))
                 }
+                // The API nests the payload under "item"; older responses were flat.
+                val item = root.optJSONObject("item") ?: root
 
                 val langsArray = item.optJSONArray("languages")
                 val langsList = if (langsArray != null) {
@@ -449,7 +451,7 @@ class MovieBoxApiImpl : MovieBoxApi {
                         languages = langsList,
                         country = item.optString("country"),
                         genre = genreList,
-                        seasonsCount = item.optInt("seasons", 0),
+                        seasonsCount = item.optInt("seasons_count", item.optInt("seasons", 0)),
                         durationSeconds = item.optInt("duration_seconds", 0),
                         hasResource = item.optBoolean("has_resource", false)
                     )
