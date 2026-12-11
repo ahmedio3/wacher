@@ -8,6 +8,7 @@ import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
+import com.google.firebase.auth.UserProfileChangeRequest
 import kotlinx.coroutines.tasks.await
 import java.security.MessageDigest
 import java.util.UUID
@@ -63,6 +64,25 @@ object AuthManager {
         } catch (e: Exception) {
             e.printStackTrace()
             return e.message ?: e.toString()
+        }
+    }
+
+    /**
+     * Saves a new display name on the signed-in Firebase Auth account.
+     * Auth is the only store for the name; nothing else is written.
+     */
+    suspend fun updateDisplayName(name: String): Result<Unit> {
+        val user = auth.currentUser
+            ?: return Result.failure(IllegalStateException("مفيش حساب مسجّل الدخول"))
+        return try {
+            val profileUpdates = UserProfileChangeRequest.Builder()
+                .setDisplayName(name)
+                .build()
+            user.updateProfile(profileUpdates).await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            e.printStackTrace()
+            Result.failure(e)
         }
     }
 }

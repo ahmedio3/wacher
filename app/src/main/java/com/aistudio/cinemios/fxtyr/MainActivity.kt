@@ -527,7 +527,14 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                     onNavigateToSubscription = { navController.navigate("subscription") },
                     onNavigateToExplore = { navController.navigate("explore") },
                     onNavigateToMovieBoxHome = { navController.navigate("moviebox-home") },
-                    onNavigateToSavedImages = { navController.navigate("saved-images") }
+                    onNavigateToSavedImages = { navController.navigate("saved-images") },
+                    onNavigateToEditName = { navController.navigate("edit-name") }
+                )
+            }
+
+            composable("edit-name") {
+                EditNameScreen(
+                    onBackClick = { navController.popBackStack() }
                 )
             }
 

@@ -55,6 +55,7 @@ fun SettingsScreen(
     onNavigateToExplore: () -> Unit = {},
     onNavigateToMovieBoxHome: () -> Unit = {},
     onNavigateToSavedImages: () -> Unit = {},
+    onNavigateToEditName: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val isArabicPosters by viewModel.isArabicPosters.collectAsState()
@@ -77,6 +78,17 @@ fun SettingsScreen(
         onDispose { auth.removeAuthStateListener(listener) }
     }
 
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                user = FirebaseAuth.getInstance().currentUser
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -93,7 +105,9 @@ fun SettingsScreen(
         ProfileCard(
             user = user,
             isPremium = isPremium,
-            onClick = { showAuthSheet = true }
+            onClick = {
+                if (user == null) showAuthSheet = true else onNavigateToEditName()
+            }
         )
 
         if (user != null) {
@@ -349,7 +363,7 @@ private fun ProfileCard(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
-            .clickable(enabled = user == null, onClick = onClick)
+            .clickable(onClick = onClick)
     ) {
         Box(
             modifier = Modifier
@@ -403,14 +417,12 @@ private fun ProfileCard(
                     )
                 }
 
-                if (user == null) {
-                    Icon(
-                        imageVector = IosIcons.ChevronLeft,
-                        contentDescription = "تسجيل الدخول",
-                        tint = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
+                Icon(
+                    imageVector = IosIcons.ChevronLeft,
+                    contentDescription = if (user == null) "تسجيل الدخول" else "تعديل الاسم",
+                    tint = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.size(20.dp)
+                )
             }
         }
     }
