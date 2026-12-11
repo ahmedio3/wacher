@@ -51,10 +51,13 @@ fun DownloadItemRow(
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val isCompleted = item.status == "completed"
-    val isPaused = item.status == "paused"
+    // "error" is a failed download: treat it like a paused one so the row can
+    // resume it instead of offering a pause that does nothing.
+    val isPaused = item.status == "paused" || item.status == "error"
     val posterUrl = if (item.posterPath.startsWith("http")) item.posterPath else "https://image.tmdb.org/t/p/w185${item.posterPath}"
     val episodeStillUrl = if (item.stillPath.isNotEmpty()) "https://image.tmdb.org/t/p/w300${item.stillPath}" else null
     var showContextMenu by remember { mutableStateOf(false) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
 
     // Custom press effect (replaces default ripple) — subtle scale + alpha on touch-down
     val interactionSource = remember { MutableInteractionSource() }
@@ -459,9 +462,30 @@ fun DownloadItemRow(
                 text = { Text("حذف الملف", color = PaletteMutedRed) },
                 onClick = {
                     showContextMenu = false
-                    viewModel.deleteDownload(item.id)
+                    showDeleteConfirm = true
                 },
                 leadingIcon = { Icon(AppIcons.Trash, contentDescription = null, tint = PaletteMutedRed, modifier = Modifier.size(18.dp)) }
+            )
+        }
+
+        // A file can take an hour on a slow line, so a stray tap must not lose it.
+        if (showDeleteConfirm) {
+            AlertDialog(
+                onDismissRequest = { showDeleteConfirm = false },
+                title = { Text("حذف الملف؟") },
+                text = { Text("سيتم حذف «${item.title}» من التخزين نهائياً.") },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            showDeleteConfirm = false
+                            viewModel.deleteDownload(item.id)
+                        },
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                    ) { Text("حذف") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showDeleteConfirm = false }) { Text("إلغاء") }
+                }
             )
         }
     }
