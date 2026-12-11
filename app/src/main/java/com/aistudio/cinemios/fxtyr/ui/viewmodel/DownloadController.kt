@@ -1,12 +1,18 @@
 package com.aistudio.cinemios.fxtyr.ui.viewmodel
 
 import android.app.Application
+import android.util.Log
 import android.widget.Toast
 import com.aistudio.cinemios.fxtyr.data.local.DownloadEntity
+import com.aistudio.cinemios.fxtyr.downloads.DownloadService
 import com.aistudio.cinemios.fxtyr.data.repository.MovieRepository
 import com.aistudio.cinemios.fxtyr.data.remote.moviebox.repository.MovieBoxRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -14,18 +20,31 @@ import java.io.File
 
 /**
  * Single-queue (one at a time, FIFO) download manager: queueing, pause/resume/delete,
- * link refresh and progress persistence. Owned by [MovieViewModel].
+ * link refresh and progress persistence.
+ *
+ * It is a process-wide singleton with its own scope, so a download outlives the
+ * screen that started it; [DownloadService] keeps the process alive and shows
+ * the progress while the app is in the background.
  */
-class DownloadController(
+class DownloadController private constructor(
     private val application: Application,
     private val repository: MovieRepository,
-    private val movieBoxRepository: MovieBoxRepository,
-    private val scope: CoroutineScope,
-    private val onActivity: (action: String, title: String) -> Unit
+    private val movieBoxRepository: MovieBoxRepository
 ) {
+
+    /** Lives as long as the process, not as long as a ViewModel. */
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     // DOWNLOAD OPERATIONS - Single queue (one at a time, FIFO)
     private var currentDownloadId: String? = null
+
+    private val _activeState = MutableStateFlow<ActiveDownloadState?>(null)
+
+    /** What the foreground service draws: the running item, or null when idle. */
+    val activeState: StateFlow<ActiveDownloadState?> = _activeState.asStateFlow()
+
+    private var queuedCount = 0
+    private var lastPublishedAt = 0L
 
     fun requestDownload(
         mediaId: String,
@@ -155,6 +174,9 @@ class DownloadController(
                 val updated = next.copy(status = "downloading", downloadSpeed = "0 KB/s")
                 repository.addDownload(updated)
                 currentDownloadId = next.id
+                queuedCount = (all.count { it.status == "queued" } - 1).coerceAtLeast(0)
+                publishState(next.id, next.title, next.progress, "0 KB/s")
+                DownloadService.start(application)
                 var (rawUrl, headers) = unpackSourceUrl(next.sourceUrl)
                 val isDash = rawUrl.contains(".mpd") || rawUrl.contains("/dash/")
                 val isStale = (System.currentTimeMillis() - next.addedAt) > 15 * 60 * 1000L
@@ -165,7 +187,19 @@ class DownloadController(
                         headers = refreshed.second
                     }
                 }
-                triggerNetworkDownload(next.id, next.quality, rawUrl.takeIf { it.isNotEmpty() }, headers)
+                if (rawUrl.isBlank()) {
+                    // No usable source: fail the item instead of leaving the
+                    // notification stuck at 0% forever.
+                    repository.addDownload(next.copy(status = "error", downloadSpeed = "خطأ في التحميل"))
+                    currentDownloadId = null
+                    processQueue()
+                    return@launch
+                }
+                triggerNetworkDownload(next.id, next.quality, rawUrl, headers)
+            } else {
+                // Nothing left to run: let the foreground service stop itself.
+                queuedCount = 0
+                _activeState.value = null
             }
         }
     }
@@ -278,6 +312,7 @@ class DownloadController(
                              status = "downloading",
                              downloadSpeed = speedStr
                          ))
+                         publishProgress(downloadId, current.title, progress, speedStr)
                     }
                 }
             },
@@ -295,8 +330,7 @@ class DownloadController(
                                   localFilePath = file.absolutePath,
                                   downloadSpeed = "مكتمل"
                               ))
-                              // Log the completed download to the activity history
-                              onActivity("DOWNLOADED", current.title)
+                              Log.d("DownloadController", "DOWNLOADED: ${current.title}")
                          } else if (current.status != "paused") {
                              repository.addDownload(current.copy(
                                  status = "error",
@@ -315,13 +349,67 @@ class DownloadController(
     fun resumePendingDownloads() {
         scope.launch {
             val all = repository.downloads.first()
-            val hasRunning = all.any { it.status == "downloading" }
-            // Reset any stuck "downloading" items back to "queued"
-            all.filter { it.status == "downloading" }.forEach {
+            // Only reset items that are not actually running in this process: the
+            // controller now outlives the UI, so a re-created screen must not
+            // knock a live download back into the queue.
+            all.filter { it.status == "downloading" && it.id != currentDownloadId }.forEach {
                 repository.addDownload(it.copy(status = "queued", downloadSpeed = "في الانتظار"))
             }
-            currentDownloadId = null
-            processQueue()
+            if (currentDownloadId == null) processQueue()
         }
     }
+
+    /** The notification's cancel action: stop the running item and keep the queue moving. */
+    fun pauseActiveFromNotification() {
+        val running = currentDownloadId
+        if (running != null) {
+            pauseDownload(running)
+        } else {
+            queuedCount = 0
+            _activeState.value = null
+        }
+    }
+
+    private fun publishState(downloadId: String, title: String, progress: Int, speed: String) {
+        lastPublishedAt = System.currentTimeMillis()
+        _activeState.value = ActiveDownloadState(
+            downloadId = downloadId,
+            title = title,
+            progress = progress.coerceIn(0, 100),
+            speed = speed,
+            queued = queuedCount
+        )
+    }
+
+    /** Notification updates are throttled to roughly one a second. */
+    private fun publishProgress(downloadId: String, title: String, progress: Int, speed: String) {
+        val now = System.currentTimeMillis()
+        if (progress != 100 && now - lastPublishedAt < 900L) return
+        publishState(downloadId, title, progress, speed)
+    }
+
+    companion object {
+        @Volatile
+        private var instance: DownloadController? = null
+
+        /** One controller per process, shared by every screen. */
+        fun shared(
+            application: Application,
+            repository: MovieRepository,
+            movieBoxRepository: MovieBoxRepository
+        ): DownloadController = instance ?: synchronized(this) {
+            instance ?: DownloadController(application, repository, movieBoxRepository).also { instance = it }
+        }
+
+        fun current(): DownloadController? = instance
+    }
 }
+
+/** State the download notification renders. */
+data class ActiveDownloadState(
+    val downloadId: String,
+    val title: String,
+    val progress: Int,
+    val speed: String,
+    val queued: Int
+)

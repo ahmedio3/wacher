@@ -4,8 +4,13 @@ import android.os.Build
 import android.os.Bundle
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.pm.PackageManager
 import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
+import kotlinx.coroutines.flow.collect
 
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
@@ -168,6 +173,23 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
 
     LaunchedEffect(Unit) {
         movieViewModel.resumePendingDownloads()
+    }
+
+    // The download service needs POST_NOTIFICATIONS to show its progress card;
+    // ask when the first download starts, not on app launch.
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { /* the download keeps running either way; the card appears once granted */ }
+
+    LaunchedEffect(Unit) {
+        movieViewModel.notificationPermissionRequests.collect {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) !=
+                PackageManager.PERMISSION_GRANTED
+            ) {
+                notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
     }
 
     val navBackStackEntry by navController.currentBackStackEntryAsState()

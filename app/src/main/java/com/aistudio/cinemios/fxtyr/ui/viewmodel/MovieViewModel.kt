@@ -1,7 +1,11 @@
 package com.aistudio.cinemios.fxtyr.ui.viewmodel
 
+import android.Manifest
 import android.app.Application
+import android.content.pm.PackageManager
+import android.os.Build
 import android.widget.Toast
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -684,11 +688,23 @@ class MovieViewModel(
     fun markAllEpisodesAsUnwatched(tmdbId: String, season: Int) =
         watchlistController.markAllEpisodesAsUnwatched(tmdbId, season)
 
-    // Downloads (queue logic lives in DownloadController)
+    // Downloads (queue logic lives in DownloadController, which outlives the screen)
     private val downloadController: DownloadController by lazy {
-        DownloadController(getApplication<Application>(), repository, movieBoxRepository, viewModelScope) { action, title ->
-            logActivity(action, title)
-        }
+        DownloadController.shared(getApplication<Application>(), repository, movieBoxRepository)
+    }
+
+    // The first download asks for the notification permission the foreground
+    // service needs; MainActivity listens and shows the system dialog.
+    private val _notificationPermissionRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val notificationPermissionRequests: SharedFlow<Unit> = _notificationPermissionRequests.asSharedFlow()
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val granted = ContextCompat.checkSelfPermission(
+            getApplication<Application>(),
+            Manifest.permission.POST_NOTIFICATIONS
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!granted) _notificationPermissionRequests.tryEmit(Unit)
     }
 
     fun requestDownload(
@@ -702,7 +718,10 @@ class MovieViewModel(
         quality: String = "1080p",
         customUrl: String? = null,
         customHeaders: Map<String, String>? = null
-    ) = downloadController.requestDownload(mediaId, title, posterPath, stillPath, mediaType, season, episode, quality, customUrl, customHeaders)
+    ) {
+        requestNotificationPermissionIfNeeded()
+        downloadController.requestDownload(mediaId, title, posterPath, stillPath, mediaType, season, episode, quality, customUrl, customHeaders)
+    }
 
     fun pauseDownload(downloadId: String) = downloadController.pauseDownload(downloadId)
 
