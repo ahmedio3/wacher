@@ -183,6 +183,19 @@ class MovieBoxViewModel(private val repository: MovieBoxRepository) : ViewModel(
         }
     }
 
+    /** Season list for the download sheet: item_details with include_seasons=true. */
+    suspend fun seasonsFor(subjectId: String): List<MovieBoxSeason> {
+        return try {
+            withTimeout(20_000L) { repository.itemDetails(subjectId, includeSeasons = true) }
+                .getOrNull()
+                ?.seasons
+                ?.sortedBy { it.number }
+                ?: emptyList()
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
     fun fetchItemDetails(subjectId: String) {
         viewModelScope.launch {
             _itemDetails.value = MovieBoxState.Loading

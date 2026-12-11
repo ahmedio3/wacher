@@ -66,7 +66,14 @@ data class ItemDetailResult(
     val genre: List<String> = emptyList(),
     val seasonsCount: Int = 0,
     val durationSeconds: Int = 0,
-    val hasResource: Boolean = false
+    val hasResource: Boolean = false,
+    val seasons: List<MovieBoxSeason> = emptyList()
+)
+
+/** One season of a series, as MovieBox reports it. */
+data class MovieBoxSeason(
+    val number: Int,
+    val episodeCount: Int = 0
 )
 
 data class Subtitle(

@@ -22,7 +22,7 @@ interface MovieBoxApi {
     suspend fun browse(genre: String?, type: String?, sort: String?, safeMode: Boolean?, limit: Int): Result<List<SearchResult>>
     suspend fun trending(tab: String?, page: Int, safeMode: Boolean, limit: Int): Result<List<SearchResult>>
     suspend fun randomContent(type: String?, safeMode: Boolean?, limit: Int): Result<List<SearchResult>>
-    suspend fun itemDetails(subjectId: String): Result<ItemDetailResult>
+    suspend fun itemDetails(subjectId: String, includeSeasons: Boolean = false): Result<ItemDetailResult>
     suspend fun suggest(query: String, limit: Int = 10): Result<List<SearchSuggestion>>
     suspend fun recommend(subjectId: String, page: Int = 1, limit: Int = 12): Result<List<SearchResult>>
     suspend fun home(page: Int = 1, limitPerSection: Int = 20): Result<List<HomeSection>>
@@ -407,11 +407,12 @@ class MovieBoxApiImpl : MovieBoxApi {
         }
     }
 
-    override suspend fun itemDetails(subjectId: String): Result<ItemDetailResult> {
+    override suspend fun itemDetails(subjectId: String, includeSeasons: Boolean): Result<ItemDetailResult> {
         return withContext(Dispatchers.IO) {
             try {
                 val urlBuilder = "$baseUrl/item_details".toHttpUrlOrNull()?.newBuilder()?.apply {
                     addQueryParameter("subject_id", subjectId)
+                    if (includeSeasons) addQueryParameter("include_seasons", "true")
                 } ?: return@withContext Result.failure(Exception("Invalid URL"))
 
                 val request = Request.Builder().url(urlBuilder.build()).get().build()
@@ -452,6 +453,18 @@ class MovieBoxApiImpl : MovieBoxApi {
                         country = item.optString("country"),
                         genre = genreList,
                         seasonsCount = item.optInt("seasons_count", item.optInt("seasons", 0)),
+                        seasons = item.optJSONObject("seasons")
+                            ?.optJSONArray("seasons")
+                            ?.let { arr ->
+                                (0 until arr.length()).mapNotNull { idx ->
+                                    val s = arr.optJSONObject(idx) ?: return@mapNotNull null
+                                    val number = s.optInt("se", 0)
+                                    if (number <= 0) null else MovieBoxSeason(
+                                        number = number,
+                                        episodeCount = s.optInt("maxEp", 0)
+                                    )
+                                }
+                            } ?: emptyList(),
                         durationSeconds = item.optInt("duration_seconds", 0),
                         hasResource = item.optBoolean("has_resource", false)
                     )

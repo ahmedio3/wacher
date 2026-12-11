@@ -658,9 +658,11 @@ fun MovieBoxDetailScreen(
                                 val episodes = remember(seasonLinks) {
                                     seasonLinks.groupBy { it.episode }.toSortedMap()
                                 }
+                                // Ten at a time, appended on demand (weak connections).
+                                var visibleEpisodeCount by remember(selectedSeason) { mutableIntStateOf(10) }
 
                                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    episodes.forEach { (episodeNum, files) ->
+                                    episodes.entries.take(visibleEpisodeCount).forEach { (episodeNum, files) ->
                                         val file = files.firstOrNull() ?: return@forEach
                                         val epHasSubtitle = remember(episodeNum, subtitleDownloads) {
                                             subtitleDownloads.any { sub ->
@@ -692,6 +694,26 @@ fun MovieBoxDetailScreen(
                                                     Toast.makeText(appContext, "لا توجد ترجمات متوفرة", Toast.LENGTH_SHORT).show()
                                                 }
                                             }
+                                        )
+                                    }
+                                }
+
+                                if (episodes.size > visibleEpisodeCount) {
+                                    Spacer(modifier = Modifier.height(12.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                                            .clickable { visibleEpisodeCount += 10 }
+                                            .padding(vertical = 12.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "تحميل المزيد من الحلقات (${visibleEpisodeCount + 1} - ${minOf(visibleEpisodeCount + 10, episodes.size)})",
+                                            color = MaterialTheme.colorScheme.primary,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 13.sp
                                         )
                                     }
                                 }

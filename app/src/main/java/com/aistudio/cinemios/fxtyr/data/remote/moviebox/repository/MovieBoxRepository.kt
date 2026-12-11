@@ -23,7 +23,7 @@ interface MovieBoxRepository {
     suspend fun browse(genre: String?, type: String?, sort: String?, safeMode: Boolean?, limit: Int): Result<List<SearchResult>>
     suspend fun trending(tab: String?, page: Int, safeMode: Boolean = true, limit: Int, forceRefresh: Boolean = false): Result<List<SearchResult>>
     suspend fun randomContent(type: String?, safeMode: Boolean?, limit: Int): Result<List<SearchResult>>
-    suspend fun itemDetails(subjectId: String): Result<ItemDetailResult>
+    suspend fun itemDetails(subjectId: String, includeSeasons: Boolean = false): Result<ItemDetailResult>
     suspend fun suggest(query: String, limit: Int = 10): Result<List<SearchSuggestion>>
     suspend fun recommend(subjectId: String, page: Int = 1, limit: Int = 12): Result<List<SearchResult>>
     suspend fun home(page: Int = 1, limitPerSection: Int = 20): Result<List<HomeSection>>
@@ -124,8 +124,8 @@ class MovieBoxRepositoryImpl(
         }
     }
 
-    override suspend fun itemDetails(subjectId: String): Result<ItemDetailResult> {
-        return api.itemDetails(subjectId)
+    override suspend fun itemDetails(subjectId: String, includeSeasons: Boolean): Result<ItemDetailResult> {
+        return api.itemDetails(subjectId, includeSeasons)
     }
 
     override suspend fun suggest(query: String, limit: Int): Result<List<SearchSuggestion>> {

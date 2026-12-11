@@ -34,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aistudio.cinemios.fxtyr.data.remote.moviebox.models.MovieBoxSeason
 import com.aistudio.cinemios.fxtyr.data.remote.moviebox.models.VideoFile
 import com.aistudio.cinemios.fxtyr.data.remote.moviebox.viewmodel.MovieBoxState
 import com.aistudio.cinemios.fxtyr.data.remote.moviebox.viewmodel.MovieBoxViewModel
@@ -105,6 +106,15 @@ fun MovieBoxDownloadSheet(
     }
 
     var subjectId by remember { mutableStateOf<String?>(initialSubjectId) }
+    // Full season list for this title (item_details with include_seasons=true).
+    var allSeasons by remember { mutableStateOf<List<MovieBoxSeason>>(emptyList()) }
+    LaunchedEffect(subjectId, initialSubjectId) {
+        val id = subjectId?.takeIf { it.isNotBlank() } ?: initialSubjectId?.takeIf { it.isNotBlank() }
+        if (id != null) {
+            val loaded = viewModel.seasonsFor(id)
+            if (loaded.isNotEmpty()) allSeasons = loaded
+        }
+    }
     var searchInitiated by remember { mutableStateOf(false) }
 
     // A manual MovieBox match skips the name search completely.
@@ -298,14 +308,23 @@ fun MovieBoxDownloadSheet(
                         )
                     } else {
                         if (mediaType == "tv") {
-                            val availableSeasons = links.map { it.season }.distinct().sorted()
-                            var selectedSeason by remember { mutableIntStateOf(seasonInfo ?: availableSeasons.firstOrNull() ?: 1) }
+                            val availableSeasons = if (allSeasons.isNotEmpty()) {
+                                allSeasons.map { it.number }.sorted()
+                            } else {
+                                links.map { it.season }.distinct().sorted()
+                            }
+                            var selectedSeason by remember(availableSeasons) {
+                                mutableIntStateOf(
+                                    seasonInfo?.takeIf { it > 0 && it in availableSeasons }
+                                        ?: availableSeasons.firstOrNull() ?: 1
+                                )
+                            }
                             
                             val seasonLinks = links.filter { it.season == selectedSeason }
 
                             Column(modifier = Modifier.fillMaxWidth()) {
                                 // Season selector
-                                if (availableSeasons.size > 1 && (seasonInfo == null || seasonInfo <= 0)) {
+                                if (availableSeasons.size > 1) {
                                     LazyRow(
                                         modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
