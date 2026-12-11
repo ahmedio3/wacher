@@ -22,6 +22,7 @@ import com.aistudio.cinemios.fxtyr.data.social.SocialRepository
 import com.aistudio.cinemios.fxtyr.ui.components.social.LikersSheet
 import com.aistudio.cinemios.fxtyr.ui.theme.PaletteMutedRed
 import com.google.firebase.auth.FirebaseAuth
+import kotlinx.coroutines.launch
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.SyncAlt
 import androidx.compose.material3.*
@@ -831,6 +832,7 @@ fun DetailScreen(
  * Heart with the live like count. Tap likes or unlikes; a long press lists the
  * accounts that liked this title.
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun DetailLikeAction(
     liked: Boolean,
