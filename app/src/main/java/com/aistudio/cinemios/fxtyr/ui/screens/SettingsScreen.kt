@@ -218,6 +218,33 @@ fun SettingsScreen(
                 }
             )
             SettingsDivider()
+            var badgesOn by remember {
+                mutableStateOf(settingsPrefs.getBoolean("download_badges", true))
+            }
+            SettingsRow(
+                icon = Icons.Default.Notifications,
+                title = "شارات التحميلات",
+                subtitle = if (badgesOn) {
+                    "شارة على تبويب التحميلات لما يخلص تحميل جديد"
+                } else {
+                    "الشارات مقفولة — مش هتظهر أي إشعارات للتحميلات"
+                },
+                onClick = {
+                    val next = !badgesOn
+                    settingsPrefs.edit().putBoolean("download_badges", next).apply()
+                    badgesOn = next
+                },
+                trailing = {
+                    Switch(
+                        checked = badgesOn,
+                        onCheckedChange = {
+                            settingsPrefs.edit().putBoolean("download_badges", it).apply()
+                            badgesOn = it
+                        }
+                    )
+                }
+            )
+            SettingsDivider()
             SettingsRow(
                 icon = Icons.Default.DarkMode,
                 title = "الوضع الليلي",

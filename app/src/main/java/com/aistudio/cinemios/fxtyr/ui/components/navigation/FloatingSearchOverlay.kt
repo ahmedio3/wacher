@@ -266,37 +266,6 @@ fun FloatingSearchOverlay(
 
                                 Spacer(modifier = Modifier.height(20.dp))
                             }
-
-                            popular.hot.take(3).forEach { category ->
-                                if (category.results.isNotEmpty()) {
-                                    Text(
-                                        text = category.name,
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = textColor,
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    LazyRow(
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                        contentPadding = PaddingValues(horizontal = 2.dp),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        items(
-                                            category.results.take(10),
-                                            key = { "${category.category}_${it.subjectId}" }
-                                        ) { item ->
-                                            Box(modifier = Modifier.width(108.dp)) {
-                                                ExplorePosterCard(
-                                                    item = item,
-                                                    onClick = { openMovieBoxItem(item) }
-                                                )
-                                            }
-                                        }
-                                    }
-                                    Spacer(modifier = Modifier.height(20.dp))
-                                }
-                            }
                         }
                         RequestState.Loading -> {
                             // The popular block simply appears once the request resolves.
