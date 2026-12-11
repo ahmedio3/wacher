@@ -15,7 +15,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.aistudio.cinemios.fxtyr.data.local.RecentViewedItem
+import com.aistudio.cinemios.fxtyr.ui.components.SkeletonBlock
 import com.aistudio.cinemios.fxtyr.ui.components.SkeletonItem
+import com.aistudio.cinemios.fxtyr.ui.components.rememberDelayedSkeleton
 import com.aistudio.cinemios.fxtyr.ui.components.WatchlistPosterCard
 import com.aistudio.cinemios.fxtyr.ui.components.ShowShareSheet
 import com.aistudio.cinemios.fxtyr.ui.components.shareShow
@@ -104,8 +106,48 @@ fun HomeScreen(
                 }
             }
             is RequestState.Loading -> {
-                Box(modifier = Modifier.padding(horizontal = 20.dp)) {
-                    SkeletonItem(width = 360.dp, height = 210.dp, cornerRadius = 24.dp)
+                // Same bounds as FeaturedCarousel: the "مميز اليوم" header, the
+                // 200dp pager inset by 20dp, and the page-indicator row, so
+                // nothing is clipped on a 360dp screen and nothing jumps when
+                // the real carousel replaces it.
+                val showShimmer = rememberDelayedSkeleton(true)
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Box(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+                        SkeletonItem(
+                            width = 96.dp,
+                            height = 24.dp,
+                            cornerRadius = 6.dp,
+                            showShimmer = showShimmer
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp)
+                    ) {
+                        SkeletonBlock(
+                            height = 200.dp,
+                            cornerRadius = 24.dp,
+                            showShimmer = showShimmer
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 10.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        repeat(5) { index ->
+                            SkeletonItem(
+                                width = if (index == 0) 26.dp else 6.dp,
+                                height = 6.dp,
+                                cornerRadius = 3.dp,
+                                modifier = Modifier.padding(horizontal = 3.dp),
+                                showShimmer = showShimmer
+                            )
+                        }
+                    }
                 }
             }
             else -> {}

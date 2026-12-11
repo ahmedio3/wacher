@@ -74,6 +74,26 @@ fun SkeletonItem(
 }
 
 /**
+ * A skeleton that fills the width it is given, for blocks that must match a
+ * full-width element. A fixed width overflows a 360dp screen once padding is
+ * added, and then the real content snaps to a different size.
+ */
+@Composable
+fun SkeletonBlock(
+    height: Dp,
+    cornerRadius: Dp = 12.dp,
+    modifier: Modifier = Modifier,
+    showShimmer: Boolean = true
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(height)
+            .background(shimmerBrush(showShimmer), shape = RoundedCornerShape(cornerRadius))
+    )
+}
+
+/**
  * Holds the shimmer back for [delayMillis] so a fast load never flashes a
  * skeleton. The space is reserved by the caller either way, so nothing jumps.
  */
