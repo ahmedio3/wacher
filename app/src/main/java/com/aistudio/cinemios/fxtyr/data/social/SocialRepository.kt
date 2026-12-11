@@ -2,6 +2,7 @@ package com.aistudio.cinemios.fxtyr.data.social
 
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.AggregateSource
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -107,7 +108,12 @@ object SocialRepository {
         } else {
             db.collection(SHOWS).document(mediaKey).collection(LIKES).document(current).get().await().exists()
         }
-        val count = db.collection(SHOWS).document(mediaKey).collection(LIKES).count().get().await().count
+        val count = db.collection(SHOWS).document(mediaKey).collection(LIKES)
+            .count()
+            .get(AggregateSource.SERVER)
+            .await()
+            .count
+            .toInt()
         return ShowLikeState(liked = liked, count = count)
     }
 
