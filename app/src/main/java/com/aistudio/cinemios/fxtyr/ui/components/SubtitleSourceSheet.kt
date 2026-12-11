@@ -76,6 +76,8 @@ fun SubtitleSourceSheet(
     var downloadError by remember { mutableStateOf<String?>(null) }
     var subdlError by remember { mutableStateOf<String?>(null) }
     var openSubError by remember { mutableStateOf<String?>(null) }
+    var tsdbSources by remember { mutableStateOf<List<SubtitleHelper.SubtitleItem>?>(null) }
+    var tsdbError by remember { mutableStateOf<String?>(null) }
 
     subtitlePage = currentSubPage
 
@@ -156,6 +158,7 @@ fun SubtitleSourceSheet(
                         1 -> "بحث MovieBox"
                         2 -> "ترجمات Subdl"
                         3 -> "ترجمات OpenSubtitles"
+                        4 -> "ترجمات TSDB"
                         else -> "الترجمة"
                     },
                     style = MaterialTheme.typography.titleMedium.copy(
@@ -294,6 +297,31 @@ fun SubtitleSourceSheet(
                                         iconTint = Color(0xFF7CB342),
                                         iconBg = Color(0xFF7CB342).copy(alpha = 0.12f),
                                         onClick = { currentSubPage = 3 }
+                                    )
+
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(start = 66.dp),
+                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                        thickness = 0.7.dp
+                                    )
+
+                                    // Row 4: TheSubtitleDB
+                                    SourceOptionRow(
+                                        title = "TSDB",
+                                        subtitle = "تغطية واسعة للأنمي والمسلسلات بترجمات عربية",
+                                        icon = IosIcons.ClosedCaptions,
+                                        iconTint = Color(0xFF8E7CC3),
+                                        iconBg = Color(0xFF8E7CC3).copy(alpha = 0.12f),
+                                        onClick = { currentSubPage = 4 }
+                                    )
+
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    Text(
+                                        text = "بيانات الترجمة من TheSubtitleDB (thesubtitledb.org).\nTSDB لا ترعى هذا التطبيق ولا تتحمل أي مسؤولية عنه.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontSize = 10.sp,
+                                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.45f),
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp)
                                     )
                                 }
                             }
@@ -507,6 +535,136 @@ fun SubtitleSourceSheet(
                                                 onDownload = {
                                                     sourceScope.launch {
                                                         currentlyDownloadingSourceUrl = sub.url
+                                                        downloadError = null
+                                                        val batchId = UUID.randomUUID().toString()
+                                                        var downloadFailure: String? = null
+                                                        val files = downloadFn(sub.url) { error ->
+                                                            downloadFailure = error.userMessage
+                                                        }
+                                                        var savedCount = 0
+                                                        for ((file, matchedEp) in files) {
+                                                            onSubtitleLoaded(file, sub.lang, sub.langCode, sub.source, sub.name, matchedEp, batchId)
+                                                            savedCount++
+                                                        }
+                                                        if (savedCount > 0) {
+                                                            onBatchComplete(batchId, savedCount, sub.name)
+                                                        } else {
+                                                            downloadError = downloadFailure ?: "تعذر تحميل الترجمة. قد يكون الملف غير مدعوم أو الرابط منتهيًا."
+                                                        }
+                                                        currentlyDownloadingSourceUrl = null
+                                                    }
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // ===== PAGE 4: TheSubtitleDB Results =====
+                    4 -> {
+                        LaunchedEffect(tmdbId, isTv, season, episode, videoFilePath) {
+                            isLoadingSources = true
+                            tsdbSources = null
+                            tsdbError = null
+                            var fetchError: String? = null
+                            val result = withContext(Dispatchers.IO) {
+                                SubtitleSources.fetchTsdbSubtitles(
+                                    tmdbId = tmdbId,
+                                    isTv = isTv,
+                                    season = season,
+                                    episode = episode,
+                                    videoFileName = effectiveVideoFileName,
+                                    videoFps = videoFps,
+                                    onError = { error -> fetchError = error.userMessage }
+                                )
+                            }
+                            tsdbSources = result
+                            tsdbError = fetchError
+                            isLoadingSources = false
+                        }
+
+                        val tsdbScope = rememberCoroutineScope()
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (tsdbSources != null) "${tsdbSources?.size ?: 0} ترجمة متاحة" else "جاري التحميل...",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
+                                )
+
+                                TextButton(
+                                    onClick = {
+                                        tsdbScope.launch {
+                                            isLoadingSources = true
+                                            tsdbSources = null
+                                            tsdbError = null
+                                            var fetchError: String? = null
+                                            val result = withContext(Dispatchers.IO) {
+                                                SubtitleSources.fetchTsdbSubtitles(
+                                                    tmdbId = tmdbId,
+                                                    isTv = isTv,
+                                                    season = season,
+                                                    episode = episode,
+                                                    videoFileName = effectiveVideoFileName,
+                                                    videoFps = videoFps,
+                                                    onError = { error -> fetchError = error.userMessage }
+                                                )
+                                            }
+                                            tsdbSources = result
+                                            tsdbError = fetchError
+                                            isLoadingSources = false
+                                        }
+                                    },
+                                    enabled = !isLoadingSources,
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    if (isLoadingSources) {
+                                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                    } else {
+                                        Icon(IosIcons.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("إعادة البحث", fontSize = 12.sp)
+                                    }
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(6.dp))
+
+                            if (tsdbSources == null) {
+                                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        CircularProgressIndicator(modifier = Modifier.size(32.dp), strokeWidth = 2.5.dp)
+                                        Spacer(modifier = Modifier.height(12.dp))
+                                        Text("جاري تحميل ترجمات TSDB...", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f))
+                                    }
+                                }
+                            } else {
+                                val subs = tsdbSources.orEmpty()
+                                if (subs.isEmpty()) {
+                                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                        Text("لا توجد ترجمات عربية من TSDB لهذا العنوان.", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f), style = MaterialTheme.typography.bodyMedium)
+                                    }
+                                } else {
+                                    LazyColumn(
+                                        modifier = Modifier.fillMaxSize(),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        items(subs) { sub ->
+                                            val downloadKey = sub.url
+                                            SourceSubtitleCard(
+                                                item = sub,
+                                                isDownloading = currentlyDownloadingSourceUrl == downloadKey,
+                                                onDownload = {
+                                                    tsdbScope.launch {
+                                                        currentlyDownloadingSourceUrl = downloadKey
                                                         downloadError = null
                                                         val batchId = UUID.randomUUID().toString()
                                                         var downloadFailure: String? = null

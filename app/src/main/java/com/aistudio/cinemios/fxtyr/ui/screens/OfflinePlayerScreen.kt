@@ -3013,6 +3013,7 @@ fun SourceSubtitleCard(
                         when (item.source) {
                             "Subdl" -> Color(0xFF4A90D9).copy(alpha = 0.15f)
                             "OpenSubtitles" -> Color(0xFF7CB342).copy(alpha = 0.15f)
+                            "TSDB" -> Color(0xFF8E7CC3).copy(alpha = 0.15f)
                             else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
                         }
                     )
@@ -3025,6 +3026,7 @@ fun SourceSubtitleCard(
                     color = when (item.source) {
                         "Subdl" -> Color(0xFF4A90D9)
                         "OpenSubtitles" -> Color(0xFF7CB342)
+                        "TSDB" -> Color(0xFF8E7CC3)
                         else -> MaterialTheme.colorScheme.primary
                     }
                 )
