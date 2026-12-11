@@ -515,7 +515,7 @@ fun MovieBoxDownloadSheet(
                                         item(key = "load_prev_button") {
                                             OutlinedButton(
                                                 onClick = {
-                                                    val currentSubId = subjectId ?: initialSubjectId ?: return@Button
+                                                    val currentSubId = subjectId ?: initialSubjectId ?: return@OutlinedButton
                                                     if (!isLoadingPrevious) {
                                                         isLoadingPrevious = true
                                                         val prevPage = minLoadedPage - 1
