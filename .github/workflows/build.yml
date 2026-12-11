@@ -37,7 +37,6 @@ jobs:
         with:
           name: app-debug
           path: app/build/outputs/apk/debug/*.apk
-          retention-days: 1
 
       - name: Upload APK as Release Asset
         if: success() && contains(github.event.head_commit.message, '[release]')
