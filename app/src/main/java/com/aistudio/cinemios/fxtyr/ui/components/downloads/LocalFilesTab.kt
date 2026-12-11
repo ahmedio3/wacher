@@ -14,6 +14,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -72,6 +74,9 @@ fun LocalFilesTab(
     LaunchedEffect(Unit) {
         playlists = loadPlaylists()
         val userPicked = loadUserPickedFiles()
+        // The scan touches the filesystem and the content resolver, so it runs
+        // off the main thread; the list, its order and the behaviour stay the same.
+        localFiles = withContext(Dispatchers.IO) {
         val files = mutableListOf<com.aistudio.cinemios.fxtyr.data.local.LocalVideoFile>()
         // Scan /storage/emulated/0/Movies/
         try {
@@ -121,7 +126,8 @@ fun LocalFilesTab(
                 }
             }
         }
-        localFiles = files.distinctBy { it.id }
+            files.distinctBy { it.id }
+        }
     }
 
     // File picker launcher
