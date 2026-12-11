@@ -588,6 +588,132 @@ object SubtitleSources {
         emptyList()
     }
 
+    // ===== subf2m =====
+    // The public page for a title is /subtitles/<slug>, and the Arabic list is
+    // /subtitles/<slug>/arabic. The slug is built from the title and cached,
+    // because it is not always the name TMDB shows.
+    private data class Subf2mEntry(val at: Long, val items: List<SubtitleItem>)
+    private val subf2mCache = java.util.concurrent.ConcurrentHashMap<String, Subf2mEntry>()
+    private val subf2mSlugCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private const val SUBF2M_TTL_MS = 15 * 60 * 1000L
+
+    private fun subf2mSlug(title: String): String {
+        val sb = StringBuilder()
+        for (ch in title.lowercase()) {
+            if (ch in 'a'..'z' || ch in '0'..'9') {
+                sb.append(ch)
+            } else if (sb.isNotEmpty() && sb.last() != '-') {
+                sb.append('-')
+            }
+        }
+        return sb.toString().trim('-')
+    }
+
+    suspend fun fetchSubf2mSubtitles(
+        title: String,
+        isTv: Boolean,
+        season: Int = 0,
+        episode: Int = 0,
+        videoFileName: String = "",
+        videoFps: Double? = null,
+        onError: ((SubtitleError) -> Unit)? = null
+    ): List<SubtitleItem> = withContext(Dispatchers.IO) {
+        val cleanTitle = title.substringBefore(" (").substringBefore(" - ").trim()
+        val slug = subf2mSlugCache[cleanTitle] ?: subf2mSlug(cleanTitle)
+        if (slug.isBlank()) {
+            SubtitleDownloader.reportError(onError, SubtitleError.NoResults)
+            return@withContext emptyList()
+        }
+        subf2mSlugCache[cleanTitle] = slug
+        val url = "https://subf2m.co/subtitles/$slug/arabic"
+
+        val now = System.currentTimeMillis()
+        val cached = subf2mCache[url]
+        if (cached != null && now - cached.at < SUBF2M_TTL_MS) {
+            return@withContext SubtitleMatching.rankSubtitleItems(cached.items, videoFileName, videoFps)
+        }
+
+        var conn: HttpURLConnection? = null
+        try {
+            conn = URL(url).openConnection() as HttpURLConnection
+            conn.requestMethod = "GET"
+            conn.connectTimeout = 15000
+            conn.readTimeout = 25000
+            conn.instanceFollowRedirects = true
+            conn.setRequestProperty("User-Agent", SubtitleHelper.USER_AGENT)
+            conn.setRequestProperty("Accept", "text/html")
+            conn.connect()
+
+            val code = conn.responseCode
+            if (code == 404 || code == 410) {
+                SubtitleDownloader.reportError(onError, SubtitleError.NoResults)
+                return@withContext emptyList()
+            }
+            if (code != 200) {
+                SubtitleDownloader.reportError(
+                    onError,
+                    SubtitleDownloader.mapHttpError(code, conn.getHeaderField("Retry-After"))
+                )
+                return@withContext emptyList()
+            }
+
+            val html = conn.inputStream.bufferedReader().readText()
+            val hrefRegex = Regex("""href='(/subtitles/[^']+/arabic/(\d+))'""")
+            val nameRegex = Regex("""<ul class='scrolllist'>\s*<li>(.*?)</li>""", RegexOption.DOT_MATCHES_ALL)
+            val parsed = mutableListOf<SubtitleItem>()
+            for (chunk in html.split("<li class='item")) {
+                val href = hrefRegex.find(chunk) ?: continue
+                val fileId = href.groupValues[2]
+                val rawName = nameRegex.find(chunk)?.groupValues?.get(1)?.trim().orEmpty()
+                val name = rawName
+                    .replace("&amp;", "&")
+                    .replace("&#039;", "'")
+                    .replace("&quot;", "\"")
+                    .replace("&lt;", "<")
+                    .replace("&gt;", ">")
+                parsed += SubtitleItem(
+                    name = name.ifBlank { "subf2m " + fileId },
+                    lang = "العربية",
+                    url = "https://subf2m.co" + href.groupValues[1] + "/download",
+                    langCode = "ar",
+                    source = "subf2m",
+                    fileId = fileId,
+                    releaseName = name,
+                    format = "zip"
+                )
+            }
+
+            // One Arabic file usually covers a whole season, so an episode match
+            // narrows the list but never hides it completely.
+            val selected = if (isTv && season > 0 && episode > 0) {
+                val s2 = season.toString().padStart(2, '0')
+                val e2 = episode.toString().padStart(2, '0')
+                val variants = listOf(
+                    "S${s2}E${e2}", "S${season}E${episode}",
+                    "${season}x${e2}", "${season}x${episode}",
+                    "- $e2", "-$e2", "- $episode", "-$episode"
+                )
+                val matched = parsed.filter { item -> variants.any { item.name.contains(it, ignoreCase = true) } }
+                if (matched.isNotEmpty()) matched else parsed
+            } else {
+                parsed
+            }
+
+            val distinct = selected.distinctBy { it.url }
+            subf2mCache[url] = Subf2mEntry(now, distinct)
+            if (distinct.isEmpty()) {
+                SubtitleDownloader.reportError(onError, SubtitleError.NoResults)
+                return@withContext emptyList()
+            }
+            SubtitleMatching.rankSubtitleItems(distinct.take(60), videoFileName, videoFps)
+        } catch (e: Exception) {
+            SubtitleDownloader.reportError(onError, SubtitleError.ServerRefused)
+            emptyList()
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
     suspend fun getOpenSubtitleDownloadUrl(fileId: String, onError: ((SubtitleError) -> Unit)? = null): String? = withContext(Dispatchers.IO) {
         var conn: HttpURLConnection? = null
         try {

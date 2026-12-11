@@ -3027,6 +3027,7 @@ fun SourceSubtitleCard(
                         "Subdl" -> Color(0xFF4A90D9)
                         "OpenSubtitles" -> Color(0xFF7CB342)
                         "TSDB" -> Color(0xFF8E7CC3)
+                        "subf2m" -> Color(0xFFE07A5F)
                         else -> MaterialTheme.colorScheme.primary
                     }
                 )
