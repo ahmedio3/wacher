@@ -119,7 +119,7 @@ fun ShowCardContextMenu(
 }
 
 fun shareShow(context: Context, title: String, id: String, mediaType: String) {
-    val url = com.aistudio.cinemios.fxtyr.utils.ShareLinks.webUrl(mediaType, id, title)
+    val url = com.aistudio.cinemios.fxtyr.utils.ShareLinks.webUrl(mediaType, id)
     val intent = android.content.Intent().apply {
         action = android.content.Intent.ACTION_SEND
         putExtra(android.content.Intent.EXTRA_TEXT, "$title\n$url")
@@ -299,7 +299,7 @@ fun ShowShareSheet(
             shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
             containerColor = MaterialTheme.colorScheme.surface
         ) {
-            val link = com.aistudio.cinemios.fxtyr.utils.ShareLinks.webUrl(mediaType, id, title)
+            val link = com.aistudio.cinemios.fxtyr.utils.ShareLinks.webUrl(mediaType, id)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()

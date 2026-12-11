@@ -22,15 +22,8 @@ object ShareLinks {
 
     const val PACKAGE_NAME: String = "com.aistudio.cinemios.fxtyr"
 
-    /** https://<host>/show/<movie|tv>/<id>?t=<title> */
-    fun webUrl(mediaType: String, id: String, title: String = ""): String {
-        val base = "https://$HOST/show/$mediaType/$id"
-        if (title.isBlank()) return base
-        // Uri.encode percent-encodes spaces as %20, so the page decodes the same
-        // way whether it uses URLSearchParams or decodeURIComponent.
-        val encoded = android.net.Uri.encode(title)
-        return "$base?t=$encoded"
-    }
+    /** https://<host>/show/<movie|tv>/<id> */
+    fun webUrl(mediaType: String, id: String): String = "https://$HOST/show/$mediaType/$id"
 
     /** intent://show/<movie|tv>/<id>#Intent;scheme=wacher;package=...;end */
     fun intentUrl(mediaType: String, id: String): String =
