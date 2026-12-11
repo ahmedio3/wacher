@@ -234,6 +234,7 @@ fun OfflinePlayerScreen(
     var overrideOriginalTitle by remember { mutableStateOf("") }
 
     var isDraggingSlider by remember { mutableStateOf(false) }
+    var dragPosition by remember { mutableFloatStateOf(0f) }
     // The preview only appears once the finger rests on a position, so frames do
     // not flash while the bar is being dragged.
     var sliderSettled by remember { mutableStateOf(false) }
@@ -246,7 +247,6 @@ fun OfflinePlayerScreen(
         delay(350)
         sliderSettled = true
     }
-    var dragPosition by remember { mutableFloatStateOf(0f) }
 
     // Subtitle Custom Variables
     var subtitleYOffset by remember { mutableFloatStateOf(prefs.getFloat("sub_y", 0f)) }
