@@ -46,6 +46,22 @@ class DownloadController private constructor(
     private var queuedCount = 0
     private var lastPublishedAt = 0L
 
+    /**
+     * Downloads that reached a final state in this process.
+     *
+     * Progress is persisted from coroutines queued on the main thread while the
+     * transfer runs, and completion is written from another one. Room writes are
+     * REPLACE-by-id and can land in any order, so a progress update queued a
+     * moment before completion could overwrite the finished row with
+     * "downloading": the file was complete but the row stayed active and could
+     * not be opened until a pause and resume wrote it again.
+     */
+    private val finalizedDownloads: MutableSet<String> =
+        java.util.Collections.synchronizedSet(mutableSetOf())
+
+    /** Serialises the progress and completion writes for a row. */
+    private val rowWriteMutex = kotlinx.coroutines.sync.Mutex()
+
     fun requestDownload(
         mediaId: String,
         title: String,
@@ -147,6 +163,7 @@ class DownloadController private constructor(
                 vttFile.delete()
             }
             repository.removeDownload(downloadId)
+            finalizedDownloads.remove(downloadId)
             processQueue()
         }
     }
@@ -174,6 +191,7 @@ class DownloadController private constructor(
                 val updated = next.copy(status = "downloading", downloadSpeed = "0 KB/s")
                 repository.addDownload(updated)
                 currentDownloadId = next.id
+                finalizedDownloads.remove(next.id)
                 queuedCount = (all.count { it.status == "queued" } - 1).coerceAtLeast(0)
                 publishState(next.id, next.title, next.progress, "0 KB/s")
                 DownloadService.start(application)
@@ -303,24 +321,38 @@ class DownloadController private constructor(
             },
             onProgress = { progress, downloaded, total, speedStr ->
                 scope.launch(Dispatchers.Main) {
-                    val current = repository.getDownload(downloadId)
-                    if (current != null && current.status != "paused") {
-                         repository.addDownload(current.copy(
-                             progress = progress,
-                             downloadedBytes = downloaded,
-                             totalBytes = total,
-                             status = "downloading",
-                             downloadSpeed = speedStr
-                         ))
-                         publishProgress(downloadId, current.title, progress, speedStr)
+                    rowWriteMutex.withLock {
+                        // A write that started before completion must not land
+                        // after it: that is what left a finished file marked as
+                        // still downloading.
+                        if (finalizedDownloads.contains(downloadId)) return@withLock
+                        val current = repository.getDownload(downloadId) ?: return@withLock
+                        if (current.status == "paused" ||
+                            current.status == "completed" ||
+                            current.status == "error"
+                        ) {
+                            return@withLock
+                        }
+                        repository.addDownload(current.copy(
+                            progress = progress,
+                            downloadedBytes = downloaded,
+                            totalBytes = total,
+                            status = "downloading",
+                            downloadSpeed = speedStr
+                        ))
+                        publishProgress(downloadId, current.title, progress, speedStr)
                     }
                 }
             },
             onComplete = { success ->
+                // Terminal from this instant: any progress update still queued
+                // gives up instead of overwriting the finished row.
+                finalizedDownloads.add(downloadId)
                 scope.launch(Dispatchers.Main) {
                     if (currentDownloadId == downloadId) {
                         currentDownloadId = null
                     }
+                    rowWriteMutex.withLock {
                     val current = repository.getDownload(downloadId)
                     if (current != null) {
                           // A finished row has to mean a finished file on disk. A
@@ -348,6 +380,7 @@ class DownloadController private constructor(
                                  downloadSpeed = "خطأ في التحميل"
                              ))
                          }
+                    }
                     }
                     // Process next item in queue
                     processQueue()
