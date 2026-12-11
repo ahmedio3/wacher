@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -60,7 +62,7 @@ class DownloadController private constructor(
         java.util.Collections.synchronizedSet(mutableSetOf())
 
     /** Serialises the progress and completion writes for a row. */
-    private val rowWriteMutex = kotlinx.coroutines.sync.Mutex()
+    private val rowWriteMutex = Mutex()
 
     fun requestDownload(
         mediaId: String,
