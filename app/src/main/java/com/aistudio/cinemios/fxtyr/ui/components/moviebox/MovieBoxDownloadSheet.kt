@@ -108,6 +108,8 @@ fun MovieBoxDownloadSheet(
     var subjectId by remember { mutableStateOf<String?>(initialSubjectId) }
     // Full season list for this title (item_details with include_seasons=true).
     var allSeasons by remember { mutableStateOf<List<MovieBoxSeason>>(emptyList()) }
+    // Episodes per season, so coming back to a season is instant.
+    val seasonLinkCache = remember { androidx.compose.runtime.mutableStateMapOf<Int, List<VideoFile>>() }
     // Season state lives outside the state-driven branches: a Loading state while a season
     // loads used to rebuild those branches and silently reset the choice back to season 1.
     var seasonNumbers by remember { mutableStateOf<List<Int>>(emptyList()) }
@@ -139,8 +141,6 @@ fun MovieBoxDownloadSheet(
             limit = 10
         )
     }
-    // Episodes per season, so coming back to a season is instant.
-    val seasonLinkCache = remember { androidx.compose.runtime.mutableStateMapOf<Int, List<VideoFile>>() }
     LaunchedEffect(subjectId, initialSubjectId) {
         val id = subjectId?.takeIf { it.isNotBlank() } ?: initialSubjectId?.takeIf { it.isNotBlank() }
         if (id != null) {
