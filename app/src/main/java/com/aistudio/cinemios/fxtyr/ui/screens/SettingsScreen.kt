@@ -184,6 +184,39 @@ fun SettingsScreen(
                 onClick = { showLanguageSheet = true }
             )
             SettingsDivider()
+            val downloadList by viewModel.downloads.collectAsState()
+            val settingsPrefs = context.getSharedPreferences("watchera_prefs", android.content.Context.MODE_PRIVATE)
+            var showDownloadFab by remember {
+                mutableStateOf(settingsPrefs.getBoolean("show_dl_fab", true))
+            }
+            val runningDownloads = downloadList.count { it.status == "downloading" || it.status == "queued" }
+            val pausedDownloads = downloadList.count { it.status == "paused" }
+            SettingsRow(
+                icon = IosIcons.Download,
+                title = "أيقونة التحميلات النشطة",
+                subtitle = when {
+                    runningDownloads > 0 && pausedDownloads > 0 ->
+                        "تحميل نشط الآن • $pausedDownloads متوقف مؤقتًا"
+                    runningDownloads > 0 -> "تحميل نشط الآن ($runningDownloads)"
+                    pausedDownloads > 0 -> "تحميل متوقف مؤقتًا ($pausedDownloads)"
+                    else -> "لا يوجد تحميل نشط — الأيقونة تظهر تلقائيًا عند بدء تحميل"
+                },
+                onClick = {
+                    val next = !showDownloadFab
+                    settingsPrefs.edit().putBoolean("show_dl_fab", next).apply()
+                    showDownloadFab = next
+                },
+                trailing = {
+                    Switch(
+                        checked = showDownloadFab,
+                        onCheckedChange = {
+                            settingsPrefs.edit().putBoolean("show_dl_fab", it).apply()
+                            showDownloadFab = it
+                        }
+                    )
+                }
+            )
+            SettingsDivider()
             SettingsRow(
                 icon = Icons.Default.DarkMode,
                 title = "الوضع الليلي",

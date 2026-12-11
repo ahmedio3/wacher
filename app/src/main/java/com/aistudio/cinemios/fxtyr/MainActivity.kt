@@ -223,8 +223,18 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
     val activeDownloads = downloads.filter { it.status == "downloading" || it.status == "paused" || it.status == "queued" }
     var showActiveDownloadsSheet by remember { mutableStateOf(false) }
 
-    var fabOffsetX by remember { mutableFloatStateOf(0f) }
-    var fabOffsetY by remember { mutableFloatStateOf(0f) }
+    // Position + visibility of the floating downloads button, kept across launches.
+    val fabPrefs = remember { context.getSharedPreferences("watchera_prefs", android.content.Context.MODE_PRIVATE) }
+    var showDownloadFab by remember { mutableStateOf(fabPrefs.getBoolean("show_dl_fab", true)) }
+    DisposableEffect(Unit) {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == "show_dl_fab") showDownloadFab = fabPrefs.getBoolean("show_dl_fab", true)
+        }
+        fabPrefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { fabPrefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    var fabOffsetX by remember { mutableFloatStateOf(fabPrefs.getFloat("fab_x", 0f)) }
+    var fabOffsetY by remember { mutableFloatStateOf(fabPrefs.getFloat("fab_y", 0f)) }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         if (showActiveDownloadsSheet) {
@@ -287,7 +297,7 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
             floatingActionButton = {
                 val isPlayerRoute = currentRoute?.startsWith("offline_player") == true 
                                     || currentRoute?.startsWith("player") == true
-                if (activeDownloads.isNotEmpty() && !isPlayerRoute && !isSearchActive) {
+                if (showDownloadFab && activeDownloads.isNotEmpty() && !isPlayerRoute && !isSearchActive) {
                     val config = LocalConfiguration.current
                     val screenWidthDp = config.screenWidthDp.toFloat()
                     val screenHeightDp = config.screenHeightDp.toFloat()
@@ -308,19 +318,25 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                         modifier = Modifier
                             .padding(bottom = if (shouldShowBottomBar) 0.dp else 16.dp)
                             .offset(x = fabOffsetX.dp, y = fabOffsetY.dp)
-                            .pointerInput(Unit) {
-                                detectDragGestures { change, dragAmount ->
+                            .pointerInput(screenWidthDp, screenHeightDp, shouldShowBottomBar) {
+                                // Bounds measured from the anchor: the button sits 16dp from the
+                                // edge above the nav bar, so it may only travel inward from there.
+                                val margin = 16f
+                                val bottomReserve = if (shouldShowBottomBar) 96f else 40f
+                                val spanX = (screenWidthDp - margin * 2f - fabHalfSize * 2f).coerceAtLeast(0f)
+                                val spanY = (screenHeightDp - margin * 2f - fabHalfSize * 2f - bottomReserve)
+                                    .coerceAtLeast(0f)
+                                detectDragGestures(
+                                    onDragEnd = {
+                                        fabPrefs.edit()
+                                            .putFloat("fab_x", fabOffsetX)
+                                            .putFloat("fab_y", fabOffsetY)
+                                            .apply()
+                                    }
+                                ) { change, dragAmount ->
                                     change.consume()
-                                    fabOffsetX -= dragAmount.x
-                                    fabOffsetY += dragAmount.y
-                                    fabOffsetX = fabOffsetX.coerceIn(
-                                        -(screenWidthDp / 2 - fabHalfSize),
-                                        (screenWidthDp / 2 - fabHalfSize)
-                                    )
-                                    fabOffsetY = fabOffsetY.coerceIn(
-                                        -(screenHeightDp / 2 - fabHalfSize),
-                                        (screenHeightDp / 2 - fabHalfSize)
-                                    )
+                                    fabOffsetX = (fabOffsetX - dragAmount.x).coerceIn(-spanX, 0f)
+                                    fabOffsetY = (fabOffsetY + dragAmount.y).coerceIn(-spanY, 0f)
                                 }
                             }
                     ) {
