@@ -185,7 +185,8 @@ fun SettingsScreen(
             )
             SettingsDivider()
             val downloadList by viewModel.downloads.collectAsState()
-            val settingsPrefs = context.getSharedPreferences("watchera_prefs", android.content.Context.MODE_PRIVATE)
+            val settingsContext = androidx.compose.ui.platform.LocalContext.current
+            val settingsPrefs = settingsContext.getSharedPreferences("watchera_prefs", android.content.Context.MODE_PRIVATE)
             var showDownloadFab by remember {
                 mutableStateOf(settingsPrefs.getBoolean("show_dl_fab", true))
             }
