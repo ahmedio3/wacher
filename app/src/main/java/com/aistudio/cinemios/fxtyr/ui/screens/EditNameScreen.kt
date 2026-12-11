@@ -105,6 +105,11 @@ fun EditNameScreen(
                 onSuccess = {
                     name = trimmed
                     saved = true
+                    try {
+                        com.aistudio.cinemios.fxtyr.data.social.SocialRepository.syncProfile()
+                    } catch (_: Exception) {
+                        // the Auth name is already saved; the mirror can wait
+                    }
                 },
                 onFailure = { e ->
                     errorMessage = e.message ?: "تعذّر حفظ الاسم، جرّب تاني"

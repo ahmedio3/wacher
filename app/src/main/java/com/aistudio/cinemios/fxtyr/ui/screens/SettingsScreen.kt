@@ -56,6 +56,8 @@ fun SettingsScreen(
     onNavigateToMovieBoxHome: () -> Unit = {},
     onNavigateToSavedImages: () -> Unit = {},
     onNavigateToEditName: () -> Unit = {},
+    onNavigateToTopLiked: () -> Unit = {},
+    onNavigateToOverrideRecommendations: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val isArabicPosters by viewModel.isArabicPosters.collectAsState()
@@ -76,6 +78,16 @@ fun SettingsScreen(
         }
         auth.addAuthStateListener(listener)
         onDispose { auth.removeAuthStateListener(listener) }
+    }
+
+    LaunchedEffect(user?.uid) {
+        if (user != null) {
+            try {
+                com.aistudio.cinemios.fxtyr.data.social.SocialRepository.syncProfile()
+            } catch (_: Exception) {
+                // the profile mirror is a nicety; likes still carry the name
+            }
+        }
     }
 
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
@@ -182,6 +194,20 @@ fun SettingsScreen(
                 title = "الصور المحفوظة",
                 subtitle = "بوسترات وأغلفة حفظتها من صفحات التفاصيل",
                 onClick = onNavigateToSavedImages
+            )
+            SettingsDivider()
+            SettingsRow(
+                icon = IosIcons.TrendingUp,
+                title = "أكثر ٣٠ عرض",
+                subtitle = "اللي عليهم أكبر عدد لايكات من كل الحسابات",
+                onClick = onNavigateToTopLiked
+            )
+            SettingsDivider()
+            SettingsRow(
+                icon = Icons.Outlined.Link,
+                title = "توصيات الربط",
+                subtitle = "روابط MovieBox ظبّطها مستخدمين تانيين",
+                onClick = onNavigateToOverrideRecommendations
             )
         }
 
@@ -721,7 +747,7 @@ private fun LanguageOption(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AuthSheet(
+internal fun AuthSheet(
     onDismiss: () -> Unit,
     onSignedIn: (FirebaseUser?) -> Unit
 ) {

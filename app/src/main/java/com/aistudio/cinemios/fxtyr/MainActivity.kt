@@ -528,12 +528,30 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                     onNavigateToExplore = { navController.navigate("explore") },
                     onNavigateToMovieBoxHome = { navController.navigate("moviebox-home") },
                     onNavigateToSavedImages = { navController.navigate("saved-images") },
-                    onNavigateToEditName = { navController.navigate("edit-name") }
+                    onNavigateToEditName = { navController.navigate("edit-name") },
+                    onNavigateToTopLiked = { navController.navigate("top-liked") },
+                    onNavigateToOverrideRecommendations = { navController.navigate("override-recommendations") }
                 )
             }
 
             composable("edit-name") {
                 EditNameScreen(
+                    onBackClick = { navController.popBackStack() }
+                )
+            }
+
+            composable("top-liked") {
+                TopLikedScreen(
+                    onBackClick = { navController.popBackStack() },
+                    onOpenShow = { tmdbId, mediaType ->
+                        navController.navigate("detail/$tmdbId/$mediaType")
+                    }
+                )
+            }
+
+            composable("override-recommendations") {
+                OverrideRecommendationsScreen(
+                    viewModel = movieViewModel,
                     onBackClick = { navController.popBackStack() }
                 )
             }

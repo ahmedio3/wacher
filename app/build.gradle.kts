@@ -102,6 +102,7 @@ dependencies {
   implementation(libs.coil.compose)
   implementation(libs.converter.moshi)
   implementation(libs.firebase.auth)
+  implementation(libs.firebase.firestore)
   implementation(libs.androidx.credentials)
   implementation("androidx.documentfile:documentfile:1.0.1")
   implementation(libs.androidx.credentials.play.services.auth)

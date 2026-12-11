@@ -16,6 +16,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.ui.graphics.graphicsLayer
+import com.aistudio.cinemios.fxtyr.data.social.SocialRepository
+import com.aistudio.cinemios.fxtyr.ui.components.social.LikersSheet
+import com.aistudio.cinemios.fxtyr.ui.theme.PaletteMutedRed
+import com.google.firebase.auth.FirebaseAuth
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.SyncAlt
 import androidx.compose.material3.*
@@ -203,6 +209,64 @@ fun DetailScreen(
     val currentMovieBoxOverride = movieBoxOverrides[mediaId.toString()]
     var showOverrideSheet by remember { mutableStateOf(false) }
     var showOverrideInfo by remember { mutableStateOf(false) }
+
+    // Likes on this TMDB title, stored in Firestore (one document per account).
+    var currentUid by remember { mutableStateOf(FirebaseAuth.getInstance().currentUser?.uid) }
+    var isLiked by remember { mutableStateOf(false) }
+    var likeCount by remember { mutableStateOf(0) }
+    var showLikers by remember { mutableStateOf(false) }
+    var showLikeAuthSheet by remember { mutableStateOf(false) }
+    val likeMediaKey = remember(mediaType, mediaId) {
+        SocialRepository.mediaKey(mediaType, mediaId.toString())
+    }
+    val likeScope = rememberCoroutineScope()
+
+    DisposableEffect(Unit) {
+        val auth = FirebaseAuth.getInstance()
+        val listener = FirebaseAuth.AuthStateListener { currentUid = it.currentUser?.uid }
+        auth.addAuthStateListener(listener)
+        onDispose { auth.removeAuthStateListener(listener) }
+    }
+
+    LaunchedEffect(likeMediaKey, currentUid) {
+        try {
+            val state = SocialRepository.loadLikeState(likeMediaKey)
+            isLiked = state.liked
+            likeCount = state.count
+        } catch (_: Exception) {
+            // offline, or the rules are not deployed yet: leave the heart neutral
+        }
+    }
+
+    fun toggleLike() {
+        if (currentUid == null) {
+            showLikeAuthSheet = true
+            return
+        }
+        val target = watchlistTarget ?: return
+        val next = !isLiked
+        isLiked = next
+        likeCount = (likeCount + if (next) 1 else -1).coerceAtLeast(0)
+        likeScope.launch {
+            try {
+                SocialRepository.setLiked(
+                    mediaKey = likeMediaKey,
+                    tmdbId = mediaId.toString(),
+                    mediaType = mediaType,
+                    title = target.title,
+                    posterPath = target.posterPath,
+                    liked = next
+                )
+                val fresh = SocialRepository.loadLikeState(likeMediaKey)
+                isLiked = fresh.liked
+                likeCount = fresh.count
+            } catch (e: Exception) {
+                isLiked = !next
+                likeCount = (likeCount + if (next) -1 else 1).coerceAtLeast(0)
+                Toast.makeText(shareContext, e.message ?: "تعذّر تحديث اللايك", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
     var overrideSheetMessage by remember { mutableStateOf<String?>(null) }
 
     // An override that arrived inside a shared link (see IncomingSharedOverride).
@@ -349,6 +413,14 @@ fun DetailScreen(
                             .padding(horizontal = 2.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        DetailLikeAction(
+                            liked = isLiked,
+                            count = likeCount,
+                            onToggle = { toggleLike() },
+                            onLongPress = {
+                                if (likeCount > 0) showLikers = true else toggleLike()
+                            }
+                        )
                         DetailCapsuleAction(
                             icon = IosIcons.Share,
                             contentDescription = "مشاركة العرض",
@@ -691,6 +763,21 @@ fun DetailScreen(
             onDismiss = { showOverrideSheet = false }
         )
 
+        if (showLikers) {
+            LikersSheet(
+                mediaKey = likeMediaKey,
+                totalCount = likeCount,
+                onDismiss = { showLikers = false }
+            )
+        }
+
+        if (showLikeAuthSheet) {
+            AuthSheet(
+                onDismiss = { showLikeAuthSheet = false },
+                onSignedIn = { showLikeAuthSheet = false }
+            )
+        }
+
         if (currentMovieBoxOverride != null) {
             MovieBoxOverrideInfoSheet(
                 visible = showOverrideInfo,
@@ -740,3 +827,49 @@ fun DetailScreen(
     }
 }
 
+/**
+ * Heart with the live like count. Tap likes or unlikes; a long press lists the
+ * accounts that liked this title.
+ */
+@Composable
+private fun DetailLikeAction(
+    liked: Boolean,
+    count: Int,
+    onToggle: () -> Unit,
+    onLongPress: () -> Unit
+) {
+    val scale by animateFloatAsState(
+        targetValue = if (liked) 1.14f else 1f,
+        animationSpec = tween(180),
+        label = "likeScale"
+    )
+    Row(
+        modifier = Modifier
+            .height(40.dp)
+            .clip(CircleShape)
+            .combinedClickable(onClick = onToggle, onLongClick = onLongPress)
+            .padding(horizontal = 9.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = if (liked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+            contentDescription = if (liked) "إلغاء اللايك" else "لايك",
+            tint = if (liked) PaletteMutedRed else MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier
+                .size(19.dp)
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
+        )
+        if (count > 0) {
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+                text = formatLikeCount(count),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (liked) PaletteMutedRed else MaterialTheme.colorScheme.onBackground
+            )
+        }
+    }
+}
