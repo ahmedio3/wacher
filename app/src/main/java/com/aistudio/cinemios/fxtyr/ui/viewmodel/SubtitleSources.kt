@@ -499,73 +499,93 @@ object SubtitleSources {
             SubtitleDownloader.reportError(onError, SubtitleError.NoResults)
             return@withContext emptyList()
         }
-        val base = if (isTv && season > 0 && episode > 0) {
-            "https://api.thesubtitledb.org/v1/by-tmdb/tv/$numeric/season/$season/episode/$episode"
+
+        // TSDB files a title under one type only, so a miss on the type this app
+        // has falls back once to the other one: a movie it knows as a series, or
+        // the first episode of a series it knows as a movie.
+        val candidates = mutableListOf<String>()
+        if (isTv && season > 0 && episode > 0) {
+            candidates += "https://api.thesubtitledb.org/v1/by-tmdb/tv/$numeric/season/$season/episode/$episode"
+            candidates += "https://api.thesubtitledb.org/v1/by-tmdb/movie/$numeric"
         } else {
-            "https://api.thesubtitledb.org/v1/by-tmdb/movie/$numeric"
-        }
-        val url = "$base?limit=100"
-
-        val now = System.currentTimeMillis()
-        val cached = tsdbCache[url]
-        if (cached != null && now - cached.at < TSDB_TTL_MS) {
-            return@withContext SubtitleMatching.rankSubtitleItems(cached.items, videoFileName, videoFps)
+            candidates += "https://api.thesubtitledb.org/v1/by-tmdb/movie/$numeric"
+            candidates += "https://api.thesubtitledb.org/v1/by-tmdb/tv/$numeric/season/1/episode/1"
         }
 
-        var conn: HttpURLConnection? = null
-        try {
-            conn = URL(url).openConnection() as HttpURLConnection
-            conn.requestMethod = "GET"
-            conn.connectTimeout = 15000
-            conn.readTimeout = 20000
-            conn.setRequestProperty("User-Agent", SubtitleHelper.USER_AGENT)
-            conn.setRequestProperty("Accept", "application/json")
-            conn.connect()
+        var failure: SubtitleError? = null
 
-            if (conn.responseCode != 200) {
-                SubtitleDownloader.reportError(
-                    onError,
-                    SubtitleDownloader.mapHttpError(conn.responseCode, conn.getHeaderField("Retry-After"))
-                )
-                return@withContext emptyList()
-            }
+        fun requestPage(url: String, stamp: Long): List<SubtitleItem>? {
+            var conn: HttpURLConnection? = null
+            return try {
+                conn = URL("$url?limit=100").openConnection() as HttpURLConnection
+                conn.requestMethod = "GET"
+                conn.connectTimeout = 15000
+                conn.readTimeout = 20000
+                conn.setRequestProperty("User-Agent", SubtitleHelper.USER_AGENT)
+                conn.setRequestProperty("Accept", "application/json")
+                conn.connect()
 
-            val json = JSONObject(conn.inputStream.bufferedReader().readText())
-            val items = json.optJSONObject("subtitles")?.optJSONArray("items")
-            val parsed = mutableListOf<SubtitleItem>()
-            if (items != null) {
-                for (i in 0 until items.length()) {
-                    val sub = items.optJSONObject(i) ?: continue
-                    // Only Arabic; TSDB ships every language in the same list.
-                    if (!sub.optString("language", "").equals("ar", ignoreCase = true)) continue
-                    val downloadUrl = sub.optString("download_url", "")
-                    if (downloadUrl.isBlank()) continue
-                    val releaseName = sub.optString("release_name", "")
-                    parsed += SubtitleItem(
-                        name = releaseName.ifBlank { "TSDB " + sub.optString("id", "") },
-                        lang = "العربية",
-                        url = downloadUrl,
-                        langCode = "ar",
-                        source = "TSDB",
-                        downloadCount = 0,
-                        releaseName = releaseName,
-                        fps = sub.optDouble("fps", 0.0).takeIf { it > 0.0 },
-                        format = sub.optString("format", "")
-                    )
+                val code = conn.responseCode
+                if (code == 404) {
+                    // Not filed in TSDB under this type; the next candidate decides.
+                    tsdbCache[url] = TsdbEntry(stamp, emptyList())
+                    null
+                } else if (code != 200) {
+                    failure = SubtitleDownloader.mapHttpError(code, conn.getHeaderField("Retry-After"))
+                    null
+                } else {
+                    val json = JSONObject(conn.inputStream.bufferedReader().readText())
+                    val items = json.optJSONObject("subtitles")?.optJSONArray("items")
+                    val parsed = mutableListOf<SubtitleItem>()
+                    if (items != null) {
+                        for (i in 0 until items.length()) {
+                            val sub = items.optJSONObject(i) ?: continue
+                            // Only Arabic; TSDB returns every language in one list.
+                            if (!sub.optString("language", "").equals("ar", ignoreCase = true)) continue
+                            val downloadUrl = sub.optString("download_url", "")
+                            if (downloadUrl.isBlank()) continue
+                            val releaseName = sub.optString("release_name", "")
+                            parsed += SubtitleItem(
+                                name = releaseName.ifBlank { "TSDB " + sub.optString("id", "") },
+                                lang = "العربية",
+                                url = downloadUrl,
+                                langCode = "ar",
+                                source = "TSDB",
+                                downloadCount = 0,
+                                releaseName = releaseName,
+                                fps = sub.optDouble("fps", 0.0).takeIf { it > 0.0 },
+                                format = sub.optString("format", "")
+                            )
+                        }
+                    }
+                    tsdbCache[url] = TsdbEntry(stamp, parsed)
+                    parsed
                 }
+            } catch (e: Exception) {
+                failure = SubtitleError.ServerRefused
+                null
+            } finally {
+                conn?.disconnect()
             }
-            tsdbCache[url] = TsdbEntry(now, parsed)
-            if (parsed.isEmpty()) {
-                SubtitleDownloader.reportError(onError, SubtitleError.NoResults)
-                return@withContext emptyList()
-            }
-            SubtitleMatching.rankSubtitleItems(parsed, videoFileName, videoFps)
-        } catch (e: Exception) {
-            SubtitleDownloader.reportError(onError, SubtitleError.ServerRefused)
-            emptyList()
-        } finally {
-            conn?.disconnect()
         }
+
+        for (url in candidates) {
+            val now = System.currentTimeMillis()
+            val cached = tsdbCache[url]
+            if (cached != null && now - cached.at < TSDB_TTL_MS) {
+                if (cached.items.isNotEmpty()) {
+                    return@withContext SubtitleMatching.rankSubtitleItems(cached.items, videoFileName, videoFps)
+                }
+                continue
+            }
+            val parsed = requestPage(url, now)
+            if (!parsed.isNullOrEmpty()) {
+                return@withContext SubtitleMatching.rankSubtitleItems(parsed, videoFileName, videoFps)
+            }
+        }
+
+        SubtitleDownloader.reportError(onError, failure ?: SubtitleError.NoResults)
+        emptyList()
     }
 
     suspend fun getOpenSubtitleDownloadUrl(fileId: String, onError: ((SubtitleError) -> Unit)? = null): String? = withContext(Dispatchers.IO) {
