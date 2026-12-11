@@ -84,6 +84,9 @@ import com.aistudio.cinemios.fxtyr.ui.components.player.DoubleTapSeekOverlay
 import com.aistudio.cinemios.fxtyr.ui.components.player.PlayerEpisodeItem
 import com.aistudio.cinemios.fxtyr.ui.components.player.PortraitPlayerBottomContent
 import com.aistudio.cinemios.fxtyr.ui.components.player.PortraitPlayerVideoOverlay
+import com.aistudio.cinemios.fxtyr.ui.components.player.ScrubFrameLoader
+import com.aistudio.cinemios.fxtyr.ui.components.player.ScrubPreviewCard
+import com.aistudio.cinemios.fxtyr.ui.components.player.rememberScrubFrame
 import com.aistudio.cinemios.fxtyr.ui.components.player.SeekDirection
 import com.aistudio.cinemios.fxtyr.ui.viewmodel.MovieViewModel
 import com.aistudio.cinemios.fxtyr.ui.viewmodel.SubtitleHelper
@@ -278,6 +281,20 @@ fun OfflinePlayerScreen(
             downloadsList.find { it.id == activeId && it.status == "completed" }?.localFilePath.orEmpty()
         }
     }
+    // Scrub preview: frames are read from the downloaded file only. For a
+    // streamed title this stays null, so the scrubber keeps its plain time chip.
+    val scrubFrame = rememberScrubFrame(
+        path = resolvedLocalVideoPath.takeIf { it.isNotBlank() },
+        positionMs = if (isDraggingSlider && totalDuration > 0) {
+            (dragPosition * totalDuration).toLong()
+        } else {
+            -1L
+        }
+    )
+    DisposableEffect(Unit) {
+        onDispose { ScrubFrameLoader.release() }
+    }
+
     val activeTvInfo = remember(activeId) { SubtitleHelper.parseTvMediaId(activeId) }
     val parentTmdbId = activeTvInfo?.parentId ?: activeId
     val seriesEpisodes = remember(downloadsList, parentTmdbId) {
@@ -1080,7 +1097,8 @@ fun OfflinePlayerScreen(
                         },
                         onExpandToLandscape = {
                             isPortrait = false
-                        }
+                        },
+                        framePreviewPath = resolvedLocalVideoPath.takeIf { it.isNotBlank() }
                     )
 
                     // 2x Speed Badge (Portrait)
@@ -1858,23 +1876,16 @@ fun OfflinePlayerScreen(
                                     center = androidx.compose.ui.geometry.Offset(thumbX, centerY)
                                 )
                             }
-                            // Time preview on drag
-                            if (isDraggingSlider) {
+                            // Frame preview while dragging (local files only)
+                            if (isDraggingSlider && totalDuration > 0) {
                                 val previewPos = (dragPosition * totalDuration).toLong()
-                                Surface(
+                                ScrubPreviewCard(
+                                    frame = scrubFrame,
+                                    timeText = formatTimeRange(previewPos),
                                     modifier = Modifier
                                         .align(Alignment.TopCenter)
-                                        .offset(y = (-6).dp),
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.9f)
-                                ) {
-                                    Text(
-                                        text = formatTimeRange(previewPos),
-                                        color = Color.White,
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                    )
-                                }
+                                        .offset(y = (-96).dp)
+                                )
                             }
                         }
 

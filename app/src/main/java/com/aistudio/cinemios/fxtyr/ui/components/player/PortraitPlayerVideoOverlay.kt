@@ -33,6 +33,8 @@ fun PortraitPlayerVideoOverlay(
     onSeek: (Long) -> Unit,
     onBack: () -> Unit,
     onExpandToLandscape: () -> Unit,
+    /** Local file to read scrub frames from; null while streaming. */
+    framePreviewPath: String? = null,
     modifier: Modifier = Modifier
 ) {
     AnimatedVisibility(
@@ -182,24 +184,17 @@ fun PortraitPlayerVideoOverlay(
                         )
                     }
 
-                    // Time preview on drag
+                    // Frame preview on drag (local files only)
                     if (isDragging && totalDuration > 0) {
                         val previewPos = (dragFraction * totalDuration).toLong()
-                        Surface(
+                        ScrubPreviewCard(
+                            frame = rememberScrubFrame(path = framePreviewPath, positionMs = previewPos),
+                            timeText = formatTime(previewPos),
+                            width = 112.dp,
                             modifier = Modifier
                                 .align(Alignment.TopCenter)
-                                .offset(y = (-10).dp),
-                            shape = androidx.compose.foundation.shape.RoundedCornerShape(6.dp),
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.9f)
-                        ) {
-                            Text(
-                                text = formatTime(previewPos),
-                                color = Color.White,
-                                fontSize = 10.sp,
-                                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
+                                .offset(y = (-74).dp)
+                        )
                     }
                 }
 
