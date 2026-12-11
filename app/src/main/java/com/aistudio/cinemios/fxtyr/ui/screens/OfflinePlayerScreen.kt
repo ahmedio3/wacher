@@ -1970,16 +1970,19 @@ fun OfflinePlayerScreen(
                                     }
                                 }
 
-                                // Next episode (only for TV series)
-                                if (isTv && seriesEpisodes.isNotEmpty()) {
-                                    val currentEpisodeNum = currentEpisode
-                                    val nextEp = seriesEpisodes
-                                        .filter { it.episode > currentEpisodeNum && it.season == currentSeason }
+                                // Next episode (only for TV series). The TMDB episode
+                                // list covers streaming too; downloads are the fallback.
+                                if (isTv) {
+                                    val episodePool = if (episodesList.isNotEmpty()) episodesList else seriesEpisodes
+                                    val nextEp = episodePool
+                                        .filter { it.episode > currentEpisode && it.season == currentSeason }
                                         .minByOrNull { it.episode }
                                     if (nextEp != null) {
                                         IconButton(
                                             onClick = {
-                                                switchEpisode(nextEp.id, nextEp.title, nextEp.localFilePath)
+                                                val baseSeriesTitle = activeTitle.substringBefore(" - ")
+                                                val newTitle = "$baseSeriesTitle - الموسم ${nextEp.season} الحلقة ${nextEp.episode}"
+                                                switchEpisode(nextEp.id, newTitle, nextEp.localFilePath)
                                             },
                                             modifier = Modifier.size(32.dp)
                                         ) {
@@ -2776,31 +2779,23 @@ fun OfflinePlayerScreen(
                         shape = RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f))
                     ) {
-                        val drawerSeason = if (isTv) currentSeason else 1
-                        var selectedSeason by remember { mutableStateOf(drawerSeason) }
-                        // Open the drawer on the season of the episode currently being watched
-                        LaunchedEffect(showEpisodesDrawer) {
-                            if (showEpisodesDrawer) selectedSeason = drawerSeason
+                        // Same list and same source as the portrait episodes tab, so
+                        // the drawer and that tab can never disagree. The season
+                        // selection is the screen-level one the tab uses.
+                        val availableSeasons = remember(episodesList) {
+                            episodesList.map { it.season }.distinct().sorted()
                         }
-                        // Keep the selection synced when the played episode changes
-                        LaunchedEffect(activeId) {
-                            selectedSeason = drawerSeason
-                        }
-
-                        val availableSeasons = remember(seriesEpisodes) {
-                            seriesEpisodes.map { it.season }.distinct().sorted()
-                        }
-                        val seasonEps = remember(seriesEpisodes, selectedSeason) {
-                            seriesEpisodes.filter { it.season == selectedSeason }.sortedBy { it.episode }
+                        val seasonEps = remember(episodesList, selectedSeason) {
+                            episodesList.filter { it.season == selectedSeason }.sortedBy { it.episode }
                         }
                         val episodesListState = rememberLazyListState()
                         val currentEpIndex = remember(seasonEps, activeId) {
                             seasonEps.indexOfFirst { it.id == activeId }.coerceAtLeast(0)
                         }
 
-                        LaunchedEffect(showEpisodesDrawer, selectedSeason, currentEpIndex) {
-                            if (showEpisodesDrawer && currentEpIndex > 0) {
-                                delay(200)
+                        LaunchedEffect(showEpisodesDrawer, selectedSeason, currentEpIndex, seasonEps.size) {
+                            if (showEpisodesDrawer && seasonEps.isNotEmpty()) {
+                                delay(150)
                                 episodesListState.animateScrollToItem(currentEpIndex)
                             }
                         }
@@ -2811,15 +2806,15 @@ fun OfflinePlayerScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("الحلقات المحمّلة", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
+                                Text("الحلقات", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
                                 IconButton(onClick = { showEpisodesDrawer = false }) {
                                     Icon(AppIcons.Close, "إغلاق")
                                 }
                             }
                             Spacer(modifier = Modifier.height(12.dp))
 
-                            if (seriesEpisodes.isEmpty()) {
-                                Text("لا توجد حلقات محملة أخرى.", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
+                            if (episodesList.isEmpty()) {
+                                Text("لا توجد حلقات متاحة لهذا الموسم.", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
                             } else {
                                 // Season selector — navigate between seasons that have downloads
                                 LazyRow(
@@ -2849,14 +2844,21 @@ fun OfflinePlayerScreen(
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     items(seasonEps, key = { it.id }) { ep ->
-                                        val isPlayingThis = ep.id == activeId
+                                        val isPlayingThis = ep.id == activeId ||
+                                            (ep.season == currentSeason && ep.episode == currentEpisode)
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .clip(RoundedCornerShape(8.dp))
                                                 .background(if (isPlayingThis) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
                                                 .clickable {
-                                                    switchEpisode(ep.id, ep.title, ep.localFilePath)
+                                                    val baseSeriesTitle = activeTitle.substringBefore(" - ")
+                                                    val newTitle = if (ep.title.contains("الحلقة")) {
+                                                        "$baseSeriesTitle - ${ep.title}"
+                                                    } else {
+                                                        "$baseSeriesTitle - الموسم ${ep.season} الحلقة ${ep.episode}"
+                                                    }
+                                                    switchEpisode(ep.id, newTitle, ep.localFilePath)
                                                     showEpisodesDrawer = false
                                                 }
                                                 .padding(12.dp),
