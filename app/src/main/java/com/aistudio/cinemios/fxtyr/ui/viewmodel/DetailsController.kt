@@ -50,16 +50,19 @@ class DetailsController(
             val currentMap = _movieDetails.value.toMutableMap()
             currentMap[movieId] = RequestState.Loading
             _movieDetails.value = currentMap
-            
+            markRecommendationsLoading(movieId, isTv = false)
+
             try {
                 val details = repository.getMovieDetails(movieId, currentLang())
                 val updatedMap = _movieDetails.value.toMutableMap()
                 updatedMap[movieId] = RequestState.Success(details)
                 _movieDetails.value = updatedMap
+                publishMovieRecommendations(movieId, details)
             } catch (e: Exception) {
                 val updatedMap = _movieDetails.value.toMutableMap()
                 updatedMap[movieId] = RequestState.Error(e.localizedMessage ?: "فشل تحميل تفاصيل الفيلم")
                 _movieDetails.value = updatedMap
+                markRecommendationsFailed(movieId, isTv = false)
             }
         }
     }
@@ -71,16 +74,19 @@ class DetailsController(
             val currentMap = _tvDetails.value.toMutableMap()
             currentMap[tvId] = RequestState.Loading
             _tvDetails.value = currentMap
+            markRecommendationsLoading(tvId, isTv = true)
 
             try {
                 val details = repository.getTvDetails(tvId, currentLang())
                 val updatedMap = _tvDetails.value.toMutableMap()
                 updatedMap[tvId] = RequestState.Success(details)
                 _tvDetails.value = updatedMap
+                publishTvRecommendations(tvId, details)
             } catch (e: Exception) {
                 val updatedMap = _tvDetails.value.toMutableMap()
                 updatedMap[tvId] = RequestState.Error(e.localizedMessage ?: "فشل تحميل تفاصيل المسلسل")
                 _tvDetails.value = updatedMap
+                markRecommendationsFailed(tvId, isTv = true)
             }
         }
     }
@@ -233,6 +239,70 @@ class DetailsController(
                 updatedMap[tvId] = RequestState.Error(e.localizedMessage ?: "فشل")
                 _tvRecommendations.value = updatedMap
             }
+        }
+    }
+
+    /**
+     * The recommendations ride along with the details request, so opening the
+     * recommendations page only needs a fetch when the details were never loaded.
+     */
+    fun ensureRecommendations(mediaId: Int, isTv: Boolean) {
+        if (isTv) {
+            if (_tvRecommendations.value[mediaId] is RequestState.Success) return
+            val details = _tvDetails.value[mediaId]
+            if (details is RequestState.Success) {
+                publishTvRecommendations(mediaId, details.data)
+            } else {
+                fetchTvDetails(mediaId)
+            }
+        } else {
+            if (_movieRecommendations.value[mediaId] is RequestState.Success) return
+            val details = _movieDetails.value[mediaId]
+            if (details is RequestState.Success) {
+                publishMovieRecommendations(mediaId, details.data)
+            } else {
+                fetchMovieDetails(mediaId)
+            }
+        }
+    }
+
+    private fun publishMovieRecommendations(movieId: Int, details: TmdbMovieDetails) {
+        val list = details.recommendations?.results?.filter { !it.posterPath.isNullOrEmpty() } ?: emptyList()
+        val map = _movieRecommendations.value.toMutableMap()
+        map[movieId] = if (list.isNotEmpty()) RequestState.Success(list)
+            else RequestState.Error("No recommendations")
+        _movieRecommendations.value = map
+    }
+
+    private fun publishTvRecommendations(tvId: Int, details: TmdbTvDetails) {
+        val list = details.recommendations?.results?.filter { !it.posterPath.isNullOrEmpty() } ?: emptyList()
+        val map = _tvRecommendations.value.toMutableMap()
+        map[tvId] = if (list.isNotEmpty()) RequestState.Success(list)
+            else RequestState.Error("No recommendations")
+        _tvRecommendations.value = map
+    }
+
+    private fun markRecommendationsLoading(mediaId: Int, isTv: Boolean) {
+        if (isTv) {
+            val map = _tvRecommendations.value.toMutableMap()
+            map[mediaId] = RequestState.Loading
+            _tvRecommendations.value = map
+        } else {
+            val map = _movieRecommendations.value.toMutableMap()
+            map[mediaId] = RequestState.Loading
+            _movieRecommendations.value = map
+        }
+    }
+
+    private fun markRecommendationsFailed(mediaId: Int, isTv: Boolean) {
+        if (isTv) {
+            val map = _tvRecommendations.value.toMutableMap()
+            map[mediaId] = RequestState.Error("فشل تحميل التوصيات")
+            _tvRecommendations.value = map
+        } else {
+            val map = _movieRecommendations.value.toMutableMap()
+            map[mediaId] = RequestState.Error("فشل تحميل التوصيات")
+            _movieRecommendations.value = map
         }
     }
 

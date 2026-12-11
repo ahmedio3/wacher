@@ -32,7 +32,7 @@ interface TmdbService {
         @Path("movie_id") movieId: Int,
         @Query("api_key") apiKey: String,
         @Query("language") language: String = "ar",
-        @Query("append_to_response") appendToResponse: String = "credits"
+        @Query("append_to_response") appendToResponse: String = "credits,recommendations"
     ): TmdbMovieDetails
 
     @GET("tv/{tv_id}")
@@ -40,7 +40,7 @@ interface TmdbService {
         @Path("tv_id") tvId: Int,
         @Query("api_key") apiKey: String,
         @Query("language") language: String = "ar",
-        @Query("append_to_response") appendToResponse: String = "credits"
+        @Query("append_to_response") appendToResponse: String = "credits,recommendations"
     ): TmdbTvDetails
 
     @GET("tv/{tv_id}/season/{season_number}")

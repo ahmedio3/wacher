@@ -643,9 +643,30 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                     },
                     onNavigateToDetails = { id, type ->
                         navController.navigate("detail/$id/$type")
+                    },
+                    onOpenSimilar = { id, type ->
+                        navController.navigate("similar/$id/$type")
                     }
                 )
 
+        }
+
+        composable(
+            route = "similar/{mediaId}/{mediaType}",
+            arguments = listOf(
+                navArgument("mediaId") { type = NavType.IntType },
+                navArgument("mediaType") { type = NavType.StringType }
+            )
+        ) { backStackEntry ->
+            val similarId = backStackEntry.arguments?.getInt("mediaId") ?: 0
+            val similarType = backStackEntry.arguments?.getString("mediaType") ?: "movie"
+            SimilarShowsScreen(
+                mediaId = similarId,
+                mediaType = similarType,
+                viewModel = movieViewModel,
+                onBackClick = { navController.popBackStack() },
+                onOpenShow = { id, type -> navController.navigate("detail/$id/$type") }
+            )
         }
 
         composable(

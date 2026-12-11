@@ -1,5 +1,6 @@
 package com.aistudio.cinemios.fxtyr.ui.components.detail
 
+import com.aistudio.cinemios.fxtyr.ui.components.IosIcons
 import com.aistudio.cinemios.fxtyr.ui.theme.AppIcons
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -35,6 +36,36 @@ import com.aistudio.cinemios.fxtyr.data.remote.TmdbMediaItem
 import com.aistudio.cinemios.fxtyr.ui.components.rememberPressState
 import com.aistudio.cinemios.fxtyr.ui.theme.JetBrainsMonoFontFamily
 import com.aistudio.cinemios.fxtyr.utils.isLatinText
+
+/**
+ * The small "عروض مشابهة" chip that sits on the story heading row: the same
+ * shape and border as a genre chip, plus a chevron pointing forward in RTL.
+ */
+@Composable
+fun SimilarShowsChip(onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f), RoundedCornerShape(8.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .clickable(onClick = onClick)
+            .padding(start = 8.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "عروض مشابهة",
+            color = MaterialTheme.colorScheme.primary,
+            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium)
+        )
+        Spacer(modifier = Modifier.width(2.dp))
+        Icon(
+            imageVector = IosIcons.ChevronLeft,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(14.dp)
+        )
+    }
+}
 
 @Composable
 fun FlowGenresRow(genres: List<TmdbGenre>) {

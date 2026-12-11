@@ -77,6 +77,7 @@ fun DetailScreen(
     onBackClick: () -> Unit,
     onNavigateToPlayer: (String, String, String) -> Unit,
     onNavigateToDetails: (Int, String) -> Unit = { _, _ -> },
+    onOpenSimilar: (Int, String) -> Unit = { _, _ -> },
     onViewImage: (String, String, String) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
@@ -90,9 +91,7 @@ fun DetailScreen(
     val movieCertificationsMap by viewModel.movieCertifications.collectAsState()
     val tvContentRatingsMap by viewModel.tvContentRatings.collectAsState()
     val movieSimilarMap by viewModel.movieSimilar.collectAsState()
-    val movieRecommendationsMap by viewModel.movieRecommendations.collectAsState()
     val tvSimilarMap by viewModel.tvSimilar.collectAsState()
-    val tvRecommendationsMap by viewModel.tvRecommendations.collectAsState()
 
     // Subtitle sheet state
     var showSubtitleSheet by remember { mutableStateOf(false) }
@@ -140,12 +139,10 @@ fun DetailScreen(
             viewModel.fetchMovieDetails(mediaId)
             viewModel.fetchMovieCertification(mediaId)
             viewModel.fetchMovieSimilar(mediaId)
-            viewModel.fetchMovieRecommendations(mediaId)
         } else {
             viewModel.fetchTvDetails(mediaId)
             viewModel.fetchTvContentRating(mediaId)
             viewModel.fetchTvSimilar(mediaId)
-            viewModel.fetchTvRecommendations(mediaId)
         }
     }
 
@@ -513,14 +510,10 @@ fun DetailScreen(
                                     val movieCertification = if (movieCertState is RequestState.Success) movieCertState.data else null
                                     val movieSimState = movieSimilarMap[movie.id]
                                     val movieSimilarList = if (movieSimState is RequestState.Success) movieSimState.data else emptyList()
-                                    val movieRecState = movieRecommendationsMap[movie.id]
-                                    val movieRecommendationsList = if (movieRecState is RequestState.Success) movieRecState.data else emptyList()
-
                                     MovieDetailContent(
                                         movie = movie,
                                         certification = movieCertification,
                                         similarShows = movieSimilarList,
-                                        recommendations = movieRecommendationsList,
                                         viewModel = viewModel,
                                         isPlayerPlaying = false,
                                         onPlayClick = {
@@ -537,6 +530,7 @@ fun DetailScreen(
                                             showMovieBoxSheet = true
                                         },
                                         onNavigateToDetails = { id, type -> onNavigateToDetails(id, type) },
+                                        onOpenSimilar = { onOpenSimilar(mediaId, mediaType) },
                                         likeAction = {
                                             DetailLikeButton(
                                                 liked = isLiked,
@@ -561,9 +555,6 @@ fun DetailScreen(
                                     val tvCertification = if (tvCertState is RequestState.Success) tvCertState.data else null
                                     val tvSimState = tvSimilarMap[tv.id]
                                     val tvSimilarList = if (tvSimState is RequestState.Success) tvSimState.data else emptyList()
-                                    val tvRecState = tvRecommendationsMap[tv.id]
-                                    val tvRecommendationsList = if (tvRecState is RequestState.Success) tvRecState.data else emptyList()
-
                                     TvDetailContent(
                                         onViewEpisodeStill = { url, epTitle ->
                                             onViewImage(url, epTitle, "backdrop")
@@ -571,7 +562,6 @@ fun DetailScreen(
                                         tv = tv,
                                         certification = tvCertification,
                                         similarShows = tvSimilarList,
-                                        recommendations = tvRecommendationsList,
                                         viewModel = viewModel,
                                         seasonDetailsMap = seasonDetailsMap,
                                         selectedSeasonNumber = selectedTvSeason,
@@ -615,6 +605,7 @@ fun DetailScreen(
                                             showSubtitleSheet = true
                                         },
                                         onNavigateToDetails = { id, type -> onNavigateToDetails(id, type) },
+                                        onOpenSimilar = { onOpenSimilar(mediaId, mediaType) },
                                         likeAction = {
                                             DetailLikeButton(
                                                 liked = isLiked,

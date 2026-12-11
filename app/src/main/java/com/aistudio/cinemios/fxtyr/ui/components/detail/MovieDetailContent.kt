@@ -49,12 +49,12 @@ fun MovieDetailContent(
     movie: TmdbMovieDetails,
     certification: String? = null,
     similarShows: List<TmdbMediaItem> = emptyList(),
-    recommendations: List<TmdbMediaItem> = emptyList(),
     viewModel: MovieViewModel,
     isPlayerPlaying: Boolean,
     onPlayClick: () -> Unit,
     onDownloadClick: (String, String, String, String) -> Unit,
     onNavigateToDetails: (Int, String) -> Unit = { _, _ -> },
+    onOpenSimilar: () -> Unit = {},
     likeAction: (@Composable () -> Unit)? = null
 ) {
     val clipboardManager = LocalClipboardManager.current
@@ -242,13 +242,19 @@ fun MovieDetailContent(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // Overviews block
-            Text(
-                text = "قصة الفيلم",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                textAlign = TextAlign.Right,
-                modifier = Modifier.fillMaxWidth()
-            )
+            // Overviews block, with the similar-shows entry on its heading row
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "قصة الفيلم",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    textAlign = TextAlign.Right,
+                    modifier = Modifier.weight(1f)
+                )
+                SimilarShowsChip(onClick = onOpenSimilar)
+            }
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = if (movie.overview.isNullOrEmpty()) "لا يتوفر نص القصة باللغة العربية حالياً." else movie.overview,
@@ -297,18 +303,6 @@ fun MovieDetailContent(
                 ShowsHorizontalRow(shows = similarShows, onItemClick = onNavigateToDetails)
             }
 
-            // Recommendations
-            if (recommendations.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(28.dp))
-                Text(
-                    text = "قد يعجبك أيضاً",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    textAlign = TextAlign.Right,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                ShowsHorizontalRow(shows = recommendations, onItemClick = onNavigateToDetails)
-            }
         }
     }
 }

@@ -66,7 +66,9 @@ data class TmdbMovieDetails(
     @Json(name = "release_date") val releaseDate: String?,
     val runtime: Int?,
     val genres: List<TmdbGenre>?,
-    val credits: TmdbCredits?
+    val credits: TmdbCredits?,
+    // Arrives with the details call through append_to_response=recommendations.
+    val recommendations: TmdbSearchResponse? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -81,7 +83,9 @@ data class TmdbTvDetails(
     @Json(name = "first_air_date") val firstAirDate: String?,
     val genres: List<TmdbGenre>?,
     val seasons: List<TmdbSeason>?,
-    val credits: TmdbCredits?
+    val credits: TmdbCredits?,
+    // Arrives with the details call through append_to_response=recommendations.
+    val recommendations: TmdbSearchResponse? = null
 )
 
 @JsonClass(generateAdapter = true)

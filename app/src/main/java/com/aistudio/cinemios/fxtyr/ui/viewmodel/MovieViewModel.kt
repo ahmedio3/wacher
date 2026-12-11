@@ -654,6 +654,10 @@ class MovieViewModel(
 
     fun fetchMovieRecommendations(movieId: Int) = details.fetchMovieRecommendations(movieId)
 
+    /** Recommendations for the "عروض مشابهة" page; no request when the details already carry them. */
+    fun ensureRecommendations(mediaId: Int, mediaType: String) =
+        details.ensureRecommendations(mediaId, isTv = mediaType != "movie")
+
     fun fetchTvSimilar(tvId: Int) = details.fetchTvSimilar(tvId)
 
     fun fetchTvRecommendations(tvId: Int) = details.fetchTvRecommendations(tvId)

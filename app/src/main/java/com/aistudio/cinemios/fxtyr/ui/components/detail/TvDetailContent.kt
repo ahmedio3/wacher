@@ -50,7 +50,6 @@ fun TvDetailContent(
     tv: TmdbTvDetails,
     certification: String? = null,
     similarShows: List<TmdbMediaItem> = emptyList(),
-    recommendations: List<TmdbMediaItem> = emptyList(),
     viewModel: MovieViewModel,
     seasonDetailsMap: Map<String, RequestState<TmdbSeasonDetails>>,
     selectedSeasonNumber: Int,
@@ -62,6 +61,7 @@ fun TvDetailContent(
     onSubtitleDownloadClick: (String, String, String, Int, Int) -> Unit = { _, _, _, _, _ -> },
     onViewEpisodeStill: (String, String) -> Unit = { _, _ -> },
     onNavigateToDetails: (Int, String) -> Unit = { _, _ -> },
+    onOpenSimilar: () -> Unit = {},
     likeAction: (@Composable () -> Unit)? = null
 ) {
     val clipboardManager = LocalClipboardManager.current
@@ -244,13 +244,19 @@ fun TvDetailContent(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // Overviews bloc
-            Text(
-                text = "قصة المسلسل",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                textAlign = TextAlign.Right,
-                modifier = Modifier.fillMaxWidth()
-            )
+            // Overviews bloc, with the similar-shows entry on its heading row
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "قصة المسلسل",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    textAlign = TextAlign.Right,
+                    modifier = Modifier.weight(1f)
+                )
+                SimilarShowsChip(onClick = onOpenSimilar)
+            }
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = if (tv.overview.isNullOrEmpty()) "لا يتوفر نص القصة باللغة العربية لهذا المسلسل حالياً." else tv.overview,
