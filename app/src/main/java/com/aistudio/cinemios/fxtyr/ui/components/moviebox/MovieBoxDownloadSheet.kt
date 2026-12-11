@@ -108,6 +108,8 @@ fun MovieBoxDownloadSheet(
     var subjectId by remember { mutableStateOf<String?>(initialSubjectId) }
     // Full season list for this title (item_details with include_seasons=true).
     var allSeasons by remember { mutableStateOf<List<MovieBoxSeason>>(emptyList()) }
+    // Episodes per season, so coming back to a season is instant.
+    val seasonLinkCache = remember { androidx.compose.runtime.mutableStateMapOf<Int, List<VideoFile>>() }
     LaunchedEffect(subjectId, initialSubjectId) {
         val id = subjectId?.takeIf { it.isNotBlank() } ?: initialSubjectId?.takeIf { it.isNotBlank() }
         if (id != null) {
@@ -335,6 +337,10 @@ fun MovieBoxDownloadSheet(
                                 val id = subjectId?.takeIf { it.isNotBlank() }
                                     ?: initialSubjectId?.takeIf { it.isNotBlank() }
                                     ?: return@LaunchedEffect
+                                seasonLinkCache[selectedSeason]?.let { cached ->
+                                    viewModel.setDownloadLinks(cached)
+                                    return@LaunchedEffect
+                                }
                                 minLoadedPage = 1
                                 maxLoadedPage = 1
                                 hasMorePages = true
@@ -344,6 +350,11 @@ fun MovieBoxDownloadSheet(
                                     page = 1,
                                     limit = 10
                                 )
+                            }
+                            // Remember what arrived for the season on screen.
+                            LaunchedEffect(links, selectedSeason) {
+                                val forSeason = links.filter { it.season == selectedSeason }
+                                if (forSeason.isNotEmpty()) seasonLinkCache[selectedSeason] = forSeason
                             }
                             
                             val seasonLinks = links.filter { it.season == selectedSeason }

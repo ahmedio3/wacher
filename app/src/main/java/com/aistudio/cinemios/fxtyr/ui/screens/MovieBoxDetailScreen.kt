@@ -78,6 +78,9 @@ fun MovieBoxDetailScreen(
     var retryTrigger by remember { mutableIntStateOf(0) }
     var itemDetail by remember { mutableStateOf<ItemDetailResult?>(null) }
     var videoLinks by remember { mutableStateOf<List<VideoFile>>(emptyList()) }
+    // Episodes per season, so switching back is instant and never shows an empty list.
+    val seasonLinkCache = remember(subjectId) { androidx.compose.runtime.mutableStateMapOf<Int, List<VideoFile>>() }
+    var seasonLinksLoading by remember { mutableStateOf(false) }
     var similarItems by remember(subjectId) { mutableStateOf<List<SearchResult>>(emptyList()) }
     val mbWatchlistId = "mb_$subjectId"
 
@@ -135,6 +138,11 @@ fun MovieBoxDetailScreen(
     // across seasons, which left other seasons empty.
     LaunchedEffect(subjectId, selectedSeason) {
         if (selectedSeason <= 0) return@LaunchedEffect
+        seasonLinkCache[selectedSeason]?.let { cached ->
+            videoLinks = cached
+            return@LaunchedEffect
+        }
+        seasonLinksLoading = true
         isLoading = true
         try {
             val collected = mutableListOf<com.aistudio.cinemios.fxtyr.data.remote.moviebox.models.VideoFile>()
@@ -155,12 +163,15 @@ fun MovieBoxDetailScreen(
                 if (links.size < 50) break
                 page += 1
             }
-            videoLinks = collected
+            val forSeason = collected
                 .filter { it.season == selectedSeason }
                 .distinctBy { "${'$'}{it.season}_${'$'}{it.episode}_${'$'}{it.resolution}" }
+            seasonLinkCache[selectedSeason] = forSeason
+            videoLinks = forSeason
         } catch (_: Exception) {
-            videoLinks = emptyList()
+            // Keep whatever is on screen; a failed season is simply not cached.
         } finally {
+            seasonLinksLoading = false
             isLoading = false
         }
     }
@@ -672,6 +683,20 @@ fun MovieBoxDetailScreen(
                                     Spacer(modifier = Modifier.height(14.dp))
                                 }
 
+                                if (seasonLinksLoading) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 18.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(22.dp),
+                                            strokeWidth = 2.dp,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
                                 val seasonLinks = videoLinks.filter { it.season == selectedSeason }
                                 val episodes = remember(seasonLinks) {
                                     seasonLinks.groupBy { it.episode }.toSortedMap()
