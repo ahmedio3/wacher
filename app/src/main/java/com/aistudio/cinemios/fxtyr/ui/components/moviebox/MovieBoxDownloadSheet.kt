@@ -108,6 +108,37 @@ fun MovieBoxDownloadSheet(
     var subjectId by remember { mutableStateOf<String?>(initialSubjectId) }
     // Full season list for this title (item_details with include_seasons=true).
     var allSeasons by remember { mutableStateOf<List<MovieBoxSeason>>(emptyList()) }
+    // Season state lives outside the state-driven branches: a Loading state while a season
+    // loads used to rebuild those branches and silently reset the choice back to season 1.
+    var seasonNumbers by remember { mutableStateOf<List<Int>>(emptyList()) }
+    var selectedSeason by remember { mutableIntStateOf(seasonInfo?.takeIf { it > 0 } ?: 1) }
+    LaunchedEffect(allSeasons) {
+        val fromApi = allSeasons.map { it.number }.sorted()
+        if (fromApi.isNotEmpty()) seasonNumbers = fromApi
+    }
+    LaunchedEffect(seasonNumbers) {
+        if (seasonNumbers.isNotEmpty() && selectedSeason !in seasonNumbers) {
+            selectedSeason = seasonNumbers.first()
+        }
+    }
+    LaunchedEffect(selectedSeason, subjectId, initialSubjectId) {
+        val id = subjectId?.takeIf { it.isNotBlank() }
+            ?: initialSubjectId?.takeIf { it.isNotBlank() }
+            ?: return@LaunchedEffect
+        seasonLinkCache[selectedSeason]?.let { cached ->
+            viewModel.setDownloadLinks(cached)
+            return@LaunchedEffect
+        }
+        minLoadedPage = 1
+        maxLoadedPage = 1
+        hasMorePages = true
+        viewModel.getDownloadLinks(
+            subjectId = id,
+            season = selectedSeason,
+            page = 1,
+            limit = 10
+        )
+    }
     // Episodes per season, so coming back to a season is instant.
     val seasonLinkCache = remember { androidx.compose.runtime.mutableStateMapOf<Int, List<VideoFile>>() }
     LaunchedEffect(subjectId, initialSubjectId) {
@@ -310,53 +341,12 @@ fun MovieBoxDownloadSheet(
                         )
                     } else {
                         if (mediaType == "tv") {
-                            // Keep the list stable while a season loads: deriving it from
-                            // `links` made it empty mid-fetch and reset the choice to season 1.
-                            var seasonNumbers by remember { mutableStateOf<List<Int>>(emptyList()) }
-                            LaunchedEffect(allSeasons, links) {
-                                val fromApi = allSeasons.map { it.number }.sorted()
-                                seasonNumbers = when {
-                                    fromApi.isNotEmpty() -> fromApi
-                                    links.isNotEmpty() && seasonNumbers.isEmpty() ->
-                                        links.map { it.season }.distinct().sorted()
-                                    else -> seasonNumbers
-                                }
-                            }
-                            val availableSeasons = seasonNumbers
-                            var selectedSeason by remember {
-                                mutableIntStateOf(seasonInfo?.takeIf { it > 0 } ?: 1)
-                            }
-                            LaunchedEffect(availableSeasons) {
-                                if (availableSeasons.isNotEmpty() && selectedSeason !in availableSeasons) {
-                                    selectedSeason = availableSeasons.first()
-                                }
-                            }
-                            // Any change of season reloads that season from its first page,
-                            // so the list never keeps another season's data or an empty one.
-                            LaunchedEffect(selectedSeason, subjectId, initialSubjectId) {
-                                val id = subjectId?.takeIf { it.isNotBlank() }
-                                    ?: initialSubjectId?.takeIf { it.isNotBlank() }
-                                    ?: return@LaunchedEffect
-                                seasonLinkCache[selectedSeason]?.let { cached ->
-                                    viewModel.setDownloadLinks(cached)
-                                    return@LaunchedEffect
-                                }
-                                minLoadedPage = 1
-                                maxLoadedPage = 1
-                                hasMorePages = true
-                                viewModel.getDownloadLinks(
-                                    subjectId = id,
-                                    season = selectedSeason,
-                                    page = 1,
-                                    limit = 10
-                                )
-                            }
                             // Remember what arrived for the season on screen.
                             LaunchedEffect(links, selectedSeason) {
                                 val forSeason = links.filter { it.season == selectedSeason }
                                 if (forSeason.isNotEmpty()) seasonLinkCache[selectedSeason] = forSeason
                             }
-                            
+                            val availableSeasons = seasonNumbers
                             val seasonLinks = links.filter { it.season == selectedSeason }
 
                             Column(modifier = Modifier.fillMaxWidth()) {

@@ -143,7 +143,6 @@ fun MovieBoxDetailScreen(
             return@LaunchedEffect
         }
         seasonLinksLoading = true
-        isLoading = true
         try {
             val collected = mutableListOf<com.aistudio.cinemios.fxtyr.data.remote.moviebox.models.VideoFile>()
             var page = 1
@@ -172,7 +171,6 @@ fun MovieBoxDetailScreen(
             // Keep whatever is on screen; a failed season is simply not cached.
         } finally {
             seasonLinksLoading = false
-            isLoading = false
         }
     }
 
@@ -697,7 +695,8 @@ fun MovieBoxDetailScreen(
                                         )
                                     }
                                 }
-                                val seasonLinks = videoLinks.filter { it.season == selectedSeason }
+                                val seasonLinks = seasonLinkCache[selectedSeason]
+                                    ?: videoLinks.filter { it.season == selectedSeason }
                                 val episodes = remember(seasonLinks) {
                                     seasonLinks.groupBy { it.episode }.toSortedMap()
                                 }
