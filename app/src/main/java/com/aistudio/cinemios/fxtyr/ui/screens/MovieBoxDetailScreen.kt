@@ -83,11 +83,17 @@ fun MovieBoxDetailScreen(
 
     // Season selection is shared by the top "watch now" button and the episode
     // list, so both always refer to the same season.
-    val availableSeasons = remember(videoLinks) {
-        videoLinks.map { it.season }.distinct().sorted()
+    // The season list comes from the API (item_details with include_seasons); the links
+    // are only a fallback, because a single page of links can cover one season only.
+    val availableSeasons = remember(videoLinks, itemDetail) {
+        val fromApi = itemDetail?.seasons?.map { it.number }?.sorted().orEmpty()
+        if (fromApi.isNotEmpty()) fromApi else videoLinks.map { it.season }.distinct().sorted()
     }
-    var selectedSeason by remember(videoLinks) {
-        mutableIntStateOf(availableSeasons.firstOrNull() ?: 1)
+    var selectedSeason by remember { mutableIntStateOf(0) }
+    LaunchedEffect(availableSeasons) {
+        if (availableSeasons.isNotEmpty() && selectedSeason !in availableSeasons) {
+            selectedSeason = availableSeasons.first()
+        }
     }
 
     var showSubtitleSheet by remember { mutableStateOf(false) }
@@ -109,7 +115,7 @@ fun MovieBoxDetailScreen(
         errorMessage = null
         try {
             val detailsRes = kotlinx.coroutines.withTimeout(15_000L) {
-                viewModel.movieBoxRepository.itemDetails(subjectId)
+                viewModel.movieBoxRepository.itemDetails(subjectId, includeSeasons = true)
             }
             detailsRes.onSuccess { itemDetail = it }
 

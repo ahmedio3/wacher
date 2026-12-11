@@ -308,16 +308,26 @@ fun MovieBoxDownloadSheet(
                         )
                     } else {
                         if (mediaType == "tv") {
-                            val availableSeasons = if (allSeasons.isNotEmpty()) {
-                                allSeasons.map { it.number }.sorted()
-                            } else {
-                                links.map { it.season }.distinct().sorted()
+                            // Keep the list stable while a season loads: deriving it from
+                            // `links` made it empty mid-fetch and reset the choice to season 1.
+                            var seasonNumbers by remember { mutableStateOf<List<Int>>(emptyList()) }
+                            LaunchedEffect(allSeasons, links) {
+                                val fromApi = allSeasons.map { it.number }.sorted()
+                                seasonNumbers = when {
+                                    fromApi.isNotEmpty() -> fromApi
+                                    links.isNotEmpty() && seasonNumbers.isEmpty() ->
+                                        links.map { it.season }.distinct().sorted()
+                                    else -> seasonNumbers
+                                }
                             }
-                            var selectedSeason by remember(availableSeasons) {
-                                mutableIntStateOf(
-                                    seasonInfo?.takeIf { it > 0 && it in availableSeasons }
-                                        ?: availableSeasons.firstOrNull() ?: 1
-                                )
+                            val availableSeasons = seasonNumbers
+                            var selectedSeason by remember {
+                                mutableIntStateOf(seasonInfo?.takeIf { it > 0 } ?: 1)
+                            }
+                            LaunchedEffect(availableSeasons) {
+                                if (availableSeasons.isNotEmpty() && selectedSeason !in availableSeasons) {
+                                    selectedSeason = availableSeasons.first()
+                                }
                             }
                             
                             val seasonLinks = links.filter { it.season == selectedSeason }
@@ -595,8 +605,22 @@ fun MovieBoxDownloadSheet(
                                     }
 
                                     // Load More Episodes Button
+                                    // Honest range: use the real episode count for this season
+                                    // when the API told us, otherwise fall back to the pages loaded.
+                                    val seasonTotalEps = allSeasons.firstOrNull { it.number == selectedSeason }?.episodeCount ?: 0
+                                    val loadedEps = episodeIds.size
                                     val distinctEpsInMaxPage = episodeIds.count { it in (maxLoadedPage - 1) * 10 + 1 .. maxLoadedPage * 10 }
-                                    val canHaveMore = hasMorePages && (distinctEpsInMaxPage >= 10)
+                                    val canHaveMore = if (seasonTotalEps > 0) {
+                                        loadedEps < seasonTotalEps
+                                    } else {
+                                        hasMorePages && (distinctEpsInMaxPage >= 10)
+                                    }
+                                    val loadMoreStart = loadedEps + 1
+                                    val loadMoreEnd = if (seasonTotalEps > 0) {
+                                        minOf(loadedEps + 10, seasonTotalEps)
+                                    } else {
+                                        loadedEps + 10
+                                    }
                                     if (canHaveMore) {
                                         item(key = "load_more_button") {
                                             OutlinedButton(
@@ -642,9 +666,7 @@ fun MovieBoxDownloadSheet(
                                                     Spacer(modifier = Modifier.width(8.dp))
                                                     Text("جاري تحميل المزيد...", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
                                                 } else {
-                                                    val startEp = maxLoadedPage * 10 + 1
-                                                    val endEp = (maxLoadedPage + 1) * 10
-                                                    Text("تحميل المزيد من الحلقات ($startEp - $endEp)", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                                                    Text("تحميل المزيد من الحلقات ($loadMoreStart - $loadMoreEnd)", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
                                                 }
                                             }
                                         }
