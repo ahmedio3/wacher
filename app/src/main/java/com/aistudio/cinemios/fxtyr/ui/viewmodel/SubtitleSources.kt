@@ -597,7 +597,7 @@ object SubtitleSources {
     private val subf2mSlugCache = java.util.concurrent.ConcurrentHashMap<String, String>()
     private const val SUBF2M_TTL_MS = 15 * 60 * 1000L
 
-    private fun subf2mSlug(title: String): String {
+    private fun slugFromTitle(title: String): String {
         val sb = StringBuilder()
         for (ch in title.lowercase()) {
             if (ch in 'a'..'z' || ch in '0'..'9') {
@@ -619,7 +619,7 @@ object SubtitleSources {
         onError: ((SubtitleError) -> Unit)? = null
     ): List<SubtitleItem> = withContext(Dispatchers.IO) {
         val cleanTitle = title.substringBefore(" (").substringBefore(" - ").trim()
-        val slug = subf2mSlugCache[cleanTitle] ?: subf2mSlug(cleanTitle)
+        val slug = subf2mSlugCache[cleanTitle] ?: slugFromTitle(cleanTitle)
         if (slug.isBlank()) {
             SubtitleDownloader.reportError(onError, SubtitleError.NoResults)
             return@withContext emptyList()
@@ -701,6 +701,119 @@ object SubtitleSources {
 
             val distinct = selected.distinctBy { it.url }
             subf2mCache[url] = Subf2mEntry(now, distinct)
+            if (distinct.isEmpty()) {
+                SubtitleDownloader.reportError(onError, SubtitleError.NoResults)
+                return@withContext emptyList()
+            }
+            SubtitleMatching.rankSubtitleItems(distinct.take(60), videoFileName, videoFps)
+        } catch (e: Exception) {
+            SubtitleDownloader.reportError(onError, SubtitleError.ServerRefused)
+            emptyList()
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    // ===== Mirai Anime =====
+    // One HTML page per title at miraianime.net/subtitle/<slug>/, linking the
+    // Arabic files directly as zips under /wp-content/uploads/. Pages are large,
+    // so only the upload links are pulled out of them.
+    private data class MiraiEntry(val at: Long, val items: List<SubtitleItem>)
+    private val miraiCache = java.util.concurrent.ConcurrentHashMap<String, MiraiEntry>()
+    private val miraiSlugCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private const val MIRAI_TTL_MS = 15 * 60 * 1000L
+
+    suspend fun fetchMiraiSubtitles(
+        title: String,
+        isTv: Boolean,
+        season: Int = 0,
+        episode: Int = 0,
+        videoFileName: String = "",
+        videoFps: Double? = null,
+        onError: ((SubtitleError) -> Unit)? = null
+    ): List<SubtitleItem> = withContext(Dispatchers.IO) {
+        val cleanTitle = title.substringBefore(" (").substringBefore(" - ").trim()
+        val slug = miraiSlugCache[cleanTitle] ?: slugFromTitle(cleanTitle)
+        if (slug.isBlank()) {
+            SubtitleDownloader.reportError(onError, SubtitleError.NoResults)
+            return@withContext emptyList()
+        }
+        miraiSlugCache[cleanTitle] = slug
+        val url = "https://miraianime.net/subtitle/$slug/"
+
+        val now = System.currentTimeMillis()
+        val cached = miraiCache[url]
+        if (cached != null && now - cached.at < MIRAI_TTL_MS) {
+            return@withContext SubtitleMatching.rankSubtitleItems(cached.items, videoFileName, videoFps)
+        }
+
+        var conn: HttpURLConnection? = null
+        try {
+            conn = URL(url).openConnection() as HttpURLConnection
+            conn.requestMethod = "GET"
+            conn.connectTimeout = 15000
+            conn.readTimeout = 25000
+            conn.instanceFollowRedirects = true
+            conn.setRequestProperty("User-Agent", SubtitleHelper.USER_AGENT)
+            conn.setRequestProperty("Accept", "text/html")
+            conn.connect()
+
+            val code = conn.responseCode
+            if (code == 404 || code == 410) {
+                SubtitleDownloader.reportError(onError, SubtitleError.NoResults)
+                return@withContext emptyList()
+            }
+            if (code != 200) {
+                SubtitleDownloader.reportError(
+                    onError,
+                    SubtitleDownloader.mapHttpError(code, conn.getHeaderField("Retry-After"))
+                )
+                return@withContext emptyList()
+            }
+
+            val html = conn.inputStream.bufferedReader().readText()
+            val zipRegex = Regex("""https://miraianime\.net/wp-content/uploads/[^"'\s]+\.zip""")
+            val links = zipRegex.findAll(html).map { it.value }.distinct().toList()
+            val parsed = mutableListOf<SubtitleItem>()
+            for (link in links) {
+                val fileName = link.substringAfterLast('/')
+                val label = try {
+                    java.net.URLDecoder.decode(fileName.removeSuffix(".zip"), "UTF-8")
+                } catch (_: Exception) {
+                    fileName.removeSuffix(".zip")
+                }
+                parsed += SubtitleItem(
+                    name = label,
+                    lang = "العربية",
+                    url = link,
+                    langCode = "ar",
+                    source = "Mirai",
+                    releaseName = label,
+                    format = "zip"
+                )
+            }
+
+            // Many titles ship one season pack (…-01-24.zip) instead of a file per
+            // episode, so a range that covers the episode counts as a match.
+            val selected = if (isTv && season > 0 && episode > 0) {
+                val e2 = episode.toString().padStart(2, '0')
+                val variants = listOf("-${e2}", "-$episode", "e${e2}", "e$episode", " ${e2} ", " ${episode} ")
+                val rangeRegex = Regex("""(\d{1,3})-(\d{1,3})""")
+                val matched = parsed.filter { item ->
+                    variants.any { item.name.contains(it, ignoreCase = true) } ||
+                        rangeRegex.find(item.name)?.let { m ->
+                            val from = m.groupValues[1].toIntOrNull() ?: -1
+                            val to = m.groupValues[2].toIntOrNull() ?: -1
+                            from in 0..episode && to >= episode
+                        } == true
+                }
+                if (matched.isNotEmpty()) matched else parsed
+            } else {
+                parsed
+            }
+
+            val distinct = selected.distinctBy { it.url }
+            miraiCache[url] = MiraiEntry(now, distinct)
             if (distinct.isEmpty()) {
                 SubtitleDownloader.reportError(onError, SubtitleError.NoResults)
                 return@withContext emptyList()

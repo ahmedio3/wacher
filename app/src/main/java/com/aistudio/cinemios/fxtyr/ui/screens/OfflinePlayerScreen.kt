@@ -3015,6 +3015,7 @@ fun SourceSubtitleCard(
                             "OpenSubtitles" -> Color(0xFF7CB342).copy(alpha = 0.15f)
                             "TSDB" -> Color(0xFF8E7CC3).copy(alpha = 0.15f)
                             "subf2m" -> Color(0xFFE07A5F).copy(alpha = 0.15f)
+                            "Mirai" -> Color(0xFF3E8E7E).copy(alpha = 0.15f)
                             else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
                         }
                     )
@@ -3029,6 +3030,7 @@ fun SourceSubtitleCard(
                         "OpenSubtitles" -> Color(0xFF7CB342)
                         "TSDB" -> Color(0xFF8E7CC3)
                         "subf2m" -> Color(0xFFE07A5F)
+                        "Mirai" -> Color(0xFF3E8E7E)
                         else -> MaterialTheme.colorScheme.primary
                     }
                 )
