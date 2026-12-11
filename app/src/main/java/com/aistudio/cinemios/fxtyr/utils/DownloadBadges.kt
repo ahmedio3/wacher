@@ -26,7 +26,7 @@ object DownloadBadges {
         val lastSeen = p.getLong(KEY_SEEN_MS, 0L)
         val cleared = p.getStringSet(KEY_CLEARED, emptySet()) ?: emptySet()
         return downloads.filter {
-            (it.status == "completed" || it.status == "failed") &&
+            (it.status == "completed" || it.status == "error") &&
                 it.addedAt > lastSeen &&
                 !cleared.contains(it.id)
         }
