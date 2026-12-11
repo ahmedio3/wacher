@@ -54,7 +54,8 @@ fun MovieDetailContent(
     isPlayerPlaying: Boolean,
     onPlayClick: () -> Unit,
     onDownloadClick: (String, String, String, String) -> Unit,
-    onNavigateToDetails: (Int, String) -> Unit = { _, _ -> }
+    onNavigateToDetails: (Int, String) -> Unit = { _, _ -> },
+    likeAction: (@Composable () -> Unit)? = null
 ) {
     val clipboardManager = LocalClipboardManager.current
     val context = LocalContext.current
@@ -235,6 +236,8 @@ fun MovieDetailContent(
                         modifier = Modifier.size(22.dp)
                     )
                 }
+
+                likeAction?.invoke()
             }
 
             Spacer(modifier = Modifier.height(24.dp))

@@ -42,6 +42,8 @@ import com.aistudio.cinemios.fxtyr.data.remote.moviebox.models.VideoFile
 import com.aistudio.cinemios.fxtyr.data.remote.moviebox.viewmodel.MovieBoxState
 import com.aistudio.cinemios.fxtyr.data.remote.moviebox.viewmodel.MovieBoxViewModel
 import com.aistudio.cinemios.fxtyr.ui.components.CircularSelectionIndicator
+import com.aistudio.cinemios.fxtyr.ui.components.SkeletonItem
+import com.aistudio.cinemios.fxtyr.ui.components.rememberDelayedSkeleton
 import com.aistudio.cinemios.fxtyr.ui.theme.JetBrainsMonoFontFamily
 import com.aistudio.cinemios.fxtyr.ui.theme.PaletteSuccess
 
@@ -299,28 +301,13 @@ fun MovieBoxDownloadSheet(
 
             when {
                 !hasDirectLinks && (searchState is MovieBoxState.Loading || (searchState is MovieBoxState.Success && (downloadLinksState is MovieBoxState.Loading || downloadLinksState is MovieBoxState.Idle))) -> {
-                    CircularProgressIndicator(modifier = Modifier.padding(32.dp))
-                    Text(
-                        text = "جاري البحث عن الروابط...",
-                        fontSize = 14.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    DownloadLinksSkeleton(message = "جاري البحث عن الروابط...")
                 }
                 !hasDirectLinks && effectiveSubjectId.isNullOrEmpty() && searchState is MovieBoxState.Idle -> {
-                    CircularProgressIndicator(modifier = Modifier.padding(32.dp))
-                    Text(
-                        text = "جاري البحث...",
-                        fontSize = 14.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    DownloadLinksSkeleton(message = "جاري البحث...")
                 }
                 !hasDirectLinks && !effectiveSubjectId.isNullOrEmpty() && (downloadLinksState is MovieBoxState.Loading || downloadLinksState is MovieBoxState.Idle) -> {
-                    CircularProgressIndicator(modifier = Modifier.padding(32.dp))
-                    Text(
-                        text = "جاري جلب روابط التحميل...",
-                        fontSize = 14.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    DownloadLinksSkeleton(message = "جاري جلب روابط التحميل...")
                 }
                 !hasDirectLinks && searchState is MovieBoxState.Error -> {
                     ErrorState(
@@ -918,5 +905,65 @@ private fun QualityBadge(resolution: Int, isAvailable: Boolean, onClick: () -> U
                  Text("غير متوفرة", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f))
              }
         }
+    }
+}
+
+/**
+ * Episode-shaped placeholders while the links load, so the sheet keeps its
+ * height from the first frame instead of jumping when the rows arrive.
+ */
+@Composable
+private fun DownloadLinksSkeleton(message: String) {
+    val showShimmer = rememberDelayedSkeleton(true)
+    Column(modifier = Modifier.fillMaxWidth()) {
+        repeat(5) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                    .height(42.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SkeletonItem(
+                    width = 32.dp,
+                    height = 32.dp,
+                    cornerRadius = 10.dp,
+                    showShimmer = showShimmer
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    SkeletonItem(
+                        width = 96.dp,
+                        height = 12.dp,
+                        cornerRadius = 6.dp,
+                        showShimmer = showShimmer
+                    )
+                    SkeletonItem(
+                        width = 132.dp,
+                        height = 9.dp,
+                        cornerRadius = 5.dp,
+                        showShimmer = showShimmer
+                    )
+                }
+                SkeletonItem(
+                    width = 36.dp,
+                    height = 36.dp,
+                    cornerRadius = 10.dp,
+                    showShimmer = showShimmer
+                )
+            }
+        }
+        Text(
+            text = message,
+            modifier = Modifier.padding(top = 8.dp, start = 4.dp),
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }

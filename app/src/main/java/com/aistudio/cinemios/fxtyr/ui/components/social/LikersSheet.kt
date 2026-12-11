@@ -40,6 +40,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.aistudio.cinemios.fxtyr.data.social.LikerProfile
+import com.aistudio.cinemios.fxtyr.ui.components.SkeletonItem
+import com.aistudio.cinemios.fxtyr.ui.components.rememberDelayedSkeleton
 import com.aistudio.cinemios.fxtyr.data.social.SocialRepository
 import com.google.firebase.firestore.DocumentSnapshot
 import kotlinx.coroutines.launch
@@ -121,12 +123,7 @@ fun LikersSheet(
             Spacer(modifier = Modifier.height(14.dp))
 
             when {
-                isLoading -> Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(180.dp),
-                    contentAlignment = Alignment.Center
-                ) { CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp) }
+                isLoading -> LikersSkeleton()
 
                 errorMessage != null -> Box(
                     modifier = Modifier
@@ -195,6 +192,31 @@ fun LikersSheet(
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LikersSkeleton() {
+    val showShimmer = rememberDelayedSkeleton(true)
+    Column(modifier = Modifier.padding(horizontal = 24.dp)) {
+        repeat(7) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                SkeletonItem(width = 38.dp, height = 38.dp, cornerRadius = 19.dp, showShimmer = showShimmer)
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    SkeletonItem(width = 130.dp, height = 13.dp, cornerRadius = 6.dp, showShimmer = showShimmer)
+                    SkeletonItem(width = 64.dp, height = 10.dp, cornerRadius = 5.dp, showShimmer = showShimmer)
                 }
             }
         }

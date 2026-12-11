@@ -215,6 +215,7 @@ fun DetailScreen(
     var currentUid by remember { mutableStateOf(FirebaseAuth.getInstance().currentUser?.uid) }
     var isLiked by remember { mutableStateOf(false) }
     var likeCount by remember { mutableStateOf(0) }
+    var likeCountLoading by remember { mutableStateOf(true) }
     var showLikers by remember { mutableStateOf(false) }
     var showLikeAuthSheet by remember { mutableStateOf(false) }
     val likeMediaKey = remember(mediaType, mediaId) {
@@ -230,6 +231,7 @@ fun DetailScreen(
     }
 
     LaunchedEffect(likeMediaKey, currentUid) {
+        likeCountLoading = true
         try {
             val state = SocialRepository.loadLikeState(likeMediaKey)
             isLiked = state.liked
@@ -237,6 +239,7 @@ fun DetailScreen(
         } catch (_: Exception) {
             // offline, or the rules are not deployed yet: leave the heart neutral
         }
+        likeCountLoading = false
     }
 
     fun toggleLike() {
@@ -414,12 +417,6 @@ fun DetailScreen(
                             .padding(horizontal = 2.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        DetailLikeAction(
-                            liked = isLiked,
-                            count = likeCount,
-                            onToggle = { toggleLike() },
-                            onLongPress = { showLikers = true }
-                        )
                         DetailCapsuleAction(
                             icon = IosIcons.Share,
                             contentDescription = "مشاركة العرض",
@@ -539,7 +536,16 @@ fun DetailScreen(
                                             pendingDownloadYear = movie.releaseDate?.take(4)?.toIntOrNull()
                                             showMovieBoxSheet = true
                                         },
-                                        onNavigateToDetails = { id, type -> onNavigateToDetails(id, type) }
+                                        onNavigateToDetails = { id, type -> onNavigateToDetails(id, type) },
+                                        likeAction = {
+                                            DetailLikeButton(
+                                                liked = isLiked,
+                                                count = likeCount,
+                                                countLoading = likeCountLoading,
+                                                onToggle = { toggleLike() },
+                                                onLongPress = { showLikers = true }
+                                            )
+                                        }
                                     )
                             }
                             is RequestState.Loading -> DetailSkeleton()
@@ -608,7 +614,16 @@ fun DetailScreen(
                                             subtitleSheetPoster = poster
                                             showSubtitleSheet = true
                                         },
-                                        onNavigateToDetails = { id, type -> onNavigateToDetails(id, type) }
+                                        onNavigateToDetails = { id, type -> onNavigateToDetails(id, type) },
+                                        likeAction = {
+                                            DetailLikeButton(
+                                                liked = isLiked,
+                                                count = likeCount,
+                                                countLoading = likeCountLoading,
+                                                onToggle = { toggleLike() },
+                                                onLongPress = { showLikers = true }
+                                            )
+                                        }
                                     )
                             }
                             is RequestState.Loading -> DetailSkeleton()
@@ -821,54 +836,6 @@ fun DetailScreen(
                     shareShowUrl(shareContext, target.title, url)
                     showShareSheet = false
                 }
-            )
-        }
-    }
-}
-
-/**
- * Heart with the live like count. Tap likes or unlikes; a long press lists the
- * accounts that liked this title.
- */
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-@Composable
-private fun DetailLikeAction(
-    liked: Boolean,
-    count: Int,
-    onToggle: () -> Unit,
-    onLongPress: () -> Unit
-) {
-    val scale by animateFloatAsState(
-        targetValue = if (liked) 1.14f else 1f,
-        animationSpec = tween(180),
-        label = "likeScale"
-    )
-    Row(
-        modifier = Modifier
-            .height(40.dp)
-            .clip(CircleShape)
-            .combinedClickable(onClick = onToggle, onLongClick = onLongPress)
-            .padding(horizontal = 9.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            imageVector = if (liked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-            contentDescription = if (liked) "إلغاء اللايك" else "لايك",
-            tint = if (liked) PaletteMutedRed else MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier
-                .size(19.dp)
-                .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                }
-        )
-        if (count > 0) {
-            Spacer(modifier = Modifier.width(4.dp))
-            Text(
-                text = formatLikeCount(count),
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                color = if (liked) PaletteMutedRed else MaterialTheme.colorScheme.onBackground
             )
         }
     }

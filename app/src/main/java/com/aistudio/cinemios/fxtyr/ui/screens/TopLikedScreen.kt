@@ -47,6 +47,8 @@ import coil.compose.AsyncImage
 import com.aistudio.cinemios.fxtyr.data.social.SocialRepository
 import com.aistudio.cinemios.fxtyr.data.social.TopLikedShow
 import com.aistudio.cinemios.fxtyr.ui.components.IosIcons
+import com.aistudio.cinemios.fxtyr.ui.components.SkeletonItem
+import com.aistudio.cinemios.fxtyr.ui.components.rememberDelayedSkeleton
 import com.aistudio.cinemios.fxtyr.ui.theme.PaletteMutedRed
 
 /**
@@ -121,12 +123,7 @@ fun TopLikedScreen(
         Spacer(modifier = Modifier.height(14.dp))
 
         AnimatedVisibility(visible = isLoading, enter = fadeIn(), exit = fadeOut()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(220.dp),
-                contentAlignment = Alignment.Center
-            ) { CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp) }
+            TopLikedSkeleton()
         }
 
         AnimatedVisibility(visible = !isLoading && errorMessage != null, enter = fadeIn(), exit = fadeOut()) {
@@ -186,6 +183,38 @@ fun TopLikedScreen(
                         onClick = { onOpenShow(show.tmdbId, show.mediaType) }
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TopLikedSkeleton() {
+    val showShimmer = rememberDelayedSkeleton(true)
+    Column(
+        modifier = Modifier.padding(horizontal = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        repeat(6) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(82.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(MaterialTheme.colorScheme.surface)
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                SkeletonItem(width = 44.dp, height = 62.dp, cornerRadius = 10.dp, showShimmer = showShimmer)
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    SkeletonItem(width = 148.dp, height = 13.dp, cornerRadius = 6.dp, showShimmer = showShimmer)
+                    SkeletonItem(width = 64.dp, height = 10.dp, cornerRadius = 5.dp, showShimmer = showShimmer)
+                }
+                SkeletonItem(width = 34.dp, height = 12.dp, cornerRadius = 6.dp, showShimmer = showShimmer)
             }
         }
     }

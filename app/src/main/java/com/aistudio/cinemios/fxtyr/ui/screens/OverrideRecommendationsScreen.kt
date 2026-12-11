@@ -71,6 +71,8 @@ import androidx.compose.ui.unit.sp
 import com.aistudio.cinemios.fxtyr.data.social.OverrideRecommendation
 import com.aistudio.cinemios.fxtyr.data.social.SocialRepository
 import com.aistudio.cinemios.fxtyr.ui.components.IosIcons
+import com.aistudio.cinemios.fxtyr.ui.components.SkeletonItem
+import com.aistudio.cinemios.fxtyr.ui.components.rememberDelayedSkeleton
 import com.aistudio.cinemios.fxtyr.ui.components.social.relativeLikeTime
 import com.aistudio.cinemios.fxtyr.ui.theme.PaletteMutedRed
 import com.aistudio.cinemios.fxtyr.ui.viewmodel.MovieBoxOverride
@@ -166,12 +168,7 @@ fun OverrideRecommendationsScreen(
             Spacer(modifier = Modifier.height(14.dp))
 
             when {
-                isLoading -> Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(220.dp),
-                    contentAlignment = Alignment.Center
-                ) { CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp) }
+                isLoading -> OverridesSkeleton()
 
                 errorMessage != null -> Box(
                     modifier = Modifier
@@ -331,6 +328,43 @@ fun linkOf(item: OverrideRecommendation): String {
     item.mbs?.let { parts += "mbs=$it" }
     item.mbo?.let { if (it != 0) parts += "mbo=$it" }
     return parts.joinToString("&")
+}
+
+@Composable
+private fun OverridesSkeleton() {
+    val showShimmer = rememberDelayedSkeleton(true)
+    Column(
+        modifier = Modifier.padding(horizontal = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        repeat(3) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(176.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(MaterialTheme.colorScheme.surface)
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SkeletonItem(width = 30.dp, height = 30.dp, cornerRadius = 15.dp, showShimmer = showShimmer)
+                    Spacer(modifier = Modifier.width(9.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        SkeletonItem(width = 110.dp, height = 12.dp, cornerRadius = 6.dp, showShimmer = showShimmer)
+                        SkeletonItem(width = 150.dp, height = 9.dp, cornerRadius = 5.dp, showShimmer = showShimmer)
+                    }
+                }
+                SkeletonItem(width = 300.dp, height = 11.dp, cornerRadius = 5.dp, showShimmer = showShimmer)
+                SkeletonItem(width = 322.dp, height = 28.dp, cornerRadius = 10.dp, showShimmer = showShimmer)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SkeletonItem(width = 146.dp, height = 38.dp, cornerRadius = 12.dp, showShimmer = showShimmer)
+                    Spacer(modifier = Modifier.weight(1f))
+                    SkeletonItem(width = 52.dp, height = 12.dp, cornerRadius = 6.dp, showShimmer = showShimmer)
+                }
+            }
+        }
+    }
 }
 
 @Composable

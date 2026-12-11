@@ -6,6 +6,12 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -57,13 +63,32 @@ fun SkeletonItem(
     width: Dp,
     height: Dp,
     cornerRadius: Dp = 12.dp,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showShimmer: Boolean = true
 ) {
     Box(
         modifier = modifier
             .size(width = width, height = height)
-            .background(shimmerBrush(), shape = RoundedCornerShape(cornerRadius))
+            .background(shimmerBrush(showShimmer), shape = RoundedCornerShape(cornerRadius))
     )
+}
+
+/**
+ * Holds the shimmer back for [delayMillis] so a fast load never flashes a
+ * skeleton. The space is reserved by the caller either way, so nothing jumps.
+ */
+@Composable
+fun rememberDelayedSkeleton(loading: Boolean, delayMillis: Long = 180L): Boolean {
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(loading) {
+        if (loading) {
+            delay(delayMillis)
+            visible = true
+        } else {
+            visible = false
+        }
+    }
+    return loading && visible
 }
 
 @Composable
