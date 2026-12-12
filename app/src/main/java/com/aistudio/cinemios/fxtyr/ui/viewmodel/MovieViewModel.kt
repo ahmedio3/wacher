@@ -76,6 +76,23 @@ class MovieViewModel(
         _defaultWatchStatus.value = status
     }
 
+    // Which shelves the home screen shows
+    private val _showContinueWatching = MutableStateFlow(sharedPrefs.getBoolean("home_show_continue", true))
+    val showContinueWatching: StateFlow<Boolean> = _showContinueWatching.asStateFlow()
+
+    fun setShowContinueWatching(enabled: Boolean) {
+        sharedPrefs.edit().putBoolean("home_show_continue", enabled).apply()
+        _showContinueWatching.value = enabled
+    }
+
+    private val _showMyList = MutableStateFlow(sharedPrefs.getBoolean("home_show_mylist", true))
+    val showMyList: StateFlow<Boolean> = _showMyList.asStateFlow()
+
+    fun setShowMyList(enabled: Boolean) {
+        sharedPrefs.edit().putBoolean("home_show_mylist", enabled).apply()
+        _showMyList.value = enabled
+    }
+
     // Dark mode toggle
     private val _isDarkMode = MutableStateFlow(sharedPrefs.getBoolean("dark_mode", false))
     val isDarkMode: StateFlow<Boolean> = _isDarkMode.asStateFlow()
@@ -295,6 +312,24 @@ class MovieViewModel(
 
     // Continue watching (stored in ContinueWatchingStore)
     private val continueWatchingStore = ContinueWatchingStore(sharedPrefs)
+
+    private val likedShowsStore = LikedShowsStore(sharedPrefs)
+    val likedShows: StateFlow<List<LikedShow>> = likedShowsStore.liked
+
+    fun recordLike(mediaKey: String, tmdbId: String, mediaType: String, title: String, posterPath: String?) {
+        likedShowsStore.put(
+            LikedShow(
+                mediaKey = mediaKey,
+                tmdbId = tmdbId,
+                mediaType = mediaType,
+                title = title,
+                posterPath = posterPath.orEmpty(),
+                likedAt = System.currentTimeMillis()
+            )
+        )
+    }
+
+    fun forgetLike(mediaKey: String) = likedShowsStore.remove(mediaKey)
     val continueWatching: StateFlow<List<ContinueWatchingItem>> = continueWatchingStore.continueWatching
 
     /**

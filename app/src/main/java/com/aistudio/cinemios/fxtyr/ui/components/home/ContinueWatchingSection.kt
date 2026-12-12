@@ -1,5 +1,9 @@
 package com.aistudio.cinemios.fxtyr.ui.components.home
 
+import androidx.compose.material3.TextButton
+
+import androidx.compose.foundation.layout.Row
+
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -62,19 +66,30 @@ fun ContinueWatchingSection(
     onResume: (ContinueWatchingItem) -> Unit,
     onOpenDetails: (ContinueWatchingItem) -> Unit = {},
     onViewPoster: (ContinueWatchingItem) -> Unit = {},
-    onRemove: (ContinueWatchingItem) -> Unit = {}
+    onRemove: (ContinueWatchingItem) -> Unit = {},
+    onSeeAll: (() -> Unit)? = null
 ) {
     if (items.isEmpty()) return
 
     Column {
-        Text(
-            text = "متابعة المشاهدة",
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-            color = MaterialTheme.colorScheme.onBackground
-        )
+                .padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = "متابعة المشاهدة",
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            if (onSeeAll != null) {
+                TextButton(onClick = onSeeAll, shape = RoundedCornerShape(10.dp)) {
+                    Text("عرض الكل", fontSize = 12.sp)
+                }
+            }
+        }
 
         LazyRow(
             modifier = Modifier.fillMaxWidth(),

@@ -429,7 +429,8 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                         navController.navigate(
                             "image_viewer?imageUrl=${Uri.encode(url)}&title=${Uri.encode(imgTitle)}&kind=$kind"
                         )
-                    }
+                    },
+                    onSeeAllContinueWatching = { navController.navigate("continue-watching") }
                 )
             }
 
@@ -518,11 +519,76 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
             composable("settings") {
                 SettingsScreen(
                     viewModel = movieViewModel,
+                    onNavigateToEditName = { navController.navigate("edit-name") },
+                    onNavigateToLibrary = { navController.navigate("settings-library") },
+                    onNavigateToExploreSettings = { navController.navigate("settings-explore") },
+                    onNavigateToHomeSettings = { navController.navigate("settings-home") },
+                    onNavigateToAppearance = { navController.navigate("settings-appearance") },
+                    onNavigateToGeneral = { navController.navigate("settings-general") }
+                )
+            }
+
+            composable("settings-library") {
+                LibrarySettingsPage(
+                    viewModel = movieViewModel,
+                    onBack = { navController.popBackStack() },
                     onNavigateToWatchlist = { navController.navigate("watchlist") },
                     onNavigateToSubtitleDownloads = { navController.navigate("subtitle-downloads") },
-                    onNavigateToSavedImages = { navController.navigate("saved-images") },
-                    onNavigateToEditName = { navController.navigate("edit-name") },
-                    onNavigateToTopLiked = { navController.navigate("top-liked") },
+                    onNavigateToSavedImages = { navController.navigate("saved-images") }
+                )
+            }
+
+            composable("settings-explore") {
+                ExploreSettingsPage(
+                    viewModel = movieViewModel,
+                    onBack = { navController.popBackStack() },
+                    onNavigateToTopLiked = { navController.navigate("top-liked") }
+                )
+            }
+
+            composable("settings-home") {
+                HomeSettingsPage(
+                    viewModel = movieViewModel,
+                    onBack = { navController.popBackStack() },
+                    onNavigateToContinueWatching = { navController.navigate("continue-watching") }
+                )
+            }
+
+            composable("settings-appearance") {
+                AppearanceSettingsPage(
+                    viewModel = movieViewModel,
+                    onBack = { navController.popBackStack() }
+                )
+            }
+
+            composable("settings-general") {
+                GeneralSettingsPage(
+                    viewModel = movieViewModel,
+                    signedIn = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser != null,
+                    onBack = { navController.popBackStack() },
+                    onSignedOut = { navController.popBackStack() }
+                )
+            }
+
+            composable("continue-watching") {
+                ContinueWatchingScreen(
+                    viewModel = movieViewModel,
+                    onBack = { navController.popBackStack() },
+                    onResume = { item ->
+                        val playbackTitle = if (item.mediaType == "tv") {
+                            "${item.title} - الموسم ${item.season} الحلقة ${item.episode}"
+                        } else item.title
+                        val localPath = item.localFilePath.takeIf {
+                            it.isNotBlank() && (it.startsWith("content://") || java.io.File(it).exists())
+                        }.orEmpty()
+                        val encodedId = Uri.encode(item.id)
+                        val encodedTitle = Uri.encode(playbackTitle)
+                        if (localPath.isNotEmpty()) {
+                            navController.navigate("offline_player/$encodedId/$encodedTitle?localFilePath=${Uri.encode(localPath)}")
+                        } else {
+                            navController.navigate("player/$encodedId/$encodedTitle?localFilePath=")
+                        }
+                    }
                 )
             }
 

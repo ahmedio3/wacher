@@ -261,6 +261,18 @@ fun DetailScreen(
                 val fresh = SocialRepository.loadLikeState(likeMediaKey)
                 isLiked = fresh.liked
                 likeCount = fresh.count
+                // Keep a local copy of the title, so "أعجبني" can list it later.
+                if (fresh.liked) {
+                    viewModel.recordLike(
+                        mediaKey = likeMediaKey,
+                        tmdbId = mediaId.toString(),
+                        mediaType = mediaType,
+                        title = target.title,
+                        posterPath = target.posterPath
+                    )
+                } else {
+                    viewModel.forgetLike(likeMediaKey)
+                }
             } catch (e: Exception) {
                 isLiked = !next
                 likeCount = (likeCount + if (next) -1 else 1).coerceAtLeast(0)

@@ -39,6 +39,7 @@ fun HomeScreen(
     onNavigateToProfile: () -> Unit = {},
     onResumePlayback: (String, String, String) -> Unit = { _, _, _ -> },
     onViewImage: (String, String, String) -> Unit = { _, _, _ -> },
+    onSeeAllContinueWatching: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val scrollState = rememberScrollState()
@@ -47,6 +48,8 @@ fun HomeScreen(
     val trendingMoviesState by viewModel.trendingMovies.collectAsState()
     val trendingTvState by viewModel.trendingTv.collectAsState()
     val continueWatching by viewModel.continueWatching.collectAsState()
+    val showContinueWatching by viewModel.showContinueWatching.collectAsState()
+    val showMyList by viewModel.showMyList.collectAsState()
     val context = LocalContext.current
 
     var user by remember { mutableStateOf(FirebaseAuth.getInstance().currentUser) }
@@ -154,7 +157,7 @@ fun HomeScreen(
         Spacer(modifier = Modifier.height(28.dp))
 
         // 3. Continue Watching (متابعة المشاهدة) — direct resume, one card per show
-        if (continueWatching.isNotEmpty()) {
+        if (showContinueWatching && continueWatching.isNotEmpty()) {
             ContinueWatchingSection(
                 items = continueWatching,
                 onResume = { item ->
@@ -198,13 +201,14 @@ fun HomeScreen(
                         )
                     }
                 },
-                onRemove = { item -> viewModel.removeFromContinueWatching(item.id) }
+                onRemove = { item -> viewModel.removeFromContinueWatching(item.id) },
+                onSeeAll = onSeeAllContinueWatching
             )
             Spacer(modifier = Modifier.height(28.dp))
         }
 
         // 4. Watchlist Section (قائمتي) — shown if not empty
-        if (watchlistItems.isNotEmpty()) {
+        if (showMyList && watchlistItems.isNotEmpty()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

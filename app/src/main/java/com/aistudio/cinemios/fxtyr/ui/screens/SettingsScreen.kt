@@ -47,20 +47,16 @@ import kotlinx.coroutines.launch
 @Composable
 fun SettingsScreen(
     viewModel: MovieViewModel,
-    onNavigateToWatchlist: () -> Unit = {},
-    onNavigateToSubtitleDownloads: () -> Unit = {},
-    onNavigateToSavedImages: () -> Unit = {},
     onNavigateToEditName: () -> Unit = {},
-    onNavigateToTopLiked: () -> Unit = {},
+    onNavigateToLibrary: () -> Unit = {},
+    onNavigateToExploreSettings: () -> Unit = {},
+    onNavigateToHomeSettings: () -> Unit = {},
+    onNavigateToAppearance: () -> Unit = {},
+    onNavigateToGeneral: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val isArabicPosters by viewModel.isArabicPosters.collectAsState()
-    val isDarkMode by viewModel.isDarkMode.collectAsState()
-
     var user by remember { mutableStateOf(FirebaseAuth.getInstance().currentUser) }
     var showAuthSheet by remember { mutableStateOf(false) }
-    var showLanguageSheet by remember { mutableStateOf(false) }
-    var showLogoutDialog by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
         val auth = FirebaseAuth.getInstance()
@@ -114,102 +110,43 @@ fun SettingsScreen(
 
         Spacer(modifier = Modifier.height(22.dp))
 
-        SectionLabel(text = "المكتبة")
+        SectionLabel(text = "الأقسام")
         Spacer(modifier = Modifier.height(8.dp))
         SettingsGroup {
             SettingsRow(
                 icon = IosIcons.BookmarkFilled,
-                title = "قائمة المشاهدة والمفضلات",
-                subtitle = "عرض وتصفح أعمالك المحفوظة",
-                onClick = onNavigateToWatchlist
-            )
-            SettingsDivider()
-            SettingsRow(
-                icon = IosIcons.ClosedCaptions,
-                title = "الترجمات المحملة",
-                subtitle = "عرض وإدارة ملفات الترجمة المحفوظة",
-                onClick = onNavigateToSubtitleDownloads
-            )
-            SettingsDivider()
-            SettingsRow(
-                icon = Icons.Outlined.Image,
-                title = "الصور المحفوظة",
-                subtitle = "بوسترات وأغلفة حفظتها من صفحات التفاصيل",
-                onClick = onNavigateToSavedImages
+                title = "المكتبة",
+                subtitle = "قائمة المشاهدة والترجمات والصور المحفوظة",
+                onClick = onNavigateToLibrary
             )
             SettingsDivider()
             SettingsRow(
                 icon = IosIcons.TrendingUp,
-                title = "أكثر ٣٠ عرض",
-                subtitle = "اللي عليهم أكبر عدد لايكات من كل الحسابات",
-                onClick = onNavigateToTopLiked
-            )
-        }
-
-        Spacer(modifier = Modifier.height(22.dp))
-
-        SectionLabel(text = "التفضيلات")
-        Spacer(modifier = Modifier.height(8.dp))
-        SettingsGroup {
-            SettingsRow(
-                icon = Icons.Default.Language,
-                title = "لغة العناوين والبوسترات",
-                subtitle = "القصص والأوصاف تظل بالعربية دائمًا",
-                value = if (isArabicPosters) "العربية" else "English",
-                onClick = { showLanguageSheet = true }
+                title = "استكشف",
+                subtitle = "أكثر ٣٠ عرض لايكاً من كل الحسابات",
+                onClick = onNavigateToExploreSettings
             )
             SettingsDivider()
-            val downloadList by viewModel.downloads.collectAsState()
-            val settingsContext = androidx.compose.ui.platform.LocalContext.current
-            val settingsPrefs = settingsContext.getSharedPreferences("watchera_prefs", android.content.Context.MODE_PRIVATE)
-            var showDownloadFab by remember {
-                mutableStateOf(settingsPrefs.getBoolean("show_dl_fab", true))
-            }
-            val runningDownloads = downloadList.count { it.status == "downloading" || it.status == "queued" }
-            val pausedDownloads = downloadList.count { it.status == "paused" }
             SettingsRow(
-                icon = IosIcons.Download,
-                title = "أيقونة التحميلات النشطة",
-                subtitle = when {
-                    runningDownloads > 0 && pausedDownloads > 0 ->
-                        "تحميل نشط الآن • $pausedDownloads متوقف مؤقتًا"
-                    runningDownloads > 0 -> "تحميل نشط الآن ($runningDownloads)"
-                    pausedDownloads > 0 -> "تحميل متوقف مؤقتًا ($pausedDownloads)"
-                    else -> "لا يوجد تحميل نشط — الأيقونة تظهر تلقائيًا عند بدء تحميل"
-                },
-                onClick = {
-                    val next = !showDownloadFab
-                    settingsPrefs.edit().putBoolean("show_dl_fab", next).apply()
-                    showDownloadFab = next
-                },
-                trailing = {
-                    Switch(
-                        checked = showDownloadFab,
-                        onCheckedChange = {
-                            settingsPrefs.edit().putBoolean("show_dl_fab", it).apply()
-                            showDownloadFab = it
-                        }
-                    )
-                }
+                icon = AppIcons.HomeOutline,
+                title = "الرئيسية",
+                subtitle = "ما يظهر في صفحتك الأولى",
+                onClick = onNavigateToHomeSettings
             )
             SettingsDivider()
             SettingsRow(
                 icon = Icons.Default.DarkMode,
-                title = "الوضع الليلي",
-                subtitle = "خلفية داكنة مريحة للعين",
-                onClick = { viewModel.setDarkMode(!isDarkMode) },
-                trailing = {
-                    Switch(
-                        checked = isDarkMode,
-                        onCheckedChange = { viewModel.setDarkMode(it) }
-                    )
-                }
+                title = "المظهر",
+                subtitle = "لغة العناوين والوضع الليلي",
+                onClick = onNavigateToAppearance
             )
-        }
-
-        if (user != null) {
-            Spacer(modifier = Modifier.height(22.dp))
-            SignOutRow(onClick = { showLogoutDialog = true })
+            SettingsDivider()
+            SettingsRow(
+                icon = AppIcons.SettingsOutline,
+                title = "عام",
+                subtitle = "التحميلات وحسابك",
+                onClick = onNavigateToGeneral
+            )
         }
 
         Spacer(modifier = Modifier.height(26.dp))
@@ -233,31 +170,10 @@ fun SettingsScreen(
         )
     }
 
-    if (showLanguageSheet) {
-        LanguageSheet(
-            isArabic = isArabicPosters,
-            onSelectArabic = { arabic ->
-                viewModel.setArabicPosters(arabic)
-                showLanguageSheet = false
-            },
-            onDismiss = { showLanguageSheet = false }
-        )
-    }
-
-    if (showLogoutDialog) {
-        LogoutConfirmDialog(
-            onDismiss = { showLogoutDialog = false },
-            onConfirm = {
-                FirebaseAuth.getInstance().signOut()
-                user = null
-                showLogoutDialog = false
-            }
-        )
-    }
 }
 
 @Composable
-private fun SettingsHeader() {
+internal fun SettingsHeader() {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -359,7 +275,7 @@ private fun ProfileCard(
 }
 
 @Composable
-private fun SectionLabel(text: String) {
+internal fun SectionLabel(text: String) {
     Text(
         text = text,
         modifier = Modifier.padding(start = 4.dp),
@@ -370,7 +286,7 @@ private fun SectionLabel(text: String) {
 }
 
 @Composable
-private fun SettingsGroup(
+internal fun SettingsGroup(
     content: @Composable ColumnScope.() -> Unit
 ) {
     Surface(
@@ -385,7 +301,7 @@ private fun SettingsGroup(
 }
 
 @Composable
-private fun SettingsRow(
+internal fun SettingsRow(
     icon: ImageVector,
     title: String,
     subtitle: String? = null,
@@ -482,7 +398,7 @@ private fun SettingsRow(
 }
 
 @Composable
-private fun SettingsDivider() {
+internal fun SettingsDivider() {
     HorizontalDivider(
         modifier = Modifier.padding(start = 62.dp, end = 14.dp),
         thickness = 1.dp,
@@ -491,7 +407,7 @@ private fun SettingsDivider() {
 }
 
 @Composable
-private fun SignOutRow(onClick: () -> Unit) {
+internal fun SignOutRow(onClick: () -> Unit) {
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface,
@@ -526,7 +442,7 @@ private fun SignOutRow(onClick: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun LanguageSheet(
+internal fun LanguageSheet(
     isArabic: Boolean,
     onSelectArabic: (Boolean) -> Unit,
     onDismiss: () -> Unit
@@ -865,7 +781,7 @@ internal fun AuthSheet(
 }
 
 @Composable
-private fun LogoutConfirmDialog(
+internal fun LogoutConfirmDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit
 ) {
