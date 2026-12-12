@@ -21,11 +21,6 @@ import com.aistudio.cinemios.fxtyr.data.remote.*
 import com.aistudio.cinemios.fxtyr.data.repository.MovieRepository
 import com.aistudio.cinemios.fxtyr.data.remote.moviebox.models.*
 import com.aistudio.cinemios.fxtyr.data.remote.moviebox.repository.MovieBoxRepository
-import com.aistudio.cinemios.fxtyr.subscription.PremiumFeature
-import com.aistudio.cinemios.fxtyr.subscription.PremiumFeatureAccess
-import com.aistudio.cinemios.fxtyr.subscription.SubscriptionManager
-import com.aistudio.cinemios.fxtyr.subscription.SubscriptionPlan
-import com.aistudio.cinemios.fxtyr.subscription.SubscriptionState
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -68,16 +63,6 @@ class MovieViewModel(
     // Settings Configuration
     private val sharedPrefs = application.getSharedPreferences("watchera_prefs", android.content.Context.MODE_PRIVATE)
 
-    // seePlus subscription (persisted locally per signed-in user, simulated payment)
-    private val subscriptionManager = SubscriptionManager(sharedPrefs) {
-        FirebaseAuth.getInstance().currentUser?.uid
-    }
-    val subscriptionState: StateFlow<SubscriptionState> = subscriptionManager.state
-
-    private val subscriptionAuthListener = FirebaseAuth.AuthStateListener {
-        subscriptionManager.refresh()
-    }
-
     // Arabic vs English posters
     private val _isArabicPosters = MutableStateFlow(sharedPrefs.getBoolean("arabic_posters", false))
     val isArabicPosters: StateFlow<Boolean> = _isArabicPosters.asStateFlow()
@@ -98,34 +83,6 @@ class MovieViewModel(
     fun setDarkMode(enabled: Boolean) {
         sharedPrefs.edit().putBoolean("dark_mode", enabled).apply()
         _isDarkMode.value = enabled
-    }
-
-    fun refreshSubscription() {
-        subscriptionManager.refresh()
-    }
-
-    fun activateSubscription(plan: SubscriptionPlan, pin: String): Boolean =
-        subscriptionManager.activate(plan, pin)
-
-    fun cancelSubscription() {
-        subscriptionManager.cancel()
-    }
-
-    fun setSubscriptionAutoRenew(enabled: Boolean) {
-        subscriptionManager.setAutoRenew(enabled)
-    }
-
-    /**
-     * Future seePlus gating entry point.
-     * Premium-only features also require a signed-in account.
-     * Every PremiumFeature.requiresPremium flag is currently false, so all
-     * existing features stay available to everyone.
-     */
-    fun isPremiumFeatureUnlocked(feature: PremiumFeature): Boolean {
-        if (feature.requiresPremium && FirebaseAuth.getInstance().currentUser == null) {
-            return false
-        }
-        return PremiumFeatureAccess.isUnlocked(feature, subscriptionManager.state.value)
     }
 
     fun setArabicPosters(enabled: Boolean) {
@@ -316,14 +273,7 @@ class MovieViewModel(
         // Fetch Home content on startup
         fetchHomeContent()
 
-        FirebaseAuth.getInstance().addAuthStateListener(subscriptionAuthListener)
-
         search.startDebouncedSearch()
-    }
-
-    override fun onCleared() {
-        FirebaseAuth.getInstance().removeAuthStateListener(subscriptionAuthListener)
-        super.onCleared()
     }
 
     // Recent search queries and recently viewed shows (stored in RecentHistoryStore)

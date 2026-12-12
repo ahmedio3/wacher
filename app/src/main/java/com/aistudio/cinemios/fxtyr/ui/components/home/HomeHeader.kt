@@ -12,12 +12,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.aistudio.cinemios.fxtyr.ui.components.seeplus.ProfileAvatar
+import com.aistudio.cinemios.fxtyr.ui.components.profile.ProfileAvatar
 
 @Composable
 fun HomeHeader(
     photoUrl: String? = null,
-    isSubscribed: Boolean = false,
     onAvatarClick: () -> Unit = {}
 ) {
     Row(
@@ -38,11 +37,10 @@ fun HomeHeader(
             color = MaterialTheme.colorScheme.onBackground
         )
 
-        // Uses the same avatar treatment as Settings (animated seePlus ring,
-        // inner gap, and scaled premium badge). In RTL this sits at top-left.
+        // Same avatar treatment as Settings: the gold frame, no badge. In RTL
+        // this sits at top-left.
         ProfileAvatar(
             photoUrl = photoUrl,
-            isPremium = isSubscribed,
             showOnlineDot = false,
             onClick = onAvatarClick,
             size = 42.dp

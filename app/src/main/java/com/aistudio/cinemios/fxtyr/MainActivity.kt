@@ -534,7 +534,6 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                     viewModel = movieViewModel,
                     onNavigateToWatchlist = { navController.navigate("watchlist") },
                     onNavigateToSubtitleDownloads = { navController.navigate("subtitle-downloads") },
-                    onNavigateToSubscription = { navController.navigate("subscription") },
                     onNavigateToExplore = { navController.navigate("explore") },
                     onNavigateToMovieBoxHome = { navController.navigate("moviebox-home") },
                     onNavigateToSavedImages = { navController.navigate("saved-images") },
@@ -589,13 +588,6 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                             "mb_details/$id/$type?title=${java.net.URLEncoder.encode(title, "UTF-8")}&posterUrl=${java.net.URLEncoder.encode(posterUrl, "UTF-8")}"
                         )
                     }
-                )
-            }
-
-            composable("subscription") {
-                SubscriptionScreen(
-                    viewModel = movieViewModel,
-                    onBackClick = { navController.popBackStack() }
                 )
             }
 

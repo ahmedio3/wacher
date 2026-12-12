@@ -36,10 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aistudio.cinemios.fxtyr.BuildConfig
 import com.aistudio.cinemios.fxtyr.auth.AuthManager
-import com.aistudio.cinemios.fxtyr.subscription.formatSubscriptionDate
-import com.aistudio.cinemios.fxtyr.ui.components.seeplus.ProfileAvatar
-import com.aistudio.cinemios.fxtyr.ui.components.seeplus.SeePlusColors
-import com.aistudio.cinemios.fxtyr.ui.components.seeplus.SeePlusSettingsCard
+import com.aistudio.cinemios.fxtyr.ui.components.profile.ProfileAvatar
 import com.aistudio.cinemios.fxtyr.ui.theme.AppIcons
 import com.aistudio.cinemios.fxtyr.ui.theme.PaletteMutedRed
 import com.aistudio.cinemios.fxtyr.ui.viewmodel.MovieViewModel
@@ -52,7 +49,6 @@ fun SettingsScreen(
     viewModel: MovieViewModel,
     onNavigateToWatchlist: () -> Unit = {},
     onNavigateToSubtitleDownloads: () -> Unit = {},
-    onNavigateToSubscription: () -> Unit = {},
     onNavigateToExplore: () -> Unit = {},
     onNavigateToMovieBoxHome: () -> Unit = {},
     onNavigateToSavedImages: () -> Unit = {},
@@ -63,19 +59,16 @@ fun SettingsScreen(
 ) {
     val isArabicPosters by viewModel.isArabicPosters.collectAsState()
     val isDarkMode by viewModel.isDarkMode.collectAsState()
-    val subscription by viewModel.subscriptionState.collectAsState()
 
     var user by remember { mutableStateOf(FirebaseAuth.getInstance().currentUser) }
     var showAuthSheet by remember { mutableStateOf(false) }
     var showLanguageSheet by remember { mutableStateOf(false) }
     var showLogoutDialog by remember { mutableStateOf(false) }
-    val isPremium = user != null && subscription.isActive
 
     DisposableEffect(Unit) {
         val auth = FirebaseAuth.getInstance()
         val listener = FirebaseAuth.AuthStateListener { authState ->
             user = authState.currentUser
-            viewModel.refreshSubscription()
         }
         auth.addAuthStateListener(listener)
         onDispose { auth.removeAuthStateListener(listener) }
@@ -117,39 +110,10 @@ fun SettingsScreen(
 
         ProfileCard(
             user = user,
-            isPremium = isPremium,
             onClick = {
                 if (user == null) showAuthSheet = true else onNavigateToEditName()
             }
         )
-
-        if (user != null) {
-            Spacer(modifier = Modifier.height(14.dp))
-
-            if (isPremium) {
-                SectionLabel(text = "الاشتراك")
-                Spacer(modifier = Modifier.height(8.dp))
-                SettingsGroup {
-                    SettingsRow(
-                        icon = IosIcons.PremiumMark,
-                        iconTint = SeePlusColors.DeepGold,
-                        iconBackground = SeePlusColors.Gold.copy(alpha = 0.16f),
-                        title = "إدارة الاشتراك",
-                        subtitle = subscription.plan?.let {
-                            "خطة seePlus ${it.title} • ساري حتى ${formatSubscriptionDate(subscription.expiresAt)}"
-                        } ?: "عرض وتعديل تفاصيل باقتك",
-                        onClick = onNavigateToSubscription
-                    )
-                }
-            } else {
-                SeePlusSettingsCard(
-                    isPremium = false,
-                    planTitle = null,
-                    expiryLabel = "",
-                    onClick = onNavigateToSubscription
-                )
-            }
-        }
 
         Spacer(modifier = Modifier.height(22.dp))
 
@@ -294,7 +258,6 @@ fun SettingsScreen(
             onDismiss = { showAuthSheet = false },
             onSignedIn = { signedInUser ->
                 user = signedInUser
-                viewModel.refreshSubscription()
                 showAuthSheet = false
             }
         )
@@ -317,7 +280,6 @@ fun SettingsScreen(
             onConfirm = {
                 FirebaseAuth.getInstance().signOut()
                 user = null
-                viewModel.refreshSubscription()
                 showLogoutDialog = false
             }
         )
@@ -348,7 +310,6 @@ private fun SettingsHeader() {
 @Composable
 private fun ProfileCard(
     user: FirebaseUser?,
-    isPremium: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -385,8 +346,7 @@ private fun ProfileCard(
             ) {
                 ProfileAvatar(
                     photoUrl = photoUrl,
-                    isPremium = isPremium,
-                    showOnlineDot = user != null && !isPremium
+                    showOnlineDot = user != null
                 )
 
                 Column(

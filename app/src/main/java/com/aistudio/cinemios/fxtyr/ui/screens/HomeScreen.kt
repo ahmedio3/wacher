@@ -47,7 +47,6 @@ fun HomeScreen(
     val trendingMoviesState by viewModel.trendingMovies.collectAsState()
     val trendingTvState by viewModel.trendingTv.collectAsState()
     val continueWatching by viewModel.continueWatching.collectAsState()
-    val subscription by viewModel.subscriptionState.collectAsState()
     val context = LocalContext.current
 
     var user by remember { mutableStateOf(FirebaseAuth.getInstance().currentUser) }
@@ -75,7 +74,6 @@ fun HomeScreen(
         // 1. Sleek Top Header
         HomeHeader(
             photoUrl = user?.photoUrl?.toString(),
-            isSubscribed = user != null && subscription.isActive,
             onAvatarClick = onNavigateToProfile
         )
 
