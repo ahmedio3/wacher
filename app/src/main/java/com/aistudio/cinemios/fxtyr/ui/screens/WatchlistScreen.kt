@@ -40,12 +40,6 @@ fun WatchlistScreen(
                 .padding(top = com.aistudio.cinemios.fxtyr.ui.components.navigation.FloatingControlsHeight)
                 .background(MaterialTheme.colorScheme.background)
         ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-                .background(MaterialTheme.colorScheme.background)
-        ) {
             if (items.isEmpty()) {
                 Box(
                     modifier = Modifier.fillMaxSize(),
