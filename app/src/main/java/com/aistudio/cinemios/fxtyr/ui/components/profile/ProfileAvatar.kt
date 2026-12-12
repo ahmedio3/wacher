@@ -1,6 +1,14 @@
 package com.aistudio.cinemios.fxtyr.ui.components.profile
 
 import androidx.compose.foundation.background
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.scale
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -43,8 +51,27 @@ fun ProfileAvatar(
     val onlineDotSize = 15.dp * scale
     val onlineDotPadding = 3.dp * scale
 
+    // Same press feel as the search button: a small scale and a dip in opacity,
+    // with no ripple, so the avatar never looks like a plain tappable box.
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed) 0.9f else 1f,
+        animationSpec = tween(120),
+        label = "avatar_press_scale"
+    )
+    val pressAlpha by animateFloatAsState(
+        targetValue = if (pressed) 0.7f else 1f,
+        animationSpec = tween(120),
+        label = "avatar_press_alpha"
+    )
+
     val clickModifier = if (onClick != null) {
-        Modifier.clickable(onClick = onClick)
+        Modifier.clickable(
+            interactionSource = interactionSource,
+            indication = null,
+            onClick = onClick
+        )
     } else {
         Modifier
     }
@@ -52,6 +79,8 @@ fun ProfileAvatar(
     Box(
         modifier = modifier
             .size(size)
+            .scale(pressScale)
+            .alpha(pressAlpha)
             .then(clickModifier)
     ) {
         // Static gradient frame: the same gold ring for every user, with no

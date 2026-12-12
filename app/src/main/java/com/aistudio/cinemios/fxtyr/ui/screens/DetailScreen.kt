@@ -447,14 +447,9 @@ fun DetailScreen(
                             )
                         }
                         Box {
-                            DetailCapsuleAction(
-                                icon = Icons.Default.MoreVert,
-                                contentDescription = "خيارات",
-                                tint = MaterialTheme.colorScheme.onBackground,
-                                onClick = { showPosterMenu = true }
-                            )
                             PosterActionsMenu(
                                 expanded = showPosterMenu,
+                                onExpand = { showPosterMenu = true },
                                 onDismiss = { showPosterMenu = false },
                                 onViewPoster = {
                                     detailImageUrls?.let {

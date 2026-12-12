@@ -417,9 +417,7 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                     onNavigateToWatchlist = {
                         navController.navigate("watchlist")
                     },
-                    onNavigateToProfile = {
-                        // Reserved for the upcoming profile screen.
-                    },
+                    onNavigateToProfile = { navController.navigate("edit-name") },
                     onResumePlayback = { id, title, localPath ->
                         val encodedId = Uri.encode(id)
                         val encodedTitle = Uri.encode(title)
