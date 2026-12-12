@@ -43,6 +43,8 @@ android {
     release {
       isCrunchPngs = false
       isMinifyEnabled = true
+      // Drop resources no code path reaches; minification only covers code.
+      isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       signingConfig = signingConfigs.getByName("debugConfig")
     }
@@ -57,6 +59,11 @@ android {
   buildFeatures {
     compose = true
     buildConfig = true
+  }
+  // The app ships Arabic and English only; every other translation that the
+  // libraries bundle is dead weight in the APK.
+  androidResources {
+    localeFilters += listOf("ar", "en")
   }
   testOptions { unitTests { isIncludeAndroidResources = true } }
 }
@@ -81,7 +88,7 @@ dependencies {
   implementation(libs.androidx.compose.material3)
   implementation(libs.androidx.compose.ui)
   implementation(libs.androidx.compose.ui.graphics)
-  implementation(libs.androidx.compose.ui.tooling.preview)
+  debugImplementation(libs.androidx.compose.ui.tooling.preview)
   implementation(libs.androidx.compose.ui.text.google.fonts)
   implementation(libs.androidx.media3.exoplayer)
   implementation(libs.androidx.media3.dash)
@@ -104,11 +111,9 @@ dependencies {
   implementation(libs.androidx.credentials.play.services.auth)
   implementation(libs.googleid)
   // implementation(libs.firebase.ai)
-  implementation(libs.haze)
   implementation(libs.androidx.work.runtime.ktx)
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
-  implementation(libs.logging.interceptor)
   implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
   // implementation(libs.play.services.location)
