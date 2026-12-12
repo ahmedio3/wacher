@@ -240,6 +240,8 @@ fun SubtitleSourceSheet(
                 modifier = Modifier.weight(1f).fillMaxWidth()
             ) { page ->
                 when (page) {
+                    // Each branch is one page of the picker. The numbers match
+                    // `currentSubPage`; they are not in ascending order below.
                     // ===== PAGE 0: Source Picker (iOS Grouped Style) =====
                     0 -> {
                         Column(
@@ -962,136 +964,6 @@ fun SubtitleSourceSheet(
                                                 isDownloading = currentlyDownloadingSourceUrl == downloadKey,
                                                 onDownload = {
                                                     miraiScope.launch {
-                                                        currentlyDownloadingSourceUrl = downloadKey
-                                                        downloadError = null
-                                                        val batchId = UUID.randomUUID().toString()
-                                                        var downloadFailure: String? = null
-                                                        val files = downloadFn(sub.url) { error ->
-                                                            downloadFailure = error.userMessage
-                                                        }
-                                                        var savedCount = 0
-                                                        for ((file, matchedEp) in files) {
-                                                            onSubtitleLoaded(file, sub.lang, sub.langCode, sub.source, sub.name, matchedEp, batchId)
-                                                            savedCount++
-                                                        }
-                                                        if (savedCount > 0) {
-                                                            onBatchComplete(batchId, savedCount, sub.name)
-                                                        } else {
-                                                            downloadError = downloadFailure ?: "تعذر تحميل الترجمة. قد يكون الملف غير مدعوم أو الرابط منتهيًا."
-                                                        }
-                                                        currentlyDownloadingSourceUrl = null
-                                                    }
-                                                }
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // ===== PAGE 5: subf2m Results =====
-                    5 -> {
-                        LaunchedEffect(tmdbId, isTv, season, episode, videoFilePath) {
-                            isLoadingSources = true
-                            subf2mSources = null
-                            subf2mError = null
-                            var fetchError: String? = null
-                            val result = withContext(Dispatchers.IO) {
-                                SubtitleSources.fetchSubf2mSubtitles(
-                                    title = titleFallback,
-                                    isTv = isTv,
-                                    season = season,
-                                    episode = episode,
-                                    videoFileName = effectiveVideoFileName,
-                                    videoFps = videoFps,
-                                    onError = { error -> fetchError = error.userMessage }
-                                )
-                            }
-                            subf2mSources = result
-                            subf2mError = fetchError
-                            isLoadingSources = false
-                        }
-
-                        val subf2mScope = rememberCoroutineScope()
-                        Column(modifier = Modifier.fillMaxSize()) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 4.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = if (subf2mSources != null) "${subf2mSources?.size ?: 0} ترجمة متاحة" else "جاري التحميل...",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
-                                )
-
-                                TextButton(
-                                    onClick = {
-                                        subf2mScope.launch {
-                                            isLoadingSources = true
-                                            subf2mSources = null
-                                            subf2mError = null
-                                            var fetchError: String? = null
-                                            val result = withContext(Dispatchers.IO) {
-                                                SubtitleSources.fetchSubf2mSubtitles(
-                                                    title = titleFallback,
-                                                    isTv = isTv,
-                                                    season = season,
-                                                    episode = episode,
-                                                    videoFileName = effectiveVideoFileName,
-                                                    videoFps = videoFps,
-                                                    onError = { error -> fetchError = error.userMessage }
-                                                )
-                                            }
-                                            subf2mSources = result
-                                            subf2mError = fetchError
-                                            isLoadingSources = false
-                                        }
-                                    },
-                                    enabled = !isLoadingSources,
-                                    shape = RoundedCornerShape(10.dp)
-                                ) {
-                                    if (isLoadingSources) {
-                                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                                    } else {
-                                        Icon(IosIcons.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text("إعادة البحث", fontSize = 12.sp)
-                                    }
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(6.dp))
-
-                            if (subf2mSources == null) {
-                                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        CircularProgressIndicator(modifier = Modifier.size(32.dp), strokeWidth = 2.5.dp)
-                                        Spacer(modifier = Modifier.height(12.dp))
-                                        Text("جاري تحميل ترجمات subf2m...", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f))
-                                    }
-                                }
-                            } else {
-                                val subs = subf2mSources.orEmpty()
-                                if (subs.isEmpty()) {
-                                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                        Text("لا توجد ترجمات عربية من subf2m لهذا العنوان.", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f), style = MaterialTheme.typography.bodyMedium)
-                                    }
-                                } else {
-                                    LazyColumn(
-                                        modifier = Modifier.fillMaxSize(),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        items(subs, key = { it.url }) { sub ->
-                                            val downloadKey = sub.url
-                                            SourceSubtitleCard(
-                                                item = sub,
-                                                isDownloading = currentlyDownloadingSourceUrl == downloadKey,
-                                                onDownload = {
-                                                    subf2mScope.launch {
                                                         currentlyDownloadingSourceUrl = downloadKey
                                                         downloadError = null
                                                         val batchId = UUID.randomUUID().toString()
