@@ -47,6 +47,8 @@ import com.aistudio.cinemios.fxtyr.data.remote.TmdbMediaItem
 import com.aistudio.cinemios.fxtyr.ui.components.IosIcons
 import com.aistudio.cinemios.fxtyr.ui.components.SkeletonItem
 import com.aistudio.cinemios.fxtyr.ui.components.rememberDelayedSkeleton
+import com.aistudio.cinemios.fxtyr.ui.components.navigation.FloatingControlsHeight
+import com.aistudio.cinemios.fxtyr.ui.components.navigation.FloatingScreenControls
 import com.aistudio.cinemios.fxtyr.ui.theme.AppIcons
 import com.aistudio.cinemios.fxtyr.ui.theme.JetBrainsMonoFontFamily
 import com.aistudio.cinemios.fxtyr.ui.viewmodel.MovieViewModel
