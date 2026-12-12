@@ -77,7 +77,11 @@ fun DoubleTapSeekOverlay(
                     modifier = Modifier
                         .fillMaxHeight()
                         .fillMaxWidth(0.46f)
-                        .align(if (isForward) Alignment.CenterEnd else Alignment.CenterStart)
+                        // Physical sides, not RTL-aware ones: the tap side is
+                        // measured in physical coordinates, and the dome drawing
+                        // is physical too, so an Arabic RTL layout must not flip
+                        // this. Forward = right, rewind = left.
+                        .align(if (isForward) Alignment.CenterRight else Alignment.CenterLeft)
                 ) {
                     // Curved dome & expanding ripple background
                     Canvas(modifier = Modifier.fillMaxSize()) {
