@@ -118,16 +118,15 @@ fun EditNameScreen(
         }
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .imePadding()
-    ) {
-        EditNameTopBar(onBackClick = onBackClick)
-
+    Box(modifier = modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(top = com.aistudio.cinemios.fxtyr.ui.components.navigation.FloatingControlsHeight)
+        ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -244,6 +243,13 @@ fun EditNameScreen(
                 }
             }
         }
+        }
+
+        com.aistudio.cinemios.fxtyr.ui.components.navigation.FloatingScreenControls(
+            title = "تغيير الاسم",
+            onBack = onBackClick,
+            modifier = Modifier.align(Alignment.TopStart)
+        )
     }
 }
 
