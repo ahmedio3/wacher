@@ -49,8 +49,6 @@ fun SettingsScreen(
     viewModel: MovieViewModel,
     onNavigateToWatchlist: () -> Unit = {},
     onNavigateToSubtitleDownloads: () -> Unit = {},
-    onNavigateToExplore: () -> Unit = {},
-    onNavigateToMovieBoxHome: () -> Unit = {},
     onNavigateToSavedImages: () -> Unit = {},
     onNavigateToEditName: () -> Unit = {},
     onNavigateToTopLiked: () -> Unit = {},
@@ -113,26 +111,6 @@ fun SettingsScreen(
                 if (user == null) showAuthSheet = true else onNavigateToEditName()
             }
         )
-
-        Spacer(modifier = Modifier.height(22.dp))
-
-        SectionLabel(text = "استكشف")
-        Spacer(modifier = Modifier.height(8.dp))
-        SettingsGroup {
-            SettingsRow(
-                icon = AppIcons.MovieBox,
-                title = "مختارات MovieBox",
-                subtitle = "أقسام منسّقة تُحمّل عند فتح الصفحة فقط",
-                onClick = onNavigateToMovieBoxHome
-            )
-            SettingsDivider()
-            SettingsRow(
-                icon = IosIcons.TrendingUp,
-                title = "الرائج الآن",
-                subtitle = "أفلام ومسلسلات وأنمي مختارة من MovieBox",
-                onClick = onNavigateToExplore
-            )
-        }
 
         Spacer(modifier = Modifier.height(22.dp))
 
