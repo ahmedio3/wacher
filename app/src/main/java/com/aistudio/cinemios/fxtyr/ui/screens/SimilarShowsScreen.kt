@@ -88,62 +88,15 @@ fun SimilarShowsScreen(
     // Hold the shimmer back briefly so a cached list never flashes a skeleton.
     val showSkeleton = rememberDelayedSkeleton(state is RequestState.Loading)
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-    ) {
-        Box(
+    Box(modifier = modifier.fillMaxSize()) {
+        // Edge to edge: the grid runs under the floating controls.
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-                .height(44.dp)
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .navigationBarsPadding()
+                .padding(top = com.aistudio.cinemios.fxtyr.ui.components.navigation.FloatingControlsHeight)
         ) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surface)
-                    .clickable(onClick = onBackClick),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = IosIcons.ChevronRight,
-                    contentDescription = "رجوع",
-                    tint = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-            Row(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(horizontal = 56.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "عروض مشابهة",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                if (!englishTitle.isNullOrBlank()) {
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = englishTitle,
-                        fontSize = 13.sp,
-                        fontFamily = JetBrainsMonoFontFamily,
-                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                }
-            }
-        }
-
         Spacer(modifier = Modifier.height(14.dp))
 
         AnimatedVisibility(visible = state is RequestState.Loading, enter = fadeIn(), exit = fadeOut()) {
@@ -289,5 +242,12 @@ private fun SimilarShowsSkeleton(showShimmer: Boolean) {
                 }
             }
         }
+        com.aistudio.cinemios.fxtyr.ui.components.navigation.FloatingScreenControls(
+            title = "عروض مشابهة",
+            subtitle = englishTitle?.takeIf { it.isNotBlank() },
+            onBack = onBackClick,
+            modifier = Modifier.align(Alignment.TopStart)
+        )
+    }
     }
 }
