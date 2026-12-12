@@ -124,7 +124,7 @@ fun SettingsScreen(
             SettingsRow(
                 icon = IosIcons.TrendingUp,
                 title = "استكشف",
-                subtitle = "أكثر ٣٠ عرض لايكاً من كل الحسابات",
+                subtitle = "الأكثر إعجابًا من كل الحسابات",
                 onClick = onNavigateToExploreSettings
             )
             SettingsDivider()

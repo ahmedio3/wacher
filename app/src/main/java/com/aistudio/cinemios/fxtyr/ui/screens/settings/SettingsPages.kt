@@ -87,7 +87,7 @@ fun ExploreSettingsPage(
         SettingsGroup {
             SettingsRow(
                 icon = IosIcons.TrendingUp,
-                title = "أكثر ٣٠ عرض",
+                title = "الأكثر إعجابًا",
                 subtitle = "اللي عليهم أكبر عدد لايكات من كل الحسابات",
                 onClick = onNavigateToTopLiked
             )

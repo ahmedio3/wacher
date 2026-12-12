@@ -106,7 +106,7 @@ fun TopLikedScreen(
                 )
             }
             Text(
-                text = "أكثر ٣٠ عرض",
+                text = "الأكثر إعجابًا",
                 modifier = Modifier.align(Alignment.Center),
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
