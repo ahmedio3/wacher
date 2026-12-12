@@ -48,6 +48,12 @@ class DownloadController private constructor(
     private var queuedCount = 0
     private var lastPublishedAt = 0L
 
+    /** What the download that just ended did, so the service can say so once. */
+    data class FinishedDownload(val title: String, val success: Boolean)
+
+    private val _lastFinished = MutableStateFlow<FinishedDownload?>(null)
+    val lastFinished: StateFlow<FinishedDownload?> = _lastFinished.asStateFlow()
+
     /**
      * Downloads that reached a final state in this process.
      *
@@ -300,6 +306,7 @@ class DownloadController private constructor(
         customHeaders: Map<String, String>? = null
     ) {
         val finalUrl = customUrl ?: return
+        _lastFinished.value = null
         val isDash = finalUrl.contains(".mpd") || finalUrl.contains("/dash/")
         
         val file = if (isDash) {
@@ -368,6 +375,10 @@ class DownloadController private constructor(
                               file.exists() && file.length() > 0L &&
                                   (current.totalBytes <= 0L || file.length() >= current.totalBytes)
                           }
+                          _lastFinished.value = FinishedDownload(
+                              title = current.title,
+                              success = success && onDisk
+                          )
                           if (success && onDisk) {
                               repository.addDownload(current.copy(
                                   progress = 100,

@@ -85,6 +85,10 @@ class DownloadService : Service() {
             controller.activeState.collect { state ->
                 if (state == null) {
                     stopForegroundSafely()
+                    // Say how it ended before the service goes away: the ongoing
+                    // notification is removed here, so without this the user gets
+                    // no sign of a download that finished in the background.
+                    controller.lastFinished.value?.let { notifyFinished(it) }
                     stopSelf()
                 } else {
                     notify(buildNotification(state))
@@ -144,6 +148,31 @@ class DownloadService : Service() {
         return builder.build()
     }
 
+    /**
+     * One normal, auto-cancelling notice on the same channel, so a download that
+     * ended while the app was in the background still tells the user.
+     */
+    private fun notifyFinished(finished: DownloadController.FinishedDownload) {
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        val title = if (finished.success) "تم التحميل" else "فشل التحميل"
+        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_download)
+            .setContentTitle(title)
+            .setContentText(finished.title)
+            .setOngoing(false)
+            .setAutoCancel(true)
+            .setSilent(true)
+            .setShowWhen(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setContentIntent(openAppIntent())
+            .build()
+        try {
+            manager.notify(FINISHED_NOTIFICATION_ID, notification)
+        } catch (_: SecurityException) {
+            // POST_NOTIFICATIONS was revoked while the download was running.
+        }
+    }
+
     private fun openAppIntent(): PendingIntent {
         val intent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -182,6 +211,7 @@ class DownloadService : Service() {
     companion object {
         private const val CHANNEL_ID = "downloads"
         private const val NOTIFICATION_ID = 4201
+        private const val FINISHED_NOTIFICATION_ID = 4204
         private const val REQUEST_OPEN = 4202
         private const val REQUEST_CANCEL = 4203
         private const val ACTION_CANCEL = "com.aistudio.cinemios.fxtyr.downloads.CANCEL"

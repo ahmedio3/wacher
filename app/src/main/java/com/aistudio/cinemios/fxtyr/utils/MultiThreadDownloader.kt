@@ -354,6 +354,16 @@ object MultiThreadDownloader {
             if (startDone > 0) "استئناف التحميل" else "جار التحميل"
         )
 
+        // Every segment is already on disk (a previous attempt finished the work
+        // but never reported it). Finalize here instead of fetching the whole
+        // stream again, which is what made a finished episode re-download.
+        if (pendingFiles.isEmpty()) {
+            val finalBytes = totalDownloadedBytes.get()
+            onProgress(100, finalBytes, finalBytes, "مكتمل")
+            withContext(Dispatchers.Main) { onComplete(true) }
+            return
+        }
+
         val queue = ConcurrentLinkedQueue(pendingFiles)
         val lastDownloadTimes = mutableListOf<Long>()
         val lastDownloadBytes = mutableListOf<Long>()
@@ -449,8 +459,14 @@ object MultiThreadDownloader {
                                         completedCount.incrementAndGet()
                                         success = true
                                     }
-                                } else if (code == HttpURLConnection.HTTP_NOT_FOUND && isBoundary) {
-                                    // Boundary chunk not present: stream reached natural end
+                                } else if (code == HttpURLConnection.HTTP_NOT_FOUND || code == HttpURLConnection.HTTP_GONE) {
+                                    // The segment is not there. The MPD can over-count
+                                    // segments (a template duration that rounds up, or a
+                                    // last partial one), so a missing segment means the
+                                    // stream ended here. Retrying it five times is what
+                                    // froze progress on a download that had already
+                                    // fetched everything it could.
+                                    tmpFile.delete()
                                     completedCount.incrementAndGet()
                                     success = true
                                     break
@@ -475,7 +491,10 @@ object MultiThreadDownloader {
             }
 
             val results = workers.awaitAll()
-            val allSuccess = results.all { it } && completedCount.get() >= totalItemsCount
+            // A worker returns false only when a segment failed for real after its
+            // retries. Comparing the count against the MPD's segment count made a
+            // finished download look failed whenever the MPD over-counted.
+            val allSuccess = results.all { it }
 
             if (allSuccess && isActive) {
                 val finalBytes = totalDownloadedBytes.get()
