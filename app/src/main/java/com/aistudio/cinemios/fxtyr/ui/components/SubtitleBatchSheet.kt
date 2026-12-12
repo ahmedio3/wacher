@@ -65,7 +65,7 @@ fun SubtitleBatchSheet(
                         Text(
                             text = "${batchGroup.items.size} ترجمة • ${df.format(Date(batchGroup.items.firstOrNull()?.downloadedAt ?: 0L))}",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
                         )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

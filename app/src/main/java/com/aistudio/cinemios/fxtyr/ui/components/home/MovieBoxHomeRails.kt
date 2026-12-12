@@ -72,7 +72,7 @@ fun MovieBoxRailsHeader() {
             Text(
                 text = "محتوى قابل للمشاهدة والتحميل مباشرة",
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f)
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
             )
         }
     }

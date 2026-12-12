@@ -73,7 +73,7 @@ fun SubtitleDownloadEpisodeRow(
                 Text(
                     text = "الموسم ${item.season} • الحلقة ${item.episode}",
                     fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f)
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                 )
             }
         }

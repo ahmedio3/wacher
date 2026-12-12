@@ -363,7 +363,7 @@ private fun ProfileCard(
                     Text(
                         text = user?.email ?: "سجّل الدخول لمزامنة مكتبتك وترجماتك",
                         fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f),
+                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -387,7 +387,7 @@ private fun SectionLabel(text: String) {
         modifier = Modifier.padding(start = 4.dp),
         fontSize = 12.sp,
         fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f)
+        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
     )
 }
 
@@ -575,7 +575,7 @@ private fun LanguageSheet(
             Text(
                 text = "القصص والأوصاف تظل بالعربية دائمًا.",
                 fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f)
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
             )
 
             Spacer(modifier = Modifier.height(2.dp))
@@ -709,7 +709,7 @@ internal fun AuthSheet(
             Text(
                 text = "سجّل الدخول لمزامنة قائمتك وترجماتك بين أجهزتك.",
                 fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f)
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
             )
 
             OutlinedTextField(

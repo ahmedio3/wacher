@@ -85,7 +85,7 @@ fun SubtitleDownloadsScreen(
                         Text(
                             text = "$totalFiles ملف ترجمة محفوظ",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f)
+                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                         )
                     }
                 }

@@ -538,7 +538,7 @@ fun ExploreStateMessage(
 
         Text(
             text = message,
-            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f),
+            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
             fontSize = 12.sp,
             lineHeight = 18.sp,
             textAlign = TextAlign.Center

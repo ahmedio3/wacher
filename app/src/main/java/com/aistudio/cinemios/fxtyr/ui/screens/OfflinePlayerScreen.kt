@@ -2334,7 +2334,7 @@ fun OfflinePlayerScreen(
                                                 Text(
                                                     "مصادر إضافية",
                                                     style = MaterialTheme.typography.labelMedium,
-                                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
                                                     modifier = Modifier.padding(horizontal = 8.dp)
                                                 )
                                                 Box(modifier = Modifier.weight(1f).height(1.dp).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.15f)))
@@ -2492,7 +2492,7 @@ fun OfflinePlayerScreen(
                                         ) {
                                             if (batchGroups.isEmpty()) {
                                                 Box(Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) {
-                                                    Text("لا توجد باتشات", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f))
+                                                    Text("لا توجد باتشات", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f))
                                                 }
                                             } else {
                                                 batchGroups.forEach { batch ->
@@ -2560,7 +2560,7 @@ fun OfflinePlayerScreen(
                                                 Text(
                                                     text = "المجموع: ${batchGroups.sumOf { it.items.size }} ترجمة",
                                                     style = MaterialTheme.typography.labelMedium,
-                                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
                                                     modifier = Modifier.padding(horizontal = 8.dp)
                                                 )
                                             }
@@ -2751,7 +2751,7 @@ fun OfflinePlayerScreen(
                                                                 Text(
                                                                     "لا توجد ملفات ترجمة (.srt/.ass/.vtt) في هذا المجلد",
                                                                     style = MaterialTheme.typography.bodyMedium,
-                                                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                                                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
                                                                     textAlign = TextAlign.Center
                                                                 )
                                                             }
@@ -2999,7 +2999,7 @@ fun SectionHeader(title: String, count: Int, color: Color) {
             Text(
                 "${count} ترجمة",
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
             )
         }
     }

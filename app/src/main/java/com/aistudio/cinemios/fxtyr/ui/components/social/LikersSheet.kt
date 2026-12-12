@@ -117,7 +117,7 @@ fun LikersSheet(
                 Text(
                     text = if (totalCount > 0) "$totalCount حساب · مرتبين بالأحدث" else "لسه محدش عمل لايك",
                     fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f)
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                 )
             }
             Spacer(modifier = Modifier.height(14.dp))

@@ -238,7 +238,7 @@ fun DownloadItemRow(
                     }
                     Text(
                         text = progressText,
-                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f),
+                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Medium
                     )
@@ -330,7 +330,7 @@ fun DownloadItemRow(
                     Text(
                         text = "آخر مشاهدة: $posMins:${String.format("%02d", posSecsRem)}",
                         fontSize = 10.sp,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
                         fontWeight = FontWeight.Medium
                     )
                 }

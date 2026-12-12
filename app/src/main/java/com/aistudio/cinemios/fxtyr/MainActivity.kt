@@ -258,7 +258,7 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                 ) {
                     Text("التحميلات النشطة", fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 16.dp))
                     if (activeDownloads.isEmpty()) {
-                        Text("لا يوجد تحميلات نشطة حالياً", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f), modifier = Modifier.padding(bottom = 16.dp))
+                        Text("لا يوجد تحميلات نشطة حالياً", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f), modifier = Modifier.padding(bottom = 16.dp))
                     } else {
                         val sortedDls = remember(activeDownloads) { activeDownloads.sortedByDescending { it.addedAt } }
                         LazyColumn(modifier = Modifier.fillMaxWidth()) {

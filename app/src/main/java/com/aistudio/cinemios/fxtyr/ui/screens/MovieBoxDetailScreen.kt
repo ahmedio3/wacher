@@ -764,7 +764,7 @@ fun MovieBoxDetailScreen(
                             } else if (videoLinks.isEmpty() && !isLoading) {
                                 Text(
                                     text = "لا توجد روابط تحميل متاحة.",
-                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f),
+                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
                                     textAlign = TextAlign.Center,
                                     modifier = Modifier.fillMaxWidth().padding(32.dp)
                                 )

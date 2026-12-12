@@ -423,14 +423,14 @@ fun SubtitleSourceSheet(
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                         CircularProgressIndicator(modifier = Modifier.size(32.dp), strokeWidth = 2.5.dp)
                                         Spacer(modifier = Modifier.height(12.dp))
-                                        Text("جاري البحث في MovieBox...", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f))
+                                        Text("جاري البحث في MovieBox...", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f))
                                     }
                                 }
                             } else {
                                 val subs = searchSubsList.orEmpty()
                                 if (subs.isEmpty()) {
                                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                        Text("لا توجد ترجمات متاحة من MovieBox لهذا المحتوى.", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f), style = MaterialTheme.typography.bodyMedium)
+                                        Text("لا توجد ترجمات متاحة من MovieBox لهذا المحتوى.", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f), style = MaterialTheme.typography.bodyMedium)
                                     }
                                 } else {
                                     LazyColumn(
@@ -552,14 +552,14 @@ fun SubtitleSourceSheet(
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                         CircularProgressIndicator(modifier = Modifier.size(32.dp), strokeWidth = 2.5.dp)
                                         Spacer(modifier = Modifier.height(12.dp))
-                                        Text("جاري تحميل ترجمات Subdl...", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f))
+                                        Text("جاري تحميل ترجمات Subdl...", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f))
                                     }
                                 }
                             } else {
                                 val subs = subdlSources.orEmpty()
                                 if (subs.isEmpty()) {
                                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                        Text("لا توجد ترجمات متاحة من Subdl.", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f), style = MaterialTheme.typography.bodyMedium)
+                                        Text("لا توجد ترجمات متاحة من Subdl.", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f), style = MaterialTheme.typography.bodyMedium)
                                     }
                                 } else {
                                     LazyColumn(
@@ -681,14 +681,14 @@ fun SubtitleSourceSheet(
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                         CircularProgressIndicator(modifier = Modifier.size(32.dp), strokeWidth = 2.5.dp)
                                         Spacer(modifier = Modifier.height(12.dp))
-                                        Text("جاري تحميل ترجمات TSDB...", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f))
+                                        Text("جاري تحميل ترجمات TSDB...", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f))
                                     }
                                 }
                             } else {
                                 val subs = tsdbSources.orEmpty()
                                 if (subs.isEmpty()) {
                                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                        Text("لا توجد ترجمات عربية من TSDB لهذا العنوان.", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f), style = MaterialTheme.typography.bodyMedium)
+                                        Text("لا توجد ترجمات عربية من TSDB لهذا العنوان.", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f), style = MaterialTheme.typography.bodyMedium)
                                     }
                                 } else {
                                     LazyColumn(
@@ -811,14 +811,14 @@ fun SubtitleSourceSheet(
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                         CircularProgressIndicator(modifier = Modifier.size(32.dp), strokeWidth = 2.5.dp)
                                         Spacer(modifier = Modifier.height(12.dp))
-                                        Text("جاري تحميل ترجمات subf2m...", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f))
+                                        Text("جاري تحميل ترجمات subf2m...", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f))
                                     }
                                 }
                             } else {
                                 val subs = subf2mSources.orEmpty()
                                 if (subs.isEmpty()) {
                                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                        Text("لا توجد ترجمات عربية من subf2m لهذا العنوان.", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f), style = MaterialTheme.typography.bodyMedium)
+                                        Text("لا توجد ترجمات عربية من subf2m لهذا العنوان.", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f), style = MaterialTheme.typography.bodyMedium)
                                     }
                                 } else {
                                     LazyColumn(
@@ -941,14 +941,14 @@ fun SubtitleSourceSheet(
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                         CircularProgressIndicator(modifier = Modifier.size(32.dp), strokeWidth = 2.5.dp)
                                         Spacer(modifier = Modifier.height(12.dp))
-                                        Text("جاري تحميل ترجمات Mirai...", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f))
+                                        Text("جاري تحميل ترجمات Mirai...", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f))
                                     }
                                 }
                             } else {
                                 val subs = miraiSources.orEmpty()
                                 if (subs.isEmpty()) {
                                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                        Text("لا توجد ترجمات عربية من Mirai لهذا العنوان.", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f), style = MaterialTheme.typography.bodyMedium)
+                                        Text("لا توجد ترجمات عربية من Mirai لهذا العنوان.", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f), style = MaterialTheme.typography.bodyMedium)
                                     }
                                 } else {
                                     LazyColumn(
@@ -1071,14 +1071,14 @@ fun SubtitleSourceSheet(
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                         CircularProgressIndicator(modifier = Modifier.size(32.dp), strokeWidth = 2.5.dp)
                                         Spacer(modifier = Modifier.height(12.dp))
-                                        Text("جاري تحميل ترجمات subf2m...", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f))
+                                        Text("جاري تحميل ترجمات subf2m...", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f))
                                     }
                                 }
                             } else {
                                 val subs = subf2mSources.orEmpty()
                                 if (subs.isEmpty()) {
                                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                        Text("لا توجد ترجمات عربية من subf2m لهذا العنوان.", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f), style = MaterialTheme.typography.bodyMedium)
+                                        Text("لا توجد ترجمات عربية من subf2m لهذا العنوان.", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f), style = MaterialTheme.typography.bodyMedium)
                                     }
                                 } else {
                                     LazyColumn(
@@ -1185,14 +1185,14 @@ fun SubtitleSourceSheet(
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                         CircularProgressIndicator(modifier = Modifier.size(32.dp), strokeWidth = 2.5.dp)
                                         Spacer(modifier = Modifier.height(12.dp))
-                                        Text("جاري تحميل ترجمات OpenSubtitles...", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f))
+                                        Text("جاري تحميل ترجمات OpenSubtitles...", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f))
                                     }
                                 }
                             } else {
                                 val subs = openSubSources.orEmpty()
                                 if (subs.isEmpty()) {
                                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                        Text("لا توجد ترجمات متاحة من OpenSubtitles.", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f), style = MaterialTheme.typography.bodyMedium)
+                                        Text("لا توجد ترجمات متاحة من OpenSubtitles.", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f), style = MaterialTheme.typography.bodyMedium)
                                     }
                                 } else {
                                     LazyColumn(
@@ -1295,7 +1295,7 @@ private fun SourceOptionRow(
             Text(
                 text = subtitle,
                 fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f),
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

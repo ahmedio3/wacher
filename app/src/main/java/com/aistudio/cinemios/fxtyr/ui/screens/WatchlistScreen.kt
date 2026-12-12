@@ -90,7 +90,7 @@ fun WatchlistScreen(
                         Text(
                             text = "تصفح الأفلام أو المسلسلات واضغط على زر الحفظ لإضافتها إلى قائمتك الشخصية.",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f),
+                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
                             textAlign = TextAlign.Center
                         )
                     }

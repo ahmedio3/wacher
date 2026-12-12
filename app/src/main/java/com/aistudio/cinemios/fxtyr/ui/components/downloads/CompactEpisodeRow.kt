@@ -341,7 +341,7 @@ fun CompactEpisodeRow(
                         Text(
                             text = if (item.totalBytes == item.downloadedBytes) formattedDownloaded else "$formattedDownloaded / $formattedTotal",
                             fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f),
+                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
                             fontFamily = JetBrainsMonoFontFamily
                         )
                         LinearProgressIndicator(
