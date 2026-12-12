@@ -29,7 +29,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavHostController
-import com.aistudio.cinemios.fxtyr.ui.components.navigation.FloatingControlsHeight
+import com.aistudio.cinemios.fxtyr.ui.components.navigation.floatingControlsTopPadding
 import com.aistudio.cinemios.fxtyr.ui.components.navigation.FloatingScreenControls
 import com.aistudio.cinemios.fxtyr.ui.components.IosIcons
 import com.aistudio.cinemios.fxtyr.ui.components.downloads.*
@@ -65,7 +65,7 @@ fun DownloadsScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(top = FloatingControlsHeight)
+                    .padding(top = floatingControlsTopPadding())
                     .navigationBarsPadding()
             ) {
                 // Elegant iOS Segmented Bar
