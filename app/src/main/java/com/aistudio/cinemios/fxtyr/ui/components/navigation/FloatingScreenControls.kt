@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.calculateTopPadding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
@@ -32,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -49,8 +48,10 @@ private val FloatingControlsContentHeight: Dp = 76.dp
  * the inset is zero.
  */
 @Composable
-fun floatingControlsTopPadding(): Dp =
-    FloatingControlsContentHeight + WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+fun floatingControlsTopPadding(): Dp {
+    val density = LocalDensity.current
+    return FloatingControlsContentHeight + with(density) { WindowInsets.statusBars.getTop(density).toDp() }
+}
 
 /**
  * A screen's back button and title, floating over the content with nothing
