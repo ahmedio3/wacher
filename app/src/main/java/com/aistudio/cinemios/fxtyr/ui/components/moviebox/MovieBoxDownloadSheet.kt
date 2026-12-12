@@ -219,6 +219,26 @@ fun MovieBoxDownloadSheet(
         }
     }
 
+    // Sizes come from the links MovieBox already returned, so showing them costs
+    // no extra request. A quality without a size simply shows nothing.
+    val allLinksForSizes: List<VideoFile> = (downloadLinksState as? MovieBoxState.Success)?.data.orEmpty()
+    val seasonLinksForSizes = remember(allLinksForSizes, selectedSeason, isTv) {
+        if (isTv && selectedSeason > 0) allLinksForSizes.filter { it.season == selectedSeason } else allLinksForSizes
+    }
+    val qualitySizes: Map<Int, Long> = remember(seasonLinksForSizes) {
+        val perQuality = mutableMapOf<Int, Long>()
+        for (quality in listOf(1080, 720, 480, 360)) {
+            val files = seasonLinksForSizes.filter { it.resolution == quality }
+            if (files.isEmpty()) continue
+            val sizes = files.map { getDisplaySize(it, seasonLinksForSizes) }.filter { it > 0L }
+            if (sizes.isEmpty()) continue
+            // The dropdown chooses the quality of one episode, so this is one
+            // episode's size, not the whole season.
+            perQuality[quality] = sizes.average().toLong()
+        }
+        perQuality
+    }
+
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
 
     ModalBottomSheet(
@@ -285,8 +305,14 @@ fun MovieBoxDownloadSheet(
                             tonalElevation = 0.dp
                         ) {
                             standardQualities.forEach { q ->
+                                val qualitySize = qualitySizes[q] ?: 0L
                                 DropdownMenuItem(
-                                    text = { Text("${q}p", fontFamily = JetBrainsMonoFontFamily) },
+                                    text = {
+                                        Text(
+                                            text = if (qualitySize > 0L) "${q}p  ·  ${formatSize(qualitySize)}" else "${q}p",
+                                            fontFamily = JetBrainsMonoFontFamily
+                                        )
+                                    },
                                     onClick = {
                                         selectedQuality = q
                                         qualityMenuExpanded = false
@@ -459,23 +485,43 @@ fun MovieBoxDownloadSheet(
                                     enter = fadeIn(tween(200)) + expandVertically(expandFrom = Alignment.Top, animationSpec = tween(200)),
                                     exit = fadeOut(tween(150)) + shrinkVertically(shrinkTowards = Alignment.Top, animationSpec = tween(150))
                                 ) {
-                                    Button(
-                                        onClick = {
-                                            validSelectedIds.forEach { epId ->
-                                                val file = seasonLinks.find { it.episode == epId && it.resolution == selectedQuality }
-                                                    ?: seasonLinks.filter { it.episode == epId }.minByOrNull { Math.abs(it.resolution - selectedQuality) }
-                                                if (file != null) {
-                                                    val still = episodeStillPaths[selectedSeason to epId] ?: ""
-                                                    onDownloadClick(file.url, "${file.resolution}p", selectedSeason, epId, still, file.headers)
+                                    val selectedTotalBytes = validSelectedIds.sumOf { epId ->
+                                        val file = seasonLinks.find { it.episode == epId && it.resolution == selectedQuality }
+                                            ?: seasonLinks.filter { it.episode == epId }.minByOrNull { Math.abs(it.resolution - selectedQuality) }
+                                        file?.let { getDisplaySize(it, seasonLinks) } ?: 0L
+                                    }
+                                    Column(modifier = Modifier.fillMaxWidth()) {
+                                        Button(
+                                            onClick = {
+                                                validSelectedIds.forEach { epId ->
+                                                    val file = seasonLinks.find { it.episode == epId && it.resolution == selectedQuality }
+                                                        ?: seasonLinks.filter { it.episode == epId }.minByOrNull { Math.abs(it.resolution - selectedQuality) }
+                                                    if (file != null) {
+                                                        val still = episodeStillPaths[selectedSeason to epId] ?: ""
+                                                        onDownloadClick(file.url, "${file.resolution}p", selectedSeason, epId, still, file.headers)
+                                                    }
                                                 }
-                                            }
-                                        },
-                                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-                                        shape = RoundedCornerShape(12.dp),
-                                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)
-                                    ) {
-                                        Icon(IosIcons.Download, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
-                                        Text("تحميل المحدد (${validSelectedIds.size} / ${episodeIds.size})")
+                                            },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            shape = RoundedCornerShape(12.dp),
+                                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)
+                                        ) {
+                                            Icon(IosIcons.Download, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
+                                            Text("تحميل المحدد (${validSelectedIds.size} / ${episodeIds.size})")
+                                        }
+                                        if (selectedTotalBytes > 0L) {
+                                            Text(
+                                                text = "الحجم الكلي: ${formatSize(selectedTotalBytes)}",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                                                textAlign = TextAlign.Center,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(top = 6.dp, bottom = 12.dp)
+                                            )
+                                        } else {
+                                            Spacer(modifier = Modifier.height(12.dp))
+                                        }
                                     }
                                 }
                                 
