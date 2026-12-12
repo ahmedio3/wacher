@@ -9,6 +9,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -81,7 +82,7 @@ fun DoubleTapSeekOverlay(
                         // measured in physical coordinates, and the dome drawing
                         // is physical too, so an Arabic RTL layout must not flip
                         // this. Forward = right, rewind = left.
-                        .align(if (isForward) Alignment.CenterRight else Alignment.CenterLeft)
+                        .align(if (isForward) AbsoluteAlignment.CenterRight else AbsoluteAlignment.CenterLeft)
                 ) {
                     // Curved dome & expanding ripple background
                     Canvas(modifier = Modifier.fillMaxSize()) {
