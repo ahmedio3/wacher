@@ -294,24 +294,11 @@ fun ShowShareSheet(
     id: String,
     mediaType: String,
     onDismiss: () -> Unit,
-    onNativeShare: (String) -> Unit,
-    overrideSubjectId: String? = null,
-    overrideSeason: Int? = null,
-    overrideEpisodeOffset: Int? = null
+    onNativeShare: (String) -> Unit
 ) {
     if (visible) {
         val clipboardManager = LocalClipboardManager.current
-        // ON by default when this title has a MovieBox override on this device.
-        var shareWithOverride by remember(overrideSubjectId) {
-            mutableStateOf(!overrideSubjectId.isNullOrBlank())
-        }
-        val link = com.aistudio.cinemios.fxtyr.utils.ShareLinks.webUrl(
-            mediaType = mediaType,
-            id = id,
-            mb = if (shareWithOverride) overrideSubjectId else null,
-            season = if (shareWithOverride) overrideSeason else null,
-            episodeOffset = if (shareWithOverride) overrideEpisodeOffset else null
-        )
+        val link = com.aistudio.cinemios.fxtyr.utils.ShareLinks.webUrl(mediaType, id)
         ModalBottomSheet(
             onDismissRequest = onDismiss,
             shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
@@ -328,23 +315,6 @@ fun ShowShareSheet(
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.onBackground
                 )
-                if (!overrideSubjectId.isNullOrBlank()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = "مشاركة بالتخصيص",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                        androidx.compose.material3.Switch(
-                            checked = shareWithOverride,
-                            onCheckedChange = { shareWithOverride = it }
-                        )
-                    }
-                }
                 Text(
                     text = link,
                     style = MaterialTheme.typography.bodyMedium,

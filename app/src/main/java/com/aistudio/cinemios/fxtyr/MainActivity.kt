@@ -142,19 +142,6 @@ class MainActivity : ComponentActivity() {
         if (mediaType != "movie" && mediaType != "tv") return null
         if (id.isEmpty() || id.length > 19 || !id.all { it.isDigit() }) return null
         // Short numbers are TMDB titles; 19-digit ones are MovieBox subjects.
-        if (!share.isMovieBoxId(id)) {
-            // A shared link can carry the sender's MovieBox override (?mb=...).
-            val mb = uri.getQueryParameter("mb")
-            if (!mb.isNullOrBlank()) {
-                com.aistudio.cinemios.fxtyr.utils.IncomingSharedOverride.pending =
-                    com.aistudio.cinemios.fxtyr.utils.IncomingSharedOverride.Payload(
-                        tmdbId = id,
-                        subjectId = mb,
-                        season = uri.getQueryParameter("mbs")?.toIntOrNull(),
-                        episodeOffset = uri.getQueryParameter("mbo")?.toIntOrNull()
-                    )
-            }
-        }
         return if (share.isMovieBoxId(id)) "mb_details/$id/$mediaType" else "detail/$id/$mediaType"
     }
 
@@ -539,7 +526,6 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                     onNavigateToSavedImages = { navController.navigate("saved-images") },
                     onNavigateToEditName = { navController.navigate("edit-name") },
                     onNavigateToTopLiked = { navController.navigate("top-liked") },
-                    onNavigateToOverrideRecommendations = { navController.navigate("override-recommendations") }
                 )
             }
 
@@ -555,13 +541,6 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                     onOpenShow = { tmdbId, mediaType ->
                         navController.navigate("detail/$tmdbId/$mediaType")
                     }
-                )
-            }
-
-            composable("override-recommendations") {
-                OverrideRecommendationsScreen(
-                    viewModel = movieViewModel,
-                    onBackClick = { navController.popBackStack() }
                 )
             }
 

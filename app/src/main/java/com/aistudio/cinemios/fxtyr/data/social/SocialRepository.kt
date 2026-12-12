@@ -33,23 +33,6 @@ data class TopLikedShow(
     val likeCount: Int
 )
 
-/** A published MovieBox match for one TMDB title. */
-data class OverrideRecommendation(
-    val id: String,
-    val tmdbId: String,
-    val mediaType: String,
-    val title: String,
-    val posterPath: String?,
-    val mb: String,
-    val mbs: Int?,
-    val mbo: Int?,
-    val description: String,
-    val authorUid: String,
-    val authorName: String,
-    val createdAt: Long,
-    val applyCount: Int
-)
-
 /** The like state of one show for the signed-in user. */
 data class ShowLikeState(
     val liked: Boolean,
@@ -62,22 +45,13 @@ data class ShowLikeState(
  * The security rules allow exactly these writes and nothing else:
  * - `users/{uid}` (own display name and photo only)
  * - one like document per account plus a `likeCount` move of exactly one
- * - `overrides` created by their author, edited or deleted by that author only,
- *   with `applyCount` bumped by exactly one by anyone signed in
- * - the per-user daily publish counter
  */
 object SocialRepository {
 
     private const val USERS = "users"
     private const val SHOWS = "shows"
-    private const val OVERRIDES = "overrides"
     private const val LIKES = "likes"
-    private const val LIMITS = "limits"
-    private const val PUBLISH_LIMIT_DOC = "publish"
 
-    const val MAX_DESCRIPTION = 200
-    const val DAILY_PUBLISH_LIMIT = 5
-    private const val DAY_MILLIS = 24L * 60L * 60L * 1000L
 
     private val db: FirebaseFirestore get() = FirebaseFirestore.getInstance()
     private val uid: String? get() = FirebaseAuth.getInstance().currentUser?.uid
@@ -235,121 +209,4 @@ object SocialRepository {
         }
     }
 
-    // --------------------------------------------------------------- overrides
-
-    suspend fun loadRecentOverrides(limit: Long = 40): List<OverrideRecommendation> {
-        val snapshot = db.collection(OVERRIDES)
-            .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
-            .limit(limit)
-            .get()
-            .await()
-        return snapshot.documents.mapNotNull { it.toRecommendation() }
-    }
-
-    private fun DocumentSnapshot.toRecommendation(): OverrideRecommendation? {
-        val tmdbId = getString("tmdbId")?.takeIf { it.isNotBlank() } ?: return null
-        val mb = getString("mb")?.takeIf { it.isNotBlank() } ?: return null
-        val authorUid = getString("authorUid") ?: return null
-        return OverrideRecommendation(
-            id = id,
-            tmdbId = tmdbId,
-            mediaType = getString("mediaType") ?: "movie",
-            title = getString("title") ?: "",
-            posterPath = getString("posterPath"),
-            mb = mb,
-            mbs = getLong("mbs")?.toInt(),
-            mbo = getLong("mbo")?.toInt(),
-            description = getString("description").orEmpty(),
-            authorUid = authorUid,
-            authorName = getString("authorName")?.takeIf { it.isNotBlank() } ?: "مستخدم",
-            createdAt = getTimestamp("createdAt")?.toDate()?.time ?: 0L,
-            applyCount = (getLong("applyCount") ?: 0L).toInt()
-        )
-    }
-
-    /**
-     * Publishes a match for everyone. The daily counter is written in the same
-     * batch, which is how the rules enforce the per-account limit.
-     */
-    suspend fun publishOverride(
-        tmdbId: String,
-        mediaType: String,
-        title: String,
-        posterPath: String?,
-        mb: String,
-        mbs: Int?,
-        mbo: Int?,
-        description: String
-    ) {
-        val current = uid ?: throw IllegalStateException("سجّل الدخول الأول")
-        val user = FirebaseAuth.getInstance().currentUser
-        val trimmed = description.trim()
-        require(trimmed.length <= MAX_DESCRIPTION) { "الوصف أطول من $MAX_DESCRIPTION حرف" }
-
-        val limitRef = db.collection(USERS).document(current).collection(LIMITS).document(PUBLISH_LIMIT_DOC)
-        val limitDoc = limitRef.get().await()
-        val windowStart = limitDoc.getTimestamp("windowStart")?.toDate()?.time ?: 0L
-        val used = (limitDoc.getLong("count") ?: 0L).toInt()
-        val freshWindow = !limitDoc.exists() || (System.currentTimeMillis() - windowStart) >= DAY_MILLIS
-        if (!freshWindow && used >= DAILY_PUBLISH_LIMIT) {
-            throw IllegalStateException("وصلت للحد الأقصى ($DAILY_PUBLISH_LIMIT نشرات في اليوم)، جرّب بكرة")
-        }
-
-        val batch = db.batch()
-        if (freshWindow) {
-            batch.set(limitRef, mapOf("count" to 1L, "windowStart" to FieldValue.serverTimestamp()))
-        } else {
-            batch.update(limitRef, mapOf("count" to (used + 1).toLong()))
-        }
-
-        val docRef = db.collection(OVERRIDES).document()
-        batch.set(
-            docRef,
-            mapOf(
-                "tmdbId" to tmdbId,
-                "mediaType" to mediaType,
-                "title" to title,
-                "posterPath" to posterPath,
-                "mb" to mb,
-                "mbs" to mbs,
-                "mbo" to mbo,
-                "description" to trimmed,
-                "authorUid" to current,
-                "authorName" to (user?.displayName?.takeIf { it.isNotBlank() } ?: "مستخدم"),
-                "createdAt" to FieldValue.serverTimestamp(),
-                "updatedAt" to FieldValue.serverTimestamp(),
-                "applyCount" to 0L
-            )
-        )
-        batch.commit().await()
-    }
-
-    suspend fun updateOverrideDescription(id: String, description: String) {
-        val trimmed = description.trim()
-        require(trimmed.length <= MAX_DESCRIPTION) { "الوصف أطول من $MAX_DESCRIPTION حرف" }
-        db.collection(OVERRIDES).document(id).update(
-            mapOf("description" to trimmed, "updatedAt" to FieldValue.serverTimestamp())
-        ).await()
-    }
-
-    suspend fun deleteOverride(id: String) {
-        db.collection(OVERRIDES).document(id).delete().await()
-    }
-
-    /** Counts one use of a published match. Rules allow a move of exactly one. */
-    suspend fun incrementApplyCount(id: String) {
-        val doc = db.collection(OVERRIDES).document(id).get().await()
-        val current = (doc.getLong("applyCount") ?: 0L)
-        db.collection(OVERRIDES).document(id).update("applyCount", current + 1L).await()
-    }
-
-    /** How many publishes the signed-in account has left today. */
-    suspend fun remainingPublishesToday(): Int {
-        val current = uid ?: return 0
-        val doc = db.collection(USERS).document(current).collection(LIMITS).document(PUBLISH_LIMIT_DOC).get().await()
-        val windowStart = doc.getTimestamp("windowStart")?.toDate()?.time ?: 0L
-        val used = (doc.getLong("count") ?: 0L).toInt()
-        val freshWindow = !doc.exists() || (System.currentTimeMillis() - windowStart) >= DAY_MILLIS
-        return if (freshWindow) DAILY_PUBLISH_LIMIT else (DAILY_PUBLISH_LIMIT - used).coerceAtLeast(0)
-    }
 }

@@ -54,7 +54,6 @@ fun SettingsScreen(
     onNavigateToSavedImages: () -> Unit = {},
     onNavigateToEditName: () -> Unit = {},
     onNavigateToTopLiked: () -> Unit = {},
-    onNavigateToOverrideRecommendations: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val isArabicPosters by viewModel.isArabicPosters.collectAsState()
@@ -166,13 +165,6 @@ fun SettingsScreen(
                 title = "أكثر ٣٠ عرض",
                 subtitle = "اللي عليهم أكبر عدد لايكات من كل الحسابات",
                 onClick = onNavigateToTopLiked
-            )
-            SettingsDivider()
-            SettingsRow(
-                icon = Icons.Outlined.Link,
-                title = "توصيات الربط",
-                subtitle = "روابط MovieBox ظبّطها مستخدمين تانيين",
-                onClick = onNavigateToOverrideRecommendations
             )
         }
 
