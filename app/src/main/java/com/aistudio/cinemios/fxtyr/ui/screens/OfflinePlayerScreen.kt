@@ -1843,11 +1843,13 @@ fun OfflinePlayerScreen(
                             Text(formatTimeRange(currentPosition), color = Color.White, style = MaterialTheme.typography.labelMedium)
                             Text(formatTimeRange(totalDuration), color = Color.White, style = MaterialTheme.typography.labelMedium)
                         }
-                        // Custom thin seekbar
+                        // Custom thin seekbar. The touch area is the full 48dp a
+                        // finger needs; the 3dp track is drawn on the box centre,
+                        // so it stays exactly where it was.
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(32.dp)
+                                .height(48.dp)
                                 .pointerInput(Unit) {
                                     detectTapGestures { offset ->
                                         if (totalDuration > 0) {
