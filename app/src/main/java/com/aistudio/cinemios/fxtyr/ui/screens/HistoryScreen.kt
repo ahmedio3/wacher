@@ -1,5 +1,15 @@
 package com.aistudio.cinemios.fxtyr.ui.screens
 
+import com.aistudio.cinemios.fxtyr.ui.components.IosIcons
+
+import androidx.compose.material3.Icon
+
+import androidx.compose.foundation.shape.CircleShape
+
+import androidx.compose.foundation.layout.statusBarsPadding
+
+import androidx.compose.foundation.layout.PaddingValues
+
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -36,7 +46,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.aistudio.cinemios.fxtyr.data.local.ContinueWatchingItem
-import com.aistudio.cinemios.fxtyr.ui.screens.settings.SettingsPageScaffold
 import com.aistudio.cinemios.fxtyr.ui.viewmodel.LikedShow
 import com.aistudio.cinemios.fxtyr.ui.viewmodel.MovieViewModel
 
@@ -55,23 +64,26 @@ fun HistoryScreen(
     val watching by viewModel.continueWatching.collectAsState()
     val liked by viewModel.likedShows.collectAsState()
 
-    SettingsPageScaffold(
-        title = "السجل",
-        subtitle = "ما شاهدته وما أعجبك",
-        onBack = onBack
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
     ) {
-        SegmentedCapsule(
-            options = listOf("متابعة المشاهدة", "أعجبني"),
-            selected = tab,
-            onSelect = { tab = it }
-        )
-        Spacer(modifier = Modifier.height(14.dp))
-
+        // Content scrolls edge to edge under the floating controls.
         if (tab == 0) {
             if (watching.isEmpty()) {
-                EmptyLine("لم تبدأ مشاهدة أي عمل بعد.")
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 20.dp),
+                    contentAlignment = Alignment.Center
+                ) { EmptyLine("لم تبدأ مشاهدة أي عمل بعد.") }
             } else {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 118.dp, bottom = 32.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     items(watching, key = { it.id }) { item ->
                         ContinueWatchingRow(item = item, onClick = { onResume(item) })
                     }
@@ -79,14 +91,56 @@ fun HistoryScreen(
             }
         } else {
             if (liked.isEmpty()) {
-                EmptyLine("لم تُعجب بأي عمل بعد. اللايك يظهر هنا.")
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 20.dp),
+                    contentAlignment = Alignment.Center
+                ) { EmptyLine("لم تُعجب بأي عمل بعد. اللايك يظهر هنا.") }
             } else {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 118.dp, bottom = 32.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     items(liked, key = { it.mediaKey }) { show ->
                         LikedShowRow(show = show, onClick = { onOpenLiked(show) })
                     }
                 }
             }
+        }
+
+        // Floating controls: a round back button and the capsule, nothing solid
+        // behind them, the same language as the rest of the player and home.
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f))
+                    .clickable(onClick = onBack),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = IosIcons.ChevronRight,
+                    contentDescription = "رجوع",
+                    tint = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            SegmentedCapsule(
+                options = listOf("متابعة المشاهدة", "أعجبني"),
+                selected = tab,
+                onSelect = { tab = it },
+                modifier = Modifier.weight(1f)
+            )
         }
     }
 }
@@ -156,10 +210,11 @@ private fun LikedShowRow(show: LikedShow, onClick: () -> Unit) {
 private fun SegmentedCapsule(
     options: List<String>,
     selected: Int,
-    onSelect: (Int) -> Unit
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))

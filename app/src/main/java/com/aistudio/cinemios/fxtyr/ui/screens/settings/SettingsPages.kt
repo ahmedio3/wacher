@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -26,6 +28,7 @@ import com.aistudio.cinemios.fxtyr.ui.screens.LogoutConfirmDialog
 import com.aistudio.cinemios.fxtyr.ui.screens.SectionLabel
 import com.aistudio.cinemios.fxtyr.ui.screens.SettingsDivider
 import com.aistudio.cinemios.fxtyr.ui.screens.SettingsGroup
+import com.aistudio.cinemios.fxtyr.ui.screens.LanguageSheet
 import com.aistudio.cinemios.fxtyr.ui.screens.SettingsRow
 import com.aistudio.cinemios.fxtyr.ui.screens.SignOutRow
 import com.aistudio.cinemios.fxtyr.ui.viewmodel.MovieViewModel

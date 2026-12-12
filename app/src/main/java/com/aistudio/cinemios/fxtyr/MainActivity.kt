@@ -65,6 +65,11 @@ import com.aistudio.cinemios.fxtyr.ui.navigation.slideIn
 import com.aistudio.cinemios.fxtyr.ui.navigation.slideOut
 import androidx.activity.compose.BackHandler
 import com.aistudio.cinemios.fxtyr.ui.screens.*
+import com.aistudio.cinemios.fxtyr.ui.screens.settings.AppearanceSettingsPage
+import com.aistudio.cinemios.fxtyr.ui.screens.settings.ExploreSettingsPage
+import com.aistudio.cinemios.fxtyr.ui.screens.settings.GeneralSettingsPage
+import com.aistudio.cinemios.fxtyr.ui.screens.settings.HomeSettingsPage
+import com.aistudio.cinemios.fxtyr.ui.screens.settings.LibrarySettingsPage
 import com.aistudio.cinemios.fxtyr.ui.components.IosIcons
 import com.aistudio.cinemios.fxtyr.ui.components.downloads.DownloadItemRow
 import com.aistudio.cinemios.fxtyr.ui.components.downloads.SeriesDetailPage
@@ -524,7 +529,8 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                     onNavigateToExploreSettings = { navController.navigate("settings-explore") },
                     onNavigateToHomeSettings = { navController.navigate("settings-home") },
                     onNavigateToAppearance = { navController.navigate("settings-appearance") },
-                    onNavigateToGeneral = { navController.navigate("settings-general") }
+                    onNavigateToGeneral = { navController.navigate("settings-general") },
+                    onNavigateToHistory = { navController.navigate("history") }
                 )
             }
 
@@ -567,6 +573,32 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                     signedIn = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser != null,
                     onBack = { navController.popBackStack() },
                     onSignedOut = { navController.popBackStack() }
+                )
+            }
+
+            composable("history") {
+                HistoryScreen(
+                    viewModel = movieViewModel,
+                    onBack = { navController.popBackStack() },
+                    onResume = { item ->
+                        val playbackTitle = if (item.mediaType == "tv") {
+                            "${item.title} - الموسم ${item.season} الحلقة ${item.episode}"
+                        } else item.title
+                        val localPath = item.localFilePath.takeIf {
+                            it.isNotBlank() && (it.startsWith("content://") || java.io.File(it).exists())
+                        }.orEmpty()
+                        val encodedId = Uri.encode(item.id)
+                        val encodedTitle = Uri.encode(playbackTitle)
+                        if (localPath.isNotEmpty()) {
+                            navController.navigate("offline_player/$encodedId/$encodedTitle?localFilePath=${Uri.encode(localPath)}")
+                        } else {
+                            navController.navigate("player/$encodedId/$encodedTitle?localFilePath=")
+                        }
+                    },
+                    onOpenLiked = { show ->
+                        val id = show.tmdbId.toIntOrNull()
+                        if (id != null) navController.navigate("detail/$id/${show.mediaType}")
+                    }
                 )
             }
 
