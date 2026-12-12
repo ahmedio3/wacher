@@ -85,7 +85,7 @@ fun SeasonEpisodeSheet(
                     modifier = Modifier.padding(bottom = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(availableSeasons) { sNum ->
+                    items(availableSeasons, key = { it }) { sNum ->
                         val isSelected = sNum == seasonNumber
                         FilterChip(
                             selected = isSelected,
@@ -145,7 +145,7 @@ fun SeasonEpisodeSheet(
                     modifier = Modifier.heightIn(max = 400.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    items(episodes) { episode ->
+                    items(episodes, key = { it.episodeNumber }) { episode ->
                         val epNum = episode.episodeNumber
                         val isWatched = episodeStatuses.any { it.episode == epNum && it.watched }
 

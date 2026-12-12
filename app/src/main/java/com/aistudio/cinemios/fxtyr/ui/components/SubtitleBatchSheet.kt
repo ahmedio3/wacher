@@ -96,7 +96,7 @@ fun SubtitleBatchSheet(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    items(batchGroup.items.withIndex().toList()) { (index, item) ->
+                    items(batchGroup.items.withIndex().toList(), key = { it.index }) { (index, item) ->
                         SubtitleDownloadEpisodeRow(
                             item = item,
                             onExport = { onExportOne(index) },

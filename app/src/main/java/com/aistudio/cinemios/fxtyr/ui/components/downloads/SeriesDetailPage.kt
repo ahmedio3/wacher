@@ -194,7 +194,7 @@ fun SeriesDetailPage(
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            items(seasons) { s ->
+            items(seasons, key = { it.seasonNumber }) { s ->
                 val isSelected = selectedSeasonNumber == s.seasonNumber
                 val downloadedCount = downloadedEpisodes.count { it.season == s.seasonNumber }
 

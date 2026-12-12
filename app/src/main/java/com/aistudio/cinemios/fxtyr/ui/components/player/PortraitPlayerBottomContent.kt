@@ -419,7 +419,7 @@ fun PortraitPlayerBottomContent(
                             .padding(horizontal = 16.dp, vertical = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(availableSeasons) { seasonNum ->
+                        items(availableSeasons, key = { it }) { seasonNum ->
                             val isSelected = seasonNum == selectedSeason
                             Surface(
                                 shape = CircleShape,

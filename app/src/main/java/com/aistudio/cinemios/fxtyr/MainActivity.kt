@@ -262,7 +262,7 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                     } else {
                         val sortedDls = remember(activeDownloads) { activeDownloads.sortedByDescending { it.addedAt } }
                         LazyColumn(modifier = Modifier.fillMaxWidth()) {
-                            items(sortedDls) { item ->
+                            items(sortedDls, key = { it.id }) { item ->
                                 DownloadItemRow(
                                     item = item,
                                     viewModel = movieViewModel,

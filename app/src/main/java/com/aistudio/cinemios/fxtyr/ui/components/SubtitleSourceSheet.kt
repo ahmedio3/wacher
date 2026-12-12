@@ -437,7 +437,7 @@ fun SubtitleSourceSheet(
                                         modifier = Modifier.fillMaxSize(),
                                         verticalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        items(subs) { sub ->
+                                        items(subs, key = { it.url }) { sub ->
                                             SourceSubtitleCard(
                                                 item = sub,
                                                 isDownloading = currentlyDownloadingUrl == sub.url,
@@ -566,7 +566,7 @@ fun SubtitleSourceSheet(
                                         modifier = Modifier.fillMaxSize(),
                                         verticalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        items(subs) { sub ->
+                                        items(subs, key = { it.url }) { sub ->
                                             SourceSubtitleCard(
                                                 item = sub,
                                                 isDownloading = currentlyDownloadingSourceUrl == sub.url,
@@ -695,7 +695,7 @@ fun SubtitleSourceSheet(
                                         modifier = Modifier.fillMaxSize(),
                                         verticalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        items(subs) { sub ->
+                                        items(subs, key = { it.url }) { sub ->
                                             val downloadKey = sub.url
                                             SourceSubtitleCard(
                                                 item = sub,
@@ -825,7 +825,7 @@ fun SubtitleSourceSheet(
                                         modifier = Modifier.fillMaxSize(),
                                         verticalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        items(subs) { sub ->
+                                        items(subs, key = { it.url }) { sub ->
                                             val downloadKey = sub.url
                                             SourceSubtitleCard(
                                                 item = sub,
@@ -955,7 +955,7 @@ fun SubtitleSourceSheet(
                                         modifier = Modifier.fillMaxSize(),
                                         verticalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        items(subs) { sub ->
+                                        items(subs, key = { it.url }) { sub ->
                                             val downloadKey = sub.url
                                             SourceSubtitleCard(
                                                 item = sub,
@@ -1085,7 +1085,7 @@ fun SubtitleSourceSheet(
                                         modifier = Modifier.fillMaxSize(),
                                         verticalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        items(subs) { sub ->
+                                        items(subs, key = { it.url }) { sub ->
                                             val downloadKey = sub.url
                                             SourceSubtitleCard(
                                                 item = sub,
@@ -1199,7 +1199,7 @@ fun SubtitleSourceSheet(
                                         modifier = Modifier.fillMaxSize(),
                                         verticalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        items(subs) { sub ->
+                                        items(subs, key = { it.url }) { sub ->
                                             val downloadKey = sub.fileId ?: sub.url
                                             SourceSubtitleCard(
                                                 item = sub,

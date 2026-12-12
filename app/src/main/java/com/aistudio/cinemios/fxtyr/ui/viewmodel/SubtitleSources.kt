@@ -28,6 +28,49 @@ import com.aistudio.cinemios.fxtyr.ui.viewmodel.SubtitleHelper.VideoFingerprint
 import com.aistudio.cinemios.fxtyr.ui.viewmodel.SubtitleHelper.TvMediaInfo
 
 object SubtitleSources {
+    /** A plain GET answer: status, body and the Retry-After header, if any. */
+    internal class TextResponse(val code: Int, val body: String, val retryAfter: String?)
+
+    /**
+     * Every provider GET goes through here: same user agent, same timeouts,
+     * same redirect and error handling, same disconnect. Providers keep only
+     * their parsing.
+     */
+    internal fun httpGetText(
+        url: String,
+        accept: String = "application/json",
+        headers: Map<String, String> = emptyMap(),
+        timeoutMs: Int = 20000
+    ): TextResponse? {
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = URL(url).openConnection() as HttpURLConnection
+            conn.requestMethod = "GET"
+            conn.connectTimeout = 15000
+            conn.readTimeout = timeoutMs
+            conn.instanceFollowRedirects = true
+            conn.setRequestProperty("User-Agent", SubtitleHelper.USER_AGENT)
+            conn.setRequestProperty("Accept", accept)
+            headers.forEach { (name, value) -> conn.setRequestProperty(name, value) }
+            conn.connect()
+
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val body = try {
+                stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            } catch (_: Exception) {
+                ""
+            }
+            TextResponse(code, body, conn.getHeaderField("Retry-After"))
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        } finally {
+            try { conn?.disconnect() } catch (_: Exception) { }
+        }
+    }
+
     suspend fun fetchSubtitles(tmdbId: String, isTv: Boolean, season: Int = 0, episode: Int = 0, searchTitle: String? = null): List<SubtitleItem> = withContext(Dispatchers.IO) {
         val list = mutableListOf<SubtitleItem>()
 
@@ -243,20 +286,18 @@ object SubtitleSources {
                 if (query.episode > 0) url.append("&episode_number=").append(query.episode)
             }
 
-            conn = URL(url.toString()).openConnection() as HttpURLConnection
-            conn.requestMethod = "GET"
-            conn.connectTimeout = 15000
-            conn.readTimeout = 20000
-            conn.setRequestProperty("User-Agent", SubtitleHelper.USER_AGENT)
-            conn.setRequestProperty("Accept", "application/json")
-            conn.connect()
+            val response = httpGetText(url.toString())
+                ?: run {
+                    onError(SubtitleError.Network("تعذّر الاتصال بمزوّد الترجمة"))
+                    return@withContext emptyList()
+                }
 
-            if (conn.responseCode != 200) {
-                onError(SubtitleDownloader.mapHttpError(conn.responseCode, conn.getHeaderField("Retry-After")))
+            if (response.code != 200) {
+                onError(SubtitleDownloader.mapHttpError(response.code, response.retryAfter))
                 return@withContext emptyList()
             }
 
-            val json = JSONObject(conn.inputStream.bufferedReader().readText())
+            val json = JSONObject(response.body)
             if (!json.optBoolean("status")) {
                 val statusCode = json.optInt("statusCode", 0)
                 onError(
@@ -426,34 +467,31 @@ object SubtitleSources {
         }
 
         fun requestItems(url: String, reportFailure: Boolean): List<SubtitleItem>? {
-            var conn: HttpURLConnection? = null
-            return try {
-                conn = URL(url).openConnection() as HttpURLConnection
-                conn.setRequestProperty("Api-Key", BuildConfig.OPENSUBTITLES_API_KEY)
-                conn.setRequestProperty("User-Agent", SubtitleHelper.USER_AGENT)
-                conn.setRequestProperty("Accept", "application/json")
-                conn.connectTimeout = 15000
-                conn.readTimeout = 20000
-                conn.connect()
-
-                if (conn.responseCode != 200) {
-                    if (reportFailure) {
-                        SubtitleDownloader.reportError(onError, SubtitleDownloader.mapHttpError(conn.responseCode, conn.getHeaderField("Retry-After")))
-                    }
-                    null
-                } else {
-                    parseItems(JSONObject(conn.inputStream.bufferedReader().readText()))
+            val response = httpGetText(
+                url = url,
+                headers = mapOf("Api-Key" to BuildConfig.OPENSUBTITLES_API_KEY)
+            )
+            if (response == null) {
+                if (reportFailure) {
+                    SubtitleDownloader.reportError(onError, SubtitleError.Network("خطأ غير متوقع"))
                 }
+                return null
+            }
+            if (response.code != 200) {
+                if (reportFailure) {
+                    SubtitleDownloader.reportError(onError, SubtitleDownloader.mapHttpError(response.code, response.retryAfter))
+                }
+                return null
+            }
+            return try {
+                parseItems(JSONObject(response.body))
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 if (reportFailure) {
-                    e.printStackTrace()
                     SubtitleDownloader.reportError(onError, SubtitleError.Network(e.message ?: "خطأ غير متوقع"))
                 }
                 null
-            } finally {
-                try { conn?.disconnect() } catch (_: Exception) { }
             }
         }
 
@@ -515,26 +553,22 @@ object SubtitleSources {
         var failure: SubtitleError? = null
 
         fun requestPage(url: String, stamp: Long): List<SubtitleItem>? {
-            var conn: HttpURLConnection? = null
+            val response = httpGetText("$url?limit=100")
+            if (response == null) {
+                failure = SubtitleError.ServerRefused
+                return null
+            }
             return try {
-                conn = URL("$url?limit=100").openConnection() as HttpURLConnection
-                conn.requestMethod = "GET"
-                conn.connectTimeout = 15000
-                conn.readTimeout = 20000
-                conn.setRequestProperty("User-Agent", SubtitleHelper.USER_AGENT)
-                conn.setRequestProperty("Accept", "application/json")
-                conn.connect()
-
-                val code = conn.responseCode
+                val code = response.code
                 if (code == 404) {
                     // Not filed in TSDB under this type; the next candidate decides.
                     tsdbCache[url] = TsdbEntry(stamp, emptyList())
                     null
                 } else if (code != 200) {
-                    failure = SubtitleDownloader.mapHttpError(code, conn.getHeaderField("Retry-After"))
+                    failure = SubtitleDownloader.mapHttpError(code, response.retryAfter)
                     null
                 } else {
-                    val json = JSONObject(conn.inputStream.bufferedReader().readText())
+                    val json = JSONObject(response.body)
                     val items = json.optJSONObject("subtitles")?.optJSONArray("items")
                     val parsed = mutableListOf<SubtitleItem>()
                     if (items != null) {
@@ -564,8 +598,6 @@ object SubtitleSources {
             } catch (e: Exception) {
                 failure = SubtitleError.ServerRefused
                 null
-            } finally {
-                conn?.disconnect()
             }
         }
 
@@ -633,18 +665,14 @@ object SubtitleSources {
             return@withContext SubtitleMatching.rankSubtitleItems(cached.items, videoFileName, videoFps)
         }
 
-        var conn: HttpURLConnection? = null
         try {
-            conn = URL(url).openConnection() as HttpURLConnection
-            conn.requestMethod = "GET"
-            conn.connectTimeout = 15000
-            conn.readTimeout = 25000
-            conn.instanceFollowRedirects = true
-            conn.setRequestProperty("User-Agent", SubtitleHelper.USER_AGENT)
-            conn.setRequestProperty("Accept", "text/html")
-            conn.connect()
+            val response = httpGetText(url, accept = "text/html", timeoutMs = 25000)
+                ?: run {
+                    SubtitleDownloader.reportError(onError, SubtitleError.ServerRefused)
+                    return@withContext emptyList()
+                }
 
-            val code = conn.responseCode
+            val code = response.code
             if (code == 404 || code == 410) {
                 SubtitleDownloader.reportError(onError, SubtitleError.NoResults)
                 return@withContext emptyList()
@@ -652,12 +680,12 @@ object SubtitleSources {
             if (code != 200) {
                 SubtitleDownloader.reportError(
                     onError,
-                    SubtitleDownloader.mapHttpError(code, conn.getHeaderField("Retry-After"))
+                    SubtitleDownloader.mapHttpError(code, response.retryAfter)
                 )
                 return@withContext emptyList()
             }
 
-            val html = conn.inputStream.bufferedReader().readText()
+            val html = response.body
             val hrefRegex = Regex("""href='(/subtitles/[^']+/arabic/(\d+))'""")
             val nameRegex = Regex("""<ul class='scrolllist'>\s*<li>(.*?)</li>""", RegexOption.DOT_MATCHES_ALL)
             val parsed = mutableListOf<SubtitleItem>()
@@ -709,8 +737,6 @@ object SubtitleSources {
         } catch (e: Exception) {
             SubtitleDownloader.reportError(onError, SubtitleError.ServerRefused)
             emptyList()
-        } finally {
-            conn?.disconnect()
         }
     }
 
@@ -747,18 +773,14 @@ object SubtitleSources {
             return@withContext SubtitleMatching.rankSubtitleItems(cached.items, videoFileName, videoFps)
         }
 
-        var conn: HttpURLConnection? = null
         try {
-            conn = URL(url).openConnection() as HttpURLConnection
-            conn.requestMethod = "GET"
-            conn.connectTimeout = 15000
-            conn.readTimeout = 25000
-            conn.instanceFollowRedirects = true
-            conn.setRequestProperty("User-Agent", SubtitleHelper.USER_AGENT)
-            conn.setRequestProperty("Accept", "text/html")
-            conn.connect()
+            val response = httpGetText(url, accept = "text/html", timeoutMs = 25000)
+                ?: run {
+                    SubtitleDownloader.reportError(onError, SubtitleError.ServerRefused)
+                    return@withContext emptyList()
+                }
 
-            val code = conn.responseCode
+            val code = response.code
             if (code == 404 || code == 410) {
                 SubtitleDownloader.reportError(onError, SubtitleError.NoResults)
                 return@withContext emptyList()
@@ -766,12 +788,12 @@ object SubtitleSources {
             if (code != 200) {
                 SubtitleDownloader.reportError(
                     onError,
-                    SubtitleDownloader.mapHttpError(code, conn.getHeaderField("Retry-After"))
+                    SubtitleDownloader.mapHttpError(code, response.retryAfter)
                 )
                 return@withContext emptyList()
             }
 
-            val html = conn.inputStream.bufferedReader().readText()
+            val html = response.body
             val zipRegex = Regex("""https://miraianime\.net/wp-content/uploads/[^"'\s]+\.zip""")
             val links = zipRegex.findAll(html).map { it.value }.distinct().toList()
             val parsed = mutableListOf<SubtitleItem>()
@@ -822,8 +844,6 @@ object SubtitleSources {
         } catch (e: Exception) {
             SubtitleDownloader.reportError(onError, SubtitleError.ServerRefused)
             emptyList()
-        } finally {
-            conn?.disconnect()
         }
     }
 

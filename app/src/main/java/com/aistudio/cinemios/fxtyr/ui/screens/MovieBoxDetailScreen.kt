@@ -660,7 +660,7 @@ fun MovieBoxDetailScreen(
                                         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                                         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End)
                                     ) {
-                                        items(availableSeasons) { s ->
+                                        items(availableSeasons, key = { it }) { s ->
                                             val sel = s == selectedSeason
                                             Box(
                                                 modifier = Modifier

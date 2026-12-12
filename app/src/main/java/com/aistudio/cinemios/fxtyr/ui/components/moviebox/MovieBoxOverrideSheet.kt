@@ -233,7 +233,7 @@ fun MovieBoxOverrideSheet(
                                 modifier = Modifier.fillMaxSize(),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                items(results) { item ->
+                                items(results, key = { it.subjectId }) { item ->
                                     OverrideResultRow(
                                         item = item,
                                         isCurrent = item.subjectId == starredId,

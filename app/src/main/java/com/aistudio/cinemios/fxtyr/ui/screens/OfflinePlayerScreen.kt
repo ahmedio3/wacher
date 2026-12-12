@@ -1661,7 +1661,7 @@ fun OfflinePlayerScreen(
                                                 modifier = Modifier,
                                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                                             ) {
-                                                items(activeDls) { dl ->
+                                                items(activeDls, key = { it.id }) { dl ->
                                                     DownloadItemRow(item = dl, viewModel = viewModel, onPlayClick = {})
                                                 }
                                             }
@@ -2677,7 +2677,7 @@ fun OfflinePlayerScreen(
                                                     modifier = Modifier.fillMaxSize(),
                                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                                 ) {
-                                                    items(entries) { entry ->
+                                                    items(entries, key = { it.uri.toString() }) { entry ->
                                                         val isDir = entry.isDirectory()
                                                         val fileName = entry.name ?: "(بدون اسم)"
                                                         Row(
@@ -2835,7 +2835,7 @@ fun OfflinePlayerScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    items(availableSeasons) { sNo ->
+                                    items(availableSeasons, key = { it }) { sNo ->
                                         val selected = sNo == selectedSeason
                                         FilterChip(
                                             selected = selected,

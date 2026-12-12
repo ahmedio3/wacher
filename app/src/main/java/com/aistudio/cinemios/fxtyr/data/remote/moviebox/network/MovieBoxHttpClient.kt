@@ -1,5 +1,6 @@
 package com.aistudio.cinemios.fxtyr.data.remote.moviebox.network
 
+import com.aistudio.cinemios.fxtyr.data.remote.HttpClients
 import com.aistudio.cinemios.fxtyr.data.remote.moviebox.crypto.MovieBoxSigner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -17,9 +18,8 @@ import java.util.concurrent.TimeUnit
 
 class MovieBoxHttpClient {
 
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(30, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
+    // Same connection pool as the rest of the app; only the proxy rule is local.
+    private val client = HttpClients.base.newBuilder()
         .proxy(java.net.Proxy.NO_PROXY) // ✅ يمنع أي سلوك Proxy افتراضي
         .build()
 

@@ -4,7 +4,7 @@ import com.aistudio.cinemios.fxtyr.data.remote.moviebox.models.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import okhttp3.OkHttpClient
+import com.aistudio.cinemios.fxtyr.data.remote.HttpClients
 import okhttp3.Request
 import org.json.JSONObject
 
@@ -32,10 +32,7 @@ interface MovieBoxApi {
 
 class MovieBoxApiImpl : MovieBoxApi {
 
-    private val httpClient = OkHttpClient.Builder()
-        .connectTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
-        .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
-        .build()
+    private val httpClient = HttpClients.base
 
     private val baseUrl = "https://moviebox-fastapi.vercel.app"
 

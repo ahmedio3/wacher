@@ -170,7 +170,7 @@ fun FloatingSearchOverlay(
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(searchSuggestions) { suggestion ->
+                    items(searchSuggestions, key = { it }) { suggestion ->
                         Surface(
                             shape = CircleShape,
                             color = chipBg,
@@ -243,7 +243,7 @@ fun FloatingSearchOverlay(
                                     contentPadding = PaddingValues(horizontal = 2.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    items(popular.everyoneSearch) { query ->
+                                    items(popular.everyoneSearch, key = { it }) { query ->
                                         Surface(
                                             shape = CircleShape,
                                             color = chipBg,

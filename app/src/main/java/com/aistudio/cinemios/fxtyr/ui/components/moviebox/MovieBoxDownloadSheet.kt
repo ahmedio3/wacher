@@ -347,7 +347,7 @@ fun MovieBoxDownloadSheet(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         contentPadding = PaddingValues(horizontal = 4.dp)
                                     ) {
-                                        items(availableSeasons) { s ->
+                                        items(availableSeasons, key = { it }) { s ->
                                             val isSelected = s == selectedSeason
                                             Box(
                                                 modifier = Modifier

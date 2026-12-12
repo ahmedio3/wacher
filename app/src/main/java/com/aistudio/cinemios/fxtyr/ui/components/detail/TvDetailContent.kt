@@ -289,7 +289,7 @@ fun TvDetailContent(
                         .padding(vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End)
                 ) {
-                    items(validSeasons) { s ->
+                    items(validSeasons, key = { it }) { s ->
                         val selected = selectedSeasonNumber == s.seasonNumber
                         Box(
                             modifier = Modifier
