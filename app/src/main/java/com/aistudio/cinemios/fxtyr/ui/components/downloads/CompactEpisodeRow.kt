@@ -100,7 +100,6 @@ fun CompactEpisodeRow(
         }
     }
     val subtitleDownloads by viewModel.subtitleDownloads.collectAsState(initial = emptyList())
-    val compactScope = rememberCoroutineScope()
     var isDownloadingSubtitle by remember { mutableStateOf(false) }
     val hasSubtitle = remember(item.id, subtitleDownloads) {
         subtitleDownloads.any { sub ->
@@ -382,109 +381,35 @@ fun CompactEpisodeRow(
             )
         }
 
-        // DropdownMenu anchored to this row when it is the long-press target
-        DropdownMenu(
+        DownloadRowMenu(
             expanded = isContextMenuTarget,
-            onDismissRequest = onDismissContextMenu,
-            containerColor = MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(16.dp),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-            shadowElevation = 8.dp,
-            tonalElevation = 0.dp
-        ) {
-            if (!isCompleted) {
+            onDismiss = onDismissContextMenu,
+            item = item,
+            viewModel = viewModel,
+            context = context,
+            isCompleted = isCompleted,
+            isPaused = isPaused,
+            isDownloadingSubtitle = isDownloadingSubtitle,
+            partialFilePath = File(context.filesDir, "downloads/${item.id}.mp4").absolutePath,
+            onPlayClick = onPlayClick,
+            onSubtitleStateChange = { isDownloadingSubtitle = it },
+            onSubtitleFetched = onSubtitleFetched,
+            extraItems = {
+                HorizontalDivider()
                 DropdownMenuItem(
-                    text = { Text("مشاهدة ما تم تحميله") },
-                    onClick = {
-                        onDismissContextMenu()
-                        val partialPath = File(context.filesDir, "downloads/${item.id}.mp4").absolutePath
-                        if (File(partialPath).exists()) {
-                            onPlayClick(partialPath)
-                        } else {
-                            android.widget.Toast.makeText(context, "الملف غير جاهز بعد", android.widget.Toast.LENGTH_SHORT).show()
-                        }
-                    },
-                    leadingIcon = { Icon(IosIcons.Play, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                )
-                DropdownMenuItem(
-                    text = { Text(if (isPaused) "استئناف التحميل" else "إيقاف التحميل") },
-                    onClick = {
-                        onDismissContextMenu()
-                        if (isPaused) viewModel.resumeDownload(item.id)
-                        else viewModel.pauseDownload(item.id)
-                    },
-                    leadingIcon = { Icon(if (isPaused) IosIcons.Download else Icons.Default.Pause, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                )
-            }
-            if (isCompleted) {
-                DropdownMenuItem(
-                    text = { Text("حفظ الفيديو في المعرض") },
-                    onClick = {
-                        onDismissContextMenu()
-                        try {
-                            if (item.localFilePath.endsWith(".mpd")) {
-                                android.widget.Toast.makeText(context, "هذا المحتوى بتنسيق DASH مخصص للمشاهدة بدون إنترنت داخل التطبيق", android.widget.Toast.LENGTH_LONG).show()
-                            } else {
-                                val destDir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_MOVIES)
-                                if (!destDir.exists()) destDir.mkdirs()
-                                val safeTitle = item.title.replace("/", "_").replace("\\", "_")
-                                val destFile = File(destDir, "$safeTitle.mp4")
-                                File(item.localFilePath).copyTo(destFile, overwrite = true)
-                                android.widget.Toast.makeText(context, "تم حفظ الفيديو للمعرض", android.widget.Toast.LENGTH_LONG).show()
-                            }
-                        } catch (e: Exception) {
-                            android.widget.Toast.makeText(context, userMessageFor(e, "تعذر حفظ الملف"), android.widget.Toast.LENGTH_LONG).show()
-                        }
-                    },
-                    leadingIcon = { Icon(IosIcons.Share, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                )
-            }
-            DropdownMenuItem(
-                text = { Text("تحميل الترجمة") },
-                onClick = {
-                    onDismissContextMenu()
-                    isDownloadingSubtitle = true
-                    onSubtitleFetched()
-                    context.getSharedPreferences("watchera_prefs", android.content.Context.MODE_PRIVATE)
-                        .edit().putBoolean("has_fetched_subtitle_once", true).apply()
-                    compactScope.launch {
-                        val tmdbId = if (item.mediaType == "tv") item.mediaId.substringBefore("-s") else item.mediaId
-                        val file = SubtitleSources.fetchAndSaveMovieBoxSubtitle(
-                            context, tmdbId, item.mediaType == "tv", item.season, item.episode, item.title, item.id
+                    text = { Text("تحديد متعدد", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary) },
+                    onClick = { onEnterMultiSelect() },
+                    leadingIcon = {
+                        Icon(
+                            IosIcons.CheckmarkCircle,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
                         )
-                        isDownloadingSubtitle = false
-                        android.widget.Toast.makeText(
-                            context,
-                            if (file != null) "✓ تم تحميل الترجمة العربية" else "لم يتم العثور على ترجمة عربية",
-                            android.widget.Toast.LENGTH_SHORT
-                        ).show()
                     }
-                },
-                leadingIcon = {
-                    if (isDownloadingSubtitle) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                    } else {
-                        Icon(IosIcons.ClosedCaptions, contentDescription = null, modifier = Modifier.size(18.dp))
-                    }
-                }
-            )
-            DropdownMenuItem(
-                text = { Text("حذف الملف", color = PaletteMutedRed) },
-                onClick = {
-                    onDismissContextMenu()
-                    viewModel.deleteDownload(item.id)
-                },
-                leadingIcon = { Icon(AppIcons.Trash, contentDescription = null, tint = PaletteMutedRed, modifier = Modifier.size(18.dp)) }
-            )
-            HorizontalDivider()
-            DropdownMenuItem(
-                text = { Text("تحديد متعدد", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary) },
-                onClick = {
-                    onEnterMultiSelect()
-                },
-                leadingIcon = { Icon(IosIcons.CheckmarkCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp)) }
-            )
-        }
+                )
+            }
+        )
     }
 
 }
