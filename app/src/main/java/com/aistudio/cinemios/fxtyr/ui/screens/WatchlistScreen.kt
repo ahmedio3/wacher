@@ -32,14 +32,25 @@ fun WatchlistScreen(
 ) {
     val items by viewModel.watchlist.collectAsState()
 
-    Box(modifier = modifier.fillMaxSize()) {
-        // Content runs edge to edge under the floating controls.
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(top = com.aistudio.cinemios.fxtyr.ui.components.navigation.FloatingControlsHeight)
-                .background(MaterialTheme.colorScheme.background)
-        ) {
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("قائمة المشاهدة", fontWeight = FontWeight.Bold) },
+                navigationIcon = {
+                    if (onBackClick != null) {
+                        IconButton(onClick = onBackClick) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع")
+                        }
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    titleContentColor = MaterialTheme.colorScheme.onBackground
+                )
+            )
+        },
+        modifier = modifier.fillMaxSize()
+    ) { paddingValues ->
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -113,11 +124,5 @@ fun WatchlistScreen(
                 }
             }
         }
-
-        com.aistudio.cinemios.fxtyr.ui.components.navigation.FloatingScreenControls(
-            title = "قائمة المشاهدة",
-            onBack = { onBackClick?.invoke() },
-            modifier = Modifier.align(Alignment.TopStart)
-        )
     }
 }
