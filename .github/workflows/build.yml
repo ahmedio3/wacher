@@ -85,23 +85,6 @@ jobs:
           ls -l "dist/$asset"
           echo "asset=$asset" >> "$GITHUB_OUTPUT"
 
-      - name: Render the UI screenshots
-        if: always()
-        continue-on-error: true
-        env:
-          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
-          SUBDL_API_KEY: ${{ secrets.SUBDL_API_KEY }}
-          OPENSUBTITLES_API_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
-        run: gradle recordRoborazziDebug --tests '*AppMenuScreenshotsTest*'
-
-      - name: Upload the screenshots
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: screenshots
-          path: app/src/test/screenshots/
-          if-no-files-found: warn
-
       - name: Upload APK as Artifact
         if: success()
         uses: actions/upload-artifact@v4
