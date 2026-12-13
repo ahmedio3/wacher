@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -148,7 +149,7 @@ private fun AppMenuTrigger(expanded: Boolean, onClick: () -> Unit) {
         contentAlignment = Alignment.Center
     ) {
         Icon(
-            imageVector = if (expanded) IosIcons.ChevronRight else Icons.Default.MoreVert,
+            imageVector = Icons.Default.MoreVert,
             contentDescription = if (expanded) "إغلاق القائمة" else "المزيد",
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(22.dp)
@@ -185,6 +186,7 @@ private fun AppMenuRow(item: AppMenuItem, onDismiss: () -> Unit) {
             text = item.label,
             fontSize = 15.sp,
             color = contentColor,
+            textAlign = TextAlign.Start,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )

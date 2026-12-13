@@ -16,14 +16,17 @@ import androidx.compose.material.icons.outlined.SyncAlt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.aistudio.cinemios.fxtyr.ui.components.AppMenuCapsule
 import com.aistudio.cinemios.fxtyr.ui.components.AppMenuItem
@@ -84,6 +87,7 @@ class AppMenuScreenshotsTest {
   @Composable
   private fun DetailHeaderScene(tv: Boolean = false) {
     MyApplicationTheme(darkTheme = true) {
+      CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
       Box(
         modifier = Modifier
           .fillMaxSize()
@@ -140,6 +144,7 @@ class AppMenuScreenshotsTest {
             tint = MaterialTheme.colorScheme.onBackground,
             onClick = {}
           )
+        }
         }
       }
     }
