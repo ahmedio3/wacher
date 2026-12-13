@@ -435,7 +435,7 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                             "image_viewer?imageUrl=${Uri.encode(url)}&title=${Uri.encode(imgTitle)}&kind=$kind"
                         )
                     },
-                    onSeeAllContinueWatching = { navController.navigate("continue-watching") }
+                    onSeeAllContinueWatching = { navController.navigate("history") }
                 )
             }
 
@@ -555,8 +555,7 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
             composable("settings-home") {
                 HomeSettingsPage(
                     viewModel = movieViewModel,
-                    onBack = { navController.popBackStack() },
-                    onNavigateToContinueWatching = { navController.navigate("continue-watching") }
+                    onBack = { navController.popBackStack() }
                 )
             }
 
@@ -602,27 +601,6 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                 )
             }
 
-            composable("continue-watching") {
-                ContinueWatchingScreen(
-                    viewModel = movieViewModel,
-                    onBack = { navController.popBackStack() },
-                    onResume = { item ->
-                        val playbackTitle = if (item.mediaType == "tv") {
-                            "${item.title} - الموسم ${item.season} الحلقة ${item.episode}"
-                        } else item.title
-                        val localPath = item.localFilePath.takeIf {
-                            it.isNotBlank() && (it.startsWith("content://") || java.io.File(it).exists())
-                        }.orEmpty()
-                        val encodedId = Uri.encode(item.id)
-                        val encodedTitle = Uri.encode(playbackTitle)
-                        if (localPath.isNotEmpty()) {
-                            navController.navigate("offline_player/$encodedId/$encodedTitle?localFilePath=${Uri.encode(localPath)}")
-                        } else {
-                            navController.navigate("player/$encodedId/$encodedTitle?localFilePath=")
-                        }
-                    }
-                )
-            }
 
             composable("edit-name") {
                 EditNameScreen(

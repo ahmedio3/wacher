@@ -32,46 +32,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.aistudio.cinemios.fxtyr.data.local.ContinueWatchingItem
-import com.aistudio.cinemios.fxtyr.ui.screens.settings.SettingsPageScaffold
-import com.aistudio.cinemios.fxtyr.ui.viewmodel.MovieViewModel
 
 /**
- * "متابعة المشاهدة" as a full page: one item per horizontal row, newest first.
- * The same rows are reused by the history page.
+ * The row shared with the history page. The standalone "متابعة المشاهدة" page
+ * was removed: the history page's first tab is that list.
  */
-@Composable
-fun ContinueWatchingScreen(
-    viewModel: MovieViewModel,
-    onBack: () -> Unit,
-    onResume: (ContinueWatchingItem) -> Unit
-) {
-    val items by viewModel.continueWatching.collectAsState()
-
-    SettingsPageScaffold(
-        title = "متابعة المشاهدة",
-        subtitle = if (items.isEmpty()) "لا شيء بعد" else "${items.size} عمل بدأته",
-        onBack = onBack
-    ) {
-        if (items.isEmpty()) {
-            Text(
-                text = "لم تبدأ مشاهدة أي عمل بعد.",
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(top = 12.dp)
-            )
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(items, key = { it.id }) { item ->
-                    ContinueWatchingRow(item = item, onClick = { onResume(item) })
-                }
-            }
-        }
-    }
-}
-
 @Composable
 internal fun ContinueWatchingRow(
     item: ContinueWatchingItem,

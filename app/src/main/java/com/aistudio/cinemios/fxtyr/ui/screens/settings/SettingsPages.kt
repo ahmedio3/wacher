@@ -99,8 +99,7 @@ fun ExploreSettingsPage(
 @Composable
 fun HomeSettingsPage(
     viewModel: MovieViewModel,
-    onBack: () -> Unit,
-    onNavigateToContinueWatching: () -> Unit
+    onBack: () -> Unit
 ) {
     val showContinueWatching by viewModel.showContinueWatching.collectAsState()
     val showMyList by viewModel.showMyList.collectAsState()
@@ -110,19 +109,6 @@ fun HomeSettingsPage(
         subtitle = "اختر ما يظهر في صفحتك الأولى",
         onBack = onBack
     ) {
-        SectionLabel(text = "المحتوى")
-        Spacer(modifier = Modifier.height(8.dp))
-        SettingsGroup {
-            SettingsRow(
-                icon = IosIcons.Play,
-                title = "متابعة المشاهدة",
-                subtitle = "كل ما بدأته، مرتبًا رأسيًا",
-                onClick = onNavigateToContinueWatching
-            )
-        }
-
-        Spacer(modifier = Modifier.height(22.dp))
-
         SectionLabel(text = "الأقسام")
         Spacer(modifier = Modifier.height(8.dp))
         SettingsGroup {
