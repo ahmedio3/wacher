@@ -137,8 +137,8 @@ fun AppMenuCapsule(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(40.dp)
-                        verticalAlignment = Alignment.CenterVertically,
+                        .height(40.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Start
                 ) {
                     AppMenuTrigger(expanded = true, onClick = { expanded = false })
