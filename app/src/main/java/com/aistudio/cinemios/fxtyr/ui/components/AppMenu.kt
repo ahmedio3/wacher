@@ -92,21 +92,29 @@ fun AppMenuCapsule(
     )
     val screenWidth = LocalConfiguration.current.screenWidthDp.dp
     val maxMenuWidth = (screenWidth - 32.dp).coerceAtLeast(196.dp)
-    // A shadow that reads well on the dark surface looks heavy on the beige one.
+    // The beige surface sits far enough from the page colour on its own, so the
+    // light theme gets no ring and no drop shadow. Dark keeps a whisper of one.
     val onDarkSurface = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val capsuleElevation = if (onDarkSurface) 6.dp else 3.dp
-    val menuElevation = if (onDarkSurface) 8.dp else 4.dp
-    val cornerDp: Dp = 50.dp * (1f - progress) + 12.dp * progress
+    val capsuleElevation = if (onDarkSurface) 2.dp else 0.dp
+    val menuElevation = if (onDarkSurface) 2.dp else 0.dp
+    val cornerDp: Dp = 50.dp * (1f - progress) + 20.dp * progress
     val corner = RoundedCornerShape(cornerDp)
+    val pill = RoundedCornerShape(50.dp)
 
     Box(modifier = modifier) {
         if (!expanded) {
             Row(
                 modifier = Modifier
                     .height(44.dp)
-                    .clip(RoundedCornerShape(50.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .shadow(elevation = capsuleElevation, shape = RoundedCornerShape(50.dp)),
+                    .then(
+                        if (capsuleElevation > 0.dp) {
+                            Modifier.shadow(elevation = capsuleElevation, shape = pill)
+                        } else {
+                            Modifier
+                        }
+                    )
+                    .clip(pill)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
@@ -123,34 +131,43 @@ fun AppMenuCapsule(
                 AppMenuTrigger(expanded = false, onClick = { expanded = true })
             }
         } else {
-            // Sized by its longest row, between 196dp and the screen minus 32dp.
-            Column(
+            // Width follows the longest row (text, icon and its padding) plus
+            // 16dp of breathing room, between 180dp and the screen minus 32dp.
+            Box(
                 modifier = Modifier
+                    .widthIn(min = 180.dp, max = maxMenuWidth)
                     .width(IntrinsicSize.Max)
-                    .widthIn(min = 196.dp, max = maxMenuWidth)
                     .graphicsLayer {
                         scaleX = 0.85f + 0.15f * progress
                         scaleY = 0.85f + 0.15f * progress
                         alpha = progress
                         transformOrigin = TransformOrigin(pivotFractionX = 1f, pivotFractionY = 0f)
                     }
+                    .then(
+                        if (menuElevation > 0.dp) {
+                            Modifier.shadow(elevation = menuElevation, shape = corner)
+                        } else {
+                            Modifier
+                        }
+                    )
                     .clip(corner)
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .shadow(elevation = menuElevation, shape = corner)
                     .padding(vertical = 8.dp)
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(40.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Start
-                ) {
-                    AppMenuTrigger(expanded = true, onClick = { expanded = false })
-                }
-                Column {
-                    items.forEach { item ->
-                        AppMenuRow(item = item, onDismiss = { expanded = false })
+                Column(modifier = Modifier.padding(horizontal = 8.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(40.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Start
+                    ) {
+                        AppMenuTrigger(expanded = true, onClick = { expanded = false })
+                    }
+                    Column {
+                        items.forEach { item ->
+                            AppMenuRow(item = item, onDismiss = { expanded = false })
+                        }
                     }
                 }
             }
