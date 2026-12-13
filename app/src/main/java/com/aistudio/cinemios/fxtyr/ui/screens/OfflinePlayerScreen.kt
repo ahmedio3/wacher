@@ -1033,17 +1033,8 @@ fun OfflinePlayerScreen(
                             text = activeSubtitleText,
                             color = Color.White,
                             style = androidx.compose.ui.text.TextStyle(
-                                fontFamily = androidx.compose.ui.text.font.FontFamily(
-                                    androidx.compose.ui.text.googlefonts.Font(
-                                        googleFont = androidx.compose.ui.text.googlefonts.GoogleFont("IBM Plex Sans Arabic"),
-                                        fontProvider = androidx.compose.ui.text.googlefonts.GoogleFont.Provider(
-                                            providerAuthority = "com.google.android.gms.fonts",
-                                            providerPackage = "com.google.android.gms",
-                                            certificates = com.aistudio.cinemios.fxtyr.R.array.com_google_android_gms_fonts_certs
-                                        ),
-                                        weight = androidx.compose.ui.text.font.FontWeight.Medium
-                                    )
-                                ),
+                                // The same face the rest of the app uses, bundled in the APK.
+                                fontFamily = com.aistudio.cinemios.fxtyr.ui.theme.IBMPlexSansArabicFontFamily,
                                 fontSize = if (isPortrait) (subtitleSize * 0.82f).sp else subtitleSize.sp,
                                 fontWeight = FontWeight.Medium,
                                 lineHeight = if (isPortrait) (subtitleSize * 1.25f).sp else (subtitleSize * 1.5).sp,
