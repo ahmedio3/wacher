@@ -48,7 +48,8 @@ import kotlinx.coroutines.withContext
 fun DownloadItemRow(
     item: DownloadEntity,
     viewModel: MovieViewModel,
-    onPlayClick: (String?) -> Unit
+    onPlayClick: (String?) -> Unit,
+    subtitleIndex: SubtitleIndex? = null
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val isCompleted = item.status == "completed"
@@ -87,15 +88,14 @@ fun DownloadItemRow(
     }
     val partialFilePath = partialFile.absolutePath
 
-    val subtitleDownloads by viewModel.subtitleDownloads.collectAsState(initial = emptyList())
     var isDownloadingSubtitle by remember { mutableStateOf(false) }
-    val hasSubtitle = remember(item.id, subtitleDownloads) {
-        subtitleDownloads.any { sub ->
-            if (item.mediaType == "tv")
-                sub.tmdbId == item.mediaId && sub.season == item.season && sub.episode == item.episode
-            else
-                sub.tmdbId == item.mediaId
-        }
+    // The list owner passes one index for every row; a lone row still works alone.
+    val hasSubtitle = if (subtitleIndex != null) {
+        remember(item, subtitleIndex) { subtitleIndex.hasSubtitle(item) }
+    } else {
+        val subtitleDownloads by viewModel.subtitleDownloads.collectAsState(initial = emptyList())
+        val fallbackIndex = remember(subtitleDownloads) { subtitleIndexOf(subtitleDownloads) }
+        remember(item, fallbackIndex) { fallbackIndex.hasSubtitle(item) }
     }
 
     Box(

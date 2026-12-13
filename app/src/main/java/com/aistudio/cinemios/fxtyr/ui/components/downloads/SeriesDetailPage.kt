@@ -55,6 +55,9 @@ fun SeriesDetailPage(
 ) {
     val context = LocalContext.current
     val downloads by viewModel.downloads.collectAsState(initial = emptyList())
+    // One index for every episode row in the list.
+    val subtitleDownloads by viewModel.subtitleDownloads.collectAsState(initial = emptyList())
+    val subtitleIndex = remember(subtitleDownloads) { subtitleIndexOf(subtitleDownloads) }
     val downloadedEpisodes = remember(downloads, seriesId) {
         downloads.filter { it.mediaType == "tv" && it.mediaId == seriesId }
     }
@@ -326,6 +329,7 @@ fun SeriesDetailPage(
                         CompactEpisodeRow(
                             item = item,
                             viewModel = viewModel,
+                            subtitleIndex = subtitleIndex,
                             onPlayClick = { path ->
                                 if (path != null) {
                                     onNavigateToPlayer(item.id, item.title, path)

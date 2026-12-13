@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavHostController
+import com.aistudio.cinemios.fxtyr.ui.components.downloads.subtitleIndexOf
 import com.aistudio.cinemios.fxtyr.ui.components.navigation.rememberFloatingControlsState
 import com.aistudio.cinemios.fxtyr.ui.components.navigation.FloatingScreenControls
 import com.aistudio.cinemios.fxtyr.ui.components.IosIcons
@@ -45,6 +46,9 @@ fun DownloadsScreen(
 ) {
     val context = LocalContext.current
     val downloads by viewModel.downloads.collectAsState(initial = emptyList())
+    // Built once for the whole list so no row re-scans the subtitle table.
+    val subtitleDownloads by viewModel.subtitleDownloads.collectAsState(initial = emptyList())
+    val subtitleIndex = remember(subtitleDownloads) { subtitleIndexOf(subtitleDownloads) }
 
     // Active segment tab: 0 for Series, 1 for Movies, 2 for Local
     var activeSegmentTab by remember { mutableIntStateOf(0) }
@@ -163,6 +167,7 @@ fun DownloadsScreen(
                                         DownloadItemRow(
                                             item = item,
                                             viewModel = viewModel,
+                                            subtitleIndex = subtitleIndex,
                                             onPlayClick = { path ->
                                                 if (path != null) {
                                                     onNavigateToPlayer(item.id, item.title, path)
