@@ -50,7 +50,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aistudio.cinemios.fxtyr.auth.AuthManager
-import com.aistudio.cinemios.fxtyr.ui.components.navigation.rememberFloatingControlsState
+import com.aistudio.cinemios.fxtyr.ui.components.navigation.floatingControlsTopPadding
 import com.aistudio.cinemios.fxtyr.ui.components.IosIcons
 import com.aistudio.cinemios.fxtyr.ui.theme.PaletteMutedRed
 import com.aistudio.cinemios.fxtyr.ui.theme.PaletteSuccess
@@ -120,7 +120,6 @@ fun EditNameScreen(
         }
     }
 
-    val controlsState = rememberFloatingControlsState()
     Box(modifier = modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
@@ -128,7 +127,7 @@ fun EditNameScreen(
                 .background(MaterialTheme.colorScheme.background)
                 .navigationBarsPadding()
                 .imePadding()
-                .padding(top = controlsState.height)
+                .padding(top = floatingControlsTopPadding())
         ) {
         Column(
             modifier = Modifier
@@ -251,8 +250,7 @@ fun EditNameScreen(
         com.aistudio.cinemios.fxtyr.ui.components.navigation.FloatingScreenControls(
             title = "تغيير الاسم",
             onBack = onBackClick,
-            modifier = Modifier.align(Alignment.TopStart),
-            state = controlsState
+            modifier = Modifier.align(Alignment.TopStart)
         )
     }
 }

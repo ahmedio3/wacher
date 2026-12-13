@@ -30,7 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavHostController
 import com.aistudio.cinemios.fxtyr.ui.components.downloads.subtitleIndexOf
-import com.aistudio.cinemios.fxtyr.ui.components.navigation.rememberFloatingControlsState
+import com.aistudio.cinemios.fxtyr.ui.components.navigation.floatingControlsTopPadding
 import com.aistudio.cinemios.fxtyr.ui.components.navigation.FloatingScreenControls
 import com.aistudio.cinemios.fxtyr.ui.components.IosIcons
 import com.aistudio.cinemios.fxtyr.ui.components.downloads.*
@@ -68,7 +68,6 @@ fun DownloadsScreen(
     val individualDownloads = downloads.filter { it.mediaType == "movie" }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        val controlsState = rememberFloatingControlsState()
         Box(
             modifier = modifier
                 .fillMaxSize()
@@ -77,7 +76,7 @@ fun DownloadsScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(top = controlsState.height)
+                    .padding(top = floatingControlsTopPadding())
                     .navigationBarsPadding()
             ) {
                 // Elegant iOS Segmented Bar
@@ -215,8 +214,7 @@ fun DownloadsScreen(
             }
             FloatingScreenControls(
                 title = "التحميلات غير المتصلة",
-                modifier = Modifier.align(Alignment.TopStart),
-                state = controlsState
+                modifier = Modifier.align(Alignment.TopStart)
             )
         }
     }
