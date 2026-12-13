@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- concept 11 dark background: #2C241E to #140F0D at 118 degrees -->
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="88.286"
+                android:startY="-10.482"
+                android:endX="19.714"
+                android:endY="118.482">
+                <item android:offset="0" android:color="#2C241E" />
+                <item android:offset="1" android:color="#140F0D" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- concept 11 warm glow: #D6A45C at 4.5% over the upper centre -->
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="54"
+                android:centerY="28.08"
+                android:gradientRadius="75.6">
+                <item android:offset="0" android:color="#0BD6A45C" />
+                <item android:offset="0.25" android:color="#06D6A45C" />
+                <item android:offset="0.5" android:color="#03D6A45C" />
+                <item android:offset="0.75" android:color="#01D6A45C" />
+                <item android:offset="1" android:color="#00D6A45C" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>
