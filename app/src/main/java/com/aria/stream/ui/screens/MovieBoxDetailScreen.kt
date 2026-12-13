@@ -254,6 +254,20 @@ fun MovieBoxDetailScreen(
                     }
                 }
 
+                // Tapping anywhere outside the open menu closes it, and so does
+                // the back button: no need to aim at the three dots again.
+                if (menuExpanded) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.25f))
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) { menuExpanded = false }
+                    )
+                }
+
                 // Floating action capsule top-left (like TMDB): watchlist + three-dots image menu.
                 AppMenuCapsule(
                     expanded = menuExpanded,

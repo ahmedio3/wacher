@@ -73,13 +73,12 @@ private val MenuMaxWidth = 320.dp
 
 /**
  * The floating capsule at the top of a detail page: whatever [content] the page
- * puts in it, then the three-dots button.
+ * puts in it, then a thin divider, then the three-dots button.
  *
- * The three dots open the menu as a [DropdownMenu] anchored to that button. The
- * earlier version grew the capsule in place, inside the page, which meant an
- * outside tap landed on the page behind it and the page kept scrolling under the
- * open menu; a menu in its own window dismisses on an outside tap and on back,
- * and nothing behind it can take a tap or a scroll.
+ * Tapping the three dots turns the same capsule into the menu, in place: the
+ * page's buttons fade out, the rows fade in, and closing shrinks it back. One
+ * animated progress drives the size, the alpha and the corners together, and
+ * the scale is applied in the draw layer so nothing is re-measured per frame.
  */
 @Composable
 fun AppMenuCapsule(
@@ -89,6 +88,17 @@ fun AppMenuCapsule(
     onExpandedChange: (Boolean) -> Unit = {},
     content: @Composable RowScope.() -> Unit = {}
 ) {
+    val progress by animateFloatAsState(
+        targetValue = if (expanded) 1f else 0f,
+        animationSpec = if (expanded) {
+            spring(dampingRatio = 0.7f, stiffness = 500f)
+        } else {
+            tween(120)
+        },
+        label = "app_menu_progress"
+    )
+    val screenWidth = LocalConfiguration.current.screenWidthDp.dp
+    val maxMenuWidth = (screenWidth - 32.dp).coerceAtLeast(196.dp)
     // No border and no shadow in either theme: the menu and the capsule carry a
     // surface of their own instead — near-black on dark, white on beige.
     val onDarkSurface = MaterialTheme.colorScheme.background.luminance() < 0.5f
@@ -100,44 +110,58 @@ fun AppMenuCapsule(
     }
     val destructiveColor =
         if (onDarkSurface) MaterialTheme.colorScheme.error else MenuDestructiveLight
+    val cornerDp: Dp = 50.dp * (1f - progress) + 20.dp * progress
+    val corner = RoundedCornerShape(cornerDp)
     val pill = RoundedCornerShape(50.dp)
 
     Box(modifier = modifier) {
-        Row(
-            modifier = Modifier
-                .height(44.dp)
-                .clip(pill)
-                .background(menuSurface),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            content()
-            // The rows are a DropdownMenu anchored to the three-dots button, not a
-            // box drawn inside the page. That is what makes the menu behave: it
-            // lives in its own focusable window above everything, so an outside tap
-            // and the back button dismiss it, the page behind cannot scroll or take
-            // a tap while it is open, and the menu stays attached to the button on
-            // the correct side in RTL.
-            Box {
-                AppMenuTrigger(
-                    expanded = expanded,
-                    onClick = { onExpandedChange(!expanded) }
-                )
-                DropdownMenu(
-                    expanded = expanded,
-                    onDismissRequest = { onExpandedChange(false) },
-                    containerColor = menuSurface,
-                    shape = RoundedCornerShape(20.dp),
-                    border = null,
-                    shadowElevation = 0.dp,
-                    tonalElevation = 0.dp
-                ) {
-                    items.forEach { item ->
-                        AppMenuRow(
-                            item = item,
-                            destructiveColor = destructiveColor,
-                            onDismiss = { onExpandedChange(false) }
-                        )
+        if (!expanded) {
+            Row(
+                modifier = Modifier
+                    .height(44.dp)
+                    .clip(pill)
+                    .background(menuSurface),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                content()
+                AppMenuTrigger(expanded = false, onClick = { onExpandedChange(true) })
+            }
+        } else {
+            // Width follows the longest row (text, icon and its padding) plus
+            // 16dp of breathing room, between 180dp and the screen minus 32dp.
+            Box(
+                modifier = Modifier
+                    .widthIn(min = 180.dp, max = maxMenuWidth)
+                    .width(IntrinsicSize.Max)
+                    .graphicsLayer {
+                        scaleX = 0.85f + 0.15f * progress
+                        scaleY = 0.85f + 0.15f * progress
+                        alpha = progress
+                        transformOrigin = TransformOrigin(pivotFractionX = 1f, pivotFractionY = 0f)
+                    }
+                    .clip(corner)
+                    .background(menuSurface)
+                    .padding(vertical = 8.dp)
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 8.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(40.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Start
+                    ) {
+                        AppMenuTrigger(expanded = true, onClick = { onExpandedChange(false) })
+                    }
+                    Column {
+                        items.forEach { item ->
+                            AppMenuRow(
+                                item = item,
+                                destructiveColor = destructiveColor,
+                                onDismiss = { onExpandedChange(false) }
+                            )
+                        }
                     }
                 }
             }
