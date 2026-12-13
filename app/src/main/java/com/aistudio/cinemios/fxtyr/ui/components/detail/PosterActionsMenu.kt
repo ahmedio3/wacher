@@ -3,15 +3,27 @@ package com.aistudio.cinemios.fxtyr.ui.components.detail
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Landscape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -22,6 +34,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import com.aistudio.cinemios.fxtyr.ui.components.IosIcons
 
 /**
  * One circular action inside the floating capsule at the top of detail pages.
@@ -54,13 +67,6 @@ fun DetailCapsuleAction(
         )
     }
 }
-
-/** One action row inside [AppActionsMenu]. */
-data class AppMenuAction(
-    val text: String,
-    val icon: ImageVector,
-    val onClick: () -> Unit
-)
 
 /**
  * The shared dropdown menu used across the app. Flat list of actions so new
@@ -97,15 +103,89 @@ fun AppActionsMenu(
     }
 }
 
-/** Detail-header three-dots menu: full-screen poster/backdrop viewing. */
+/**
+ * One action inside the expanding capsule.
+ */
+data class AppMenuAction(
+    val text: String,
+    val icon: ImageVector,
+    val onClick: () -> Unit
+)
+
+/**
+ * A capsule that grows in place instead of dropping a menu under the finger.
+ *
+ * Collapsed it is a single round button with three dots. Pressed, the same
+ * capsule widens to hold the actions and ends with a chevron that collapses it
+ * again. The width is animated with `animateContentSize`, so the controls next
+ * to it never jump and the animation can be interrupted at any point.
+ */
+@Composable
+fun ExpandingActionsCapsule(
+    expanded: Boolean,
+    onExpand: () -> Unit,
+    onCollapse: () -> Unit,
+    actions: List<AppMenuAction>,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .height(40.dp)
+            .clip(RoundedCornerShape(50))
+            .background(MaterialTheme.colorScheme.surface)
+            .border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                shape = RoundedCornerShape(50)
+            )
+            .animateContentSize(
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            )
+            .padding(horizontal = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        AnimatedVisibility(
+            visible = expanded,
+            enter = fadeIn(tween(140)) + expandHorizontally(tween(180), expandFrom = Alignment.Start),
+            exit = fadeOut(tween(120)) + shrinkHorizontally(tween(160), shrinkTowards = Alignment.Start)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                actions.forEach { action ->
+                    DetailCapsuleAction(
+                        icon = action.icon,
+                        contentDescription = action.text,
+                        tint = MaterialTheme.colorScheme.onBackground,
+                        onClick = {
+                            onCollapse()
+                            action.onClick()
+                        }
+                    )
+                }
+            }
+        }
+        DetailCapsuleAction(
+            icon = if (expanded) IosIcons.ChevronRight else Icons.Default.MoreVert,
+            contentDescription = if (expanded) "إغلاق القائمة" else "خيارات",
+            tint = MaterialTheme.colorScheme.onBackground,
+            onClick = { if (expanded) onCollapse() else onExpand() }
+        )
+    }
+}
+
+/** Detail-header three-dots capsule: full-screen poster/backdrop viewing. */
 @Composable
 fun PosterActionsMenu(
     expanded: Boolean,
+    onExpand: () -> Unit,
     onDismiss: () -> Unit,
     onViewPoster: () -> Unit,
     onViewBackdrop: () -> Unit,
     extraActions: List<AppMenuAction> = emptyList(),
-    showImageActions: Boolean = true
+    showImageActions: Boolean = true,
+    modifier: Modifier = Modifier
 ) {
     val imageActions = if (showImageActions) {
         listOf(
@@ -115,9 +195,11 @@ fun PosterActionsMenu(
     } else {
         emptyList()
     }
-    AppActionsMenu(
+    ExpandingActionsCapsule(
         expanded = expanded,
-        onDismiss = onDismiss,
-        actions = imageActions + extraActions
+        onExpand = onExpand,
+        onCollapse = onDismiss,
+        actions = imageActions + extraActions,
+        modifier = modifier
     )
 }
