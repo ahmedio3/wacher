@@ -52,6 +52,13 @@ fun HomeScreen(
     val showMyList by viewModel.showMyList.collectAsState()
     val context = LocalContext.current
 
+    // Offline with nothing stored: the carousels below draw nothing, so say why.
+    val noLocalContent = (!showContinueWatching || continueWatching.isEmpty()) &&
+        (!showMyList || watchlistItems.isEmpty())
+    val trendingFailed = trendingMoviesState is RequestState.Error &&
+        trendingTvState is RequestState.Error
+    val showOfflineState = trendingFailed && noLocalContent
+
     var user by remember { mutableStateOf(FirebaseAuth.getInstance().currentUser) }
 
     DisposableEffect(Unit) {
@@ -81,6 +88,10 @@ fun HomeScreen(
         )
 
         Spacer(modifier = Modifier.height(4.dp))
+
+        if (showOfflineState) {
+            HomeOfflineState(onRetry = { viewModel.fetchHomeContent() })
+        }
 
         // 2. Featured Carousel (Top 5 trending movies)
         when (val trendingState = trendingMoviesState) {
