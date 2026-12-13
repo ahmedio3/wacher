@@ -50,7 +50,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aistudio.cinemios.fxtyr.auth.AuthManager
-import com.aistudio.cinemios.fxtyr.ui.components.navigation.floatingControlsTopPadding
 import com.aistudio.cinemios.fxtyr.ui.components.IosIcons
 import com.aistudio.cinemios.fxtyr.ui.theme.PaletteMutedRed
 import com.aistudio.cinemios.fxtyr.ui.theme.PaletteSuccess
@@ -127,7 +126,7 @@ fun EditNameScreen(
                 .background(MaterialTheme.colorScheme.background)
                 .navigationBarsPadding()
                 .imePadding()
-                .padding(top = floatingControlsTopPadding())
+                .padding(top = com.aistudio.cinemios.fxtyr.ui.components.navigation.FloatingControlsHeight)
         ) {
         Column(
             modifier = Modifier

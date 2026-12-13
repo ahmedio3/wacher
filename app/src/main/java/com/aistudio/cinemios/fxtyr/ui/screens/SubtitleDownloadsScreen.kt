@@ -20,7 +20,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aistudio.cinemios.fxtyr.data.local.SubtitleDownloadEntity
-import com.aistudio.cinemios.fxtyr.ui.components.navigation.floatingControlsTopPadding
 import com.aistudio.cinemios.fxtyr.ui.components.DownloadedSubtitleBrowser
 import com.aistudio.cinemios.fxtyr.ui.components.IosIcons
 import com.aistudio.cinemios.fxtyr.ui.components.SubtitleDownloadViewType
@@ -49,7 +48,7 @@ fun SubtitleDownloadsScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(top = floatingControlsTopPadding())
+                    .padding(top = com.aistudio.cinemios.fxtyr.ui.components.navigation.FloatingControlsHeight)
             ) {
             Box(
                 modifier = Modifier

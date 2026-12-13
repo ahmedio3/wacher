@@ -47,7 +47,6 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.aistudio.cinemios.fxtyr.data.social.SocialRepository
 import com.aistudio.cinemios.fxtyr.data.social.TopLikedShow
-import com.aistudio.cinemios.fxtyr.ui.components.navigation.floatingControlsTopPadding
 import com.aistudio.cinemios.fxtyr.ui.components.IosIcons
 import com.aistudio.cinemios.fxtyr.ui.components.SkeletonItem
 import com.aistudio.cinemios.fxtyr.ui.components.rememberDelayedSkeleton
@@ -85,7 +84,7 @@ fun TopLikedScreen(
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
                 .navigationBarsPadding()
-                .padding(top = floatingControlsTopPadding())
+                .padding(top = com.aistudio.cinemios.fxtyr.ui.components.navigation.FloatingControlsHeight)
         ) {
 
         AnimatedVisibility(visible = isLoading, enter = fadeIn(), exit = fadeOut()) {

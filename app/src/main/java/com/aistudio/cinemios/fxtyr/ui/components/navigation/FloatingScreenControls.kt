@@ -14,10 +14,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.calculateTopPadding
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,24 +34,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aistudio.cinemios.fxtyr.ui.components.IosIcons
 
-/** Height of the controls themselves, without the status bar inset they add. */
-private val FloatingControlsContentHeight: Dp = 76.dp
-
-/**
- * Top padding a screen must reserve so its content starts below the floating
- * controls. The controls sit under the status bar and add that inset
- * themselves, so the reserve is their height plus the current status bar
- * inset: nothing overlaps on a notched phone and there is no extra gap where
- * the inset is zero.
- */
-@Composable
-fun floatingControlsTopPadding(): Dp =
-    FloatingControlsContentHeight + WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+/** Height the content must reserve so it starts below the floating controls. */
+val FloatingControlsHeight: Dp = 76.dp
 
 /**
  * A screen's back button and title, floating over the content with nothing
  * solid behind them. The screen draws its content edge to edge and pads the
- * top by [floatingControlsTopPadding] instead of using a header bar.
+ * top by [FloatingControlsHeight] instead of using a header bar.
  */
 @Composable
 fun FloatingScreenControls(

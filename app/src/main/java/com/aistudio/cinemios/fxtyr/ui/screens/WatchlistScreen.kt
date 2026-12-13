@@ -18,7 +18,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.aistudio.cinemios.fxtyr.ui.components.navigation.floatingControlsTopPadding
 import com.aistudio.cinemios.fxtyr.ui.components.WatchlistPosterCard
 import com.aistudio.cinemios.fxtyr.ui.viewmodel.MovieViewModel
 
@@ -38,7 +37,7 @@ fun WatchlistScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = floatingControlsTopPadding())
+                .padding(top = com.aistudio.cinemios.fxtyr.ui.components.navigation.FloatingControlsHeight)
                 .background(MaterialTheme.colorScheme.background)
         ) {
             if (items.isEmpty()) {

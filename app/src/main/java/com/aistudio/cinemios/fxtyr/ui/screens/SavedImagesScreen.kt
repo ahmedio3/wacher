@@ -28,7 +28,6 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.aistudio.cinemios.fxtyr.data.local.MovieDatabase
 import com.aistudio.cinemios.fxtyr.data.local.SavedImageEntity
-import com.aistudio.cinemios.fxtyr.ui.components.navigation.floatingControlsTopPadding
 import com.aistudio.cinemios.fxtyr.ui.components.IosIcons
 import com.aistudio.cinemios.fxtyr.ui.components.detail.AppActionsMenu
 import com.aistudio.cinemios.fxtyr.ui.components.detail.AppMenuAction
@@ -59,7 +58,7 @@ fun SavedImagesScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(top = floatingControlsTopPadding())
+                    .padding(top = com.aistudio.cinemios.fxtyr.ui.components.navigation.FloatingControlsHeight)
             ) {
             if (images.isEmpty()) {
                 Column(
