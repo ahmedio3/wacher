@@ -1,5 +1,6 @@
 package com.aistudio.cinemios.fxtyr.ui.components.navigation
 
+import com.aistudio.cinemios.fxtyr.ui.components.TouchTarget
 import androidx.compose.animation.*
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -197,19 +198,29 @@ fun FloatingBottomNavBar(
 
                             if (searchQuery.isNotEmpty()) {
                                 Box(
-                                    modifier = Modifier
-                                        .size(22.dp)
-                                        .clip(CircleShape)
-                                        .background(if (isDark) Color(0xFF3A3A3C) else Color(0xFFD6D1C7))
-                                        .clickable { onSearchQueryChange("") },
+                                    modifier = Modifier.size(22.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(
-                                        imageVector = AppIcons.Close,
-                                        contentDescription = "مسح",
-                                        tint = if (isDark) Color.White else Color(0xFF2C241E),
-                                        modifier = Modifier.size(11.dp)
+                                    // Full field height, but not wider: 48dp wide would sit on the text field.
+                                    TouchTarget(
+                                        width = 22.dp,
+                                        height = 42.dp,
+                                        onClick = { onSearchQueryChange("") }
                                     )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(22.dp)
+                                            .clip(CircleShape)
+                                            .background(if (isDark) Color(0xFF3A3A3C) else Color(0xFFD6D1C7)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = AppIcons.Close,
+                                            contentDescription = "مسح",
+                                            tint = if (isDark) Color.White else Color(0xFF2C241E),
+                                            modifier = Modifier.size(11.dp)
+                                        )
+                                    }
                                 }
                             }
                         }

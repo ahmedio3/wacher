@@ -1,5 +1,6 @@
 package com.aistudio.cinemios.fxtyr.ui.components
 
+import com.aistudio.cinemios.fxtyr.ui.components.TouchTarget
 import com.aistudio.cinemios.fxtyr.ui.theme.AppIcons
 import com.aistudio.cinemios.fxtyr.ui.components.IosIcons
 import android.content.Context
@@ -222,18 +223,29 @@ fun WatchlistPosterCard(
                     modifier = Modifier
                         .padding(6.dp)
                         .size(28.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color.Black.copy(alpha = 0.65f))
-                        .clickable { onRemove() }
                         .align(Alignment.TopStart),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.DeleteOutline,
-                        contentDescription = "حذف من المفضلة",
-                        tint = Color.White,
-                        modifier = Modifier.size(16.dp)
+                    // The whole 48dp corner is the hit area; the drawn chip stays 28dp.
+                    TouchTarget(
+                        width = 48.dp,
+                        height = 48.dp,
+                        onClick = { onRemove() }
                     )
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color.Black.copy(alpha = 0.65f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.DeleteOutline,
+                            contentDescription = "حذف من المفضلة",
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
             }
 

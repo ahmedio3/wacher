@@ -1,5 +1,6 @@
 package com.aistudio.cinemios.fxtyr.ui.components.navigation
 
+import com.aistudio.cinemios.fxtyr.ui.components.TouchTarget
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -344,12 +345,15 @@ fun FloatingSearchOverlay(
                                             color = textColor
                                         )
                                         Box(
-                                            modifier = Modifier
-                                                .size(20.dp)
-                                                .clip(CircleShape)
-                                                .clickable { viewModel.removeRecentSearch(query) },
+                                            modifier = Modifier.size(20.dp),
                                             contentAlignment = Alignment.Center
                                         ) {
+                                            // 28 x 48 hit area: wider would sit on the chip label and the next chip.
+                                            TouchTarget(
+                                                width = 28.dp,
+                                                height = 48.dp,
+                                                onClick = { viewModel.removeRecentSearch(query) }
+                                            )
                                             Icon(
                                                 imageVector = AppIcons.Close,
                                                 contentDescription = "حذف",
