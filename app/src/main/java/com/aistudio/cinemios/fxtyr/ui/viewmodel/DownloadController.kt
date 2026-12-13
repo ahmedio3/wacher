@@ -347,9 +347,9 @@ class DownloadController private constructor(
                 val last = lastProgressWrite[downloadId]
                 val due = last == null ||
                     now - last.first >= 2_000L ||
-                    progress - last.second >= 0.05f
+                    progress - last.second >= 5f
                 if (!due) return@startDownload
-                lastProgressWrite[downloadId] = now to progress
+                lastProgressWrite[downloadId] = now to progress.toFloat()
                 scope.launch(Dispatchers.Main) {
                     rowWriteMutex.withLock {
                         // A write that started before completion must not land
