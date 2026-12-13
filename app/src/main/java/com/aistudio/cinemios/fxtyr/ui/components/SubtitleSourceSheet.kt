@@ -82,6 +82,10 @@ fun SubtitleSourceSheet(
     var subf2mError by remember { mutableStateOf<String?>(null) }
     var miraiSources by remember { mutableStateOf<List<SubtitleHelper.SubtitleItem>?>(null) }
     var miraiError by remember { mutableStateOf<String?>(null) }
+    // Which inputs each provider page last loaded, so returning to a page shows
+    // what it already has instead of starting the network call again.
+    val providerInputsKey = "$tmdbId|$isTv|$season|$episode|$videoFilePath"
+    val loadedProviderInputs = remember { mutableStateMapOf<String, String>() }
 
     subtitlePage = currentSubPage
 
@@ -372,12 +376,14 @@ fun SubtitleSourceSheet(
                     1 -> {
                         val movieScope = rememberCoroutineScope()
 
-                        LaunchedEffect(Unit) {
+                        LaunchedEffect(tmdbId, isTv, season, episode, videoFilePath) {
+                            if (searchSubsList != null && loadedProviderInputs["moviebox"] == providerInputsKey) return@LaunchedEffect
                             currentlyDownloadingUrl = "__loading__"
                             searchSubsList = withContext(Dispatchers.IO) {
                                 SubtitleSources.fetchSubtitles(tmdbId, isTv, season, episode, titleFallback)
                             }
                             currentlyDownloadingUrl = null
+                            loadedProviderInputs["moviebox"] = providerInputsKey
                         }
 
                         Column(modifier = Modifier.fillMaxSize()) {
@@ -444,7 +450,8 @@ fun SubtitleSourceSheet(
 
                     // ===== PAGE 2: Subdl Results =====
                     2 -> {
-                        LaunchedEffect(Unit) {
+                        LaunchedEffect(tmdbId, isTv, season, episode, videoFilePath) {
+                            if (subdlSources != null && loadedProviderInputs["subdl"] == providerInputsKey) return@LaunchedEffect
                             isLoadingSources = true
                             subdlSources = null
                             subdlError = null
@@ -463,6 +470,7 @@ fun SubtitleSourceSheet(
                             subdlSources = result
                             subdlError = fetchError
                             isLoadingSources = false
+                            loadedProviderInputs["subdl"] = providerInputsKey
                         }
 
                         val sourceScope = rememberCoroutineScope()
@@ -543,6 +551,7 @@ fun SubtitleSourceSheet(
                     // ===== PAGE 4: TheSubtitleDB Results =====
                     4 -> {
                         LaunchedEffect(tmdbId, isTv, season, episode, videoFilePath) {
+                            if (tsdbSources != null && loadedProviderInputs["tsdb"] == providerInputsKey) return@LaunchedEffect
                             isLoadingSources = true
                             tsdbSources = null
                             tsdbError = null
@@ -559,6 +568,7 @@ fun SubtitleSourceSheet(
                                 )
                             }
                             tsdbSources = result
+                            loadedProviderInputs["tsdb"] = providerInputsKey
                             tsdbError = fetchError
                             isLoadingSources = false
                         }
@@ -641,6 +651,7 @@ fun SubtitleSourceSheet(
                     // ===== PAGE 5: subf2m Results =====
                     5 -> {
                         LaunchedEffect(tmdbId, isTv, season, episode, videoFilePath) {
+                            if (subf2mSources != null && loadedProviderInputs["subf2m"] == providerInputsKey) return@LaunchedEffect
                             isLoadingSources = true
                             subf2mSources = null
                             subf2mError = null
@@ -657,6 +668,7 @@ fun SubtitleSourceSheet(
                                 )
                             }
                             subf2mSources = result
+                            loadedProviderInputs["subf2m"] = providerInputsKey
                             subf2mError = fetchError
                             isLoadingSources = false
                         }
@@ -739,6 +751,7 @@ fun SubtitleSourceSheet(
                     // ===== PAGE 6: Mirai Anime Results =====
                     6 -> {
                         LaunchedEffect(tmdbId, isTv, season, episode, videoFilePath) {
+                            if (miraiSources != null && loadedProviderInputs["mirai"] == providerInputsKey) return@LaunchedEffect
                             isLoadingSources = true
                             miraiSources = null
                             miraiError = null
@@ -755,6 +768,7 @@ fun SubtitleSourceSheet(
                                 )
                             }
                             miraiSources = result
+                            loadedProviderInputs["mirai"] = providerInputsKey
                             miraiError = fetchError
                             isLoadingSources = false
                         }
@@ -837,6 +851,7 @@ fun SubtitleSourceSheet(
                     // ===== PAGE 3: OpenSubtitles Results =====
                     3 -> {
                         LaunchedEffect(tmdbId, isTv, season, episode, videoFilePath) {
+                            if (openSubSources != null && loadedProviderInputs["opensubtitles"] == providerInputsKey) return@LaunchedEffect
                             isLoadingSources = true
                             openSubSources = null
                             openSubError = null
@@ -845,6 +860,7 @@ fun SubtitleSourceSheet(
                                 fetchError = error.userMessage
                             }
                             openSubSources = result
+                            loadedProviderInputs["opensubtitles"] = providerInputsKey
                             openSubError = fetchError
                             isLoadingSources = false
                         }
