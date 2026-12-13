@@ -45,6 +45,13 @@ val DarkSurfaceContainerHighest = Color(0xFF21262D)
 val DarkSurfaceBright = Color(0xFF2A3038)
 val DarkSurfaceDim = Color(0xFF0D1117)
 
+// The menu and the capsule carry a surface of their own, so they read on the
+// page without a border or a shadow: near-black on the dark theme, white on
+// the beige one.
+val MenuSurfaceDark = Color(0xFF0E1116)
+val MenuSurfaceLight = Color(0xFFFFFFFF)
+val MenuDestructiveLight = Color(0xFFD70015) // the iOS red, readable on white
+
 // Accent colors
 val PaletteAppleBlue = Color(0xFF007AFF)    // Classic iOS style blue highlight
 val PaletteAppleRed = Color(0xFFFF3B30)     // Classic iOS error/delete red

@@ -37,7 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
@@ -50,6 +50,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aistudio.cinemios.fxtyr.ui.components.IosIcons
+import com.aistudio.cinemios.fxtyr.ui.theme.MenuDestructiveLight
+import com.aistudio.cinemios.fxtyr.ui.theme.MenuSurfaceDark
+import com.aistudio.cinemios.fxtyr.ui.theme.MenuSurfaceLight
 
 /** One row of the menu. [destructive] paints the label and icon in the error colour. */
 data class AppMenuItem(
@@ -92,11 +95,12 @@ fun AppMenuCapsule(
     )
     val screenWidth = LocalConfiguration.current.screenWidthDp.dp
     val maxMenuWidth = (screenWidth - 32.dp).coerceAtLeast(196.dp)
-    // The beige surface sits far enough from the page colour on its own, so the
-    // light theme gets no ring and no drop shadow. Dark keeps a whisper of one.
+    // No border and no shadow in either theme: the menu and the capsule carry a
+    // surface of their own instead — near-black on dark, white on beige.
     val onDarkSurface = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val capsuleElevation = if (onDarkSurface) 2.dp else 0.dp
-    val menuElevation = if (onDarkSurface) 2.dp else 0.dp
+    val menuSurface = if (onDarkSurface) MenuSurfaceDark else MenuSurfaceLight
+    val destructiveColor =
+        if (onDarkSurface) MaterialTheme.colorScheme.error else MenuDestructiveLight
     val cornerDp: Dp = 50.dp * (1f - progress) + 20.dp * progress
     val corner = RoundedCornerShape(cornerDp)
     val pill = RoundedCornerShape(50.dp)
@@ -106,15 +110,8 @@ fun AppMenuCapsule(
             Row(
                 modifier = Modifier
                     .height(44.dp)
-                    .then(
-                        if (capsuleElevation > 0.dp) {
-                            Modifier.shadow(elevation = capsuleElevation, shape = pill)
-                        } else {
-                            Modifier
-                        }
-                    )
                     .clip(pill)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                    .background(menuSurface),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
@@ -134,15 +131,8 @@ fun AppMenuCapsule(
                         alpha = progress
                         transformOrigin = TransformOrigin(pivotFractionX = 1f, pivotFractionY = 0f)
                     }
-                    .then(
-                        if (menuElevation > 0.dp) {
-                            Modifier.shadow(elevation = menuElevation, shape = corner)
-                        } else {
-                            Modifier
-                        }
-                    )
                     .clip(corner)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .background(menuSurface)
                     .padding(vertical = 8.dp)
             ) {
                 Column(modifier = Modifier.padding(horizontal = 8.dp)) {
@@ -157,7 +147,11 @@ fun AppMenuCapsule(
                     }
                     Column {
                         items.forEach { item ->
-                            AppMenuRow(item = item, onDismiss = { expanded = false })
+                            AppMenuRow(
+                                item = item,
+                                destructiveColor = destructiveColor,
+                                onDismiss = { expanded = false }
+                            )
                         }
                     }
                 }
@@ -189,12 +183,12 @@ private fun AppMenuTrigger(expanded: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun AppMenuRow(item: AppMenuItem, onDismiss: () -> Unit) {
-    val labelColor = if (item.destructive) {
-        MaterialTheme.colorScheme.error
-    } else {
-        MaterialTheme.colorScheme.onSurface
-    }
+private fun AppMenuRow(
+    item: AppMenuItem,
+    destructiveColor: Color,
+    onDismiss: () -> Unit
+) {
+    val labelColor = if (item.destructive) destructiveColor else MaterialTheme.colorScheme.onSurface
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -213,7 +207,7 @@ private fun AppMenuRow(item: AppMenuItem, onDismiss: () -> Unit) {
         Icon(
             imageVector = item.icon,
             contentDescription = item.label,
-            tint = if (item.destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = if (item.destructive) destructiveColor else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(24.dp)
         )
         Text(
