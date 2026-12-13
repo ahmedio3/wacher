@@ -39,17 +39,59 @@ fun SubtitleDownloadsScreen(
     }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        // Edge to edge: the browser runs under the floating controls.
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
+                .statusBarsPadding()
         ) {
-            Column(
+            // iOS Custom Top Bar with Chevron
+            Row(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(top = com.aistudio.cinemios.fxtyr.ui.components.navigation.FloatingControlsHeight)
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                IconButton(
+                    onClick = onBackClick,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surface)
+                        .border(
+                            width = 1.dp,
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                            shape = CircleShape
+                        )
+                ) {
+                    Icon(
+                        imageVector = IosIcons.ChevronRight,
+                        contentDescription = "رجوع",
+                        tint = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "الترجمات المحملة",
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 20.sp
+                        ),
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    if (totalFiles > 0) {
+                        Text(
+                            text = "$totalFiles ملف ترجمة محفوظ",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
+                        )
+                    }
+                }
+            }
+
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -66,14 +108,6 @@ fun SubtitleDownloadsScreen(
                     }
                 )
             }
-            }
-
-            com.aistudio.cinemios.fxtyr.ui.components.navigation.FloatingScreenControls(
-                title = "الترجمات المحملة",
-                subtitle = if (totalFiles > 0) "$totalFiles ملف ترجمة محفوظ" else null,
-                onBack = onBackClick,
-                modifier = Modifier.align(Alignment.TopStart)
-            )
         }
     }
 }
