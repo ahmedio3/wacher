@@ -33,6 +33,7 @@ import com.aria.stream.ui.components.detail.AppActionsMenu
 import com.aria.stream.ui.components.detail.AppMenuAction
 import kotlinx.coroutines.launch
 import java.io.File
+import com.aria.stream.utils.itemsByKey
 
 /**
  * Posters and backdrops saved from detail pages. Kept under Settings,
@@ -111,7 +112,7 @@ fun SavedImagesScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    items(images, key = { it.id }) { item ->
+                    itemsByKey(images, id = { it.id }) { item ->
                         SavedImageCard(
                             item = item,
                             onClick = {

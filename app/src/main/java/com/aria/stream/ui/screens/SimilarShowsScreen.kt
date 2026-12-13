@@ -51,6 +51,7 @@ import com.aria.stream.ui.theme.AppIcons
 import com.aria.stream.ui.theme.JetBrainsMonoFontFamily
 import com.aria.stream.ui.viewmodel.MovieViewModel
 import com.aria.stream.ui.viewmodel.RequestState
+import com.aria.stream.utils.itemsByKey
 
 /**
  * "عروض مشابهة": the recommendations TMDB sends with the details call, laid out
@@ -180,7 +181,7 @@ fun SimilarShowsScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                items(list, key = { "${it.id}-${it.mediaType ?: mediaType}" }) { show ->
+                itemsByKey(list, id = { "${it.id}-${it.mediaType ?: mediaType}" }) { show ->
                     SimilarShowCard(
                         show = show,
                         mediaType = mediaType,

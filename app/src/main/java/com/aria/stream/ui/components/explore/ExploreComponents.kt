@@ -51,6 +51,7 @@ import com.aria.stream.ui.components.rememberPressState
 import com.aria.stream.ui.components.shimmerBrush
 import com.aria.stream.ui.theme.AppIcons
 import java.util.Locale
+import com.aria.stream.utils.itemsByKey
 
 /**
  * Icon-only action that floats on the page. It deliberately has no bar, dock or
@@ -401,7 +402,7 @@ fun ExplorePosterGrid(
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = modifier.fillMaxSize()
     ) {
-        items(items, key = { it.subjectId }) { item ->
+        itemsByKey(items, id = { it.subjectId }) { item ->
             ExplorePosterCard(item = item, onClick = { onClick(item) })
         }
 

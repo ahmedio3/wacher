@@ -29,6 +29,7 @@ import com.aria.stream.data.local.LocalPlaylist
 import com.aria.stream.data.local.LocalVideoFile
 import com.aria.stream.data.local.UserPickedFileList
 import com.aria.stream.ui.theme.PaletteMutedRed
+import com.aria.stream.utils.itemsByKey
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -210,7 +211,7 @@ fun LocalFilesTab(
                 modifier = Modifier.height((playlists.size * 60).dp.coerceAtMost(180.dp)),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                items(playlists, key = { it.id }) { pl ->
+                itemsByKey(playlists, id = { it.id }) { pl ->
                     val playlistVideos = pl.videoIds.mapNotNull { id -> localFiles.find { it.id == id } }
                     ElevatedCard(
                         modifier = Modifier
@@ -268,7 +269,7 @@ fun LocalFilesTab(
                             modifier = Modifier.height((playlistVideos.size * 68).dp.coerceAtMost(420.dp)),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            items(playlistVideos, key = { it.id }) { video ->
+                            itemsByKey(playlistVideos, id = { it.id }) { video ->
                                 ElevatedCard(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -333,7 +334,7 @@ fun LocalFilesTab(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(localFiles, key = { it.id }) { video ->
+                itemsByKey(localFiles, id = { it.id }) { video ->
                     ElevatedCard(
                         modifier = Modifier
                             .fillMaxWidth()

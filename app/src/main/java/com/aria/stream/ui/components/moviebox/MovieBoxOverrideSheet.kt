@@ -35,6 +35,7 @@ import com.aria.stream.ui.theme.JetBrainsMonoFontFamily
 import com.aria.stream.ui.viewmodel.MovieBoxOverride
 import com.aria.stream.ui.viewmodel.MovieViewModel
 import kotlinx.coroutines.delay
+import com.aria.stream.utils.itemsByKey
 
 private fun posterUrlOf(url: String): String = when {
     url.isBlank() -> ""
@@ -233,7 +234,7 @@ fun MovieBoxOverrideSheet(
                                 modifier = Modifier.fillMaxSize(),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                items(results, key = { it.subjectId }) { item ->
+                                itemsByKey(results, id = { it.subjectId }) { item ->
                                     OverrideResultRow(
                                         item = item,
                                         isCurrent = item.subjectId == starredId,

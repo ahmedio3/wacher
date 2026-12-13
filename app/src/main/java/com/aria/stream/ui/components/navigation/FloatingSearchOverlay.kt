@@ -46,6 +46,7 @@ import com.aria.stream.ui.screens.PendingShare
 import com.aria.stream.ui.theme.AppIcons
 import com.aria.stream.ui.viewmodel.MovieViewModel
 import com.aria.stream.ui.viewmodel.RequestState
+import com.aria.stream.utils.itemsByKey
 
 @Composable
 fun FloatingSearchOverlay(
@@ -171,7 +172,7 @@ fun FloatingSearchOverlay(
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(searchSuggestions, key = { it }) { suggestion ->
+                    itemsByKey(searchSuggestions, id = { it }) { suggestion ->
                         Surface(
                             shape = CircleShape,
                             color = chipBg,
@@ -244,7 +245,7 @@ fun FloatingSearchOverlay(
                                     contentPadding = PaddingValues(horizontal = 2.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    items(popular.everyoneSearch, key = { it }) { query ->
+                                    itemsByKey(popular.everyoneSearch, id = { it }) { query ->
                                         Surface(
                                             shape = CircleShape,
                                             color = chipBg,
@@ -318,7 +319,7 @@ fun FloatingSearchOverlay(
                             contentPadding = PaddingValues(horizontal = 2.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            items(recentSearches, key = { it }) { query ->
+                            itemsByKey(recentSearches, id = { it }) { query ->
                                 Surface(
                                     shape = CircleShape,
                                     color = chipBg,
@@ -401,7 +402,7 @@ fun FloatingSearchOverlay(
                             contentPadding = PaddingValues(horizontal = 2.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            items(recentViewedShows, key = { it.id }) { item ->
+                            itemsByKey(recentViewedShows, id = { it.id }) { item ->
                                 RecentViewedCard(
                                     item = item,
                                     cardBg = cardBg,
@@ -479,7 +480,7 @@ fun FloatingSearchOverlay(
                                             verticalArrangement = Arrangement.spacedBy(16.dp),
                                             modifier = Modifier.fillMaxSize()
                                         ) {
-                                            items(list, key = { it.subjectId }) { item ->
+                                            itemsByKey(list, id = { it.subjectId }) { item ->
                                                 val posterUrl = item.posterUrl
                                                 val isTv = item.type == "series"
                                                 val mediaType = if (isTv) "tv" else "movie"
@@ -546,9 +547,9 @@ fun FloatingSearchOverlay(
                                                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                                                             modifier = Modifier.fillMaxWidth()
                                                         ) {
-                                                            items(
+                                                            itemsByKey(
                                                                 group.results,
-                                                                key = { "${group.title}_${it.subjectId}" }
+                                                                id = { "${group.title}_${it.subjectId}" }
                                                             ) { groupItem ->
                                                                 Box(modifier = Modifier.width(104.dp)) {
                                                                     ExplorePosterCard(
@@ -588,7 +589,7 @@ fun FloatingSearchOverlay(
                                     verticalArrangement = Arrangement.spacedBy(16.dp),
                                     modifier = Modifier.fillMaxSize()
                                 ) {
-                                    items(list, key = { it.id }) { item ->
+                                    itemsByKey(list, id = { it.id }) { item ->
                                         val rawId = item.id.toString()
                                         val inList = watchlistItems.any { it.id == rawId }
                                         val mediaType = item.mediaType ?: "movie"
@@ -822,7 +823,7 @@ private fun SearchV2TabRow(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        items(tabs, key = { it.id }) { tab ->
+        itemsByKey(tabs, id = { it.id }) { tab ->
             val key = searchV2TabKey(tab.id)
             val selected = key == selectedTab
             Surface(

@@ -59,6 +59,7 @@ import com.aria.stream.ui.components.detail.AppMenuAction
 import com.aria.stream.ui.components.rememberPressState
 import com.aria.stream.ui.theme.JetBrainsMonoFontFamily
 import java.util.Locale
+import com.aria.stream.utils.itemsByKey
 
 @Composable
 fun ContinueWatchingSection(
@@ -96,7 +97,7 @@ fun ContinueWatchingSection(
             contentPadding = PaddingValues(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            items(items, key = { it.id }) { item ->
+            itemsByKey(items, id = { it.id }) { item ->
                 ContinueWatchingCard(
                     item = item,
                     onClick = { onResume(item) },

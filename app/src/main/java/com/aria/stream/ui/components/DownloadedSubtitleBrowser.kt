@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aria.stream.data.local.SubtitleDownloadEntity
 import com.aria.stream.ui.viewmodel.SubtitleBatchGroup
+import com.aria.stream.utils.itemsByKey
 
 /**
  * Browser that shows all downloaded subtitles grouped by batch.
@@ -81,7 +82,7 @@ fun DownloadedSubtitleBrowser(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        items(batchGroups, key = { it.batchId }) { batchGroup ->
+        itemsByKey(batchGroups, id = { it.batchId }) { batchGroup ->
             val isActive = batchGroup.items.any { it.localFilePath == activeFilePath }
 
             SubtitleBatchCard(

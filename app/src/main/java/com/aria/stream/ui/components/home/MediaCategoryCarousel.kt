@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import com.aria.stream.data.remote.TmdbMediaItem
 import com.aria.stream.ui.components.SkeletonItem
 import com.aria.stream.ui.viewmodel.RequestState
+import com.aria.stream.utils.itemsByKey
 
 @Composable
 fun MediaCategoryCarousel(
@@ -50,7 +51,7 @@ fun MediaCategoryCarousel(
                         contentPadding = PaddingValues(horizontal = 20.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        items(items, key = { it.id }) { item ->
+                        itemsByKey(items, id = { it.id }) { item ->
                             val posterUrl = if (!item.posterPath.isNullOrEmpty()) {
                                 "https://image.tmdb.org/t/p/w342${item.posterPath}"
                             } else ""

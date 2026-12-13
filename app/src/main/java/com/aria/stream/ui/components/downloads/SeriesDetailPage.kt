@@ -42,6 +42,7 @@ import com.aria.stream.ui.viewmodel.RequestState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.aria.stream.utils.itemsByKey
 
 // FULL PAGE: per-series downloaded-episodes viewer + season switcher (replaces ModalBottomSheet)
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -325,7 +326,7 @@ fun SeriesDetailPage(
                             )
                         }
                     }
-                    items(listForSeason, key = { it.id }) { item ->
+                    itemsByKey(listForSeason, id = { it.id }) { item ->
                         CompactEpisodeRow(
                             item = item,
                             viewModel = viewModel,

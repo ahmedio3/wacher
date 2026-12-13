@@ -34,6 +34,7 @@ import com.aria.stream.ui.components.IosIcons
 import com.aria.stream.ui.components.downloads.*
 import com.aria.stream.ui.viewmodel.MovieViewModel
 import java.io.File
+import com.aria.stream.utils.itemsByKey
 
 @Composable
 fun DownloadsScreen(
@@ -159,7 +160,7 @@ fun DownloadsScreen(
                                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                                     verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    items(seriesPlaylists.keys.toList(), key = { it }) { mediaId ->
+                                    itemsByKey(seriesPlaylists.keys.toList(), id = { it }) { mediaId ->
                                         val playlistEpisodes = playlistGroups[mediaId] ?: emptyList()
                                         val parentTitle = playlistEpisodes.firstOrNull()?.title?.substringBefore(" - ") ?: "مسلسل"
                                         val posterPath = playlistEpisodes.firstOrNull()?.posterPath ?: ""
@@ -191,7 +192,7 @@ fun DownloadsScreen(
                                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                                     verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    items(individualDownloads, key = { it.id }) { item ->
+                                    itemsByKey(individualDownloads, id = { it.id }) { item ->
                                         DownloadItemRow(
                                             item = item,
                                             viewModel = viewModel,

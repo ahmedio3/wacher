@@ -84,6 +84,7 @@ import com.aria.stream.ui.theme.LocalFloatingMenuStyle
 import com.aria.stream.ui.theme.MyApplicationTheme
 import com.aria.stream.ui.viewmodel.MovieViewModel
 import com.aria.stream.ui.viewmodel.ViewModelFactory
+import com.aria.stream.utils.itemsByKey
 
 class MainActivity : ComponentActivity() {
 
@@ -828,7 +829,7 @@ private fun ActiveDownloadsSheet(
                     activeDownloads.sortedByDescending { it.addedAt }
                 }
                 LazyColumn(modifier = Modifier.fillMaxWidth()) {
-                    items(sortedDls, key = { it.id }) { item ->
+                    itemsByKey(sortedDls, id = { it.id }) { item ->
                         DownloadItemRow(
                             item = item,
                             viewModel = viewModel,

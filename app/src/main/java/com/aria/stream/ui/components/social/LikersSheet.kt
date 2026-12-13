@@ -46,6 +46,7 @@ import com.aria.stream.ui.components.rememberDelayedSkeleton
 import com.aria.stream.data.social.SocialRepository
 import com.google.firebase.firestore.DocumentSnapshot
 import kotlinx.coroutines.launch
+import com.aria.stream.utils.itemsByKey
 
 /** "منذ ٣ دقايق" style label for a like timestamp. */
 fun relativeLikeTime(millis: Long): String {
@@ -156,7 +157,7 @@ fun LikersSheet(
                     modifier = Modifier.fillMaxWidth(),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 24.dp)
                 ) {
-                    items(likers, key = { it.uid }) { liker ->
+                    itemsByKey(likers, id = { it.uid }) { liker ->
                         LikerRow(liker)
                     }
                     if (cursor != null) {

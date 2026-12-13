@@ -26,6 +26,7 @@ import com.aria.stream.ui.components.home.*
 import com.aria.stream.ui.viewmodel.MovieViewModel
 import com.aria.stream.ui.viewmodel.RequestState
 import com.google.firebase.auth.FirebaseAuth
+import com.aria.stream.utils.itemsByKey
 
 data class PendingShare(val title: String, val id: String, val mediaType: String)
 
@@ -241,7 +242,7 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                items(watchlistItems, key = { it.id }) { item ->
+                itemsByKey(watchlistItems, id = { it.id }) { item ->
                     WatchlistPosterCard(
                         modifier = Modifier.width(110.dp),
                         item = item,

@@ -26,6 +26,7 @@ object CrashReporter {
     @Volatile private var appContext: android.content.Context? = null
     @Volatile private var installedVersion: String = ""
     @Volatile private var installedVersionCode: Int = 0
+    @Volatile private var installedPackage: String = ""
 
     /** Installs the handler. Safe to call once, from Application.onCreate. */
     fun install(
@@ -36,6 +37,7 @@ object CrashReporter {
         appContext = context.applicationContext
         installedVersion = appVersion
         installedVersionCode = versionCode
+        installedPackage = context.packageName
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
             try {
@@ -69,6 +71,7 @@ object CrashReporter {
                     versionName = info.versionName ?: versionName
                     @Suppress("DEPRECATION")
                     versionCode = info.versionCode
+                    installedPackage = ctx.packageName
                 } catch (_: Exception) {
                 }
             }
@@ -93,9 +96,16 @@ object CrashReporter {
         versionCode: Int,
         threadName: String,
         throwable: Throwable,
-        timestamp: String = nowIso8601()
+        timestamp: String = nowIso8601(),
+        packageName: String = currentPackageName()
     ): String {
         val json = JSONObject()
+        // The application id says which app this is: the old com.aistudio.cinemios.fxtyr
+        // or ARIA's com.aria.stream. Without it a report from the two installs looks
+        // identical. versionName is the human version; appVersion is kept for the
+        // server, which has always read that field.
+        json.put("packageName", packageName)
+        json.put("versionName", appVersion)
         json.put("appVersion", appVersion)
         json.put("versionCode", versionCode)
         json.put("device", "${Build.MANUFACTURER} ${Build.MODEL}")
@@ -134,6 +144,18 @@ object CrashReporter {
         // Wait for the report, but never longer than the budget: a crash must
         // still finish in about five seconds.
         worker.join(TIMEOUT_MS.toLong())
+    }
+
+    /** The application id, taken from the install and falling back to the live package. */
+    private fun currentPackageName(): String {
+        val fromInstall = installedPackage
+        if (fromInstall.isNotBlank()) return fromInstall
+        val ctx = appContext ?: return ""
+        return try {
+            ctx.packageName
+        } catch (_: Throwable) {
+            ""
+        }
     }
 
     private fun nowIso8601(): String =

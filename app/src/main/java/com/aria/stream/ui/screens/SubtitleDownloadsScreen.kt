@@ -59,6 +59,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.aria.stream.utils.itemsByKey
 
 /** One title in the list, with every subtitle downloaded for it. */
 data class SubtitleWork(
@@ -165,7 +166,7 @@ fun SubtitleDownloadsScreen(
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(works, key = { it.key }) { work ->
+                    itemsByKey(works, id = { it.key }) { work ->
                         SubtitleWorkCard(
                             work = work,
                             expanded = expandedKey == work.key,

@@ -41,6 +41,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
+import com.aria.stream.utils.itemsByKey
 
 /**
  * Modern iOS-styled subtitle source browser.
@@ -1086,7 +1087,7 @@ private fun SubtitleResultsSection(
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            items(subs, key = { it.url }) { sub ->
+            itemsByKey(subs, id = { it.url }) { sub ->
                 val key = downloadKeyOf(sub)
                 SourceSubtitleCard(
                     item = sub,

@@ -49,6 +49,7 @@ import com.aria.stream.data.local.ContinueWatchingItem
 import com.aria.stream.ui.components.home.ContinueWatchingRow
 import com.aria.stream.ui.viewmodel.LikedShow
 import com.aria.stream.ui.viewmodel.MovieViewModel
+import com.aria.stream.utils.itemsByKey
 
 /**
  * "السجل": one page, two lists. A capsule segmented control switches between
@@ -85,7 +86,7 @@ fun HistoryScreen(
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 118.dp, bottom = 32.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(watching, key = { it.id }) { item ->
+                    itemsByKey(watching, id = { it.id }) { item ->
                         ContinueWatchingRow(item = item, onClick = { onResume(item) })
                     }
                 }
@@ -104,7 +105,7 @@ fun HistoryScreen(
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 118.dp, bottom = 32.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(liked, key = { it.mediaKey }) { show ->
+                    itemsByKey(liked, id = { it.mediaKey }) { show ->
                         LikedShowRow(show = show, onClick = { onOpenLiked(show) })
                     }
                 }

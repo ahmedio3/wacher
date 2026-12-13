@@ -51,6 +51,7 @@ import com.aria.stream.ui.components.IosIcons
 import com.aria.stream.ui.components.SkeletonItem
 import com.aria.stream.ui.components.rememberDelayedSkeleton
 import com.aria.stream.ui.theme.PaletteMutedRed
+import com.aria.stream.utils.itemsByKey
 
 /**
  * The 30 shows with the most likes, newest count first. Read-only list, so it
@@ -178,7 +179,7 @@ fun TopLikedScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                items(shows, key = { it.mediaKey }) { show ->
+                itemsByKey(shows, id = { it.mediaKey }) { show ->
                     TopLikedRow(
                         show = show,
                         onClick = { onOpenShow(show.tmdbId, show.mediaType) }

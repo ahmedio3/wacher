@@ -110,6 +110,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.aria.stream.utils.itemsByKey
 
 /** Which value the unified center overlay is currently displaying. */
 private enum class AdjustMode { VOLUME, BRIGHTNESS }
@@ -1682,7 +1683,7 @@ fun OfflinePlayerScreen(
                                                 modifier = Modifier,
                                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                                             ) {
-                                                items(activeDls, key = { it.id }) { dl ->
+                                                itemsByKey(activeDls, id = { it.id }) { dl ->
                                                     DownloadItemRow(item = dl, viewModel = viewModel, onPlayClick = {})
                                                 }
                                             }
@@ -2667,7 +2668,7 @@ fun OfflinePlayerScreen(
                                                     modifier = Modifier.fillMaxSize(),
                                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                                 ) {
-                                                    items(entries, key = { it.uri.toString() }) { entry ->
+                                                    itemsByKey(entries, id = { it.uri.toString() }) { entry ->
                                                         val isDir = entry.isDirectory()
                                                         val fileName = entry.name ?: "(بدون اسم)"
                                                         Row(
@@ -2847,7 +2848,7 @@ fun OfflinePlayerScreen(
                                     modifier = Modifier,
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    items(seasonEps, key = { it.id }) { ep ->
+                                    itemsByKey(seasonEps, id = { it.id }) { ep ->
                                         val isPlayingThis = ep.id == activeId ||
                                             (ep.season == currentSeason && ep.episode == currentEpisode)
                                         Row(

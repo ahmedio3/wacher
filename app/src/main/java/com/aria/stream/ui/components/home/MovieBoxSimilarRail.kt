@@ -33,6 +33,7 @@ import com.aria.stream.ui.components.explore.ExplorePosterCard
 import com.aria.stream.ui.theme.AppIcons
 import com.aria.stream.ui.theme.JetBrainsMonoFontFamily
 import com.aria.stream.utils.isLatinText
+import com.aria.stream.utils.itemsByKey
 
 /**
  * Compact "powered by MovieBox" label shown once above the curated home rails.
@@ -72,7 +73,7 @@ fun MovieBoxSimilarRail(
             contentPadding = PaddingValues(horizontal = 0.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            items(items, key = { it.subjectId }) { item ->
+            itemsByKey(items, id = { it.subjectId }) { item ->
                 Box(modifier = Modifier.width(112.dp)) {
                     ExplorePosterCard(
                         item = item,

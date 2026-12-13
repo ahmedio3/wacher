@@ -85,6 +85,29 @@ jobs:
           ls -l "dist/$asset"
           echo "asset=$asset" >> "$GITHUB_OUTPUT"
 
+      # The R8 mapping is what turns an obfuscated stack from the published APK
+      # back into real class, method and line information. Crashlytics receives
+      # its own copy during the build; this one stays with the run and the
+      # release so the app's own crash endpoint can be retraced too.
+      - name: Keep the R8 mapping
+        id: mapping
+        if: success() && steps.kind.outputs.is_release == 'true'
+        run: |
+          set -euo pipefail
+          mapping=$(find app/build/outputs/mapping -name 'mapping.txt' | head -1)
+          echo "mapping: ${mapping:-none}"
+          test -s "$mapping"
+          cp "$mapping" dist/mapping.txt
+          ls -l dist/mapping.txt
+          echo "kept=true" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the R8 mapping as Artifact
+        if: success() && steps.mapping.outputs.kept == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: mapping
+          path: dist/mapping.txt
+
       - name: Upload APK as Artifact
         if: success()
         uses: actions/upload-artifact@v4
@@ -121,3 +144,8 @@ jobs:
             gh release create "$tag" --title "$tag" --notes "$notes" --prerelease
           fi
           gh release upload "$tag" "dist/${{ steps.collect.outputs.asset }}" --clobber
+          # The mapping rides with the APK so any crash from this build can be
+          # read back to the exact class, method and line.
+          if [[ -f dist/mapping.txt ]]; then
+            gh release upload "$tag" dist/mapping.txt --clobber
+          fi

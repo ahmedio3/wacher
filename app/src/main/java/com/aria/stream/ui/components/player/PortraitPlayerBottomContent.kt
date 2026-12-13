@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import com.aria.stream.ui.theme.AppIcons
 import com.aria.stream.ui.viewmodel.SubtitleLine
 import kotlinx.coroutines.delay
+import com.aria.stream.utils.itemsByKey
 
 data class PlayerEpisodeItem(
     val id: String,
@@ -462,7 +463,7 @@ fun PortraitPlayerBottomContent(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         contentPadding = PaddingValues(bottom = 24.dp)
                     ) {
-                        items(seasonEpisodes, key = { it.id }) { ep ->
+                        itemsByKey(seasonEpisodes, id = { it.id }) { ep ->
                             val isPlayingThis = ep.id == activeId || (ep.season == currentSeason && ep.episode == currentEpisode)
 
                             Surface(

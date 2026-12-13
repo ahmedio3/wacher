@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aria.stream.ui.components.WatchlistPosterCard
 import com.aria.stream.ui.viewmodel.MovieViewModel
+import com.aria.stream.utils.itemsByKey
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -103,7 +104,7 @@ fun WatchlistScreen(
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    items(items, key = { it.id }) { item ->
+                    itemsByKey(items, id = { it.id }) { item ->
                         WatchlistPosterCard(
                             item = item,
                             onClick = {
