@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Watchera"
+rootProject.name = "ARIA"
 
 include(":app")

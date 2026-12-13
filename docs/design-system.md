@@ -1,4 +1,4 @@
-# Watchera design rules
+# ARIA design rules
 
 Every screen follows these. They come from the app's own history, not from a
 template, and they are the reason it feels calm instead of busy.

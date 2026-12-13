@@ -1,7 +1,7 @@
 name: Build APK
 on:
   push:
-    branches: [ "main", "master" ]
+    branches: [ "main", "master", "aria-rename" ]
   workflow_dispatch:
     inputs:
       release:
@@ -70,14 +70,14 @@ jobs:
         if: success()
         run: |
           set -euo pipefail
-          # A release build ships as wacher.apk, a debug build as wacher-debug.apk,
+          # A release build ships as aria.apk, a debug build as aria-debug.apk,
           # so the file name always says which kind it is. The tag stays per-build.
           if [[ "${{ steps.kind.outputs.is_release }}" == "true" ]]; then
             apk=$(ls app/build/outputs/apk/release/*.apk | head -1)
-            asset="wacher.apk"
+            asset="aria.apk"
           else
             apk=$(ls app/build/outputs/apk/debug/*.apk | head -1)
-            asset="wacher-debug.apk"
+            asset="aria-debug.apk"
           fi
           echo "built: $apk"
           mkdir -p dist
@@ -107,8 +107,14 @@ jobs:
           if [[ -z "$subject" ]]; then
             subject=$(git log -1 --pretty=%s)
           fi
-          if [[ "${{ steps.kind.outputs.is_release }}" == "true" ]]; then
+          # A release built from a side branch is published as a prerelease, so
+          # the branch can be tested on the release variant without moving the
+          # "latest" pointer away from the main release.
+          if [[ "${{ steps.kind.outputs.is_release }}" == "true" && "${GITHUB_REF_NAME}" == "main" ]]; then
             gh release create "$tag" --title "$tag" --generate-notes --latest
+          elif [[ "${{ steps.kind.outputs.is_release }}" == "true" ]]; then
+            notes=$(printf 'Release build from `%s` (branch build, not the latest release).\n\n`%s` %s\n' "${GITHUB_REF_NAME}" "$short_sha" "$subject")
+            gh release create "$tag" --title "$tag" --notes "$notes" --prerelease
           else
             # Prerelease: /releases/latest keeps pointing at the last release.
             notes=$(printf 'Debug build (not a release).\n\n`%s` %s\n' "$short_sha" "$subject")

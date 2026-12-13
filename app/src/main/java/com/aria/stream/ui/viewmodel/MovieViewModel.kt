@@ -1,0 +1,852 @@
+package com.aria.stream.ui.viewmodel
+
+import com.aria.stream.utils.userMessageFor
+import android.Manifest
+import android.app.Application
+import android.content.pm.PackageManager
+import android.os.Build
+import android.widget.Toast
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.aria.stream.data.local.ContinueWatchingItem
+import com.aria.stream.data.local.DownloadEntity
+import com.aria.stream.data.local.EpisodeWatchStatusEntity
+import com.aria.stream.data.local.MovieDatabase
+import com.aria.stream.data.local.RecentViewedItem
+import com.aria.stream.data.local.SubtitleDownloadEntity
+import com.aria.stream.data.local.WatchlistEntity
+import com.aria.stream.data.remote.*
+import com.aria.stream.data.repository.MovieRepository
+import com.aria.stream.data.remote.moviebox.models.*
+import com.aria.stream.data.remote.moviebox.repository.MovieBoxRepository
+import com.aria.stream.data.social.LikedShowDoc
+import com.aria.stream.data.social.SocialRepository
+import com.google.firebase.auth.FirebaseAuth
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
+import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URI
+import java.util.concurrent.ConcurrentHashMap
+
+data class SubtitleBatchGroup(
+    val batchId: String,
+    val title: String,
+    val fileName: String,
+    val tmdbId: String,
+    val mediaType: String,
+    val count: Int,
+    val items: List<SubtitleDownloadEntity>
+)
+
+sealed interface RequestState<out T> {
+    object Idle : RequestState<Nothing>
+    object Loading : RequestState<Nothing>
+    data class Success<out T>(val data: T) : RequestState<T>
+    data class Error(val message: String) : RequestState<Nothing>
+}
+
+class MovieViewModel(
+    application: Application,
+    val movieBoxRepository: MovieBoxRepository
+) : AndroidViewModel(application) {
+
+    private val repository: MovieRepository
+
+    // Settings Configuration
+    private val sharedPrefs = com.aria.stream.utils.AriaPrefs.get(application)
+
+    // Arabic vs English posters
+    private val _isArabicPosters = MutableStateFlow(sharedPrefs.getBoolean("arabic_posters", false))
+    val isArabicPosters: StateFlow<Boolean> = _isArabicPosters.asStateFlow()
+
+    // Default watch status (used by tap in DetailScreen)
+    private val _defaultWatchStatus = MutableStateFlow(sharedPrefs.getString("default_watch_status", "PLAN_TO_WATCH") ?: "PLAN_TO_WATCH")
+    val defaultWatchStatus: StateFlow<String> = _defaultWatchStatus.asStateFlow()
+
+    fun setDefaultWatchStatus(status: String) {
+        sharedPrefs.edit().putString("default_watch_status", status).apply()
+        _defaultWatchStatus.value = status
+    }
+
+    // Which shelves the home screen shows
+    private val _showContinueWatching = MutableStateFlow(sharedPrefs.getBoolean("home_show_continue", true))
+    val showContinueWatching: StateFlow<Boolean> = _showContinueWatching.asStateFlow()
+
+    fun setShowContinueWatching(enabled: Boolean) {
+        sharedPrefs.edit().putBoolean("home_show_continue", enabled).apply()
+        _showContinueWatching.value = enabled
+    }
+
+    private val _showMyList = MutableStateFlow(sharedPrefs.getBoolean("home_show_mylist", true))
+    val showMyList: StateFlow<Boolean> = _showMyList.asStateFlow()
+
+    fun setShowMyList(enabled: Boolean) {
+        sharedPrefs.edit().putBoolean("home_show_mylist", enabled).apply()
+        _showMyList.value = enabled
+    }
+
+    // Dark mode toggle
+    private val _isDarkMode = MutableStateFlow(sharedPrefs.getBoolean("dark_mode", false))
+    val isDarkMode: StateFlow<Boolean> = _isDarkMode.asStateFlow()
+
+    fun setDarkMode(enabled: Boolean) {
+        sharedPrefs.edit().putBoolean("dark_mode", enabled).apply()
+        _isDarkMode.value = enabled
+    }
+
+    fun setArabicPosters(enabled: Boolean) {
+        sharedPrefs.edit().putBoolean("arabic_posters", enabled).apply()
+        _isArabicPosters.value = enabled
+        // Clear detail caches so they refresh with new language
+        details.clearLanguageCaches()
+        if (search.searchQuery.value.isNotBlank()) performSearch(search.searchQuery.value, saveToHistory = false)
+        // The curated MovieBox rails are language-dependent; invalidate them so
+        // the dedicated screen reloads with the new language on its next visit.
+        _homeSections.value = RequestState.Idle
+        fetchHomeContent()
+    }
+
+    private val currentLang: String get() = if (_isArabicPosters.value) "ar" else "en"
+
+    // Reactively observe local database Watchlist and Downloads
+    val watchlist: StateFlow<List<WatchlistEntity>>
+    val downloads: StateFlow<List<DownloadEntity>>
+    val subtitleDownloads: StateFlow<List<SubtitleDownloadEntity>>
+    val subtitleBatchGroups: StateFlow<List<SubtitleBatchGroup>>
+
+    // Episode watch tracking — MUST cache to prevent infinite recomposition loop
+    private val episodeStatusMap = mutableMapOf<String, StateFlow<List<EpisodeWatchStatusEntity>>>()
+    fun getEpisodeWatchStatusForSeason(tmdbId: String, season: Int): StateFlow<List<EpisodeWatchStatusEntity>> {
+        val key = "$tmdbId-$season"
+        return episodeStatusMap.getOrPut(key) {
+            repository.getEpisodeWatchStatusForSeason(tmdbId, season)
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        }
+    }
+
+    val watchedCountMap = mutableMapOf<String, StateFlow<Int>>()
+    fun getWatchedCountForTvShow(tmdbId: String): StateFlow<Int> {
+        return watchedCountMap.getOrPut(tmdbId) {
+            repository.getWatchedCountForTvShow(tmdbId)
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+        }
+    }
+
+    // Search state and logic (owned by SearchController, created before init so init can start it)
+    private val search: SearchController by lazy {
+        SearchController(repository, movieBoxRepository, viewModelScope, { currentLang }, { addRecentSearch(it) })
+    }
+
+    val searchQuery: StateFlow<String>
+        get() = search.searchQuery
+
+    val searchResults: StateFlow<RequestState<List<TmdbMediaItem>>>
+        get() = search.searchResults
+
+    val isMovieBoxSearchMode: StateFlow<Boolean>
+        get() = search.isMovieBoxSearchMode
+
+    val movieBoxSearchResults: StateFlow<RequestState<List<com.aria.stream.data.remote.moviebox.models.SearchResult>>>
+        get() = search.movieBoxSearchResults
+
+    val searchSuggestions: StateFlow<List<SearchSuggestion>>
+        get() = search.searchSuggestions
+
+    val searchV2Tabs: StateFlow<List<SearchV2Tab>>
+        get() = search.searchV2Tabs
+
+    val selectedSearchTab: StateFlow<String>
+        get() = search.selectedSearchTab
+
+    val searchV2Groups: StateFlow<List<SearchV2Group>>
+        get() = search.searchV2Groups
+
+    val popularSearches: StateFlow<RequestState<PopularSearches>>
+        get() = search.popularSearches
+
+    val isSearchActive: StateFlow<Boolean>
+        get() = search.isSearchActive
+
+    // Cached details states (owned by DetailsController)
+    val movieDetails: StateFlow<Map<Int, RequestState<TmdbMovieDetails>>>
+        get() = details.movieDetails
+
+    val tvDetails: StateFlow<Map<Int, RequestState<TmdbTvDetails>>>
+        get() = details.tvDetails
+
+    val seasonDetails: StateFlow<Map<String, RequestState<TmdbSeasonDetails>>>
+        get() = details.seasonDetails
+
+    val movieCertifications: StateFlow<Map<Int, RequestState<String>>>
+        get() = details.movieCertifications
+
+    val tvContentRatings: StateFlow<Map<Int, RequestState<String>>>
+        get() = details.tvContentRatings
+
+    val movieSimilar: StateFlow<Map<Int, RequestState<List<TmdbMediaItem>>>>
+        get() = details.movieSimilar
+
+    val movieRecommendations: StateFlow<Map<Int, RequestState<List<TmdbMediaItem>>>>
+        get() = details.movieRecommendations
+
+    val tvSimilar: StateFlow<Map<Int, RequestState<List<TmdbMediaItem>>>>
+        get() = details.tvSimilar
+
+    val tvRecommendations: StateFlow<Map<Int, RequestState<List<TmdbMediaItem>>>>
+        get() = details.tvRecommendations
+
+    private val _trendingMovies = MutableStateFlow<RequestState<List<TmdbMediaItem>>>(RequestState.Idle)
+    val trendingMovies: StateFlow<RequestState<List<TmdbMediaItem>>> = _trendingMovies.asStateFlow()
+
+    private val _trendingTv = MutableStateFlow<RequestState<List<TmdbMediaItem>>>(RequestState.Idle)
+    val trendingTv: StateFlow<RequestState<List<TmdbMediaItem>>> = _trendingTv.asStateFlow()
+
+    private val _downloadErrorDetails = MutableStateFlow<String?>(null)
+    val downloadErrorDetails: StateFlow<String?> = _downloadErrorDetails.asStateFlow()
+
+    private val _showDownloadErrorDialog = MutableStateFlow(false)
+    val showDownloadErrorDialog: StateFlow<Boolean> = _showDownloadErrorDialog.asStateFlow()
+
+    data class BackgroundQueueItem(
+        val downloadId: String,
+        val mediaId: String,
+        val videoUrl: String,
+        val headers: Map<String, String>?,
+        val quality: String
+    )
+
+    private val _backgroundScrapeQueue = MutableStateFlow<BackgroundQueueItem?>(null)
+    val backgroundScrapeQueue: StateFlow<BackgroundQueueItem?> = _backgroundScrapeQueue.asStateFlow()
+
+    fun completeBackgroundScrape(queueItem: BackgroundQueueItem, customUrl: String) {
+        viewModelScope.launch {
+            _backgroundScrapeQueue.value = null
+            downloadController.triggerNetworkDownload(queueItem.downloadId, queueItem.quality, customUrl, queueItem.headers)
+        }
+    }
+
+    fun failedBackgroundScrape(queueItem: BackgroundQueueItem, reason: String) {
+        viewModelScope.launch {
+            _backgroundScrapeQueue.value = null
+            val dbg = """
+                [تفاصيل تشخيص فشل التحميل المسبق للرابط للبث المباشر - من الخارج]
+                * رقم التحميل (ID): ${queueItem.downloadId}
+                * السبب: $reason
+                * الرجاء التأكد من الاتصال أو المحاولة باختيار مصدر آخر.
+            """.trimIndent()
+            _downloadErrorDetails.value = dbg
+            _showDownloadErrorDialog.value = true
+        }
+    }
+
+    fun dismissDownloadErrorDialog() {
+        _showDownloadErrorDialog.value = false
+    }
+
+    // Curated MovieBox homepage rails (dedicated screen, loaded on demand)
+    private val _homeSections = MutableStateFlow<RequestState<List<HomeSection>>>(RequestState.Idle)
+    val homeSections: StateFlow<RequestState<List<HomeSection>>> = _homeSections.asStateFlow()
+
+    private val _isRefreshingHome = MutableStateFlow(false)
+    val isRefreshingHome: StateFlow<Boolean> = _isRefreshingHome.asStateFlow()
+
+    init {
+        val database = MovieDatabase.getDatabase(application)
+        repository = MovieRepository(database.movieDao)
+        
+        watchlist = repository.watchlist
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+        downloads = repository.downloads
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+        subtitleDownloads = repository.subtitleDownloads
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+        subtitleBatchGroups = repository.subtitleDownloads
+            .map { list ->
+                list.groupBy { it.batchId }.map { (batchId, items) ->
+                    SubtitleBatchGroup(
+                        batchId = batchId,
+                        title = items.first().title,
+                        fileName = items.first().fileName,
+                        tmdbId = items.first().tmdbId,
+                        mediaType = items.first().mediaType,
+                        count = items.size,
+                        items = items.sortedBy { it.episode }
+                    )
+                }.sortedByDescending { group -> group.items.maxOf { it.downloadedAt } }
+            }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+        // Fetch Home content on startup
+        fetchHomeContent()
+
+        search.startDebouncedSearch()
+    }
+
+    // Recent search queries and recently viewed shows (stored in RecentHistoryStore)
+    private val recentHistory = RecentHistoryStore(sharedPrefs)
+
+    val recentSearches: StateFlow<List<String>> = recentHistory.recentSearches
+
+    fun addRecentSearch(query: String) = recentHistory.addRecentSearch(query)
+
+    fun removeRecentSearch(query: String) = recentHistory.removeRecentSearch(query)
+
+    fun clearRecentSearches() = recentHistory.clearRecentSearches()
+
+    val recentViewedShows: StateFlow<List<RecentViewedItem>> = recentHistory.recentViewedShows
+
+    fun recordRecentView(item: RecentViewedItem) = recentHistory.recordRecentView(item)
+
+    fun clearRecentViewedShows() = recentHistory.clearRecentViewedShows()
+
+    // Continue watching (stored in ContinueWatchingStore)
+    private val continueWatchingStore = ContinueWatchingStore(sharedPrefs)
+
+    private val likedShowsStore = LikedShowsStore(sharedPrefs)
+    val likedShows: StateFlow<List<LikedShow>> = likedShowsStore.liked
+
+    // Runs after the stores above are built, so it can read the local cache.
+    init {
+        startLikesSync()
+    }
+
+    fun recordLike(mediaKey: String, tmdbId: String, mediaType: String, title: String, posterPath: String?) {
+        likedShowsStore.put(
+            LikedShow(
+                mediaKey = mediaKey,
+                tmdbId = tmdbId,
+                mediaType = mediaType,
+                title = title,
+                posterPath = posterPath.orEmpty(),
+                likedAt = System.currentTimeMillis()
+            )
+        )
+    }
+
+    fun forgetLike(mediaKey: String) = likedShowsStore.remove(mediaKey)
+
+    /**
+     * Keeps "أعجبني" in step with the account's cloud mirror: the local list is
+     * only a cache, the mirror under users/{uid}/likedShows is the truth. The
+     * pre-mirror likes of this device are pushed up once, and the local copy is
+     * only replaced after the upload succeeds.
+     */
+    private fun startLikesSync() {
+        viewModelScope.launch {
+            authUidFlow().collectLatest { uid ->
+                if (uid == null) return@collectLatest
+                try {
+                    if (!likedShowsStore.hasMigrated(uid)) {
+                        val local = likedShowsStore.all()
+                        if (local.isNotEmpty()) {
+                            SocialRepository.migrateLikes(
+                                accountUid = uid,
+                                rows = local.map {
+                                    LikedShowDoc(
+                                        mediaKey = it.mediaKey,
+                                        tmdbId = it.tmdbId,
+                                        mediaType = it.mediaType,
+                                        title = it.title,
+                                        posterPath = it.posterPath,
+                                        likedAt = it.likedAt
+                                    )
+                                }
+                            )
+                        }
+                        likedShowsStore.markMigrated(uid)
+                    }
+                } catch (_: Exception) {
+                    // Offline: keep the local copy and try again next launch.
+                }
+                try {
+                    SocialRepository.observeLikedShows(uid).collect { rows ->
+                        likedShowsStore.replaceAll(
+                            rows.map {
+                                LikedShow(
+                                    mediaKey = it.mediaKey,
+                                    tmdbId = it.tmdbId,
+                                    mediaType = it.mediaType,
+                                    title = it.title,
+                                    posterPath = it.posterPath,
+                                    likedAt = it.likedAt
+                                )
+                            }
+                        )
+                    }
+                } catch (_: Exception) {
+                    // The listener ends when the account signs out; the cache stays.
+                }
+            }
+        }
+    }
+
+    private fun authUidFlow(): Flow<String?> = callbackFlow {
+        val auth = FirebaseAuth.getInstance()
+        trySend(auth.currentUser?.uid)
+        val listener = FirebaseAuth.AuthStateListener { trySend(it.currentUser?.uid) }
+        auth.addAuthStateListener(listener)
+        awaitClose { auth.removeAuthStateListener(listener) }
+    }
+    val continueWatching: StateFlow<List<ContinueWatchingItem>> = continueWatchingStore.continueWatching
+
+    /**
+     * Poster/title of the page the user pressed play from, keyed by parent id.
+     * MovieBox ids are not TMDB ids, so their artwork can only come from here.
+     */
+    private data class PlaybackSource(
+        val title: String,
+        val posterPath: String,
+        val isMovieBox: Boolean
+    )
+
+    private val playbackSources = mutableMapOf<String, PlaybackSource>()
+
+    /** Registers the artwork of a details page before playback starts. */
+    fun rememberPlaybackSource(
+        parentId: String,
+        title: String,
+        posterPath: String,
+        isMovieBox: Boolean
+    ) {
+        if (parentId.isBlank() || title.isBlank()) return
+        playbackSources[parentId] = PlaybackSource(title, posterPath, isMovieBox)
+        if (playbackSources.size > 60) {
+            playbackSources.remove(playbackSources.keys.first())
+        }
+    }
+
+    /** Removes one show from the continue-watching shelf (long-press menu). */
+    fun removeFromContinueWatching(mediaId: String) {
+        continueWatchingStore.remove(mediaId)
+    }
+
+    // Manual MovieBox matches, keyed by the TMDB id of the title.
+    private val movieBoxOverrideStore = MovieBoxOverrideStore(sharedPrefs)
+    val movieBoxOverrides: StateFlow<Map<String, MovieBoxOverride>> =
+        movieBoxOverrideStore.overrides
+
+    fun movieBoxOverrideFor(parentId: String): MovieBoxOverride? =
+        movieBoxOverrideStore.get(parentId)
+
+    fun setMovieBoxOverride(parentId: String, override: MovieBoxOverride) {
+        if (parentId.isBlank() || override.subjectId.isBlank()) return
+        movieBoxOverrideStore.put(parentId, override)
+    }
+
+    fun clearMovieBoxOverride(parentId: String) {
+        movieBoxOverrideStore.remove(parentId)
+    }
+
+    /**
+     * Called periodically by the player. Keeps one entry per series (latest episode)
+     * and one per movie, and drops entries that are effectively finished.
+     */
+    fun updatePlaybackProgress(
+        mediaId: String,
+        playbackTitle: String,
+        positionMs: Long,
+        durationMs: Long
+    ) {
+        if (mediaId.isBlank() || positionMs <= 0L || durationMs <= 0L) return
+        if (positionMs < 5_000L) return
+
+        val tvInfo = SubtitleHelper.parseTvMediaId(mediaId)
+        val isTv = tvInfo != null
+        val parentId = tvInfo?.parentId ?: mediaId
+        // TMDB ids are numeric; MovieBox subject ids are too long for Int and
+        // must still be recorded, so only the TMDB lookups need the number.
+        val parentInt = parentId.toIntOrNull()
+        val season = tvInfo?.season ?: 0
+        val episode = tvInfo?.episode ?: 0
+
+        val progress = positionMs.toFloat() / durationMs.toFloat()
+        val current = continueWatchingStore.continueWatching.value
+        val existing = current.firstOrNull { it.id == mediaId }
+        val seriesEntry = if (isTv) {
+            current.firstOrNull { it.mediaType == "tv" && it.parentId == parentId }
+        } else {
+            existing
+        }
+        val download = downloads.value.firstOrNull { it.id == mediaId && it.status == "completed" }
+
+        // Finished or almost finished: remove it from the shelf
+        val finished = progress >= 0.97f ||
+            (durationMs - positionMs <= 20_000L && progress >= 0.90f)
+        if (finished) {
+            val cleaned = current.filterNot {
+                if (isTv) it.mediaType == "tv" && it.parentId == parentId
+                else it.id == mediaId
+            }
+            if (cleaned.size != current.size) {
+                continueWatchingStore.replace(cleaned)
+            }
+            return
+        }
+
+        var resolvedTitle = seriesEntry?.title.orEmpty()
+        var poster = seriesEntry?.posterPath.orEmpty()
+        // Never carry an episode still or resume file from a different episode.
+        var image = if (existing?.id == mediaId) existing.imagePath else ""
+        var episodeTitle = if (existing?.id == mediaId) existing.episodeTitle else ""
+
+        if (isTv) {
+            val tvState = parentInt?.let { details.tvDetails.value[it] }
+            if (tvState is RequestState.Success) {
+                val tv = tvState.data
+                if (!tv.name.isNullOrBlank()) resolvedTitle = tv.name
+                if (!tv.posterPath.isNullOrBlank()) poster = tv.posterPath
+                if (!tv.backdropPath.isNullOrBlank()) image = tv.backdropPath
+            }
+
+            // Season details are also fetched by the player, so use them even when
+            // the user opened the episode directly from Downloads.
+            val seasonState = details.seasonDetails.value["$parentId-$season"]
+            if (seasonState is RequestState.Success) {
+                val ep = seasonState.data.episodes?.firstOrNull { it.episodeNumber == episode }
+                if (ep != null) {
+                    if (!ep.name.isNullOrBlank()) episodeTitle = ep.name
+                    if (!ep.stillPath.isNullOrBlank()) image = ep.stillPath
+                }
+            }
+        } else {
+            val movieState = parentInt?.let { details.movieDetails.value[it] }
+            if (movieState is RequestState.Success) {
+                val movie = movieState.data
+                if (!movie.title.isNullOrBlank()) resolvedTitle = movie.title
+                if (!movie.posterPath.isNullOrBlank()) poster = movie.posterPath
+                if (!movie.backdropPath.isNullOrBlank()) image = movie.backdropPath
+            }
+        }
+
+        if (resolvedTitle.isBlank()) {
+            resolvedTitle = if (isTv) {
+                playbackTitle.substringBefore(" - ").trim().ifBlank { playbackTitle.trim() }
+            } else {
+                playbackTitle.trim()
+            }
+        }
+        val source = playbackSources[parentId]
+        val fromMovieBox = source?.isMovieBox == true ||
+            existing?.isMovieBox == true ||
+            seriesEntry?.isMovieBox == true
+
+        if (poster.isBlank()) {
+            poster = source?.posterPath
+                ?: download?.posterPath
+                ?: recentHistory.recentViewedShows.value.firstOrNull { it.id == parentId }?.posterPath
+                ?: ""
+        }
+        if (image.isBlank()) {
+            image = if (isTv && !download?.stillPath.isNullOrBlank()) {
+                download?.stillPath.orEmpty()
+            } else {
+                download?.posterPath ?: poster
+            }
+        }
+        if (resolvedTitle.isBlank() && source != null) {
+            resolvedTitle = source.title
+        }
+        if (resolvedTitle.isBlank()) return
+
+        val item = ContinueWatchingItem(
+            id = mediaId,
+            parentId = parentId,
+            title = resolvedTitle,
+            episodeTitle = if (isTv) episodeTitle else "",
+            posterPath = poster,
+            imagePath = image,
+            mediaType = if (isTv) "tv" else "movie",
+            season = season,
+            episode = episode,
+            positionMs = positionMs,
+            durationMs = durationMs,
+            updatedAt = System.currentTimeMillis(),
+            localFilePath = download?.localFilePath ?: existing?.localFilePath ?: "",
+            isMovieBox = fromMovieBox
+        )
+
+        val updated = buildList {
+            add(item)
+            addAll(
+                current.filterNot {
+                    if (isTv) it.mediaType == "tv" && it.parentId == parentId
+                    else it.id == mediaId
+                }
+            )
+        }.sortedByDescending { it.updatedAt }.take(12)
+
+        continueWatchingStore.replace(updated)
+    }
+
+    fun openSearch() = search.openSearch()
+
+    fun closeSearch() = search.closeSearch()
+
+    fun updateSearchMode(isMovieBox: Boolean) = search.updateSearchMode(isMovieBox)
+
+    fun setSearchQueryOnly(query: String) = search.setSearchQueryOnly(query)
+
+    fun onSearchQueryChange(query: String) = search.setSearchQueryOnly(query)
+
+    /** Called when the user taps an autocomplete chip. */
+    fun applySearchSuggestion(text: String) = search.applySearchSuggestion(text)
+
+    /** Called when the user switches between `/search_v2` tabs. */
+    fun selectSearchTab(tabKey: String) = search.selectSearchTab(tabKey)
+
+    fun fetchPopularSearches(force: Boolean = false) = search.fetchPopularSearches(force)
+
+    fun triggerSearch() = search.triggerSearch()
+
+    fun performSearch(
+        query: String,
+        saveToHistory: Boolean = false,
+        preserveTab: Boolean = false
+    ) = search.performSearch(query, saveToHistory, preserveTab)
+
+
+    fun logActivity(action: String, title: String) {
+        android.util.Log.d("MovieViewModel", "Activity: $action - $title")
+    }
+
+    fun fetchHomeContent() {
+        viewModelScope.launch {
+            launch { fetchTrendingMovies() }
+            launch { fetchTrendingTv() }
+        }
+    }
+
+    /**
+     * The curated MovieBox rails live on their own screen, so they are only
+     * requested when that screen is opened (never during app startup).
+     */
+    fun ensureMovieBoxHomeLoaded() {
+        if (_homeSections.value is RequestState.Success) return
+        refreshMovieBoxHome()
+    }
+
+    fun refreshMovieBoxHome() {
+        viewModelScope.launch { loadMovieBoxHome() }
+    }
+
+    private suspend fun loadMovieBoxHome() {
+        if (_isRefreshingHome.value) return
+        _isRefreshingHome.value = true
+        // Keep already-loaded rails visible while a manual refresh runs.
+        if (_homeSections.value !is RequestState.Success) {
+            _homeSections.value = RequestState.Loading
+        }
+        try {
+            movieBoxRepository.home(page = 1, limitPerSection = 16)
+                .onSuccess { _homeSections.value = RequestState.Success(it) }
+                .onFailure {
+                    if (_homeSections.value !is RequestState.Success) {
+                        _homeSections.value = RequestState.Error(
+                            userMessageFor(it, "تعذر تحميل أقسام MovieBox")
+                        )
+                    }
+                }
+        } finally {
+            _isRefreshingHome.value = false
+        }
+    }
+
+    suspend fun searchDirect(query: String) = repository.searchMulti(query, language = currentLang)
+
+    private fun searchMedia(query: String) = performSearch(query)
+
+    private suspend fun fetchTrendingMovies() {
+        _trendingMovies.value = RequestState.Loading
+        try {
+            val response = repository.getTrendingMovies(language = currentLang)
+            val list = response.results?.map { it.copy(mediaType = "movie") } ?: emptyList()
+            _trendingMovies.value = RequestState.Success(list)
+        } catch (e: Exception) {
+            _trendingMovies.value = RequestState.Error(userMessageFor(e, "خطأ"))
+        }
+    }
+
+    private suspend fun fetchTrendingTv() {
+        _trendingTv.value = RequestState.Loading
+        try {
+            val response = repository.getTrendingTv(language = currentLang)
+            val list = response.results?.map { it.copy(mediaType = "tv") } ?: emptyList()
+            _trendingTv.value = RequestState.Success(list)
+        } catch (e: Exception) {
+            _trendingTv.value = RequestState.Error(userMessageFor(e, "خطأ"))
+        }
+    }
+
+    // TMDB details (logic lives in DetailsController)
+    private val details: DetailsController by lazy {
+        DetailsController(repository, viewModelScope) { currentLang }
+    }
+
+    fun fetchMovieDetails(movieId: Int) = details.fetchMovieDetails(movieId)
+
+    fun fetchTvDetails(tvId: Int) = details.fetchTvDetails(tvId)
+
+    fun fetchSeasonDetails(tvId: Int, seasonNumber: Int) = details.fetchSeasonDetails(tvId, seasonNumber)
+
+    fun fetchMovieCertification(movieId: Int) = details.fetchMovieCertification(movieId)
+
+    fun fetchTvContentRating(tvId: Int) = details.fetchTvContentRating(tvId)
+
+    fun fetchMovieSimilar(movieId: Int) = details.fetchMovieSimilar(movieId)
+
+    fun fetchMovieRecommendations(movieId: Int) = details.fetchMovieRecommendations(movieId)
+
+    /** Recommendations for the "عروض مشابهة" page; no request when the details already carry them. */
+    fun ensureRecommendations(mediaId: Int, mediaType: String) =
+        details.ensureRecommendations(mediaId, isTv = mediaType != "movie")
+
+    fun fetchTvSimilar(tvId: Int) = details.fetchTvSimilar(tvId)
+
+    fun fetchTvRecommendations(tvId: Int) = details.fetchTvRecommendations(tvId)
+
+    // Offline fallback: locally cached season totals
+    suspend fun getSeasonMeta(tvId: Int): List<com.aria.stream.data.local.SeasonMetaEntity> {
+        return repository.getSeasonMeta(tvId)
+    }
+
+    // WATCHLIST OPERATIONS
+    // Watchlist + episode watched status (logic lives in WatchlistController)
+    private val watchlistController: WatchlistController by lazy {
+        WatchlistController(repository, viewModelScope, { _defaultWatchStatus.value }, { currentLang })
+    }
+
+    fun toggleWatchlist(id: String, title: String, posterPath: String, mediaType: String, rating: Double) =
+        watchlistController.toggleWatchlist(id, title, posterPath, mediaType, rating)
+
+    fun saveToWatchlistWithStatus(id: String, title: String, posterPath: String, mediaType: String, rating: Double, status: String) =
+        watchlistController.saveToWatchlistWithStatus(id, title, posterPath, mediaType, rating, status)
+
+    fun deleteFromWatchlist(id: String) = watchlistController.deleteFromWatchlist(id)
+
+    fun isItemInWatchlist(id: String): Flow<Boolean> = watchlistController.isItemInWatchlist(id)
+
+    fun toggleEpisodeWatchStatus(tmdbId: String, season: Int, episode: Int) =
+        watchlistController.toggleEpisodeWatchStatus(tmdbId, season, episode)
+
+    fun markAllEpisodesAsWatched(tmdbId: String, season: Int) =
+        watchlistController.markAllEpisodesAsWatched(tmdbId, season)
+
+    fun markAllEpisodesAsUnwatched(tmdbId: String, season: Int) =
+        watchlistController.markAllEpisodesAsUnwatched(tmdbId, season)
+
+    // Downloads (queue logic lives in DownloadController, which outlives the screen)
+    private val downloadController: DownloadController by lazy {
+        DownloadController.shared(getApplication<Application>(), repository, movieBoxRepository)
+    }
+
+    // The first download asks for the notification permission the foreground
+    // service needs; MainActivity listens and shows the system dialog.
+    private val _notificationPermissionRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val notificationPermissionRequests: SharedFlow<Unit> = _notificationPermissionRequests.asSharedFlow()
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val granted = ContextCompat.checkSelfPermission(
+            getApplication<Application>(),
+            Manifest.permission.POST_NOTIFICATIONS
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!granted) _notificationPermissionRequests.tryEmit(Unit)
+    }
+
+    fun requestDownload(
+        mediaId: String,
+        title: String,
+        posterPath: String,
+        stillPath: String = "",
+        mediaType: String,
+        season: Int = 0,
+        episode: Int = 0,
+        quality: String = "1080p",
+        customUrl: String? = null,
+        customHeaders: Map<String, String>? = null
+    ) {
+        requestNotificationPermissionIfNeeded()
+        downloadController.requestDownload(mediaId, title, posterPath, stillPath, mediaType, season, episode, quality, customUrl, customHeaders)
+    }
+
+    fun pauseDownload(downloadId: String) = downloadController.pauseDownload(downloadId)
+
+    fun resumeDownload(downloadId: String) = downloadController.resumeDownload(downloadId)
+
+    fun deleteDownload(downloadId: String) = downloadController.deleteDownload(downloadId)
+
+    // Resume any pending downloads on startup
+    fun resumePendingDownloads() = downloadController.resumePendingDownloads()
+
+    /** Re-checks completed downloads against the disk when the screen opens. */
+    fun verifyCompletedFiles() = downloadController.verifyCompletedFiles()
+
+    // Saved subtitles (logic lives in SubtitleDownloadStore)
+    private val subtitleStore: SubtitleDownloadStore by lazy {
+        SubtitleDownloadStore(getApplication<Application>(), repository, viewModelScope)
+    }
+
+    fun saveSubtitleDownload(
+        tmdbId: String,
+        title: String,
+        posterPath: String,
+        language: String,
+        languageCode: String,
+        source: String,
+        localFilePath: String,
+        mediaType: String = "movie",
+        season: Int = 0,
+        episode: Int = 0,
+        fileName: String = "",
+        batchId: String = "",
+        mediaId: String = "",
+        releaseName: String = "",
+        format: String = "",
+        fps: Double? = null,
+        isSelected: Boolean = true
+    ) = subtitleStore.saveSubtitleDownload(tmdbId, title, posterPath, language, languageCode, source, localFilePath, mediaType, season, episode, fileName, batchId, mediaId, releaseName, format, fps, isSelected)
+
+    /** Marks a downloaded subtitle as the active one for its media/episode. */
+    fun selectSubtitleDownload(id: String) = subtitleStore.selectSubtitleDownload(id)
+
+    /** Room-first subtitle lookup used by the player. */
+    suspend fun resolvePlayableSubtitle(mediaId: String, tmdbId: String, season: Int, episode: Int): SubtitleDownloadEntity? =
+        subtitleStore.resolvePlayableSubtitle(mediaId, tmdbId, season, episode)
+
+    fun deleteSubtitleDownload(id: String) = subtitleStore.deleteSubtitleDownload(id)
+
+
+
+}
+
+class ViewModelFactory(private val application: Application) : ViewModelProvider.Factory {
+    override fun <T : ViewModel> create(modelClass: Class<T>): T {
+        val api = com.aria.stream.data.remote.moviebox.api.MovieBoxApiImpl()
+        val repository = com.aria.stream.data.remote.moviebox.repository.MovieBoxRepositoryImpl(application, api)
+
+        if (modelClass.isAssignableFrom(MovieViewModel::class.java)) {
+            @Suppress("UNCHECKED_CAST")
+            return MovieViewModel(application, repository) as T
+        }
+        if (modelClass.isAssignableFrom(com.aria.stream.data.remote.moviebox.viewmodel.MovieBoxViewModel::class.java)) {
+            @Suppress("UNCHECKED_CAST")
+            return com.aria.stream.data.remote.moviebox.viewmodel.MovieBoxViewModel(repository) as T
+        }
+        throw IllegalArgumentException("Unknown ViewModel class")
+    }
+}
