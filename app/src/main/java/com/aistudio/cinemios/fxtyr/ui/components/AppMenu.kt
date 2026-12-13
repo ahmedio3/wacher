@@ -40,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
@@ -91,6 +92,10 @@ fun AppMenuCapsule(
     )
     val screenWidth = LocalConfiguration.current.screenWidthDp.dp
     val maxMenuWidth = (screenWidth - 32.dp).coerceAtLeast(196.dp)
+    // A shadow that reads well on the dark surface looks heavy on the beige one.
+    val onDarkSurface = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val capsuleElevation = if (onDarkSurface) 6.dp else 3.dp
+    val menuElevation = if (onDarkSurface) 8.dp else 4.dp
     val cornerDp: Dp = 50.dp * (1f - progress) + 12.dp * progress
     val corner = RoundedCornerShape(cornerDp)
 
@@ -101,7 +106,7 @@ fun AppMenuCapsule(
                     .height(44.dp)
                     .clip(RoundedCornerShape(50.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .shadow(elevation = 6.dp, shape = RoundedCornerShape(50.dp)),
+                    .shadow(elevation = capsuleElevation, shape = RoundedCornerShape(50.dp)),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
@@ -131,7 +136,7 @@ fun AppMenuCapsule(
                     }
                     .clip(corner)
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .shadow(elevation = 8.dp, shape = corner)
+                    .shadow(elevation = menuElevation, shape = corner)
                     .padding(vertical = 8.dp)
             ) {
                 Row(

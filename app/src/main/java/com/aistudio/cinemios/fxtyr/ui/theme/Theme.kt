@@ -19,6 +19,13 @@ private val ComfortBeigeColorScheme = lightColorScheme(
     onSurface = PaletteOnSurface,
     surfaceVariant = PaletteSurfaceVariant,
     onSurfaceVariant = PaletteOnBackground,
+    surfaceContainerLowest = PaletteSurfaceContainerLowest,
+    surfaceContainerLow = PaletteSurfaceContainerLow,
+    surfaceContainer = PaletteSurfaceContainer,
+    surfaceContainerHigh = PaletteSurfaceContainerHigh,
+    surfaceContainerHighest = PaletteSurfaceContainerHighest,
+    surfaceBright = PaletteSurfaceBright,
+    surfaceDim = PaletteSurfaceDim,
     error = PaletteAppleRed,
     onError = PaletteOnPrimary
 )
@@ -36,6 +43,13 @@ private val ComfortDarkColorScheme = darkColorScheme(
     onSurface = DarkOnSurface,
     surfaceVariant = DarkSurfaceVariant,
     onSurfaceVariant = DarkOnBackground,
+    surfaceContainerLowest = DarkSurfaceContainerLowest,
+    surfaceContainerLow = DarkSurfaceContainerLow,
+    surfaceContainer = DarkSurfaceContainer,
+    surfaceContainerHigh = DarkSurfaceContainerHigh,
+    surfaceContainerHighest = DarkSurfaceContainerHighest,
+    surfaceBright = DarkSurfaceBright,
+    surfaceDim = DarkSurfaceDim,
     error = PaletteAppleRed,
     onError = DarkOnPrimary
 )

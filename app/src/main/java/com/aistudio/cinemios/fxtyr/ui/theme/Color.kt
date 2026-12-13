@@ -14,6 +14,16 @@ val PaletteOnSurface = Color(0xFF352B24)    // Accent body/title text
 val PaletteOnPrimary = Color(0xFFFDFBF7)    // Cozy white/cream text on buttons
 val PaletteNeutralGray = Color(0xFFE5E5EA)  // Neutral system-gray (reference header circles/pills)
 
+// Light mode container tones — the beige family, so the Material defaults
+// (which are lavender) never show up on a card, a sheet or the menu.
+val PaletteSurfaceContainerLowest = Color(0xFFFDFBF7)
+val PaletteSurfaceContainerLow = Color(0xFFF5F1E9)
+val PaletteSurfaceContainer = Color(0xFFEFECE4)
+val PaletteSurfaceContainerHigh = Color(0xFFE9E4D9)
+val PaletteSurfaceContainerHighest = Color(0xFFE3DCD0)
+val PaletteSurfaceBright = Color(0xFFFDFBF7)
+val PaletteSurfaceDim = Color(0xFFE3DCD0)
+
 // Dark mode palette — GitHub-dark inspired
 val DarkBackground = Color(0xFF0D1117)       // GitHub dark bg
 val DarkSurface = Color(0xFF161B22)          // GitHub dark card/surface
@@ -25,6 +35,15 @@ val DarkOnBackground = Color(0xFFE1D9D0)     // Off-white text on dark bg
 val DarkOnSurface = Color(0xFFF0EAE2)         // Brighter text for titles
 val DarkOnPrimary = Color(0xFFFDFBF7)         // Cream text on dark primary
 val DarkNeutralGray = Color(0xFF404854)       // Dark mode neutral gray
+
+// Dark mode container tones — GitHub dark, a step lighter than the surface.
+val DarkSurfaceContainerLowest = Color(0xFF090C10)
+val DarkSurfaceContainerLow = Color(0xFF12161C)
+val DarkSurfaceContainer = Color(0xFF161B22)
+val DarkSurfaceContainerHigh = Color(0xFF1E242D)
+val DarkSurfaceContainerHighest = Color(0xFF21262D)
+val DarkSurfaceBright = Color(0xFF2A3038)
+val DarkSurfaceDim = Color(0xFF0D1117)
 
 // Accent colors
 val PaletteAppleBlue = Color(0xFF007AFF)    // Classic iOS style blue highlight
