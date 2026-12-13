@@ -77,15 +77,51 @@ fun TopLikedScreen(
         isLoading = false
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
-        // Edge to edge: the list scrolls under the floating controls.
-        Column(
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+    ) {
+        Box(
             modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-                .navigationBarsPadding()
-                .padding(top = com.aistudio.cinemios.fxtyr.ui.components.navigation.FloatingControlsHeight)
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .height(44.dp)
         ) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surface)
+                    .clickable(onClick = onBackClick),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = IosIcons.ChevronRight,
+                    contentDescription = "رجوع",
+                    tint = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Text(
+                text = "الأكثر إعجابًا",
+                modifier = Modifier.align(Alignment.Center),
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+        }
+
+        Text(
+            text = "مرتبين بعدد اللايكات من كل الحسابات",
+            modifier = Modifier.padding(horizontal = 24.dp),
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.45f)
+        )
+        Spacer(modifier = Modifier.height(14.dp))
 
         AnimatedVisibility(visible = isLoading, enter = fadeIn(), exit = fadeOut()) {
             TopLikedSkeleton()
@@ -150,14 +186,6 @@ fun TopLikedScreen(
                 }
             }
         }
-        }
-
-        com.aistudio.cinemios.fxtyr.ui.components.navigation.FloatingScreenControls(
-            title = "الأكثر إعجابًا",
-            subtitle = "مرتبين بعدد اللايكات من كل الحسابات",
-            onBack = onBackClick,
-            modifier = Modifier.align(Alignment.TopStart)
-        )
     }
 }
 

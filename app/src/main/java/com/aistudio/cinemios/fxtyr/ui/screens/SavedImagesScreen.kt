@@ -49,17 +49,39 @@ fun SavedImagesScreen(
     val scope = rememberCoroutineScope()
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        // Edge to edge: the grid runs under the floating controls.
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
+                .statusBarsPadding()
         ) {
-            Column(
+            Row(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(top = com.aistudio.cinemios.fxtyr.ui.components.navigation.FloatingControlsHeight)
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                IconButton(
+                    onClick = onBackClick,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surface)
+                ) {
+                    Icon(
+                        imageVector = IosIcons.ChevronRight,
+                        contentDescription = "رجوع",
+                        tint = MaterialTheme.colorScheme.onBackground
+                    )
+                }
+                Text(
+                    text = "الصور المحفوظة",
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+            }
+
             if (images.isEmpty()) {
                 Column(
                     modifier = Modifier
@@ -106,14 +128,6 @@ fun SavedImagesScreen(
                     }
                 }
             }
-            }
-
-            com.aistudio.cinemios.fxtyr.ui.components.navigation.FloatingScreenControls(
-                title = "الصور المحفوظة",
-                subtitle = if (images.isEmpty()) null else "${images.size} صورة",
-                onBack = onBackClick,
-                modifier = Modifier.align(Alignment.TopStart)
-            )
         }
     }
 }
