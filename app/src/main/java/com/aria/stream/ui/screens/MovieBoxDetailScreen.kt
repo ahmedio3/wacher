@@ -62,6 +62,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.scale
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.aria.stream.utils.itemsByKey
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun MovieBoxDetailScreen(
@@ -683,7 +684,7 @@ fun MovieBoxDetailScreen(
                                         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                                         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End)
                                     ) {
-                                        items(availableSeasons, key = { it }) { s ->
+                                        itemsByKey(availableSeasons, id = { it }) { s ->
                                             val sel = s == selectedSeason
                                             Box(
                                                 modifier = Modifier

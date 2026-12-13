@@ -46,6 +46,7 @@ import com.aria.stream.ui.components.SkeletonItem
 import com.aria.stream.ui.components.rememberDelayedSkeleton
 import com.aria.stream.ui.theme.JetBrainsMonoFontFamily
 import com.aria.stream.ui.theme.PaletteSuccess
+import com.aria.stream.utils.itemsByKey
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -373,7 +374,7 @@ fun MovieBoxDownloadSheet(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         contentPadding = PaddingValues(horizontal = 4.dp)
                                     ) {
-                                        items(availableSeasons, key = { it }) { s ->
+                                        itemsByKey(availableSeasons, id = { it }) { s ->
                                             val isSelected = s == selectedSeason
                                             Box(
                                                 modifier = Modifier

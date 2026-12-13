@@ -2826,7 +2826,7 @@ fun OfflinePlayerScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    items(availableSeasons, key = { it }) { sNo ->
+                                    itemsByKey(availableSeasons, id = { it }) { sNo ->
                                         val selected = sNo == selectedSeason
                                         FilterChip(
                                             selected = selected,

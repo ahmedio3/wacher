@@ -44,7 +44,9 @@ fun <T> LazyListScope.itemsByKey(
     itemContent: @Composable LazyItemScope.(T) -> Unit
 ) {
     val keys = uniqueLazyKeys(items, prefix, id)
-    itemsIndexed(items, key = { index, _ -> keys[index] }) { _, item -> itemContent(item) }
+    items(count = items.size, key = { index -> keys[index] }) { index ->
+        itemContent(items[index])
+    }
 }
 
 /** `items` for a LazyVerticalGrid / LazyHorizontalGrid that cannot produce a blank or repeated key. */
