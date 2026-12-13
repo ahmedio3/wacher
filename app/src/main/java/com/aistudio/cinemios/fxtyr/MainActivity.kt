@@ -64,6 +64,7 @@ import com.aistudio.cinemios.fxtyr.ui.navigation.isForwardNavigation
 import com.aistudio.cinemios.fxtyr.ui.navigation.slideIn
 import com.aistudio.cinemios.fxtyr.ui.navigation.slideOut
 import androidx.activity.compose.BackHandler
+import com.aistudio.cinemios.fxtyr.data.local.DownloadEntity
 import com.aistudio.cinemios.fxtyr.ui.screens.*
 import com.aistudio.cinemios.fxtyr.ui.screens.settings.AppearanceSettingsPage
 import com.aistudio.cinemios.fxtyr.ui.screens.settings.ExploreSettingsPage
@@ -247,8 +248,6 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
         }
     }
 
-    val downloads by movieViewModel.downloads.collectAsState()
-    val activeDownloads = downloads.filter { it.status == "downloading" || it.status == "paused" || it.status == "queued" }
     var showActiveDownloadsSheet by remember { mutableStateOf(false) }
 
     // Position + visibility of the floating downloads button, kept across launches.
@@ -266,39 +265,17 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         if (showActiveDownloadsSheet) {
-            ModalBottomSheet(
-                onDismissRequest = { showActiveDownloadsSheet = false },
-                containerColor = MaterialTheme.colorScheme.surface,
-                tonalElevation = 8.dp
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text("التحميلات النشطة", fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 16.dp))
-                    if (activeDownloads.isEmpty()) {
-                        Text("لا يوجد تحميلات نشطة حالياً", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f), modifier = Modifier.padding(bottom = 16.dp))
-                    } else {
-                        val sortedDls = remember(activeDownloads) { activeDownloads.sortedByDescending { it.addedAt } }
-                        LazyColumn(modifier = Modifier.fillMaxWidth()) {
-                            items(sortedDls, key = { it.id }) { item ->
-                                DownloadItemRow(
-                                    item = item,
-                                    viewModel = movieViewModel,
-                                    onPlayClick = {
-                                        val encodedId = Uri.encode(item.id)
-                                        val encodedTitle = Uri.encode(item.title)
-                                        val encodedPath = Uri.encode(item.localFilePath)
-                                        navController.navigate("offline_player/$encodedId/$encodedTitle?localFilePath=$encodedPath")
-                                        showActiveDownloadsSheet = false
-                                    }
-                                )
-                                Spacer(modifier = Modifier.height(12.dp))
-                            }
-                        }
-                    }
+            ActiveDownloadsSheet(
+                viewModel = movieViewModel,
+                onDismiss = { showActiveDownloadsSheet = false },
+                onPlay = { item ->
+                    val encodedId = Uri.encode(item.id)
+                    val encodedTitle = Uri.encode(item.title)
+                    val encodedPath = Uri.encode(item.localFilePath)
+                    navController.navigate("offline_player/$encodedId/$encodedTitle?localFilePath=$encodedPath")
+                    showActiveDownloadsSheet = false
                 }
-            }
+            )
         }
 
         Scaffold(
@@ -325,6 +302,13 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
             floatingActionButton = {
                 val isPlayerRoute = currentRoute?.startsWith("offline_player") == true 
                                     || currentRoute?.startsWith("player") == true
+                // Collected here, in the button's own scope, instead of at the
+                // root of the app: a download pulse used to recompose the whole
+                // screen behind it.
+                val activeDownloads = movieViewModel.downloads.collectAsState().value
+                    .filter {
+                        it.status == "downloading" || it.status == "paused" || it.status == "queued"
+                    }
                 if (showDownloadFab && activeDownloads.isNotEmpty() && !isPlayerRoute && !isSearchActive) {
                     val config = LocalConfiguration.current
                     val screenWidthDp = config.screenWidthDp.toFloat()
@@ -830,5 +814,56 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
         }
     }
     }
+    }
+}
+
+/** The bottom sheet listing everything that is downloading, paused or queued. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ActiveDownloadsSheet(
+    viewModel: MovieViewModel,
+    onDismiss: () -> Unit,
+    onPlay: (DownloadEntity) -> Unit
+) {
+    val activeDownloads = viewModel.downloads.collectAsState().value.filter {
+        it.status == "downloading" || it.status == "paused" || it.status == "queued"
+    }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        tonalElevation = 8.dp
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                "التحميلات النشطة",
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(bottom = 16.dp)
+            )
+            if (activeDownloads.isEmpty()) {
+                Text(
+                    "لا يوجد تحميلات نشطة حالياً",
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
+                    modifier = Modifier.padding(bottom = 16.dp)
+                )
+            } else {
+                val sortedDls = remember(activeDownloads) {
+                    activeDownloads.sortedByDescending { it.addedAt }
+                }
+                LazyColumn(modifier = Modifier.fillMaxWidth()) {
+                    items(sortedDls, key = { it.id }) { item ->
+                        DownloadItemRow(
+                            item = item,
+                            viewModel = viewModel,
+                            onPlayClick = { onPlay(item) }
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
+                }
+            }
+        }
     }
 }
