@@ -4,6 +4,8 @@ import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.grid.LazyGridItemScope
 import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 
 /**
@@ -17,7 +19,8 @@ import androidx.compose.runtime.Composable
  *
  * Every list therefore builds its keys here: the real id when there is one, a
  * `#2`, `#3` suffix when the same id repeats, and the item's position when the id
- * is blank. The result is always non-empty and unique inside its own list.
+ * is blank. The result is always a non-empty String that is unique inside its own
+ * list, which is also what Compose needs for the saveable state of the item.
  */
 fun <T> uniqueLazyKeys(items: List<T>, prefix: String = "item", id: (T) -> Any?): List<String> {
     val used = HashSet<String>(maxOf(16, items.size * 2))
@@ -57,5 +60,7 @@ fun <T> LazyGridScope.itemsByKey(
     itemContent: @Composable LazyGridItemScope.(T) -> Unit
 ) {
     val keys = uniqueLazyKeys(items, prefix, id)
-    itemsIndexed(items, key = { index, _ -> keys[index] }) { _, item -> itemContent(item) }
+    items(count = items.size, key = { index -> keys[index] }) { index ->
+        itemContent(items[index])
+    }
 }
