@@ -95,8 +95,9 @@ fun SimilarShowsScreen(
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
                 .navigationBarsPadding()
-                .padding(top = FloatingControlsHeight)
+                .padding(top = com.aistudio.cinemios.fxtyr.ui.components.navigation.FloatingControlsHeight)
         ) {
+        Spacer(modifier = Modifier.height(14.dp))
 
         AnimatedVisibility(visible = state is RequestState.Loading, enter = fadeIn(), exit = fadeOut()) {
             SimilarShowsSkeleton(showShimmer = showSkeleton)
@@ -141,13 +142,6 @@ fun SimilarShowsScreen(
                 }
             }
         }
-    }
-        FloatingScreenControls(
-            title = "عروض مشابهة",
-            subtitle = englishTitle?.takeIf { it.isNotBlank() },
-            onBack = onBackClick,
-            modifier = Modifier.align(Alignment.TopStart)
-        )
     }
 }
 
@@ -248,5 +242,12 @@ private fun SimilarShowsSkeleton(showShimmer: Boolean) {
                 }
             }
         }
+        }
+        com.aistudio.cinemios.fxtyr.ui.components.navigation.FloatingScreenControls(
+            title = "عروض مشابهة",
+            subtitle = englishTitle?.takeIf { it.isNotBlank() },
+            onBack = onBackClick,
+            modifier = Modifier.align(Alignment.TopStart)
+        )
     }
 }
