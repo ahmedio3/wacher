@@ -1,4 +1,4 @@
-# Working on Watchera
+# Working on ARIA
 
 ## Read first
 - `docs/design-system.md`: the visual rules every change must follow.
@@ -8,7 +8,7 @@
 - A normal commit builds **debug** and publishes a **prerelease**.
 - A commit whose subject contains `[release]` builds the signed **release** and
   publishes it as latest. Do not add `[release]` unless asked.
-- Asset names: `wacher-debug.apk` (debug), `wacher.apk` (release). Tag:
+- Asset names: `aria-debug.apk` (debug), `aria.apk` (release). Tag:
   `build-<run_id>`.
 - Read the job log and fix compile errors before reporting a build.
 

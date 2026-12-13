@@ -1,8 +1,8 @@
-# واتشر (wacher)
+# ARIA
 
 تطبيق أندرويد عربي (RTL) لمشاهدة وتحميل الأفلام والمسلسلات، مبني بـ Kotlin و Jetpack Compose.
 
-- اسم الحزمة: `com.aistudio.cinemios.fxtyr`
+- اسم الحزمة: `com.aria.stream`
 - أقل إصدار مدعوم: Android 7.0 (API 24)، والإصدار المستهدف 36
 - الكود في: <https://github.com/ahmedio3/wacher>
 
@@ -29,7 +29,7 @@
 
 - الموقع صفحة واحدة عربية بتقرأ المسار والاستعلام وتبني `intent://` يفتح التطبيق، وبتقدّم زر "افتح في التطبيق" وسطر تحميل التطبيق.
 - لو العمل عنده تخصيص، رابط المشاركة بياخد بارامترات إضافية: `?mb=<subjectId>` ومعاه `&mbs=<season>` و`&mbo=<episodeOffset>` عند الحاجة. اللي يفتح الرابط بيتحفظ عنده التخصيص تلقائيًا، ولو عنده تخصيص مختلف بيتسأل قبل ما يتبدل.
-- التطبيق بيستقبل كذلك `wacher://show/...` والسكيم القديم `cinemios://show/...`.
+- التطبيق بيستقبل كذلك `aria://show/...`.
 
 **حاجات تانية.** قائمة مشاهدة، سجل مشاهدة، متابعة المشاهدة من حيث توقفت، البحث في TMDB أو في MovieBox، صفحة MovieBox للمسلسلات مع منتقي مواسم و10 حلقات في الصفحة وزر "تحميل المزيد"، حفظ الصور، إعدادات (الوضع الليلي، لغة العناوين، أيقونة التحميلات العائمة، شارات التحميلات)، وواجهة اشتراك seePlus.
 
@@ -57,7 +57,7 @@
 
 Kotlin، Jetpack Compose (Material 3)، Navigation Compose، Media3/ExoPlayer (DASH + HLS)، Room، Retrofit + OkHttp + Moshi، Coil، Firebase Auth (تسجيل الدخول)، WorkManager، Coroutines/Flow.
 
-بنية الكود: `app/src/main/java/com/aistudio/cinemios/fxtyr/` فيها `data/` (remote: TMDB و MovieBox، local: Room)، و`ui/` (screens، components، theme، viewmodel)، و`utils/`.
+بنية الكود: `app/src/main/java/com/aria/stream/` فيها `data/` (remote: TMDB و MovieBox، local: Room)، و`ui/` (screens، components، theme، viewmodel)، و`utils/`.
 
 ---
 
@@ -66,6 +66,6 @@ Kotlin، Jetpack Compose (Material 3)، Navigation Compose، Media3/ExoPlayer (D
 - Single-module Android app, Kotlin + Compose, RTL-first Arabic UI.
 - Metadata: TMDB REST API. Playback and downloads: MovieBox FastAPI (`/search`, `/item_details`, `/get_download_links`, `/get_stream`, `/get_subtitles`). `/get_download_links` defaults to `limit=10` and caps it at 50, so the app requests pages explicitly and caches episodes per season.
 - Overrides are stored per TMDB id in `SharedPreferences` (`moviebox_overrides_v1`), applied to playback, downloads and continue-watching.
-- Share links: `https://wacher-app.vercel.app/show/{movie|tv}/{id}` with optional `mb`/`mbs`/`mbo`. Incoming links are handled in `MainActivity.extractDeepLink`, which also accepts `wacher://` and the legacy `cinemios://`.
+- Share links: `https://wacher-app.vercel.app/show/{movie|tv}/{id}` with optional `mb`/`mbs`/`mbo`. Incoming links are handled in `MainActivity.extractDeepLink`, which also accepts `aria://`.
 - CI: GitHub Actions builds a debug APK on every push; artifacts are kept, and a release is published when the commit message contains `[release]`.
 - No secrets in the repo; API keys come from repository secrets at build time and end up in `BuildConfig`, which means they are extractable from a published APK.

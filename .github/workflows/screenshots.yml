@@ -1,7 +1,7 @@
 name: UI screenshots
 on:
   push:
-    branches: [ "main", "master" ]
+    branches: [ "main", "master", "aria-rename" ]
   workflow_dispatch:
 jobs:
   screenshots:

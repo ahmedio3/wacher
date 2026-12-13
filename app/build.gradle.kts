@@ -8,11 +8,11 @@ plugins {
 }
 
 android {
-  namespace = "com.aistudio.cinemios.fxtyr"
+  namespace = "com.aria.stream"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
-    applicationId = "com.aistudio.cinemios.fxtyr"
+    applicationId = "com.aria.stream"
     minSdk = 24
     targetSdk = 36
     versionCode = 1

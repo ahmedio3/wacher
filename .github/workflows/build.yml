@@ -1,7 +1,7 @@
 name: Build APK
 on:
   push:
-    branches: [ "main", "master" ]
+    branches: [ "main", "master", "aria-rename" ]
   workflow_dispatch:
     inputs:
       release:
@@ -70,14 +70,14 @@ jobs:
         if: success()
         run: |
           set -euo pipefail
-          # A release build ships as wacher.apk, a debug build as wacher-debug.apk,
+          # A release build ships as aria.apk, a debug build as aria-debug.apk,
           # so the file name always says which kind it is. The tag stays per-build.
           if [[ "${{ steps.kind.outputs.is_release }}" == "true" ]]; then
             apk=$(ls app/build/outputs/apk/release/*.apk | head -1)
-            asset="wacher.apk"
+            asset="aria.apk"
           else
             apk=$(ls app/build/outputs/apk/debug/*.apk | head -1)
-            asset="wacher-debug.apk"
+            asset="aria-debug.apk"
           fi
           echo "built: $apk"
           mkdir -p dist

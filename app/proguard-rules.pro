@@ -27,7 +27,7 @@
 -dontwarn javax.annotation.**
 
 # The TMDB / MovieBox / EzVid payload models are parsed by field name.
--keep class com.aistudio.cinemios.fxtyr.data.remote.** { *; }
+-keep class com.aria.stream.data.remote.** { *; }
 
 # ---------------------------------------------------------------- Retrofit
 -keep,allowobfuscation,allowshrinking interface retrofit2.Call
@@ -76,5 +76,5 @@
 
 # ---------------------------------------------------------------- App
 # The application and activity classes are referenced from the manifest.
--keep class com.aistudio.cinemios.fxtyr.MainActivity { *; }
--keep class com.aistudio.cinemios.fxtyr.WatcheraApplication { *; }
+-keep class com.aria.stream.MainActivity { *; }
+-keep class com.aria.stream.AriaApplication { *; }

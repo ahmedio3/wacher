@@ -1,0 +1,549 @@
+package com.aria.stream.ui.viewmodel
+
+import android.app.Application
+import android.util.Log
+import android.widget.Toast
+import com.aria.stream.data.local.DownloadEntity
+import com.aria.stream.downloads.DownloadService
+import com.aria.stream.data.repository.MovieRepository
+import com.aria.stream.data.remote.moviebox.repository.MovieBoxRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/**
+ * Single-queue (one at a time, FIFO) download manager: queueing, pause/resume/delete,
+ * link refresh and progress persistence.
+ *
+ * It is a process-wide singleton with its own scope, so a download outlives the
+ * screen that started it; [DownloadService] keeps the process alive and shows
+ * the progress while the app is in the background.
+ */
+class DownloadController private constructor(
+    private val application: Application,
+    private val repository: MovieRepository,
+    private val movieBoxRepository: MovieBoxRepository
+) {
+
+    /** Lives as long as the process, not as long as a ViewModel. */
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    // DOWNLOAD OPERATIONS - Single queue (one at a time, FIFO)
+    private var currentDownloadId: String? = null
+
+    private val _activeState = MutableStateFlow<ActiveDownloadState?>(null)
+
+    /** What the foreground service draws: the running item, or null when idle. */
+    val activeState: StateFlow<ActiveDownloadState?> = _activeState.asStateFlow()
+
+    private var queuedCount = 0
+    private var lastPublishedAt = 0L
+
+    /** What the download that just ended did, so the service can say so once. */
+    data class FinishedDownload(val title: String, val success: Boolean)
+
+    private val _lastFinished = MutableStateFlow<FinishedDownload?>(null)
+    val lastFinished: StateFlow<FinishedDownload?> = _lastFinished.asStateFlow()
+
+    /**
+     * Downloads that reached a final state in this process.
+     *
+     * Progress is persisted from coroutines queued on the main thread while the
+     * transfer runs, and completion is written from another one. Room writes are
+     * REPLACE-by-id and can land in any order, so a progress update queued a
+     * moment before completion could overwrite the finished row with
+     * "downloading": the file was complete but the row stayed active and could
+     * not be opened until a pause and resume wrote it again.
+     */
+    private val finalizedDownloads: MutableSet<String> =
+        java.util.Collections.synchronizedSet(mutableSetOf())
+
+    /** Serialises the progress and completion writes for a row. */
+    private val rowWriteMutex = Mutex()
+
+    // Room writes for progress used to land on every pulse the downloader
+    // emitted. Two seconds, or five percent of the file, is plenty for a row
+    // nobody can read faster than that.
+    private val lastProgressWrite =
+        java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Float>>()
+
+    /**
+     * When each download finished in this process. The row has no completedAt
+     * column and adding one would need a Room migration, so this map carries
+     * the time instead: it only has to cover a file still being flushed to
+     * disk right after its row was written.
+     */
+    private val completedAtMillis = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    fun requestDownload(
+        mediaId: String,
+        title: String,
+        posterPath: String,
+        stillPath: String = "",
+        mediaType: String,
+        season: Int = 0,
+        episode: Int = 0,
+        quality: String = "1080p",
+        customUrl: String? = null,
+        customHeaders: Map<String, String>? = null
+    ) {
+        val downloadId = if (mediaType == "tv") "$mediaId-s$season-e$episode" else mediaId
+        scope.launch {
+            val existing = repository.getDownload(downloadId)
+            if (existing != null && existing.status == "completed") {
+                Toast.makeText(application, "هذا المحتوى تم تنزيله مسبقاً", Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            if (existing != null && (existing.status == "queued" || existing.status == "downloading")) {
+                Toast.makeText(application, "هذا المحتوى موجود بالفعل في قائمة التحميل", Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+
+            val nameSuffix = if (mediaType == "tv") " - الموسم $season الحلقة $episode" else ""
+            val fullTitle = "$title$nameSuffix"
+
+            val storedUrl = if (!customHeaders.isNullOrEmpty()) {
+                val headersJson = org.json.JSONObject(customHeaders as Map<*, *>).toString()
+                "${customUrl ?: ""}|HEADERS|$headersJson"
+            } else {
+                customUrl ?: ""
+            }
+
+            val entity = DownloadEntity(
+                id = downloadId,
+                mediaId = mediaId,
+                title = fullTitle,
+                posterPath = posterPath,
+                stillPath = stillPath,
+                mediaType = mediaType,
+                season = season,
+                episode = episode,
+                progress = 0,
+                status = "queued",
+                quality = quality,
+                downloadedBytes = 0L,
+                totalBytes = 0L,
+                downloadSpeed = "في الانتظار",
+                sourceUrl = storedUrl
+            )
+            repository.addDownload(entity)
+            processQueue()
+        }
+    }
+
+    fun pauseDownload(downloadId: String) {
+        scope.launch {
+            com.aria.stream.utils.MultiThreadDownloader.pauseDownload(downloadId)
+            if (currentDownloadId == downloadId) {
+                currentDownloadId = null
+            }
+            val entity = repository.getDownload(downloadId) ?: return@launch
+            val updated = entity.copy(status = "paused", downloadSpeed = "متوقف مؤقتاً")
+            repository.addDownload(updated)
+            processQueue()
+        }
+    }
+
+    fun resumeDownload(downloadId: String) {
+        scope.launch {
+            val entity = repository.getDownload(downloadId) ?: return@launch
+            val updated = entity.copy(status = "queued", downloadSpeed = "في الانتظار")
+            repository.addDownload(updated)
+            processQueue()
+        }
+    }
+
+    fun deleteDownload(downloadId: String) {
+        scope.launch {
+            com.aria.stream.utils.MultiThreadDownloader.pauseDownload(downloadId)
+            if (currentDownloadId == downloadId) {
+                currentDownloadId = null
+            }
+            val file = File(application.filesDir, "downloads/$downloadId.mp4")
+            if (file.exists()) {
+                file.delete()
+            }
+            val dashDir = File(application.filesDir, "downloads/$downloadId")
+            if (dashDir.exists()) {
+                dashDir.deleteRecursively()
+            }
+            val progressFile = File(application.filesDir, "downloads/$downloadId.mp4.progress")
+            if (progressFile.exists()) {
+                progressFile.delete()
+            }
+            val vttFile = File(application.filesDir, "downloads/$downloadId.vtt")
+            if (vttFile.exists()) {
+                vttFile.delete()
+            }
+            repository.removeDownload(downloadId)
+            finalizedDownloads.remove(downloadId)
+            processQueue()
+        }
+    }
+
+    // Process the queue: start the oldest queued download if nothing is running
+    private fun processQueue() {
+        scope.launch {
+            // If something is already downloading, return
+            if (currentDownloadId != null) {
+                val cur = currentDownloadId?.let { repository.getDownload(it) }
+                if (cur != null && cur.status == "downloading") {
+                    return@launch
+                }
+                // Current download might have finished/failed, clear it
+                currentDownloadId = null
+            }
+
+            // Find the oldest queued item
+            val all = repository.downloads.first()
+            val next = all
+                .filter { it.status == "queued" }
+                .minByOrNull { it.addedAt }
+
+            if (next != null) {
+                val updated = next.copy(status = "downloading", downloadSpeed = "0 KB/s")
+                repository.addDownload(updated)
+                currentDownloadId = next.id
+                finalizedDownloads.remove(next.id)
+                queuedCount = (all.count { it.status == "queued" } - 1).coerceAtLeast(0)
+                publishState(next.id, next.title, next.progress, "0 KB/s")
+                DownloadService.start(application)
+                var (rawUrl, headers) = unpackSourceUrl(next.sourceUrl)
+                val isDash = rawUrl.contains(".mpd") || rawUrl.contains("/dash/")
+                val isStale = (System.currentTimeMillis() - next.addedAt) > 15 * 60 * 1000L
+                if (isDash && (headers == null || !headers.containsKey("Cookie") || isStale)) {
+                    val refreshed = refreshDownloadHeaders(next.id, forceRefresh = isStale)
+                    if (refreshed != null) {
+                        rawUrl = refreshed.first
+                        headers = refreshed.second
+                    }
+                }
+                if (rawUrl.isBlank()) {
+                    // No usable source: fail the item instead of leaving the
+                    // notification stuck at 0% forever.
+                    repository.addDownload(next.copy(status = "error", downloadSpeed = "خطأ في التحميل"))
+                    currentDownloadId = null
+                    processQueue()
+                    return@launch
+                }
+                triggerNetworkDownload(next.id, next.quality, rawUrl, headers)
+            } else {
+                // Nothing left to run: let the foreground service stop itself.
+                queuedCount = 0
+                _activeState.value = null
+            }
+        }
+    }
+
+    private suspend fun refreshDownloadHeaders(downloadId: String, forceRefresh: Boolean = true): Pair<String, Map<String, String>?>? {
+        return withContext(Dispatchers.IO) {
+            try {
+                val entity = repository.getDownload(downloadId) ?: return@withContext null
+                val rawSource = entity.sourceUrl.substringBefore("|HEADERS|")
+
+                // Extract MovieBox subjectId from sourceUrl (e.g. /dash/6391474290696802080_... or /stream/...)
+                // or fallback to entity.mediaId if numeric and long enough
+                val subjectIdFromUrl = Regex("""/(?:dash|stream)/(\d+)""").find(rawSource)?.groupValues?.get(1)
+                val subjectId = subjectIdFromUrl
+                    ?: if (entity.mediaId.length >= 10 && entity.mediaId.all { it.isDigit() }) entity.mediaId else null
+
+                if (subjectId == null) return@withContext null
+
+                val res = kotlinx.coroutines.withTimeoutOrNull(25_000L) {
+                    movieBoxRepository.getDownloadLinks(
+                        subjectId = subjectId,
+                        season = if (entity.mediaType == "tv") entity.season else null,
+                        episode = if (entity.mediaType == "tv") entity.episode else null,
+                        forceRefresh = forceRefresh
+                    )
+                } ?: return@withContext null
+
+                val links = res.getOrNull() ?: return@withContext null
+                val targetQualityInt = Regex("""(\d+)""").find(entity.quality)?.groupValues?.get(1)?.toIntOrNull() ?: 1080
+
+                val matched = if (entity.mediaType == "tv") {
+                    links.find { it.season == entity.season && it.episode == entity.episode && it.resolution == targetQualityInt }
+                        ?: links.filter { it.season == entity.season && it.episode == entity.episode }.minByOrNull { Math.abs(it.resolution - targetQualityInt) }
+                } else {
+                    links.find { it.resolution == targetQualityInt }
+                        ?: links.minByOrNull { Math.abs(it.resolution - targetQualityInt) }
+                } ?: links.firstOrNull() ?: return@withContext null
+
+                val freshHeaders = matched.headers
+                val freshUrl = if (matched.url.isNotEmpty()) matched.url else rawSource
+
+                if (!freshHeaders.isNullOrEmpty()) {
+                    val headersJson = org.json.JSONObject(freshHeaders as Map<*, *>).toString()
+                    val newSourceUrl = "$freshUrl|HEADERS|$headersJson"
+                    repository.addDownload(entity.copy(sourceUrl = newSourceUrl))
+                }
+
+                Pair(freshUrl, freshHeaders)
+            } catch (_: Exception) {
+                null
+            }
+        }
+    }
+
+    private fun unpackSourceUrl(sourceUrl: String): Pair<String, Map<String, String>?> {
+        if (sourceUrl.contains("|HEADERS|")) {
+            val parts = sourceUrl.split("|HEADERS|", limit = 2)
+            val url = parts[0]
+            val headersMap = mutableMapOf<String, String>()
+            try {
+                val json = org.json.JSONObject(parts[1])
+                val keys = json.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    val v = json.optString(k)
+                    if (v.isNotEmpty()) headersMap[k] = v
+                }
+            } catch (_: Exception) {}
+            return Pair(url, if (headersMap.isNotEmpty()) headersMap else null)
+        }
+        return Pair(sourceUrl, null)
+    }
+
+    fun triggerNetworkDownload(
+        downloadId: String,
+        quality: String,
+        customUrl: String? = null,
+        customHeaders: Map<String, String>? = null
+    ) {
+        val finalUrl = customUrl ?: return
+        _lastFinished.value = null
+        val isDash = finalUrl.contains(".mpd") || finalUrl.contains("/dash/")
+        
+        val file = if (isDash) {
+            File(application.filesDir, "downloads/$downloadId/index.mpd")
+        } else {
+            File(application.filesDir, "downloads/$downloadId.mp4")
+        }
+        if (!file.parentFile!!.exists()) {
+            file.parentFile!!.mkdirs()
+        }
+
+        com.aria.stream.utils.MultiThreadDownloader.startDownload(
+            downloadId = downloadId,
+            url = finalUrl,
+            outputFile = file,
+            scope = scope,
+            headers = customHeaders,
+            targetQuality = quality,
+            onRefreshHeaders = {
+                refreshDownloadHeaders(downloadId)
+            },
+            onProgress = { progress, downloaded, total, speedStr ->
+                val now = System.currentTimeMillis()
+                val last = lastProgressWrite[downloadId]
+                val due = last == null ||
+                    now - last.first >= 2_000L ||
+                    progress - last.second >= 5f
+                if (!due) return@startDownload
+                lastProgressWrite[downloadId] = now to progress.toFloat()
+                scope.launch(Dispatchers.Main) {
+                    rowWriteMutex.withLock {
+                        // A write that started before completion must not land
+                        // after it: that is what left a finished file marked as
+                        // still downloading.
+                        if (finalizedDownloads.contains(downloadId)) return@withLock
+                        val current = repository.getDownload(downloadId) ?: return@withLock
+                        if (current.status == "paused" ||
+                            current.status == "completed" ||
+                            current.status == "error"
+                        ) {
+                            return@withLock
+                        }
+                        repository.addDownload(current.copy(
+                            progress = progress,
+                            downloadedBytes = downloaded,
+                            totalBytes = total,
+                            status = "downloading",
+                            downloadSpeed = speedStr
+                        ))
+                        publishProgress(downloadId, current.title, progress, speedStr)
+                    }
+                }
+            },
+            onComplete = { success ->
+                // Terminal from this instant: any progress update still queued
+                // gives up instead of overwriting the finished row.
+                finalizedDownloads.add(downloadId)
+                lastProgressWrite.remove(downloadId)
+                scope.launch(Dispatchers.Main) {
+                    if (currentDownloadId == downloadId) {
+                        currentDownloadId = null
+                    }
+                    rowWriteMutex.withLock {
+                    val current = repository.getDownload(downloadId)
+                    if (current != null) {
+                          // A finished row has to mean a finished file on disk. A
+                          // connection that dropped mid-transfer used to be reported
+                          // as success, which left a row marked complete that could
+                          // never play until it was paused and resumed.
+                          val onDisk = if (isDash) {
+                              file.exists() && file.length() > 0L &&
+                                  (file.parentFile?.listFiles()?.any { it.name.startsWith("chunk-") } == true)
+                          } else {
+                              file.exists() && file.length() > 0L &&
+                                  (current.totalBytes <= 0L || file.length() >= current.totalBytes)
+                          }
+                          _lastFinished.value = FinishedDownload(
+                              title = current.title,
+                              success = success && onDisk
+                          )
+                          if (success && onDisk) {
+                              completedAtMillis[downloadId] = System.currentTimeMillis()
+                              repository.addDownload(current.copy(
+                                  progress = 100,
+                                  status = "completed",
+                                  localFilePath = file.absolutePath,
+                                  downloadSpeed = "مكتمل"
+                              ))
+                              Log.d("DownloadController", "DOWNLOADED: ${current.title}")
+                         } else if (current.status != "paused") {
+                             repository.addDownload(current.copy(
+                                 status = "error",
+                                 downloadSpeed = "خطأ في التحميل"
+                             ))
+                         }
+                    }
+                    }
+                    // Process next item in queue
+                    processQueue()
+                }
+            }
+        )
+    }
+
+    // Resume any pending downloads on startup
+    fun resumePendingDownloads() {
+        scope.launch {
+            val all = repository.downloads.first()
+            // Only reset items that are not actually running in this process: the
+            // controller now outlives the UI, so a re-created screen must not
+            // knock a live download back into the queue.
+            all.filter { it.status == "downloading" && it.id != currentDownloadId }.forEach {
+                repository.addDownload(it.copy(status = "queued", downloadSpeed = "في الانتظار"))
+            }
+            markCompletedFilesThatVanished(all)
+            if (currentDownloadId == null) processQueue()
+        }
+    }
+
+    /**
+     * Re-checks the completed rows of [rows] against the disk and updates only
+     * the ones whose file is gone. Called on startup and when the downloads
+     * screen opens: a restored backup brings the rows back but not the videos.
+     */
+    private suspend fun markCompletedFilesThatVanished(rows: List<DownloadEntity>) {
+        val candidates = rows.filter { it.status == "completed" }
+        if (candidates.isEmpty()) return
+        // The same lock the queue writes under, so a row being finished right
+        // now cannot be read halfway through that write.
+        rowWriteMutex.withLock {
+            val now = System.currentTimeMillis()
+            for (candidate in candidates) {
+                val current = repository.getDownload(candidate.id) ?: continue
+                // It may have changed since the snapshot was taken.
+                if (current.status != "completed") continue
+                // Finished a moment ago in this process: the file may still be
+                // flushing, so give it a moment instead of calling it missing.
+                val finishedAt = completedAtMillis[current.id]
+                if (finishedAt != null && now - finishedAt < COMPLETION_GRACE_MS) continue
+                if (completedFileStillThere(current)) continue
+                Log.d("DownloadController", "MISSING FILE: ${current.title}")
+                repository.addDownload(current.copy(status = "error", downloadSpeed = "الملف مش موجود"))
+            }
+        }
+    }
+
+    /** Same check, runnable on demand (the downloads screen calls it when it opens). */
+    fun verifyCompletedFiles() {
+        scope.launch {
+            markCompletedFilesThatVanished(repository.downloads.first())
+        }
+    }
+
+    /**
+     * True when a completed row still has its file on disk: the DASH index plus
+     * at least one chunk for a DASH download, a non-empty file for anything else.
+     */
+    private fun completedFileStillThere(row: DownloadEntity): Boolean {
+        val path = row.localFilePath
+        if (path.isBlank()) return false
+        val file = File(path)
+        if (!file.exists() || file.length() <= 0L) return false
+        return if (path.endsWith(".mpd")) {
+            file.parentFile?.listFiles()?.any { it.name.startsWith("chunk-") } == true
+        } else {
+            true
+        }
+    }
+
+    /** The notification's cancel action: stop the running item and keep the queue moving. */
+    fun pauseActiveFromNotification() {
+        val running = currentDownloadId
+        if (running != null) {
+            pauseDownload(running)
+        } else {
+            queuedCount = 0
+            _activeState.value = null
+        }
+    }
+
+    private fun publishState(downloadId: String, title: String, progress: Int, speed: String) {
+        lastPublishedAt = System.currentTimeMillis()
+        _activeState.value = ActiveDownloadState(
+            downloadId = downloadId,
+            title = title,
+            progress = progress.coerceIn(0, 100),
+            speed = speed,
+            queued = queuedCount
+        )
+    }
+
+    /** Notification updates are throttled to roughly one a second. */
+    private fun publishProgress(downloadId: String, title: String, progress: Int, speed: String) {
+        val now = System.currentTimeMillis()
+        if (progress != 100 && now - lastPublishedAt < 900L) return
+        publishState(downloadId, title, progress, speed)
+    }
+
+    companion object {
+        /** A completed row younger than this is not checked against the disk. */
+        private const val COMPLETION_GRACE_MS = 10_000L
+
+        @Volatile
+        private var instance: DownloadController? = null
+
+        /** One controller per process, shared by every screen. */
+        fun shared(
+            application: Application,
+            repository: MovieRepository,
+            movieBoxRepository: MovieBoxRepository
+        ): DownloadController = instance ?: synchronized(this) {
+            instance ?: DownloadController(application, repository, movieBoxRepository).also { instance = it }
+        }
+
+        fun current(): DownloadController? = instance
+    }
+}
+
+/** State the download notification renders. */
+data class ActiveDownloadState(
+    val downloadId: String,
+    val title: String,
+    val progress: Int,
+    val speed: String,
+    val queued: Int
+)

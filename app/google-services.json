@@ -10,7 +10,7 @@
       "client_info": {
         "mobilesdk_app_id": "1:289243493446:android:53c63c7b1f2b393a8c4647",
         "android_client_info": {
-          "package_name": "com.aistudio.cinemios.fxtyr"
+          "package_name": "com.aria.stream"
         }
       },
       "oauth_client": [
@@ -18,7 +18,7 @@
           "client_id": "289243493446-1ka4puqdt6trbvcbv6eh52h1nvaqor8f.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
-            "package_name": "com.aistudio.cinemios.fxtyr",
+            "package_name": "com.aria.stream",
             "certificate_hash": "cf3c3da09534d0271f9f328abdb9e66f3e9fc48a"
           }
         },
