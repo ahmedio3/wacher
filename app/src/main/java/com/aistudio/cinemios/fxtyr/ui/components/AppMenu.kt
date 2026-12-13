@@ -35,16 +35,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import import androidx.compose.foundation.layout.Spacer
-import import com.aistudio.cinemios.fxtyr.ui.components.IosIcons
+import androidx.compose.foundation.layout.Spacer
+import com.aistudio.cinemios.fxtyr.ui.components.IosIcons
 
-/** One row of [AppMenuButton]. [destructive] paints the label and icon in the error colour. */
+/** One row of the menu. [destructive] paints the label and icon in the error colour. */
 data class AppMenuItem(
     val label: String,
     val icon: ImageVector,
