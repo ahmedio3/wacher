@@ -9,14 +9,21 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.UserProfileChangeRequest
+import com.aistudio.cinemios.fxtyr.utils.authMessageFor
 import kotlinx.coroutines.tasks.await
 import java.security.MessageDigest
 import java.util.UUID
 
+/** Result of a sign-in attempt: the outcome is separate from the message. */
+sealed interface SignInOutcome {
+    data object Success : SignInOutcome
+    data class Failure(val message: String) : SignInOutcome
+}
+
 object AuthManager {
     val auth: FirebaseAuth = FirebaseAuth.getInstance()
 
-    suspend fun signInWithGoogle(context: Context): String {
+    suspend fun signInWithGoogle(context: Context): SignInOutcome {
         try {
             val credentialManager = CredentialManager.create(context)
             
@@ -53,17 +60,15 @@ object AuthManager {
                     val idToken = googleIdTokenCredential.idToken
                     val firebaseCredential = GoogleAuthProvider.getCredential(idToken, null)
                     auth.signInWithCredential(firebaseCredential).await()
-                    return "success"
+                    return SignInOutcome.Success
                 } catch (e: Exception) {
-                    e.printStackTrace()
-                    return e.message ?: "Firebase Auth error"
+                    return SignInOutcome.Failure(authMessageFor(e))
                 }
             } else {
-                return "Unknown credential type"
+                return SignInOutcome.Failure("تعذر إكمال تسجيل الدخول، حاول مرة أخرى")
             }
         } catch (e: Exception) {
-            e.printStackTrace()
-            return e.message ?: e.toString()
+            return SignInOutcome.Failure(authMessageFor(e))
         }
     }
 

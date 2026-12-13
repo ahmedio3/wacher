@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aistudio.cinemios.fxtyr.BuildConfig
 import com.aistudio.cinemios.fxtyr.auth.AuthManager
+import com.aistudio.cinemios.fxtyr.auth.SignInOutcome
 import com.aistudio.cinemios.fxtyr.ui.components.profile.ProfileAvatar
 import com.aistudio.cinemios.fxtyr.ui.theme.AppIcons
 import com.aistudio.cinemios.fxtyr.ui.theme.PaletteMutedRed
@@ -751,10 +752,11 @@ internal fun AuthSheet(
                     scope.launch {
                         val result = AuthManager.signInWithGoogle(context)
                         isLoading = false
-                        if (result == "success") {
-                            onSignedIn(FirebaseAuth.getInstance().currentUser)
-                        } else {
-                            errorMessage = "تعذر تسجيل الدخول بجوجل: $result"
+                        when (result) {
+                            is SignInOutcome.Success ->
+                                onSignedIn(FirebaseAuth.getInstance().currentUser)
+                            is SignInOutcome.Failure ->
+                                errorMessage = result.message
                         }
                     }
                 },

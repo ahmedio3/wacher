@@ -9,6 +9,7 @@ import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import javax.net.ssl.SSLException
+import com.google.firebase.auth.FirebaseAuthException
 import retrofit2.HttpException
 
 private const val TAG = "ErrorMessages"
@@ -39,4 +40,33 @@ fun userMessageFor(
         is IOException -> "تعذر تحميل البيانات، تحقق من اتصالك وحاول مرة أخرى"
         else -> fallback
     }
+}
+
+/**
+ * A short Arabic line for a sign-in failure. Firebase auth codes are mapped;
+ * anything else falls back to the network mapping. The raw error is logged.
+ */
+fun authMessageFor(error: Throwable?): String {
+    Log.w(TAG, "auth failed: ${error?.javaClass?.simpleName}", error)
+    if (error is FirebaseAuthException) {
+        when (error.errorCode) {
+            "ERROR_INVALID_EMAIL" -> return "صيغة البريد الإلكتروني غير صحيحة"
+            "ERROR_WRONG_PASSWORD" -> return "كلمة المرور غير صحيحة"
+            "ERROR_USER_NOT_FOUND" -> return "لا يوجد حساب بهذا البريد الإلكتروني"
+            "ERROR_USER_DISABLED" -> return "هذا الحساب موقوف، تواصل مع الدعم"
+            "ERROR_TOO_MANY_REQUESTS" -> return "محاولات كثيرة، حاول بعد قليل"
+            "ERROR_NETWORK_REQUEST_FAILED" -> return "لا يوجد اتصال بالإنترنت، تحقق من الشبكة وحاول مرة أخرى"
+            "ERROR_EMAIL_ALREADY_IN_USE" -> return "هذا البريد الإلكتروني مستخدم في حساب آخر"
+            "ERROR_WEAK_PASSWORD" -> return "كلمة المرور ضعيفة، استخدم ٦ أحرف على الأقل"
+            "ERROR_OPERATION_NOT_ALLOWED" -> return "تسجيل الدخول بهذه الطريقة غير متاح حاليًا"
+        }
+    }
+    val name = error?.javaClass?.simpleName.orEmpty()
+    if (name.contains("Cancellation") || name.contains("Canceled")) {
+        return "لم يتم اختيار حساب جوجل، حاول مرة أخرى"
+    }
+    if (name.contains("NoCredential")) {
+        return "لا يوجد حساب جوجل محفوظ على هذا الجهاز، أضف حسابًا ثم حاول مرة أخرى"
+    }
+    return userMessageFor(error, "تعذر إكمال تسجيل الدخول، حاول مرة أخرى")
 }
