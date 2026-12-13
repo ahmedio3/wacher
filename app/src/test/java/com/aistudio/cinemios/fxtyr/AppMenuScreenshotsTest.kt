@@ -28,7 +28,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.aistudio.cinemios.fxtyr.ui.components.AppMenuCapsule
 import com.aistudio.cinemios.fxtyr.ui.components.AppMenuItem
 import com.aistudio.cinemios.fxtyr.ui.components.IosIcons
