@@ -119,15 +119,6 @@ fun AppMenuCapsule(
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 content()
-                if (items.isNotEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .padding(horizontal = 2.dp)
-                            .width(1.dp)
-                            .height(20.dp)
-                            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-                    )
-                }
                 AppMenuTrigger(expanded = false, onClick = { expanded = true })
             }
         } else {
