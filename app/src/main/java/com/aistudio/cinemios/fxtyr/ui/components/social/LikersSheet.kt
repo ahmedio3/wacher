@@ -1,5 +1,6 @@
 package com.aistudio.cinemios.fxtyr.ui.components.social
 
+import com.aistudio.cinemios.fxtyr.utils.userMessageFor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -89,7 +90,7 @@ fun LikersSheet(
             likers = page.items
             cursor = page.cursor
         } catch (e: Exception) {
-            errorMessage = e.message ?: "تعذّر تحميل القايمة"
+            errorMessage = userMessageFor(e, "تعذّر تحميل القايمة")
         }
         isLoading = false
     }

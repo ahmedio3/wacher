@@ -1,5 +1,6 @@
 package com.aistudio.cinemios.fxtyr.ui.screens
 
+import com.aistudio.cinemios.fxtyr.utils.userMessageFor
 import android.widget.Toast
 import androidx.compose.animation.*
 import androidx.compose.animation.core.animateFloatAsState
@@ -276,7 +277,7 @@ fun DetailScreen(
             } catch (e: Exception) {
                 isLiked = !next
                 likeCount = (likeCount + if (next) -1 else 1).coerceAtLeast(0)
-                Toast.makeText(shareContext, e.message ?: "تعذّر تحديث اللايك", Toast.LENGTH_SHORT).show()
+                Toast.makeText(shareContext, userMessageFor(e, "تعذّر تحديث اللايك"), Toast.LENGTH_SHORT).show()
             }
         }
     }

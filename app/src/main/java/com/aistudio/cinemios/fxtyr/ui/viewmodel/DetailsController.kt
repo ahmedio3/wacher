@@ -1,5 +1,6 @@
 package com.aistudio.cinemios.fxtyr.ui.viewmodel
 
+import com.aistudio.cinemios.fxtyr.utils.userMessageFor
 import com.aistudio.cinemios.fxtyr.data.remote.*
 import com.aistudio.cinemios.fxtyr.data.repository.MovieRepository
 import kotlinx.coroutines.CoroutineScope
@@ -60,7 +61,7 @@ class DetailsController(
                 publishMovieRecommendations(movieId, details)
             } catch (e: Exception) {
                 val updatedMap = _movieDetails.value.toMutableMap()
-                updatedMap[movieId] = RequestState.Error(e.localizedMessage ?: "فشل تحميل تفاصيل الفيلم")
+                updatedMap[movieId] = RequestState.Error(userMessageFor(e, "فشل تحميل تفاصيل الفيلم"))
                 _movieDetails.value = updatedMap
                 markRecommendationsFailed(movieId, isTv = false)
             }
@@ -84,7 +85,7 @@ class DetailsController(
                 publishTvRecommendations(tvId, details)
             } catch (e: Exception) {
                 val updatedMap = _tvDetails.value.toMutableMap()
-                updatedMap[tvId] = RequestState.Error(e.localizedMessage ?: "فشل تحميل تفاصيل المسلسل")
+                updatedMap[tvId] = RequestState.Error(userMessageFor(e, "فشل تحميل تفاصيل المسلسل"))
                 _tvDetails.value = updatedMap
                 markRecommendationsFailed(tvId, isTv = true)
             }
@@ -106,7 +107,7 @@ class DetailsController(
                 _seasonDetails.value = updatedMap
             } catch (e: Exception) {
                 val updatedMap = _seasonDetails.value.toMutableMap()
-                updatedMap[key] = RequestState.Error(e.localizedMessage ?: "فشل تحميل تفاصيل الموسم")
+                updatedMap[key] = RequestState.Error(userMessageFor(e, "فشل تحميل تفاصيل الموسم"))
                 _seasonDetails.value = updatedMap
             }
         }
@@ -131,7 +132,7 @@ class DetailsController(
                 _movieCertifications.value = updatedMap
             } catch (e: Exception) {
                 val updatedMap = _movieCertifications.value.toMutableMap()
-                updatedMap[movieId] = RequestState.Error(e.localizedMessage ?: "فشل")
+                updatedMap[movieId] = RequestState.Error(userMessageFor(e, "فشل"))
                 _movieCertifications.value = updatedMap
             }
         }
@@ -152,7 +153,7 @@ class DetailsController(
                 _tvContentRatings.value = updatedMap
             } catch (e: Exception) {
                 val updatedMap = _tvContentRatings.value.toMutableMap()
-                updatedMap[tvId] = RequestState.Error(e.localizedMessage ?: "فشل")
+                updatedMap[tvId] = RequestState.Error(userMessageFor(e, "فشل"))
                 _tvContentRatings.value = updatedMap
             }
         }
@@ -173,7 +174,7 @@ class DetailsController(
                 _movieSimilar.value = updatedMap
             } catch (e: Exception) {
                 val updatedMap = _movieSimilar.value.toMutableMap()
-                updatedMap[movieId] = RequestState.Error(e.localizedMessage ?: "فشل")
+                updatedMap[movieId] = RequestState.Error(userMessageFor(e, "فشل"))
                 _movieSimilar.value = updatedMap
             }
         }
@@ -194,7 +195,7 @@ class DetailsController(
                 _movieRecommendations.value = updatedMap
             } catch (e: Exception) {
                 val updatedMap = _movieRecommendations.value.toMutableMap()
-                updatedMap[movieId] = RequestState.Error(e.localizedMessage ?: "فشل")
+                updatedMap[movieId] = RequestState.Error(userMessageFor(e, "فشل"))
                 _movieRecommendations.value = updatedMap
             }
         }
@@ -215,7 +216,7 @@ class DetailsController(
                 _tvSimilar.value = updatedMap
             } catch (e: Exception) {
                 val updatedMap = _tvSimilar.value.toMutableMap()
-                updatedMap[tvId] = RequestState.Error(e.localizedMessage ?: "فشل")
+                updatedMap[tvId] = RequestState.Error(userMessageFor(e, "فشل"))
                 _tvSimilar.value = updatedMap
             }
         }
@@ -236,7 +237,7 @@ class DetailsController(
                 _tvRecommendations.value = updatedMap
             } catch (e: Exception) {
                 val updatedMap = _tvRecommendations.value.toMutableMap()
-                updatedMap[tvId] = RequestState.Error(e.localizedMessage ?: "فشل")
+                updatedMap[tvId] = RequestState.Error(userMessageFor(e, "فشل"))
                 _tvRecommendations.value = updatedMap
             }
         }

@@ -1,5 +1,6 @@
 package com.aistudio.cinemios.fxtyr.ui.screens
 
+import com.aistudio.cinemios.fxtyr.utils.userMessageFor
 import android.net.Uri
 import android.os.Environment
 import android.widget.Toast
@@ -127,6 +128,6 @@ private fun exportSubtitleToDownloads(context: android.content.Context, item: Su
         }
     } catch (e: Exception) {
         e.printStackTrace()
-        Toast.makeText(context, "فشل التصدير: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, userMessageFor(e, "تعذر تصدير الترجمة"), Toast.LENGTH_SHORT).show()
     }
 }

@@ -1,5 +1,6 @@
 package com.aistudio.cinemios.fxtyr.ui.screens
 
+import com.aistudio.cinemios.fxtyr.utils.userMessageFor
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -113,7 +114,7 @@ fun EditNameScreen(
                     }
                 },
                 onFailure = { e ->
-                    errorMessage = e.message ?: "تعذّر حفظ الاسم، جرّب تاني"
+                    errorMessage = userMessageFor(e, "تعذّر حفظ الاسم، جرّب تاني")
                 }
             )
         }

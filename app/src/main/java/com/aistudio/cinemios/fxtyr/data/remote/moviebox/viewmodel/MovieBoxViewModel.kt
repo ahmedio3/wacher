@@ -1,5 +1,6 @@
 package com.aistudio.cinemios.fxtyr.data.remote.moviebox.viewmodel
 
+import com.aistudio.cinemios.fxtyr.utils.userMessageFor
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aistudio.cinemios.fxtyr.data.remote.moviebox.models.*
@@ -46,11 +47,11 @@ class MovieBoxViewModel(private val repository: MovieBoxRepository) : ViewModel(
                 }
                 result
                     .onSuccess { _searchResults.value = MovieBoxState.Success(it) }
-                    .onFailure { _searchResults.value = MovieBoxState.Error(it.message ?: "Unknown error") }
+                    .onFailure { _searchResults.value = MovieBoxState.Error(userMessageFor(it)) }
             } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
                 _searchResults.value = MovieBoxState.Error("انتهت مهلة البحث. تحقق من شبكتك.")
             } catch (e: Exception) {
-                _searchResults.value = MovieBoxState.Error(e.localizedMessage ?: "حدث خطأ غير معروف")
+                _searchResults.value = MovieBoxState.Error(userMessageFor(e, "حدث خطأ غير معروف"))
             }
         }
     }
@@ -72,11 +73,11 @@ class MovieBoxViewModel(private val repository: MovieBoxRepository) : ViewModel(
                 }
                 result
                     .onSuccess { _downloadLinks.value = MovieBoxState.Success(it) }
-                    .onFailure { _downloadLinks.value = MovieBoxState.Error(it.message ?: "Unknown error") }
+                    .onFailure { _downloadLinks.value = MovieBoxState.Error(userMessageFor(it)) }
             } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
                 _downloadLinks.value = MovieBoxState.Error("انتهت مهلة تحميل الروابط. تحقق من شبكتك.")
             } catch (e: Exception) {
-                _downloadLinks.value = MovieBoxState.Error(e.localizedMessage ?: "حدث خطأ غير معروف")
+                _downloadLinks.value = MovieBoxState.Error(userMessageFor(e, "حدث خطأ غير معروف"))
             }
         }
     }
@@ -156,11 +157,11 @@ class MovieBoxViewModel(private val repository: MovieBoxRepository) : ViewModel(
                 }
                 result
                     .onSuccess { _browseResults.value = MovieBoxState.Success(it) }
-                    .onFailure { _browseResults.value = MovieBoxState.Error(it.message ?: "Unknown error") }
+                    .onFailure { _browseResults.value = MovieBoxState.Error(userMessageFor(it)) }
             } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
                 _browseResults.value = MovieBoxState.Error("انتهت مهلة التصفح. تحقق من شبكتك.")
             } catch (e: Exception) {
-                _browseResults.value = MovieBoxState.Error(e.localizedMessage ?: "حدث خطأ غير معروف")
+                _browseResults.value = MovieBoxState.Error(userMessageFor(e, "حدث خطأ غير معروف"))
             }
         }
     }
@@ -174,11 +175,11 @@ class MovieBoxViewModel(private val repository: MovieBoxRepository) : ViewModel(
                 }
                 result
                     .onSuccess { _trendingResults.value = MovieBoxState.Success(it) }
-                    .onFailure { _trendingResults.value = MovieBoxState.Error(it.message ?: "Unknown error") }
+                    .onFailure { _trendingResults.value = MovieBoxState.Error(userMessageFor(it)) }
             } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
                 _trendingResults.value = MovieBoxState.Error("انتهت مهلة تحميل الرائج. تحقق من شبكتك.")
             } catch (e: Exception) {
-                _trendingResults.value = MovieBoxState.Error(e.localizedMessage ?: "حدث خطأ غير معروف")
+                _trendingResults.value = MovieBoxState.Error(userMessageFor(e, "حدث خطأ غير معروف"))
             }
         }
     }
@@ -205,11 +206,11 @@ class MovieBoxViewModel(private val repository: MovieBoxRepository) : ViewModel(
                 }
                 result
                     .onSuccess { _itemDetails.value = MovieBoxState.Success(it) }
-                    .onFailure { _itemDetails.value = MovieBoxState.Error(it.message ?: "Unknown error") }
+                    .onFailure { _itemDetails.value = MovieBoxState.Error(userMessageFor(it)) }
             } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
                 _itemDetails.value = MovieBoxState.Error("انتهت مهلة تحميل التفاصيل. تحقق من شبكتك.")
             } catch (e: Exception) {
-                _itemDetails.value = MovieBoxState.Error(e.localizedMessage ?: "حدث خطأ غير معروف")
+                _itemDetails.value = MovieBoxState.Error(userMessageFor(e, "حدث خطأ غير معروف"))
             }
         }
     }
@@ -223,11 +224,11 @@ class MovieBoxViewModel(private val repository: MovieBoxRepository) : ViewModel(
                 }
                 result
                     .onSuccess { _randomResults.value = MovieBoxState.Success(it) }
-                    .onFailure { _randomResults.value = MovieBoxState.Error(it.message ?: "Unknown error") }
+                    .onFailure { _randomResults.value = MovieBoxState.Error(userMessageFor(it)) }
             } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
                 _randomResults.value = MovieBoxState.Error("انتهت مهلة تحميل العشوائي. تحقق من شبكتك.")
             } catch (e: Exception) {
-                _randomResults.value = MovieBoxState.Error(e.localizedMessage ?: "حدث خطأ غير معروف")
+                _randomResults.value = MovieBoxState.Error(userMessageFor(e, "حدث خطأ غير معروف"))
             }
         }
     }

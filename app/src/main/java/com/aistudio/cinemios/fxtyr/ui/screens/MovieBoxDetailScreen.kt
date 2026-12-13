@@ -1,5 +1,6 @@
 package com.aistudio.cinemios.fxtyr.ui.screens
 
+import com.aistudio.cinemios.fxtyr.utils.userMessageFor
 import com.aistudio.cinemios.fxtyr.ui.theme.AppIcons
 import com.aistudio.cinemios.fxtyr.ui.components.navigation.FloatingScreenControls
 import com.aistudio.cinemios.fxtyr.ui.components.IosIcons
@@ -129,7 +130,7 @@ fun MovieBoxDetailScreen(
         } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
             errorMessage = "انتهت مهلة الاتصال."
         } catch (e: Exception) {
-            errorMessage = "حدث خطأ: ${e.localizedMessage ?: e.message ?: "غير معروف"}"
+            errorMessage = userMessageFor(e)
         } finally {
             isLoading = false
         }

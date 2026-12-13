@@ -1,5 +1,6 @@
 package com.aistudio.cinemios.fxtyr.ui.viewmodel
 
+import com.aistudio.cinemios.fxtyr.utils.userMessageFor
 import android.Manifest
 import android.app.Application
 import android.content.pm.PackageManager
@@ -585,7 +586,7 @@ class MovieViewModel(
                 .onFailure {
                     if (_homeSections.value !is RequestState.Success) {
                         _homeSections.value = RequestState.Error(
-                            it.localizedMessage ?: "تعذر تحميل أقسام MovieBox"
+                            userMessageFor(it, "تعذر تحميل أقسام MovieBox")
                         )
                     }
                 }
@@ -605,7 +606,7 @@ class MovieViewModel(
             val list = response.results?.map { it.copy(mediaType = "movie") } ?: emptyList()
             _trendingMovies.value = RequestState.Success(list)
         } catch (e: Exception) {
-            _trendingMovies.value = RequestState.Error(e.localizedMessage ?: "خطأ")
+            _trendingMovies.value = RequestState.Error(userMessageFor(e, "خطأ"))
         }
     }
 
@@ -616,7 +617,7 @@ class MovieViewModel(
             val list = response.results?.map { it.copy(mediaType = "tv") } ?: emptyList()
             _trendingTv.value = RequestState.Success(list)
         } catch (e: Exception) {
-            _trendingTv.value = RequestState.Error(e.localizedMessage ?: "خطأ")
+            _trendingTv.value = RequestState.Error(userMessageFor(e, "خطأ"))
         }
     }
 

@@ -1,5 +1,6 @@
 package com.aistudio.cinemios.fxtyr.ui.screens
 
+import com.aistudio.cinemios.fxtyr.utils.userMessageFor
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -72,7 +73,7 @@ fun TopLikedScreen(
         try {
             shows = SocialRepository.loadTopLiked(30)
         } catch (e: Exception) {
-            errorMessage = e.message ?: "تعذّر تحميل القايمة"
+            errorMessage = userMessageFor(e, "تعذّر تحميل القايمة")
         }
         isLoading = false
     }

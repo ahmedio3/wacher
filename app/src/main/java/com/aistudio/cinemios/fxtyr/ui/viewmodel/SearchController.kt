@@ -1,5 +1,6 @@
 package com.aistudio.cinemios.fxtyr.ui.viewmodel
 
+import com.aistudio.cinemios.fxtyr.utils.userMessageFor
 import com.aistudio.cinemios.fxtyr.data.remote.*
 import com.aistudio.cinemios.fxtyr.data.remote.moviebox.models.*
 import com.aistudio.cinemios.fxtyr.data.remote.moviebox.repository.MovieBoxRepository
@@ -139,7 +140,7 @@ class SearchController(
                 .onFailure {
                     if (_popularSearches.value !is RequestState.Success) {
                         _popularSearches.value = RequestState.Error(
-                            it.localizedMessage ?: "تعذر تحميل عمليات البحث الشائعة"
+                            userMessageFor(it, "تعذر تحميل عمليات البحث الشائعة")
                         )
                     }
                 }
@@ -206,7 +207,7 @@ class SearchController(
                                 RequestState.Success(response.getOrNull().orEmpty())
                         } else {
                             _movieBoxSearchResults.value = RequestState.Error(
-                                response.exceptionOrNull()?.message ?: "Unknown error"
+                                userMessageFor(response.exceptionOrNull())
                             )
                         }
                         // The tab row comes from search_v2; fetch it once (it is static).
@@ -233,7 +234,7 @@ class SearchController(
                         } else {
                             _searchV2Groups.value = emptyList()
                             _movieBoxSearchResults.value = RequestState.Error(
-                                response.exceptionOrNull()?.message ?: "Unknown error"
+                                userMessageFor(response.exceptionOrNull())
                             )
                         }
                     }
@@ -241,7 +242,7 @@ class SearchController(
                     if (e !is kotlinx.coroutines.CancellationException) {
                         _searchV2Groups.value = emptyList()
                         _movieBoxSearchResults.value =
-                            RequestState.Error(e.localizedMessage ?: "Unknown error")
+                            RequestState.Error(userMessageFor(e))
                     }
                 }
             } else {
@@ -254,7 +255,7 @@ class SearchController(
                     _searchResults.value = RequestState.Success(filtered)
                 } catch (e: Exception) {
                     if (e !is kotlinx.coroutines.CancellationException) {
-                        _searchResults.value = RequestState.Error(e.localizedMessage ?: "فشل البحث، حاول مرة أخرى")
+                        _searchResults.value = RequestState.Error(userMessageFor(e, "فشل البحث، حاول مرة أخرى"))
                     }
                 }
             }

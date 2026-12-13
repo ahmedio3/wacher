@@ -1,5 +1,6 @@
 package com.aistudio.cinemios.fxtyr.ui.screens
 
+import com.aistudio.cinemios.fxtyr.utils.userMessageFor
 import com.aistudio.cinemios.fxtyr.ui.theme.AppIcons
 import android.content.Context
 import android.widget.Toast
@@ -869,7 +870,7 @@ fun OfflinePlayerScreen(
             } catch (e: Exception) {
                 e.printStackTrace()
                 withContext(Dispatchers.Main) {
-                    Toast.makeText(context, "خطأ في تشغيل البث: ${e.message}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, userMessageFor(e, "تعذر تشغيل البث"), Toast.LENGTH_SHORT).show()
                 }
             } finally {
                 isStreamLoading = false

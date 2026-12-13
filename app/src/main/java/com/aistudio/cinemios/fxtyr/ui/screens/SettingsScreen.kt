@@ -1,5 +1,6 @@
 package com.aistudio.cinemios.fxtyr.ui.screens
 
+import com.aistudio.cinemios.fxtyr.utils.userMessageFor
 import com.aistudio.cinemios.fxtyr.ui.components.IosIcons
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -694,8 +695,7 @@ internal fun AuthSheet(
                                         if (createTask.isSuccessful) {
                                             onSignedIn(FirebaseAuth.getInstance().currentUser)
                                         } else {
-                                            errorMessage = createTask.exception?.localizedMessage
-                                                ?: "فشل تسجيل الدخول، تحقق من بياناتك."
+                                            errorMessage = userMessageFor(createTask.exception, "فشل تسجيل الدخول، تحقق من بياناتك.")
                                         }
                                     }
                             }

@@ -1,5 +1,6 @@
 package com.aistudio.cinemios.fxtyr.ui.viewmodel
 
+import com.aistudio.cinemios.fxtyr.utils.userMessageFor
 import android.content.Context
 import android.media.MediaMetadataRetriever
 import android.net.Uri
@@ -439,7 +440,7 @@ object SubtitleDownloader {
             throw e
         } catch (e: Exception) {
             e.printStackTrace()
-            reportError(onError, SubtitleError.Network(e.message ?: "خطأ غير متوقع"))
+            reportError(onError, SubtitleError.Network(userMessageFor(e, "خطأ غير متوقع")))
             null
         } finally {
             try { conn?.disconnect() } catch (_: Exception) { }
@@ -551,7 +552,7 @@ object SubtitleDownloader {
             throw e
         } catch (e: Exception) {
             e.printStackTrace()
-            reportError(onError, SubtitleError.Network(e.message ?: "خطأ غير متوقع"))
+            reportError(onError, SubtitleError.Network(userMessageFor(e, "خطأ غير متوقع")))
             emptyList()
         } finally {
             try { conn?.disconnect() } catch (_: Exception) { }

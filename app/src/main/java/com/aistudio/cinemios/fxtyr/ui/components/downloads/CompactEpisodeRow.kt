@@ -1,5 +1,6 @@
 package com.aistudio.cinemios.fxtyr.ui.components.downloads
 
+import com.aistudio.cinemios.fxtyr.utils.userMessageFor
 import com.aistudio.cinemios.fxtyr.ui.theme.AppIcons
 import com.aistudio.cinemios.fxtyr.ui.components.IosIcons
 import android.content.Context
@@ -432,7 +433,7 @@ fun CompactEpisodeRow(
                                 android.widget.Toast.makeText(context, "تم حفظ الفيديو للمعرض", android.widget.Toast.LENGTH_LONG).show()
                             }
                         } catch (e: Exception) {
-                            android.widget.Toast.makeText(context, "خطأ أثناء الحفظ: ${e.message}", android.widget.Toast.LENGTH_LONG).show()
+                            android.widget.Toast.makeText(context, userMessageFor(e, "تعذر حفظ الملف"), android.widget.Toast.LENGTH_LONG).show()
                         }
                     },
                     leadingIcon = { Icon(IosIcons.Share, contentDescription = null, modifier = Modifier.size(18.dp)) }
