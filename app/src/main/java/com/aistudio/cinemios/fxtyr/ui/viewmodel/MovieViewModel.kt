@@ -22,10 +22,13 @@ import com.aistudio.cinemios.fxtyr.data.remote.*
 import com.aistudio.cinemios.fxtyr.data.repository.MovieRepository
 import com.aistudio.cinemios.fxtyr.data.remote.moviebox.models.*
 import com.aistudio.cinemios.fxtyr.data.remote.moviebox.repository.MovieBoxRepository
+import com.aistudio.cinemios.fxtyr.data.social.LikedShowDoc
+import com.aistudio.cinemios.fxtyr.data.social.SocialRepository
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -317,6 +320,11 @@ class MovieViewModel(
     private val likedShowsStore = LikedShowsStore(sharedPrefs)
     val likedShows: StateFlow<List<LikedShow>> = likedShowsStore.liked
 
+    // Runs after the stores above are built, so it can read the local cache.
+    init {
+        startLikesSync()
+    }
+
     fun recordLike(mediaKey: String, tmdbId: String, mediaType: String, title: String, posterPath: String?) {
         likedShowsStore.put(
             LikedShow(
@@ -331,6 +339,69 @@ class MovieViewModel(
     }
 
     fun forgetLike(mediaKey: String) = likedShowsStore.remove(mediaKey)
+
+    /**
+     * Keeps "أعجبني" in step with the account's cloud mirror: the local list is
+     * only a cache, the mirror under users/{uid}/likedShows is the truth. The
+     * pre-mirror likes of this device are pushed up once, and the local copy is
+     * only replaced after the upload succeeds.
+     */
+    private fun startLikesSync() {
+        viewModelScope.launch {
+            authUidFlow().collectLatest { uid ->
+                if (uid == null) return@collectLatest
+                try {
+                    if (!likedShowsStore.hasMigrated(uid)) {
+                        val local = likedShowsStore.all()
+                        if (local.isNotEmpty()) {
+                            SocialRepository.migrateLikes(
+                                accountUid = uid,
+                                rows = local.map {
+                                    LikedShowDoc(
+                                        mediaKey = it.mediaKey,
+                                        tmdbId = it.tmdbId,
+                                        mediaType = it.mediaType,
+                                        title = it.title,
+                                        posterPath = it.posterPath,
+                                        likedAt = it.likedAt
+                                    )
+                                }
+                            )
+                        }
+                        likedShowsStore.markMigrated(uid)
+                    }
+                } catch (_: Exception) {
+                    // Offline: keep the local copy and try again next launch.
+                }
+                try {
+                    SocialRepository.observeLikedShows(uid).collect { rows ->
+                        likedShowsStore.replaceAll(
+                            rows.map {
+                                LikedShow(
+                                    mediaKey = it.mediaKey,
+                                    tmdbId = it.tmdbId,
+                                    mediaType = it.mediaType,
+                                    title = it.title,
+                                    posterPath = it.posterPath,
+                                    likedAt = it.likedAt
+                                )
+                            }
+                        )
+                    }
+                } catch (_: Exception) {
+                    // The listener ends when the account signs out; the cache stays.
+                }
+            }
+        }
+    }
+
+    private fun authUidFlow(): Flow<String?> = callbackFlow {
+        val auth = FirebaseAuth.getInstance()
+        trySend(auth.currentUser?.uid)
+        val listener = FirebaseAuth.AuthStateListener { trySend(it.currentUser?.uid) }
+        auth.addAuthStateListener(listener)
+        awaitClose { auth.removeAuthStateListener(listener) }
+    }
     val continueWatching: StateFlow<List<ContinueWatchingItem>> = continueWatchingStore.continueWatching
 
     /**

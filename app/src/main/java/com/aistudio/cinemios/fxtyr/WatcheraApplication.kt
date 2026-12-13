@@ -10,6 +10,18 @@ class WatcheraApplication : Application(), ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
+        // Firestore keeps the last likes and names on disk, so the heart and
+        // "أعجبني" open instantly and work offline.
+        try {
+            com.google.firebase.firestore.FirebaseFirestore.getInstance().firestoreSettings =
+                com.google.firebase.firestore.FirebaseFirestoreSettings.Builder()
+                    .setLocalCacheSettings(
+                        com.google.firebase.firestore.PersistentCacheSettings.newBuilder().build()
+                    )
+                    .build()
+        } catch (_: Exception) {
+            // A second call after the client started is not fatal.
+        }
         // Report uncaught exceptions to the app's own endpoint, then let the
         // previous handler (Crashlytics) finish the crash as usual.
         val versionName = try {

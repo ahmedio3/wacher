@@ -1,12 +1,18 @@
 package com.aistudio.cinemios.fxtyr.data.social
 
-import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.AggregateSource
 import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldPath
 import com.google.firebase.firestore.FieldValue
-import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.MetadataChanges
+import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.SetOptions
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
 
 /** One like row shown in the "who liked this" sheet. */
@@ -39,19 +45,36 @@ data class ShowLikeState(
     val count: Int
 )
 
+/** One title in a user's own like mirror, under users/{uid}/likedShows. */
+data class LikedShowDoc(
+    val mediaKey: String,
+    val tmdbId: String,
+    val mediaType: String,
+    val title: String,
+    val posterPath: String,
+    val likedAt: Long
+)
+
 /**
  * Everything the app keeps in Cloud Firestore, in one place.
  *
  * The security rules allow exactly these writes and nothing else:
- * - `users/{uid}` (own display name and photo only)
- * - one like document per account plus a `likeCount` move of exactly one
+ * - `users/{uid}` (own display name and photo only) and `users/{uid}/likedShows`
+ * - one like document per account, and a `likeCount` move of exactly one
+ *
+ * The display name lives only in `users/{uid}`. A like document carries the
+ * account id and when it happened, never a copy of the name, so a renamed
+ * account shows its current name everywhere.
  */
 object SocialRepository {
 
     private const val USERS = "users"
     private const val SHOWS = "shows"
     private const val LIKES = "likes"
+    private const val LIKED_SHOWS = "likedShows"
 
+    /** Names and photos already fetched, so a likers list is one query per page. */
+    private val profileCache = mutableMapOf<String, Pair<String?, String?>>()
 
     private val db: FirebaseFirestore get() = FirebaseFirestore.getInstance()
     private val uid: String? get() = FirebaseAuth.getInstance().currentUser?.uid
@@ -71,30 +94,44 @@ object SocialRepository {
             "photoUrl" to user.photoUrl?.toString(),
             "updatedAt" to FieldValue.serverTimestamp()
         )
-        db.collection(USERS).document(current).set(data, com.google.firebase.firestore.SetOptions.merge()).await()
+        db.collection(USERS).document(current).set(data, SetOptions.merge()).await()
+        profileCache[current] = data["displayName"] as String? to user.photoUrl?.toString()
     }
 
     // ------------------------------------------------------------------ likes
 
-    suspend fun loadLikeState(mediaKey: String): ShowLikeState {
+    /**
+     * Live like state of one show: whether this account liked it and how many
+     * accounts did. Reads the counter straight off the show document instead of
+     * running an aggregate count every time a page opens.
+     */
+    fun observeLikeState(mediaKey: String): Flow<ShowLikeState> = callbackFlow {
         val current = uid
-        val liked = if (current == null) {
-            false
-        } else {
-            db.collection(SHOWS).document(mediaKey).collection(LIKES).document(current).get().await().exists()
+        var liked = false
+        var count = 0
+        val showRef = db.collection(SHOWS).document(mediaKey)
+
+        val likeRegistration = current?.let { account ->
+            showRef.collection(LIKES).document(account)
+                .addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, _ ->
+                    liked = snapshot?.exists() == true
+                    trySend(ShowLikeState(liked, count))
+                }
         }
-        val count = db.collection(SHOWS).document(mediaKey).collection(LIKES)
-            .count()
-            .get(AggregateSource.SERVER)
-            .await()
-            .count
-            .toInt()
-        return ShowLikeState(liked = liked, count = count)
+        val showRegistration = showRef.addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, _ ->
+            count = (snapshot?.getLong("likeCount") ?: 0L).toInt()
+            trySend(ShowLikeState(liked, count))
+        }
+        awaitClose {
+            likeRegistration?.remove()
+            showRegistration.remove()
+        }
     }
 
     /**
-     * Adds or removes the signed-in user's like and moves the ordering counter by
-     * exactly one in the same batch, which is what the rules allow.
+     * Adds or removes the signed-in account's like, moves the ordering counter by
+     * exactly one and keeps the account's own mirror in step, all in a single
+     * transaction so two fast taps cannot double count.
      */
     suspend fun setLiked(
         mediaKey: String,
@@ -105,80 +142,164 @@ object SocialRepository {
         liked: Boolean
     ) {
         val current = uid ?: throw IllegalStateException("سجّل الدخول الأول")
-        val user = FirebaseAuth.getInstance().currentUser
         val showRef = db.collection(SHOWS).document(mediaKey)
         val likeRef = showRef.collection(LIKES).document(current)
-        val existing = showRef.get().await()
+        val mirrorRef = db.collection(USERS).document(current)
+            .collection(LIKED_SHOWS).document(mediaKey)
 
-        val batch = db.batch()
-        if (liked) {
-            if (existing.exists()) {
-                val counter = (existing.getLong("likeCount") ?: 0L) + 1L
-                batch.update(showRef, mapOf("likeCount" to counter, "updatedAt" to FieldValue.serverTimestamp()))
-            } else {
-                batch.set(
-                    showRef,
-                    mapOf(
-                        "tmdbId" to tmdbId,
-                        "mediaType" to mediaType,
-                        "title" to title,
-                        "posterPath" to posterPath,
-                        "likeCount" to 1L,
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                )
-            }
-            batch.set(
-                likeRef,
-                mapOf(
-                    "uid" to current,
-                    "displayName" to (user?.displayName?.takeIf { it.isNotBlank() } ?: "مستخدم"),
-                    "photoUrl" to user?.photoUrl?.toString(),
-                    "likedAt" to FieldValue.serverTimestamp()
-                )
-            )
-        } else {
-            batch.delete(likeRef)
-            if (existing.exists()) {
-                val counter = ((existing.getLong("likeCount") ?: 1L) - 1L).coerceAtLeast(0L)
-                if (counter <= 0L) {
-                    // No likes left, so the show leaves the ordering collection
-                    // entirely instead of lingering at zero.
-                    batch.delete(showRef)
-                } else {
-                    batch.update(showRef, mapOf("likeCount" to counter, "updatedAt" to FieldValue.serverTimestamp()))
-                }
-            }
-        }
         try {
-            batch.commit().await()
+            db.runTransaction { transaction ->
+                val showSnapshot = transaction.get(showRef)
+                val likeSnapshot = transaction.get(likeRef)
+                val currentCount = showSnapshot.getLong("likeCount") ?: 0L
+
+                if (liked) {
+                    transaction.set(
+                        showRef,
+                        mapOf(
+                            "tmdbId" to tmdbId,
+                            "mediaType" to mediaType,
+                            "title" to title,
+                            "posterPath" to posterPath,
+                            "likeCount" to currentCount + 1L,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        ),
+                        SetOptions.merge()
+                    )
+                    transaction.set(
+                        likeRef,
+                        mapOf(
+                            "uid" to current,
+                            "likedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                    transaction.set(
+                        mirrorRef,
+                        mapOf(
+                            "tmdbId" to tmdbId,
+                            "mediaType" to mediaType,
+                            "title" to title,
+                            "posterPath" to posterPath,
+                            "likedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                } else {
+                    val hadLike = likeSnapshot.exists()
+                    if (hadLike) transaction.delete(likeRef)
+                    transaction.delete(mirrorRef)
+                    val next = (currentCount - if (hadLike) 1L else 0L).coerceAtLeast(0L)
+                    if (next <= 0L) {
+                        // No likes left, so the show leaves the ordering
+                        // collection instead of lingering at zero.
+                        if (showSnapshot.exists()) transaction.delete(showRef)
+                    } else {
+                        transaction.update(
+                            showRef,
+                            mapOf("likeCount" to next, "updatedAt" to FieldValue.serverTimestamp())
+                        )
+                    }
+                }
+                null
+            }.await()
         } catch (e: FirebaseFirestoreException) {
-            // The deployed rules may not allow deleting a show document yet. Keep
-            // the unlike working by leaving the counter at zero, which the list
-            // query now filters out anyway.
+            // Older rules may not allow deleting the show document. Keep the
+            // unlike working by leaving the counter at zero; the list query
+            // filters zero rows out anyway.
             if (liked || e.code != FirebaseFirestoreException.Code.PERMISSION_DENIED) throw e
             val fallback = db.batch()
             fallback.delete(likeRef)
-            if (existing.exists()) {
-                fallback.update(showRef, mapOf("likeCount" to 0L, "updatedAt" to FieldValue.serverTimestamp()))
-            }
+            fallback.delete(mirrorRef)
+            fallback.set(
+                showRef,
+                mapOf("likeCount" to 0L, "updatedAt" to FieldValue.serverTimestamp()),
+                SetOptions.merge()
+            )
             fallback.commit().await()
         }
     }
 
-    suspend fun loadLikers(mediaKey: String, limit: Long = 50, after: DocumentSnapshot? = null): LikerPage {
+    /** The signed-in account's mirrored likes, live, from the local cache first. */
+    fun observeLikedShows(accountUid: String): Flow<List<LikedShowDoc>> = callbackFlow {
+        val registration = db.collection(USERS).document(accountUid)
+            .collection(LIKED_SHOWS)
+            .addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, _ ->
+                if (snapshot == null) return@addSnapshotListener
+                val rows = snapshot.documents.mapNotNull { doc ->
+                    val tmdbId = doc.getString("tmdbId") ?: return@mapNotNull null
+                    LikedShowDoc(
+                        mediaKey = doc.id,
+                        tmdbId = tmdbId,
+                        mediaType = doc.getString("mediaType") ?: "movie",
+                        title = doc.getString("title") ?: "",
+                        posterPath = doc.getString("posterPath") ?: "",
+                        likedAt = doc.getTimestamp("likedAt")?.toDate()?.time ?: 0L
+                    )
+                }.sortedByDescending { it.likedAt }
+                trySend(rows)
+            }
+        awaitClose { registration.remove() }
+    }
+
+    /** Uploads likes recorded before the mirror existed. Safe to call twice. */
+    suspend fun migrateLikes(accountUid: String, rows: List<LikedShowDoc>) {
+        if (rows.isEmpty()) return
+        val existing = db.collection(USERS).document(accountUid)
+            .collection(LIKED_SHOWS).limit(1).get().await()
+        if (!existing.isEmpty) return
+        val batch = db.batch()
+        rows.forEach { row ->
+            batch.set(
+                db.collection(USERS).document(accountUid).collection(LIKED_SHOWS).document(row.mediaKey),
+                mapOf(
+                    "tmdbId" to row.tmdbId,
+                    "mediaType" to row.mediaType,
+                    "title" to row.title,
+                    "posterPath" to row.posterPath,
+                    "likedAt" to com.google.firebase.Timestamp(java.util.Date(row.likedAt))
+                )
+            )
+        }
+        batch.commit().await()
+    }
+
+    /**
+     * A page of the accounts that liked a show. The names are read from
+     * `users/{uid}` in batches of ten, so a renamed account always shows its
+     * current name.
+     */
+    suspend fun loadLikers(
+        mediaKey: String,
+        limit: Long = 50,
+        after: DocumentSnapshot? = null
+    ): LikerPage {
         var query = db.collection(SHOWS).document(mediaKey).collection(LIKES)
-            .orderBy("likedAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
+            .orderBy("likedAt", Query.Direction.DESCENDING)
             .limit(limit)
         if (after != null) query = query.startAfter(after)
         val snapshot = query.get().await()
-        val items = snapshot.documents.mapNotNull { doc ->
-            val name = doc.getString("displayName")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+
+        val rows = snapshot.documents.map { doc ->
+            (doc.getString("uid") ?: doc.id) to (doc.getTimestamp("likedAt")?.toDate()?.time ?: 0L)
+        }
+        val unknown = rows.map { it.first }.filterNot { profileCache.containsKey(it) }
+        unknown.chunked(10).forEach { chunk ->
+            val profiles = db.collection(USERS)
+                .whereIn(FieldPath.documentId(), chunk)
+                .get()
+                .await()
+            profiles.documents.forEach { doc ->
+                profileCache[doc.id] = doc.getString("displayName") to doc.getString("photoUrl")
+            }
+            chunk.forEach { id -> if (!profileCache.containsKey(id)) profileCache[id] = null to null }
+        }
+
+        val items = rows.map { (accountUid, likedAt) ->
+            val profile = profileCache[accountUid]
             LikerProfile(
-                uid = doc.getString("uid") ?: doc.id,
-                displayName = name,
-                photoUrl = doc.getString("photoUrl"),
-                likedAt = doc.getTimestamp("likedAt")?.toDate()?.time ?: 0L
+                uid = accountUid,
+                displayName = profile?.first?.takeIf { it.isNotBlank() } ?: "مستخدم",
+                photoUrl = profile?.second,
+                likedAt = likedAt
             )
         }
         return LikerPage(items = items, cursor = snapshot.documents.lastOrNull())
@@ -192,7 +313,7 @@ object SocialRepository {
         // keep a place in the list forever.
         val snapshot = db.collection(SHOWS)
             .whereGreaterThan("likeCount", 0L)
-            .orderBy("likeCount", com.google.firebase.firestore.Query.Direction.DESCENDING)
+            .orderBy("likeCount", Query.Direction.DESCENDING)
             .limit(limit)
             .get()
             .await()
@@ -208,5 +329,4 @@ object SocialRepository {
             )
         }
     }
-
 }

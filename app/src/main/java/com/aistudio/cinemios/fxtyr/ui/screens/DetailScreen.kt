@@ -232,16 +232,27 @@ fun DetailScreen(
         onDispose { auth.removeAuthStateListener(listener) }
     }
 
+    // A listener rather than a one-shot read: the heart and the number follow
+    // other accounts liking the same title while the page is open, and the first
+    // emission comes from the local cache when the device is offline.
     LaunchedEffect(likeMediaKey, currentUid) {
+        if (currentUid == null) {
+            isLiked = false
+            likeCount = 0
+            likeCountLoading = false
+            return@LaunchedEffect
+        }
         likeCountLoading = true
         try {
-            val state = SocialRepository.loadLikeState(likeMediaKey)
-            isLiked = state.liked
-            likeCount = state.count
+            SocialRepository.observeLikeState(likeMediaKey).collect { state ->
+                isLiked = state.liked
+                likeCount = state.count
+                likeCountLoading = false
+            }
         } catch (_: Exception) {
             // offline, or the rules are not deployed yet: leave the heart neutral
+            likeCountLoading = false
         }
-        likeCountLoading = false
     }
 
     fun toggleLike() {
@@ -263,11 +274,9 @@ fun DetailScreen(
                     posterPath = target.posterPath,
                     liked = next
                 )
-                val fresh = SocialRepository.loadLikeState(likeMediaKey)
-                isLiked = fresh.liked
-                likeCount = fresh.count
-                // Keep a local copy of the title, so "أعجبني" can list it later.
-                if (fresh.liked) {
+                // The listener above lands the confirmed state and count; this
+                // only keeps the local mirror in step for "أعجبني".
+                if (next) {
                     viewModel.recordLike(
                         mediaKey = likeMediaKey,
                         tmdbId = mediaId.toString(),

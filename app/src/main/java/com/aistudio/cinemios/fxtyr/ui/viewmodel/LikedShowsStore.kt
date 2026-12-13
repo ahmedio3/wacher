@@ -82,4 +82,18 @@ class LikedShowsStore(private val sharedPrefs: SharedPreferences) {
     fun remove(mediaKey: String) {
         save(_liked.value.filterNot { it.mediaKey == mediaKey })
     }
+
+    /** Replaces the cache with what the account's cloud mirror holds. */
+    fun replaceAll(list: List<LikedShow>) {
+        save(list.sortedByDescending { it.likedAt })
+    }
+
+    fun all(): List<LikedShow> = _liked.value
+
+    /** True once this device has pushed its pre-mirror likes up to the account. */
+    fun hasMigrated(uid: String): Boolean = sharedPrefs.getBoolean("likes_migrated_$uid", false)
+
+    fun markMigrated(uid: String) {
+        sharedPrefs.edit().putBoolean("likes_migrated_$uid", true).apply()
+    }
 }

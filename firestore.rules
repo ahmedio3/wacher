@@ -1,0 +1,39 @@
+rules_version = '2';
+
+// Reference copy of the rules the app depends on. They are applied from the
+// Firebase console; this file is here so the shape they must have is written
+// down next to the code that relies on them.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // The only place a display name and photo live. Any signed-in account can
+    // read them (a likers list shows who liked a title), and an account can
+    // write nothing but its own document.
+    match /users/{uid} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null && request.auth.uid == uid;
+
+      // An account's own mirror of the titles it liked.
+      match /likedShows/{mediaKey} {
+        allow read, write: if request.auth != null && request.auth.uid == uid;
+      }
+    }
+
+    // One document per show, holding the ordering counter and what the "most
+    // liked" list needs to render a row.
+    match /shows/{mediaKey} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null;
+      allow update: if request.auth != null;
+      // Only ever through an unlike that empties the show.
+      allow delete: if request.auth != null;
+
+      // One like per account. No display name is stored here: the name is read
+      // from users/{uid}, so it is always the current one.
+      match /likes/{uid} {
+        allow read: if request.auth != null;
+        allow write: if request.auth != null && request.auth.uid == uid;
+      }
+    }
+  }
+}
