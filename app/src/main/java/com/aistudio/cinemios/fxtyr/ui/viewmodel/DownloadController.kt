@@ -70,6 +70,14 @@ class DownloadController private constructor(
     /** Serialises the progress and completion writes for a row. */
     private val rowWriteMutex = Mutex()
 
+    /**
+     * When each download finished in this process. The row has no completedAt
+     * column and adding one would need a Room migration, so this map carries
+     * the time instead: it only has to cover a file still being flushed to
+     * disk right after its row was written.
+     */
+    private val completedAtMillis = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
     fun requestDownload(
         mediaId: String,
         title: String,
@@ -380,6 +388,7 @@ class DownloadController private constructor(
                               success = success && onDisk
                           )
                           if (success && onDisk) {
+                              completedAtMillis[downloadId] = System.currentTimeMillis()
                               repository.addDownload(current.copy(
                                   progress = 100,
                                   status = "completed",
@@ -423,14 +432,24 @@ class DownloadController private constructor(
      * screen opens: a restored backup brings the rows back but not the videos.
      */
     private suspend fun markCompletedFilesThatVanished(rows: List<DownloadEntity>) {
-        val completed = rows.filter { it.status == "completed" }
-        if (completed.isEmpty()) return
-        val missing = withContext(Dispatchers.IO) {
-            completed.filterNot { completedFileStillThere(it) }
-        }
-        missing.forEach {
-            Log.d("DownloadController", "MISSING FILE: ${it.title}")
-            repository.addDownload(it.copy(status = "error", downloadSpeed = "الملف مش موجود"))
+        val candidates = rows.filter { it.status == "completed" }
+        if (candidates.isEmpty()) return
+        // The same lock the queue writes under, so a row being finished right
+        // now cannot be read halfway through that write.
+        rowWriteMutex.withLock {
+            val now = System.currentTimeMillis()
+            for (candidate in candidates) {
+                val current = repository.getDownload(candidate.id) ?: continue
+                // It may have changed since the snapshot was taken.
+                if (current.status != "completed") continue
+                // Finished a moment ago in this process: the file may still be
+                // flushing, so give it a moment instead of calling it missing.
+                val finishedAt = completedAtMillis[current.id]
+                if (finishedAt != null && now - finishedAt < COMPLETION_GRACE_MS) continue
+                if (completedFileStillThere(current)) continue
+                Log.d("DownloadController", "MISSING FILE: ${current.title}")
+                repository.addDownload(current.copy(status = "error", downloadSpeed = "الملف مش موجود"))
+            }
         }
     }
 
@@ -487,6 +506,9 @@ class DownloadController private constructor(
     }
 
     companion object {
+        /** A completed row younger than this is not checked against the disk. */
+        private const val COMPLETION_GRACE_MS = 10_000L
+
         @Volatile
         private var instance: DownloadController? = null
 
