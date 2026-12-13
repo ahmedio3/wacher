@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -45,6 +46,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -85,9 +87,13 @@ fun groupSubtitlesByWork(list: List<SubtitleDownloadEntity>): List<SubtitleWork>
         }
         .sortedByDescending { it.lastDownloadedAt }
 
-private fun dayFormat(): SimpleDateFormat = SimpleDateFormat("d MMM yyyy", Locale("ar"))
+// Arabic month names with Latin digits: the Arabic-Indic digits reorder badly
+// next to the RTL text, and a date is easier to read straight.
+private val dateLocale: Locale = Locale.forLanguageTag("ar-EG-u-nu-latn")
 
-private fun timeFormat(): SimpleDateFormat = SimpleDateFormat("d MMM • HH:mm", Locale("ar"))
+private fun dayFormat(): SimpleDateFormat = SimpleDateFormat("d MMM yyyy", dateLocale)
+
+private fun timeFormat(): SimpleDateFormat = SimpleDateFormat("d MMM • HH:mm", dateLocale)
 
 @Composable
 fun SubtitleDownloadsScreen(
@@ -335,15 +341,20 @@ private fun SubtitleLine(
             text = item.language,
             fontSize = 14.sp,
             fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurface
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false)
         )
-        Spacer(modifier = Modifier.weight(1f))
+        Spacer(modifier = Modifier.width(8.dp))
         Text(
             text = listOf(item.source, whenText).filter { it.isNotBlank() }.joinToString(" • "),
             fontSize = 11.sp,
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.End,
+            modifier = Modifier.weight(1f)
         )
     }
 }

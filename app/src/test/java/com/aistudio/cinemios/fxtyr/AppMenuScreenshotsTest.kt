@@ -197,7 +197,7 @@ class AppMenuScreenshotsTest {
             works.forEachIndexed { index, work ->
               SubtitleWorkCard(
                 work = work,
-                expanded = expanded && index == 0,
+                expanded = expanded && index == 1,
                 onToggle = {},
                 onDeleteWork = {},
                 onDeleteOne = {}
