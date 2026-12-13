@@ -242,12 +242,12 @@ private fun SimilarShowsSkeleton(showShimmer: Boolean) {
                 }
             }
         }
-        }
         com.aistudio.cinemios.fxtyr.ui.components.navigation.FloatingScreenControls(
             title = "عروض مشابهة",
             subtitle = englishTitle?.takeIf { it.isNotBlank() },
             onBack = onBackClick,
             modifier = Modifier.align(Alignment.TopStart)
         )
+    }
     }
 }
