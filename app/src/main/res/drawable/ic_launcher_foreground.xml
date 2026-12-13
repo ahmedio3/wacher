@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- ARIA wordmark: TeX Gyre Adventor, tracking 0.095, stroke 0.026.
+         Word width 31.5dp of the 108dp canvas = 43.8% of the visible 72dp tile. -->
+    <path
+        android:pathData="M32.583 60.144H33.88L35.676 56.004H41.396L43.175 60.144H44.522L39.234 47.856H37.854ZM36.141 54.89 38.552 49.253 40.914 54.89Z M47.548 60.144H48.779V48.97H50.508C53.368 48.97 54.632 49.718 54.632 51.764C54.632 53.975 53.468 54.574 50.026 54.574L54.166 60.144H55.696L52.254 55.555C54.615 55.305 55.879 53.992 55.879 51.813C55.879 49.253 54.449 47.856 50.591 47.856H47.548Z M59.221 60.144H60.452V47.856H59.221Z M63.478 60.144H64.775L66.571 56.004H72.291L74.07 60.144H75.417L70.129 47.856H68.749ZM67.036 54.89 69.448 49.253 71.809 54.89Z"
+        android:fillColor="#2C241E"
+        android:strokeColor="#2C241E"
+        android:strokeWidth="0.722"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round" />
+</vector>
