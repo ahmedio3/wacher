@@ -37,7 +37,23 @@ jobs:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
           SUBDL_API_KEY: ${{ secrets.SUBDL_API_KEY }}
           OPENSUBTITLES_API_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
-        run: gradle recordRoborazziDebug --tests '*AppMenuScreenshotsTest*'
+        run: |
+          # Robolectric fetches its android-all jar from Maven Central on the
+          # first test run, and that fetch fails now and then with a bare
+          # IOException. Nothing in the code is wrong when it does, so try
+          # three times before giving up.
+          for attempt in 1 2 3; do
+            echo "::group::Render attempt $attempt"
+            if gradle recordRoborazziDebug --tests '*AppMenuScreenshotsTest*'; then
+              echo "::endgroup::"
+              exit 0
+            fi
+            echo "::endgroup::"
+            echo "Attempt $attempt failed, retrying in 20s"
+            sleep 20
+          done
+          echo "::error::The render failed three times in a row"
+          exit 1
 
       - name: Upload the screenshots
         if: always()
