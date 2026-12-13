@@ -6,6 +6,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -43,6 +45,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -259,4 +262,42 @@ fun AppMenuRow(
             overflow = TextOverflow.Ellipsis
         )
     }
+}
+
+/**
+ * A transparent, full-screen layer that sits above the page while a menu is open.
+ *
+ * It paints nothing: no dim, no tint, no ripple. It exists only so that a tap
+ * outside the open menu has something to land on that closes the menu, and so
+ * that a drag is swallowed instead of scrolling the page behind it.
+ */
+@Composable
+fun MenuDismissLayer(
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val start = down.position
+                    var dragged = false
+                    down.consume()
+                    var pressed = true
+                    while (pressed) {
+                        val event = awaitPointerEvent()
+                        event.changes.forEach { it.consume() }
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if ((change.position - start).getDistance() > viewConfiguration.touchSlop) {
+                            dragged = true
+                        }
+                        pressed = change.pressed
+                    }
+                    // A drag only blocks the page; a tap closes the menu.
+                    if (!dragged) onDismiss()
+                }
+            }
+    )
 }

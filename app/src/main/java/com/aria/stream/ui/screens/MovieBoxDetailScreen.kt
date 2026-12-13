@@ -8,6 +8,7 @@ import com.aria.stream.utils.userMessageFor
 import com.aria.stream.ui.theme.AppIcons
 import com.aria.stream.ui.components.AppMenuItem
 import com.aria.stream.ui.components.AppMenuCapsule
+import com.aria.stream.ui.components.MenuDismissLayer
 import com.aria.stream.ui.components.IosIcons
 import com.aria.stream.ui.components.ShowShareSheet
 import com.aria.stream.ui.components.shareShow
@@ -252,20 +253,6 @@ fun MovieBoxDetailScreen(
                             tint = MaterialTheme.colorScheme.onBackground
                         )
                     }
-                }
-
-                // Tapping anywhere outside the open menu closes it, and so does
-                // the back button: no need to aim at the three dots again.
-                if (menuExpanded) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(Color.Black.copy(alpha = 0.25f))
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) { menuExpanded = false }
-                    )
                 }
 
                 // Floating action capsule top-left (like TMDB): watchlist + three-dots image menu.
@@ -824,6 +811,17 @@ fun MovieBoxDetailScreen(
                             Spacer(modifier = Modifier.height(48.dp))
                         }
                     }
+                }
+
+                // Transparent tap-catcher: it paints nothing at all. It sits above the
+                // page and below the capsule (zIndex 0.5 against the capsule's 1), so a
+                // tap outside the open menu closes it, and a drag is swallowed instead of
+                // scrolling the page behind it.
+                if (menuExpanded) {
+                    MenuDismissLayer(
+                        onDismiss = { menuExpanded = false },
+                        modifier = Modifier.zIndex(0.5f)
+                    )
                 }
             }
         }

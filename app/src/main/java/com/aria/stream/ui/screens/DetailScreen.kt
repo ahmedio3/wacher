@@ -13,6 +13,7 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.aria.stream.ui.components.AppMenuItem
 import com.aria.stream.ui.components.AppMenuCapsule
+import com.aria.stream.ui.components.MenuDismissLayer
 import com.aria.stream.ui.components.rememberPressState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
@@ -400,20 +401,6 @@ fun DetailScreen(
                     }
                 }
 
-                // Tapping anywhere outside the open menu closes it, and so does
-                // the back button: no need to aim at the three dots again.
-                if (menuExpanded) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(Color.Black.copy(alpha = 0.25f))
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) { menuExpanded = false }
-                    )
-                }
-
                 // Floating action capsule: share / subtitles / favorite
                 if (watchlistTarget != null && shareTarget != null) {
                     AppMenuCapsule(
@@ -632,6 +619,17 @@ fun DetailScreen(
                             else -> {}
                         }
                     }
+                }
+
+                // Transparent tap-catcher: it paints nothing at all. It sits above the
+                // page and below the capsule (zIndex 0.5 against the capsule's 1), so a
+                // tap outside the open menu closes it, and a drag is swallowed instead of
+                // scrolling the page behind it.
+                if (menuExpanded) {
+                    MenuDismissLayer(
+                        onDismiss = { menuExpanded = false },
+                        modifier = Modifier.zIndex(0.5f)
+                    )
                 }
             }
         }
