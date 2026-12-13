@@ -412,7 +412,37 @@ class DownloadController private constructor(
             all.filter { it.status == "downloading" && it.id != currentDownloadId }.forEach {
                 repository.addDownload(it.copy(status = "queued", downloadSpeed = "في الانتظار"))
             }
+            // A restored backup brings the rows back but not the video files, so a
+            // row marked complete can point at a file that is no longer there.
+            // Those rows go back to an error state so the row can download again
+            // instead of failing when it is played.
+            val completed = all.filter { it.status == "completed" }
+            if (completed.isNotEmpty()) {
+                val missing = withContext(Dispatchers.IO) {
+                    completed.filterNot { completedFileStillThere(it) }
+                }
+                missing.forEach {
+                    Log.d("DownloadController", "MISSING FILE: ${it.title}")
+                    repository.addDownload(it.copy(status = "error", downloadSpeed = "الملف مش موجود"))
+                }
+            }
             if (currentDownloadId == null) processQueue()
+        }
+    }
+
+    /**
+     * True when a completed row still has its file on disk: the DASH index plus
+     * at least one chunk for a DASH download, a non-empty file for anything else.
+     */
+    private fun completedFileStillThere(row: DownloadEntity): Boolean {
+        val path = row.localFilePath
+        if (path.isBlank()) return false
+        val file = File(path)
+        if (!file.exists() || file.length() <= 0L) return false
+        return if (path.endsWith(".mpd")) {
+            file.parentFile?.listFiles()?.any { it.name.startsWith("chunk-") } == true
+        } else {
+            true
         }
     }
 
