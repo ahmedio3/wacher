@@ -73,7 +73,7 @@ fun AppMenuCapsule(
     content: @Composable RowScope.() -> Unit = {}
 ) {
     var expanded by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(if (expanded) 24.dp else 50)
+    val shape = RoundedCornerShape(if (expanded) 24.dp else 50.dp)
 
     Column(
         modifier = modifier
