@@ -186,7 +186,10 @@ private fun AppMenuRow(item: AppMenuItem, onDismiss: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .height(48.dp)
-            .clickable {
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) {
                 onDismiss()
                 item.onClick()
             }
