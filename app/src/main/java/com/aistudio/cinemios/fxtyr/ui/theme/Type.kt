@@ -11,19 +11,16 @@ import com.aistudio.cinemios.fxtyr.R
 // The fonts ship inside the APK. They used to be fetched at runtime through the
 // Google Fonts provider, which meant a network round trip on first launch (and
 // a fallback face whenever the device was offline).
+// Subsetted to basic Arabic + Latin + digits and punctuation, so the three
+// files together weigh about 260 KB instead of the 2 MB of full faces.
 val IBMPlexSansArabicFontFamily = FontFamily(
-    Font(R.font.ibm_plex_arabic_light, FontWeight.Light),
     Font(R.font.ibm_plex_arabic_regular, FontWeight.Normal),
-    Font(R.font.ibm_plex_arabic_medium, FontWeight.Medium),
-    Font(R.font.ibm_plex_arabic_semibold, FontWeight.SemiBold),
     Font(R.font.ibm_plex_arabic_bold, FontWeight.Bold)
 )
 
 // Monospace family for whole-Latin labels (quality, file sizes, transfer rates)
 val JetBrainsMonoFontFamily = FontFamily(
-    Font(R.font.jetbrains_mono_regular, FontWeight.Normal),
-    Font(R.font.jetbrains_mono_medium, FontWeight.Medium),
-    Font(R.font.jetbrains_mono_bold, FontWeight.Bold)
+    Font(R.font.jetbrains_mono_regular, FontWeight.Normal)
 )
 
 // Compose M3 Typography definitions utilizing IBM Plex Sans Arabic
