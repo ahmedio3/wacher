@@ -91,7 +91,8 @@ fun AppMenuCapsule(
     )
     val screenWidth = LocalConfiguration.current.screenWidthDp.dp
     val maxMenuWidth = (screenWidth - 32.dp).coerceAtLeast(196.dp)
-    val corner: Dp = 50.dp * (1f - progress) + 12.dp * progress
+    val cornerDp: Dp = 50.dp * (1f - progress) + 12.dp * progress
+    val corner = RoundedCornerShape(cornerDp)
 
     Box(modifier = modifier) {
         if (!expanded) {
