@@ -32,6 +32,8 @@ import com.aistudio.cinemios.fxtyr.ui.components.AppMenuCapsule
 import com.aistudio.cinemios.fxtyr.ui.components.AppMenuItem
 import com.aistudio.cinemios.fxtyr.ui.components.IosIcons
 import com.aistudio.cinemios.fxtyr.ui.components.detail.DetailCapsuleAction
+import com.aistudio.cinemios.fxtyr.ui.theme.FloatingMenuStyle
+import com.aistudio.cinemios.fxtyr.ui.theme.LocalFloatingMenuStyle
 import com.aistudio.cinemios.fxtyr.ui.theme.MyApplicationTheme
 import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -89,11 +91,40 @@ class AppMenuScreenshotsTest {
     composeTestRule.onRoot().captureRoboImage(filePath = "src/test/screenshots/light_open.png")
   }
 
+  /** The two choices of the "لون القوائم العائمة" setting, side by side. */
+  @Test
+  fun light_open_white() {
+    composeTestRule.setContent {
+      DetailHeaderScene(dark = false, menuStyle = FloatingMenuStyle.White)
+    }
+    composeTestRule.onNodeWithContentDescription("المزيد").performClick()
+    composeTestRule.mainClock.advanceTimeBy(800)
+    composeTestRule.onRoot()
+      .captureRoboImage(filePath = "src/test/screenshots/light_open_white.png")
+  }
+
+  @Test
+  fun light_open_back_button() {
+    composeTestRule.setContent {
+      DetailHeaderScene(dark = false, menuStyle = FloatingMenuStyle.LikeBackButton)
+    }
+    composeTestRule.onNodeWithContentDescription("المزيد").performClick()
+    composeTestRule.mainClock.advanceTimeBy(800)
+    composeTestRule.onRoot()
+      .captureRoboImage(filePath = "src/test/screenshots/light_open_back.png")
+  }
+
   /** The top of a detail page: poster gradient, back button, and the capsule. */
   @Composable
-  private fun DetailHeaderScene(dark: Boolean = true) {
+  private fun DetailHeaderScene(
+    dark: Boolean = true,
+    menuStyle: FloatingMenuStyle = FloatingMenuStyle.White
+  ) {
     MyApplicationTheme(darkTheme = dark) {
-      CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+      CompositionLocalProvider(
+        LocalLayoutDirection provides LayoutDirection.Rtl,
+        LocalFloatingMenuStyle provides menuStyle
+      ) {
       Box(
         modifier = Modifier
           .fillMaxSize()

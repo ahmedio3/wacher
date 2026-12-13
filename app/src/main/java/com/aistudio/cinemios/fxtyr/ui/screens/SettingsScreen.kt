@@ -2,6 +2,7 @@ package com.aistudio.cinemios.fxtyr.ui.screens
 
 import com.aistudio.cinemios.fxtyr.utils.userMessageFor
 import com.aistudio.cinemios.fxtyr.ui.components.IosIcons
+import com.aistudio.cinemios.fxtyr.ui.theme.FloatingMenuStyle
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -495,6 +496,56 @@ internal fun LanguageSheet(
                 subtitle = "الإنجليزية",
                 selected = !isArabic,
                 onClick = { onSelectArabic(false) }
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun FloatingMenuStyleSheet(
+    selected: FloatingMenuStyle,
+    onSelect: (FloatingMenuStyle) -> Unit,
+    onDismiss: () -> Unit
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        dragHandle = { BottomSheetDefaults.DragHandle() }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = "لون القوائم العائمة",
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Text(
+                text = "سطح الكبسولة والقائمة المنسدلة. يخص الوضع الفاتح فقط، والوضع الغامق كما هو.",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
+            )
+
+            Spacer(modifier = Modifier.height(2.dp))
+
+            LanguageOption(
+                label = "أبيض",
+                subtitle = "سطح أبيض صريح",
+                selected = selected == FloatingMenuStyle.White,
+                onClick = { onSelect(FloatingMenuStyle.White) }
+            )
+            LanguageOption(
+                label = "زي زر الرجوع",
+                subtitle = "نفس سطح الزر الدائري في صفحة التفاصيل",
+                selected = selected == FloatingMenuStyle.LikeBackButton,
+                onClick = { onSelect(FloatingMenuStyle.LikeBackButton) }
             )
         }
     }

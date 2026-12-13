@@ -9,6 +9,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -28,9 +29,13 @@ import com.aistudio.cinemios.fxtyr.ui.screens.LogoutConfirmDialog
 import com.aistudio.cinemios.fxtyr.ui.screens.SectionLabel
 import com.aistudio.cinemios.fxtyr.ui.screens.SettingsDivider
 import com.aistudio.cinemios.fxtyr.ui.screens.SettingsGroup
+import com.aistudio.cinemios.fxtyr.ui.screens.FloatingMenuStyleSheet
 import com.aistudio.cinemios.fxtyr.ui.screens.LanguageSheet
 import com.aistudio.cinemios.fxtyr.ui.screens.SettingsRow
 import com.aistudio.cinemios.fxtyr.ui.screens.SignOutRow
+import com.aistudio.cinemios.fxtyr.ui.theme.FloatingMenuStyle
+import com.aistudio.cinemios.fxtyr.ui.theme.readFloatingMenuStyle
+import com.aistudio.cinemios.fxtyr.ui.theme.writeFloatingMenuStyle
 import com.aistudio.cinemios.fxtyr.ui.viewmodel.MovieViewModel
 
 /** كل ما يخص مكتبتك: المحفوظات والترجمات والصور. */
@@ -150,6 +155,9 @@ fun AppearanceSettingsPage(
     val isArabicPosters by viewModel.isArabicPosters.collectAsState()
     val isDarkMode by viewModel.isDarkMode.collectAsState()
     var showLanguageSheet by remember { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var floatingMenuStyle by remember { mutableStateOf(readFloatingMenuStyle(context)) }
+    var showMenuStyleSheet by remember { mutableStateOf(false) }
 
     SettingsPageScaffold(
         title = "المظهر",
@@ -163,6 +171,14 @@ fun AppearanceSettingsPage(
                 subtitle = "القصص والأوصاف تظل بالعربية دائمًا",
                 value = if (isArabicPosters) "العربية" else "English",
                 onClick = { showLanguageSheet = true }
+            )
+            SettingsDivider()
+            SettingsRow(
+                icon = Icons.Outlined.Palette,
+                title = "لون القوائم العائمة",
+                subtitle = "سطح الكبسولة والقائمة في الوضع الفاتح",
+                value = floatingMenuStyle.label,
+                onClick = { showMenuStyleSheet = true }
             )
             SettingsDivider()
             SettingsRow(
@@ -188,6 +204,18 @@ fun AppearanceSettingsPage(
                 showLanguageSheet = false
             },
             onDismiss = { showLanguageSheet = false }
+        )
+    }
+
+    if (showMenuStyleSheet) {
+        FloatingMenuStyleSheet(
+            selected = floatingMenuStyle,
+            onSelect = { style ->
+                writeFloatingMenuStyle(context, style)
+                floatingMenuStyle = style
+                showMenuStyleSheet = false
+            },
+            onDismiss = { showMenuStyleSheet = false }
         )
     }
 }

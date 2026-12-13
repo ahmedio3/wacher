@@ -50,6 +50,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aistudio.cinemios.fxtyr.ui.components.IosIcons
+import com.aistudio.cinemios.fxtyr.ui.theme.FloatingMenuStyle
+import com.aistudio.cinemios.fxtyr.ui.theme.LocalFloatingMenuStyle
 import com.aistudio.cinemios.fxtyr.ui.theme.MenuDestructiveLight
 import com.aistudio.cinemios.fxtyr.ui.theme.MenuSurfaceDark
 import com.aistudio.cinemios.fxtyr.ui.theme.MenuSurfaceLight
@@ -98,7 +100,12 @@ fun AppMenuCapsule(
     // No border and no shadow in either theme: the menu and the capsule carry a
     // surface of their own instead — near-black on dark, white on beige.
     val onDarkSurface = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val menuSurface = if (onDarkSurface) MenuSurfaceDark else MenuSurfaceLight
+    val floatingMenuStyle = LocalFloatingMenuStyle.current
+    val menuSurface = when {
+        onDarkSurface -> MenuSurfaceDark
+        floatingMenuStyle == FloatingMenuStyle.LikeBackButton -> MaterialTheme.colorScheme.surface
+        else -> MenuSurfaceLight
+    }
     val destructiveColor =
         if (onDarkSurface) MaterialTheme.colorScheme.error else MenuDestructiveLight
     val cornerDp: Dp = 50.dp * (1f - progress) + 20.dp * progress

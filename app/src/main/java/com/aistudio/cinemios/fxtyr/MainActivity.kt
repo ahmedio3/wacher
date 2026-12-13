@@ -77,6 +77,9 @@ import com.aistudio.cinemios.fxtyr.ui.components.navigation.FloatingBottomNavBar
 import com.aistudio.cinemios.fxtyr.ui.components.navigation.FloatingSearchOverlay
 import com.aistudio.cinemios.fxtyr.ui.components.navigation.NavigationTabItem
 import com.aistudio.cinemios.fxtyr.ui.theme.AppIcons
+import com.aistudio.cinemios.fxtyr.ui.theme.FLOATING_MENU_STYLE_KEY
+import com.aistudio.cinemios.fxtyr.ui.theme.FloatingMenuStyle
+import com.aistudio.cinemios.fxtyr.ui.theme.LocalFloatingMenuStyle
 import com.aistudio.cinemios.fxtyr.ui.theme.MyApplicationTheme
 import com.aistudio.cinemios.fxtyr.ui.viewmodel.MovieViewModel
 import com.aistudio.cinemios.fxtyr.ui.viewmodel.ViewModelFactory
@@ -98,12 +101,22 @@ class MainActivity : ComponentActivity() {
             val context = applicationContext
             val prefs = context.getSharedPreferences("watchera_prefs", MODE_PRIVATE)
             var isDarkMode by remember { mutableStateOf(prefs.getBoolean("dark_mode", false)) }
+            var floatingMenuStyle by remember {
+                mutableStateOf(
+                    FloatingMenuStyle.fromKey(
+                        prefs.getString(FLOATING_MENU_STYLE_KEY, FloatingMenuStyle.White.key)
+                    )
+                )
+            }
 
             // Listen for preference changes reactively (no polling loop)
             DisposableEffect(Unit) {
                 val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-                    if (key == "dark_mode") {
-                        isDarkMode = prefs.getBoolean("dark_mode", false)
+                    when (key) {
+                        "dark_mode" -> isDarkMode = prefs.getBoolean("dark_mode", false)
+                        FLOATING_MENU_STYLE_KEY -> floatingMenuStyle = FloatingMenuStyle.fromKey(
+                            prefs.getString(FLOATING_MENU_STYLE_KEY, FloatingMenuStyle.White.key)
+                        )
                     }
                 }
                 prefs.registerOnSharedPreferenceChangeListener(listener)
@@ -116,7 +129,9 @@ class MainActivity : ComponentActivity() {
             }
 
             MyApplicationTheme(darkTheme = isDarkMode) {
-                MainAppContainer(deepLinkState = deepLinkState)
+                CompositionLocalProvider(LocalFloatingMenuStyle provides floatingMenuStyle) {
+                    MainAppContainer(deepLinkState = deepLinkState)
+                }
             }
         }
     }
