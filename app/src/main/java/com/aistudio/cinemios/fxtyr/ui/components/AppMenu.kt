@@ -138,13 +138,12 @@ fun AppMenuCapsule(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(40.dp)
-                        .graphicsLayer { alpha = progress },
-                    verticalAlignment = Alignment.CenterVertically,
+                        verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Start
                 ) {
                     AppMenuTrigger(expanded = true, onClick = { expanded = false })
                 }
-                Column(modifier = Modifier.graphicsLayer { alpha = progress }) {
+                Column {
                     items.forEach { item ->
                         AppMenuRow(item = item, onDismiss = { expanded = false })
                     }
