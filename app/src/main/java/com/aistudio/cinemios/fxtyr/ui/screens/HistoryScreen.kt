@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.aistudio.cinemios.fxtyr.data.local.ContinueWatchingItem
+import com.aistudio.cinemios.fxtyr.ui.components.home.ContinueWatchingRow
 import com.aistudio.cinemios.fxtyr.ui.viewmodel.LikedShow
 import com.aistudio.cinemios.fxtyr.ui.viewmodel.MovieViewModel
 
