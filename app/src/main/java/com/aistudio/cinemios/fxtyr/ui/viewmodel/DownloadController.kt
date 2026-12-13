@@ -70,6 +70,12 @@ class DownloadController private constructor(
     /** Serialises the progress and completion writes for a row. */
     private val rowWriteMutex = Mutex()
 
+    // Room writes for progress used to land on every pulse the downloader
+    // emitted. Two seconds, or five percent of the file, is plenty for a row
+    // nobody can read faster than that.
+    private val lastProgressWrite =
+        java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Float>>()
+
     /**
      * When each download finished in this process. The row has no completedAt
      * column and adding one would need a Room migration, so this map carries
@@ -337,6 +343,13 @@ class DownloadController private constructor(
                 refreshDownloadHeaders(downloadId)
             },
             onProgress = { progress, downloaded, total, speedStr ->
+                val now = System.currentTimeMillis()
+                val last = lastProgressWrite[downloadId]
+                val due = last == null ||
+                    now - last.first >= 2_000L ||
+                    progress - last.second >= 0.05f
+                if (!due) return@startDownload
+                lastProgressWrite[downloadId] = now to progress
                 scope.launch(Dispatchers.Main) {
                     rowWriteMutex.withLock {
                         // A write that started before completion must not land
@@ -365,6 +378,7 @@ class DownloadController private constructor(
                 // Terminal from this instant: any progress update still queued
                 // gives up instead of overwriting the finished row.
                 finalizedDownloads.add(downloadId)
+                lastProgressWrite.remove(downloadId)
                 scope.launch(Dispatchers.Main) {
                     if (currentDownloadId == downloadId) {
                         currentDownloadId = null

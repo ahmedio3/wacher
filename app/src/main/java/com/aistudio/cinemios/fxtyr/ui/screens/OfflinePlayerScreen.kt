@@ -63,6 +63,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
 import androidx.media3.common.MimeTypes
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
@@ -878,29 +879,56 @@ fun OfflinePlayerScreen(
         }
     }
 
-    // High frequency position & state tracker
+    // The player reports play/pause, buffering and seeks itself, so the screen
+    // no longer polls four states twenty times a second. A half-second ticker
+    // moves the slider while something is playing, and saves the position every
+    // five seconds of playback.
+    DisposableEffect(exoPlayer, activeId) {
+        val listener = object : Player.Listener {
+            override fun onIsPlayingChanged(playing: Boolean) {
+                isPlaying = playing
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                isBuffering = playbackState == Player.STATE_BUFFERING
+                val dur = exoPlayer.duration
+                if (dur > 0) totalDuration = dur
+            }
+
+            override fun onPositionDiscontinuity(
+                oldPosition: Player.PositionInfo,
+                newPosition: Player.PositionInfo,
+                reason: Int
+            ) {
+                currentPosition = newPosition.positionMs
+            }
+        }
+        exoPlayer.addListener(listener)
+        onDispose { exoPlayer.removeListener(listener) }
+    }
+
     LaunchedEffect(activeId) {
         var lastReportedPosition = 0L
         while (true) {
-            currentPosition = exoPlayer.currentPosition
-            val dur = exoPlayer.duration
-            if (dur > 0) totalDuration = dur
-            isPlaying = exoPlayer.isPlaying
-            isBuffering = (exoPlayer.playbackState == androidx.media3.common.Player.STATE_BUFFERING)
-            if (currentPosition > 0 &&
-                loadedMediaId == activeId &&
-                kotlin.math.abs(currentPosition - lastReportedPosition) >= 5_000L
-            ) {
-                lastReportedPosition = currentPosition
-                prefs.edit().putLong("pos_$activeId", currentPosition).apply()
-                viewModel.updatePlaybackProgress(
-                    mediaId = activeId,
-                    playbackTitle = activeTitle,
-                    positionMs = currentPosition,
-                    durationMs = totalDuration
-                )
+            if (exoPlayer.isPlaying) {
+                currentPosition = exoPlayer.currentPosition
+                val dur = exoPlayer.duration
+                if (dur > 0) totalDuration = dur
+                if (currentPosition > 0 &&
+                    loadedMediaId == activeId &&
+                    kotlin.math.abs(currentPosition - lastReportedPosition) >= 5_000L
+                ) {
+                    lastReportedPosition = currentPosition
+                    prefs.edit().putLong("pos_$activeId", currentPosition).apply()
+                    viewModel.updatePlaybackProgress(
+                        mediaId = activeId,
+                        playbackTitle = activeTitle,
+                        positionMs = currentPosition,
+                        durationMs = totalDuration
+                    )
+                }
             }
-            delay(50)
+            delay(500)
         }
     }
 

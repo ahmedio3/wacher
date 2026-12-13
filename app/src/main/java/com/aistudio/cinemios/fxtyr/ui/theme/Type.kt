@@ -1,41 +1,27 @@
-package com.aistudio.cinemios.fxtyr.ui.theme
-
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.googlefonts.Font
-import androidx.compose.ui.text.googlefonts.GoogleFont
 import androidx.compose.ui.unit.sp
 import com.aistudio.cinemios.fxtyr.R
 
-// Define Google Font provider with proper certificates config
-val fontProvider = GoogleFont.Provider(
-    providerAuthority = "com.google.android.gms.fonts",
-    providerPackage = "com.google.android.gms",
-    certificates = R.array.com_google_android_gms_fonts_certs
-)
-
-// Declare "IBM Plex Sans Arabic" font name
-val ibmPlexArabicFont = GoogleFont("IBM Plex Sans Arabic")
-
-// Map various weights to Google Fonts
+// The fonts ship inside the APK. They used to be fetched at runtime through the
+// Google Fonts provider, which meant a network round trip on first launch (and
+// a fallback face whenever the device was offline).
 val IBMPlexSansArabicFontFamily = FontFamily(
-    Font(googleFont = ibmPlexArabicFont, fontProvider = fontProvider, weight = FontWeight.Light),
-    Font(googleFont = ibmPlexArabicFont, fontProvider = fontProvider, weight = FontWeight.Normal),
-    Font(googleFont = ibmPlexArabicFont, fontProvider = fontProvider, weight = FontWeight.Medium),
-    Font(googleFont = ibmPlexArabicFont, fontProvider = fontProvider, weight = FontWeight.SemiBold),
-    Font(googleFont = ibmPlexArabicFont, fontProvider = fontProvider, weight = FontWeight.Bold)
+    Font(R.font.ibm_plex_arabic_light, FontWeight.Light),
+    Font(R.font.ibm_plex_arabic_regular, FontWeight.Normal),
+    Font(R.font.ibm_plex_arabic_medium, FontWeight.Medium),
+    Font(R.font.ibm_plex_arabic_semibold, FontWeight.SemiBold),
+    Font(R.font.ibm_plex_arabic_bold, FontWeight.Bold)
 )
-
-// Declare "JetBrains Mono" font name (for Latin/numeric technical labels)
-val jetBrainsMonoFont = GoogleFont("JetBrains Mono")
 
 // Monospace family for whole-Latin labels (quality, file sizes, transfer rates)
 val JetBrainsMonoFontFamily = FontFamily(
-    Font(googleFont = jetBrainsMonoFont, fontProvider = fontProvider, weight = FontWeight.Normal),
-    Font(googleFont = jetBrainsMonoFont, fontProvider = fontProvider, weight = FontWeight.Medium),
-    Font(googleFont = jetBrainsMonoFont, fontProvider = fontProvider, weight = FontWeight.Bold)
+    Font(R.font.jetbrains_mono_regular, FontWeight.Normal),
+    Font(R.font.jetbrains_mono_medium, FontWeight.Medium),
+    Font(R.font.jetbrains_mono_bold, FontWeight.Bold)
 )
 
 // Compose M3 Typography definitions utilizing IBM Plex Sans Arabic

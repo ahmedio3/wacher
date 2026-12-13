@@ -110,17 +110,23 @@ fun CompactEpisodeRow(
         remember(item, fallbackIndex) { fallbackIndex.hasSubtitle(item) }
     }
 
-    // Pulse animation for active downloading thumbnail overlay
-    val infiniteTransition = rememberInfiniteTransition(label = "downloadPulse")
-    val pulseAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.3f,
-        targetValue = 0.7f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(800, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "pulseAlpha"
-    )
+    // The pulse runs only while this row is actually downloading. Every row used
+    // to hold an infinite transition of its own, animating forever in the list.
+    val pulseAlpha = if (isDownloading) {
+        val infiniteTransition = rememberInfiniteTransition(label = "downloadPulse")
+        val animated by infiniteTransition.animateFloat(
+            initialValue = 0.3f,
+            targetValue = 0.7f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(800, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "pulseAlpha"
+        )
+        animated
+    } else {
+        1f
+    }
     // Use stillPath for episode thumbnail, fall back to posterPath
     val thumbUrl = if (item.stillPath.isNotEmpty()) {
         if (item.stillPath.startsWith("http")) item.stillPath else "https://image.tmdb.org/t/p/w300${item.stillPath}"

@@ -16,6 +16,20 @@ class DetailsController(
     private val currentLang: () -> String
 ) {
 
+    private companion object {
+        /** How many ids each per-id cache keeps before the oldest fall off. */
+        const val CACHE_LIMIT = 30
+    }
+
+    /**
+     * Every one of these caches is keyed by a TMDB id and lives for the whole
+     * session. Without a ceiling, browsing all evening kept every poster row,
+     * cast list and season of every title that had been opened. The oldest
+     * entries fall off instead.
+     */
+    private fun <K, V> Map<K, V>.capped(limit: Int = CACHE_LIMIT): Map<K, V> =
+        if (size <= limit) this else entries.toList().takeLast(limit).associate { it.key to it.value }
+
     // Cache details states to prevent redundant network calls when reloading
     private val _movieDetails = MutableStateFlow<Map<Int, RequestState<TmdbMovieDetails>>>(emptyMap())
     val movieDetails: StateFlow<Map<Int, RequestState<TmdbMovieDetails>>> = _movieDetails.asStateFlow()
@@ -50,19 +64,19 @@ class DetailsController(
         scope.launch {
             val currentMap = _movieDetails.value.toMutableMap()
             currentMap[movieId] = RequestState.Loading
-            _movieDetails.value = currentMap
+            _movieDetails.value = currentMap.capped()
             markRecommendationsLoading(movieId, isTv = false)
 
             try {
                 val details = repository.getMovieDetails(movieId, currentLang())
                 val updatedMap = _movieDetails.value.toMutableMap()
                 updatedMap[movieId] = RequestState.Success(details)
-                _movieDetails.value = updatedMap
+                _movieDetails.value = updatedMap.capped()
                 publishMovieRecommendations(movieId, details)
             } catch (e: Exception) {
                 val updatedMap = _movieDetails.value.toMutableMap()
                 updatedMap[movieId] = RequestState.Error(userMessageFor(e, "فشل تحميل تفاصيل الفيلم"))
-                _movieDetails.value = updatedMap
+                _movieDetails.value = updatedMap.capped()
                 markRecommendationsFailed(movieId, isTv = false)
             }
         }
@@ -74,19 +88,19 @@ class DetailsController(
         scope.launch {
             val currentMap = _tvDetails.value.toMutableMap()
             currentMap[tvId] = RequestState.Loading
-            _tvDetails.value = currentMap
+            _tvDetails.value = currentMap.capped()
             markRecommendationsLoading(tvId, isTv = true)
 
             try {
                 val details = repository.getTvDetails(tvId, currentLang())
                 val updatedMap = _tvDetails.value.toMutableMap()
                 updatedMap[tvId] = RequestState.Success(details)
-                _tvDetails.value = updatedMap
+                _tvDetails.value = updatedMap.capped()
                 publishTvRecommendations(tvId, details)
             } catch (e: Exception) {
                 val updatedMap = _tvDetails.value.toMutableMap()
                 updatedMap[tvId] = RequestState.Error(userMessageFor(e, "فشل تحميل تفاصيل المسلسل"))
-                _tvDetails.value = updatedMap
+                _tvDetails.value = updatedMap.capped()
                 markRecommendationsFailed(tvId, isTv = true)
             }
         }
@@ -98,17 +112,17 @@ class DetailsController(
         scope.launch {
             val currentMap = _seasonDetails.value.toMutableMap()
             currentMap[key] = RequestState.Loading
-            _seasonDetails.value = currentMap
+            _seasonDetails.value = currentMap.capped()
 
             try {
                 val details = repository.getSeasonDetails(tvId, seasonNumber, currentLang())
                 val updatedMap = _seasonDetails.value.toMutableMap()
                 updatedMap[key] = RequestState.Success(details)
-                _seasonDetails.value = updatedMap
+                _seasonDetails.value = updatedMap.capped()
             } catch (e: Exception) {
                 val updatedMap = _seasonDetails.value.toMutableMap()
                 updatedMap[key] = RequestState.Error(userMessageFor(e, "فشل تحميل تفاصيل الموسم"))
-                _seasonDetails.value = updatedMap
+                _seasonDetails.value = updatedMap.capped()
             }
         }
     }
@@ -118,7 +132,7 @@ class DetailsController(
         scope.launch {
             val currentMap = _movieCertifications.value.toMutableMap()
             currentMap[movieId] = RequestState.Loading
-            _movieCertifications.value = currentMap
+            _movieCertifications.value = currentMap.capped()
             try {
                 val response = repository.getMovieReleaseDates(movieId)
                 val usCert = response.results
@@ -129,11 +143,11 @@ class DetailsController(
                 val updatedMap = _movieCertifications.value.toMutableMap()
                 updatedMap[movieId] = if (usCert != null) RequestState.Success(usCert)
                     else RequestState.Error("No certification")
-                _movieCertifications.value = updatedMap
+                _movieCertifications.value = updatedMap.capped()
             } catch (e: Exception) {
                 val updatedMap = _movieCertifications.value.toMutableMap()
                 updatedMap[movieId] = RequestState.Error(userMessageFor(e, "فشل"))
-                _movieCertifications.value = updatedMap
+                _movieCertifications.value = updatedMap.capped()
             }
         }
     }
@@ -143,18 +157,18 @@ class DetailsController(
         scope.launch {
             val currentMap = _tvContentRatings.value.toMutableMap()
             currentMap[tvId] = RequestState.Loading
-            _tvContentRatings.value = currentMap
+            _tvContentRatings.value = currentMap.capped()
             try {
                 val response = repository.getTvContentRatings(tvId)
                 val usRating = response.results?.firstOrNull { it.iso31661 == "US" }?.rating
                 val updatedMap = _tvContentRatings.value.toMutableMap()
                 updatedMap[tvId] = if (usRating != null) RequestState.Success(usRating)
                     else RequestState.Error("No rating")
-                _tvContentRatings.value = updatedMap
+                _tvContentRatings.value = updatedMap.capped()
             } catch (e: Exception) {
                 val updatedMap = _tvContentRatings.value.toMutableMap()
                 updatedMap[tvId] = RequestState.Error(userMessageFor(e, "فشل"))
-                _tvContentRatings.value = updatedMap
+                _tvContentRatings.value = updatedMap.capped()
             }
         }
     }
@@ -164,18 +178,18 @@ class DetailsController(
         scope.launch {
             val currentMap = _movieSimilar.value.toMutableMap()
             currentMap[movieId] = RequestState.Loading
-            _movieSimilar.value = currentMap
+            _movieSimilar.value = currentMap.capped()
             try {
                 val response = repository.getMovieSimilar(movieId, language = currentLang())
                 val list = response.results?.filter { !it.posterPath.isNullOrEmpty() } ?: emptyList()
                 val updatedMap = _movieSimilar.value.toMutableMap()
                 updatedMap[movieId] = if (list.isNotEmpty()) RequestState.Success(list)
                     else RequestState.Error("No similar")
-                _movieSimilar.value = updatedMap
+                _movieSimilar.value = updatedMap.capped()
             } catch (e: Exception) {
                 val updatedMap = _movieSimilar.value.toMutableMap()
                 updatedMap[movieId] = RequestState.Error(userMessageFor(e, "فشل"))
-                _movieSimilar.value = updatedMap
+                _movieSimilar.value = updatedMap.capped()
             }
         }
     }
@@ -185,18 +199,18 @@ class DetailsController(
         scope.launch {
             val currentMap = _movieRecommendations.value.toMutableMap()
             currentMap[movieId] = RequestState.Loading
-            _movieRecommendations.value = currentMap
+            _movieRecommendations.value = currentMap.capped()
             try {
                 val response = repository.getMovieRecommendations(movieId, language = currentLang())
                 val list = response.results?.filter { !it.posterPath.isNullOrEmpty() } ?: emptyList()
                 val updatedMap = _movieRecommendations.value.toMutableMap()
                 updatedMap[movieId] = if (list.isNotEmpty()) RequestState.Success(list)
                     else RequestState.Error("No recommendations")
-                _movieRecommendations.value = updatedMap
+                _movieRecommendations.value = updatedMap.capped()
             } catch (e: Exception) {
                 val updatedMap = _movieRecommendations.value.toMutableMap()
                 updatedMap[movieId] = RequestState.Error(userMessageFor(e, "فشل"))
-                _movieRecommendations.value = updatedMap
+                _movieRecommendations.value = updatedMap.capped()
             }
         }
     }
@@ -206,18 +220,18 @@ class DetailsController(
         scope.launch {
             val currentMap = _tvSimilar.value.toMutableMap()
             currentMap[tvId] = RequestState.Loading
-            _tvSimilar.value = currentMap
+            _tvSimilar.value = currentMap.capped()
             try {
                 val response = repository.getTvSimilar(tvId, language = currentLang())
                 val list = response.results?.filter { !it.posterPath.isNullOrEmpty() } ?: emptyList()
                 val updatedMap = _tvSimilar.value.toMutableMap()
                 updatedMap[tvId] = if (list.isNotEmpty()) RequestState.Success(list)
                     else RequestState.Error("No similar")
-                _tvSimilar.value = updatedMap
+                _tvSimilar.value = updatedMap.capped()
             } catch (e: Exception) {
                 val updatedMap = _tvSimilar.value.toMutableMap()
                 updatedMap[tvId] = RequestState.Error(userMessageFor(e, "فشل"))
-                _tvSimilar.value = updatedMap
+                _tvSimilar.value = updatedMap.capped()
             }
         }
     }
@@ -227,18 +241,18 @@ class DetailsController(
         scope.launch {
             val currentMap = _tvRecommendations.value.toMutableMap()
             currentMap[tvId] = RequestState.Loading
-            _tvRecommendations.value = currentMap
+            _tvRecommendations.value = currentMap.capped()
             try {
                 val response = repository.getTvRecommendations(tvId, language = currentLang())
                 val list = response.results?.filter { !it.posterPath.isNullOrEmpty() } ?: emptyList()
                 val updatedMap = _tvRecommendations.value.toMutableMap()
                 updatedMap[tvId] = if (list.isNotEmpty()) RequestState.Success(list)
                     else RequestState.Error("No recommendations")
-                _tvRecommendations.value = updatedMap
+                _tvRecommendations.value = updatedMap.capped()
             } catch (e: Exception) {
                 val updatedMap = _tvRecommendations.value.toMutableMap()
                 updatedMap[tvId] = RequestState.Error(userMessageFor(e, "فشل"))
-                _tvRecommendations.value = updatedMap
+                _tvRecommendations.value = updatedMap.capped()
             }
         }
     }
@@ -272,7 +286,7 @@ class DetailsController(
         val map = _movieRecommendations.value.toMutableMap()
         map[movieId] = if (list.isNotEmpty()) RequestState.Success(list)
             else RequestState.Error("No recommendations")
-        _movieRecommendations.value = map
+        _movieRecommendations.value = map.capped()
     }
 
     private fun publishTvRecommendations(tvId: Int, details: TmdbTvDetails) {
@@ -280,18 +294,18 @@ class DetailsController(
         val map = _tvRecommendations.value.toMutableMap()
         map[tvId] = if (list.isNotEmpty()) RequestState.Success(list)
             else RequestState.Error("No recommendations")
-        _tvRecommendations.value = map
+        _tvRecommendations.value = map.capped()
     }
 
     private fun markRecommendationsLoading(mediaId: Int, isTv: Boolean) {
         if (isTv) {
             val map = _tvRecommendations.value.toMutableMap()
             map[mediaId] = RequestState.Loading
-            _tvRecommendations.value = map
+            _tvRecommendations.value = map.capped()
         } else {
             val map = _movieRecommendations.value.toMutableMap()
             map[mediaId] = RequestState.Loading
-            _movieRecommendations.value = map
+            _movieRecommendations.value = map.capped()
         }
     }
 
@@ -299,11 +313,11 @@ class DetailsController(
         if (isTv) {
             val map = _tvRecommendations.value.toMutableMap()
             map[mediaId] = RequestState.Error("فشل تحميل التوصيات")
-            _tvRecommendations.value = map
+            _tvRecommendations.value = map.capped()
         } else {
             val map = _movieRecommendations.value.toMutableMap()
             map[mediaId] = RequestState.Error("فشل تحميل التوصيات")
-            _movieRecommendations.value = map
+            _movieRecommendations.value = map.capped()
         }
     }
 
