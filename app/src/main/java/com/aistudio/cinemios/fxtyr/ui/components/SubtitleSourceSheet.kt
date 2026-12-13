@@ -420,56 +420,25 @@ fun SubtitleSourceSheet(
 
                             Spacer(modifier = Modifier.height(6.dp))
 
-                            if (searchSubsList == null) {
-                                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        CircularProgressIndicator(modifier = Modifier.size(32.dp), strokeWidth = 2.5.dp)
-                                        Spacer(modifier = Modifier.height(12.dp))
-                                        Text("جاري البحث في MovieBox...", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f))
+                            SubtitleResultsSection(
+                                subs = searchSubsList,
+                                loadingText = "جاري البحث في MovieBox...",
+                                emptyText = "لا توجد ترجمات متاحة من MovieBox لهذا المحتوى.",
+                                downloadingUrl = currentlyDownloadingUrl,
+                                onDownload = { sub, key ->
+                                    movieScope.launch {
+                                        runSubtitleDownload(
+                                            sub = sub,
+                                            downloadKey = key,
+                                            downloadFn = downloadFn,
+                                            setDownloading = { currentlyDownloadingUrl = it },
+                                            setError = { downloadError = it },
+                                            onSubtitleLoaded = onSubtitleLoaded,
+                                            onBatchComplete = onBatchComplete
+                                        )
                                     }
                                 }
-                            } else {
-                                val subs = searchSubsList.orEmpty()
-                                if (subs.isEmpty()) {
-                                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                        Text("لا توجد ترجمات متاحة من MovieBox لهذا المحتوى.", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f), style = MaterialTheme.typography.bodyMedium)
-                                    }
-                                } else {
-                                    LazyColumn(
-                                        modifier = Modifier.fillMaxSize(),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        items(subs, key = { it.url }) { sub ->
-                                            SourceSubtitleCard(
-                                                item = sub,
-                                                isDownloading = currentlyDownloadingUrl == sub.url,
-                                                onDownload = {
-                                                    movieScope.launch {
-                                                        currentlyDownloadingUrl = sub.url
-                                                        downloadError = null
-                                                        val batchId = UUID.randomUUID().toString()
-                                                        var downloadFailure: String? = null
-                                                        val files = downloadFn(sub.url) { error ->
-                                                            downloadFailure = error.userMessage
-                                                        }
-                                                        var savedCount = 0
-                                                        for ((file, matchedEp) in files) {
-                                                            onSubtitleLoaded(file, sub.lang, sub.langCode, sub.source, sub.name, matchedEp, batchId)
-                                                            savedCount++
-                                                        }
-                                                        if (savedCount > 0) {
-                                                            onBatchComplete(batchId, savedCount, sub.name)
-                                                        } else {
-                                                            downloadError = downloadFailure ?: "تعذر تحميل الترجمة. قد يكون الملف غير مدعوم أو الرابط منتهيًا."
-                                                        }
-                                                        currentlyDownloadingUrl = null
-                                                    }
-                                                }
-                                            )
-                                        }
-                                    }
-                                }
-                            }
+                            )
                         }
                     }
 
@@ -549,56 +518,25 @@ fun SubtitleSourceSheet(
 
                             Spacer(modifier = Modifier.height(6.dp))
 
-                            if (subdlSources == null) {
-                                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        CircularProgressIndicator(modifier = Modifier.size(32.dp), strokeWidth = 2.5.dp)
-                                        Spacer(modifier = Modifier.height(12.dp))
-                                        Text("جاري تحميل ترجمات Subdl...", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f))
+                            SubtitleResultsSection(
+                                subs = subdlSources,
+                                loadingText = "جاري تحميل ترجمات Subdl...",
+                                emptyText = "لا توجد ترجمات متاحة من Subdl.",
+                                downloadingUrl = currentlyDownloadingSourceUrl,
+                                onDownload = { sub, key ->
+                                    sourceScope.launch {
+                                        runSubtitleDownload(
+                                            sub = sub,
+                                            downloadKey = key,
+                                            downloadFn = downloadFn,
+                                            setDownloading = { currentlyDownloadingSourceUrl = it },
+                                            setError = { downloadError = it },
+                                            onSubtitleLoaded = onSubtitleLoaded,
+                                            onBatchComplete = onBatchComplete
+                                        )
                                     }
                                 }
-                            } else {
-                                val subs = subdlSources.orEmpty()
-                                if (subs.isEmpty()) {
-                                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                        Text("لا توجد ترجمات متاحة من Subdl.", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f), style = MaterialTheme.typography.bodyMedium)
-                                    }
-                                } else {
-                                    LazyColumn(
-                                        modifier = Modifier.fillMaxSize(),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        items(subs, key = { it.url }) { sub ->
-                                            SourceSubtitleCard(
-                                                item = sub,
-                                                isDownloading = currentlyDownloadingSourceUrl == sub.url,
-                                                onDownload = {
-                                                    sourceScope.launch {
-                                                        currentlyDownloadingSourceUrl = sub.url
-                                                        downloadError = null
-                                                        val batchId = UUID.randomUUID().toString()
-                                                        var downloadFailure: String? = null
-                                                        val files = downloadFn(sub.url) { error ->
-                                                            downloadFailure = error.userMessage
-                                                        }
-                                                        var savedCount = 0
-                                                        for ((file, matchedEp) in files) {
-                                                            onSubtitleLoaded(file, sub.lang, sub.langCode, sub.source, sub.name, matchedEp, batchId)
-                                                            savedCount++
-                                                        }
-                                                        if (savedCount > 0) {
-                                                            onBatchComplete(batchId, savedCount, sub.name)
-                                                        } else {
-                                                            downloadError = downloadFailure ?: "تعذر تحميل الترجمة. قد يكون الملف غير مدعوم أو الرابط منتهيًا."
-                                                        }
-                                                        currentlyDownloadingSourceUrl = null
-                                                    }
-                                                }
-                                            )
-                                        }
-                                    }
-                                }
-                            }
+                            )
                         }
                     }
 
@@ -678,57 +616,25 @@ fun SubtitleSourceSheet(
 
                             Spacer(modifier = Modifier.height(6.dp))
 
-                            if (tsdbSources == null) {
-                                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        CircularProgressIndicator(modifier = Modifier.size(32.dp), strokeWidth = 2.5.dp)
-                                        Spacer(modifier = Modifier.height(12.dp))
-                                        Text("جاري تحميل ترجمات TSDB...", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f))
+                            SubtitleResultsSection(
+                                subs = tsdbSources,
+                                loadingText = "جاري تحميل ترجمات TSDB...",
+                                emptyText = "لا توجد ترجمات عربية من TSDB لهذا العنوان.",
+                                downloadingUrl = currentlyDownloadingSourceUrl,
+                                onDownload = { sub, key ->
+                                    tsdbScope.launch {
+                                        runSubtitleDownload(
+                                            sub = sub,
+                                            downloadKey = key,
+                                            downloadFn = downloadFn,
+                                            setDownloading = { currentlyDownloadingSourceUrl = it },
+                                            setError = { downloadError = it },
+                                            onSubtitleLoaded = onSubtitleLoaded,
+                                            onBatchComplete = onBatchComplete
+                                        )
                                     }
                                 }
-                            } else {
-                                val subs = tsdbSources.orEmpty()
-                                if (subs.isEmpty()) {
-                                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                        Text("لا توجد ترجمات عربية من TSDB لهذا العنوان.", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f), style = MaterialTheme.typography.bodyMedium)
-                                    }
-                                } else {
-                                    LazyColumn(
-                                        modifier = Modifier.fillMaxSize(),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        items(subs, key = { it.url }) { sub ->
-                                            val downloadKey = sub.url
-                                            SourceSubtitleCard(
-                                                item = sub,
-                                                isDownloading = currentlyDownloadingSourceUrl == downloadKey,
-                                                onDownload = {
-                                                    tsdbScope.launch {
-                                                        currentlyDownloadingSourceUrl = downloadKey
-                                                        downloadError = null
-                                                        val batchId = UUID.randomUUID().toString()
-                                                        var downloadFailure: String? = null
-                                                        val files = downloadFn(sub.url) { error ->
-                                                            downloadFailure = error.userMessage
-                                                        }
-                                                        var savedCount = 0
-                                                        for ((file, matchedEp) in files) {
-                                                            onSubtitleLoaded(file, sub.lang, sub.langCode, sub.source, sub.name, matchedEp, batchId)
-                                                            savedCount++
-                                                        }
-                                                        if (savedCount > 0) {
-                                                            onBatchComplete(batchId, savedCount, sub.name)
-                                                        } else {
-                                                            downloadError = downloadFailure ?: "تعذر تحميل الترجمة. قد يكون الملف غير مدعوم أو الرابط منتهيًا."
-                                                        }
-                                                        currentlyDownloadingSourceUrl = null
-                                                    }
-                                                }
-                                            )
-                                        }
-                                    }
-                                }
-                            }
+                            )
                         }
                     }
 
@@ -808,57 +714,25 @@ fun SubtitleSourceSheet(
 
                             Spacer(modifier = Modifier.height(6.dp))
 
-                            if (subf2mSources == null) {
-                                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        CircularProgressIndicator(modifier = Modifier.size(32.dp), strokeWidth = 2.5.dp)
-                                        Spacer(modifier = Modifier.height(12.dp))
-                                        Text("جاري تحميل ترجمات subf2m...", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f))
+                            SubtitleResultsSection(
+                                subs = subf2mSources,
+                                loadingText = "جاري تحميل ترجمات subf2m...",
+                                emptyText = "لا توجد ترجمات عربية من subf2m لهذا العنوان.",
+                                downloadingUrl = currentlyDownloadingSourceUrl,
+                                onDownload = { sub, key ->
+                                    subf2mScope.launch {
+                                        runSubtitleDownload(
+                                            sub = sub,
+                                            downloadKey = key,
+                                            downloadFn = downloadFn,
+                                            setDownloading = { currentlyDownloadingSourceUrl = it },
+                                            setError = { downloadError = it },
+                                            onSubtitleLoaded = onSubtitleLoaded,
+                                            onBatchComplete = onBatchComplete
+                                        )
                                     }
                                 }
-                            } else {
-                                val subs = subf2mSources.orEmpty()
-                                if (subs.isEmpty()) {
-                                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                        Text("لا توجد ترجمات عربية من subf2m لهذا العنوان.", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f), style = MaterialTheme.typography.bodyMedium)
-                                    }
-                                } else {
-                                    LazyColumn(
-                                        modifier = Modifier.fillMaxSize(),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        items(subs, key = { it.url }) { sub ->
-                                            val downloadKey = sub.url
-                                            SourceSubtitleCard(
-                                                item = sub,
-                                                isDownloading = currentlyDownloadingSourceUrl == downloadKey,
-                                                onDownload = {
-                                                    subf2mScope.launch {
-                                                        currentlyDownloadingSourceUrl = downloadKey
-                                                        downloadError = null
-                                                        val batchId = UUID.randomUUID().toString()
-                                                        var downloadFailure: String? = null
-                                                        val files = downloadFn(sub.url) { error ->
-                                                            downloadFailure = error.userMessage
-                                                        }
-                                                        var savedCount = 0
-                                                        for ((file, matchedEp) in files) {
-                                                            onSubtitleLoaded(file, sub.lang, sub.langCode, sub.source, sub.name, matchedEp, batchId)
-                                                            savedCount++
-                                                        }
-                                                        if (savedCount > 0) {
-                                                            onBatchComplete(batchId, savedCount, sub.name)
-                                                        } else {
-                                                            downloadError = downloadFailure ?: "تعذر تحميل الترجمة. قد يكون الملف غير مدعوم أو الرابط منتهيًا."
-                                                        }
-                                                        currentlyDownloadingSourceUrl = null
-                                                    }
-                                                }
-                                            )
-                                        }
-                                    }
-                                }
-                            }
+                            )
                         }
                     }
 
@@ -938,57 +812,25 @@ fun SubtitleSourceSheet(
 
                             Spacer(modifier = Modifier.height(6.dp))
 
-                            if (miraiSources == null) {
-                                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        CircularProgressIndicator(modifier = Modifier.size(32.dp), strokeWidth = 2.5.dp)
-                                        Spacer(modifier = Modifier.height(12.dp))
-                                        Text("جاري تحميل ترجمات Mirai...", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f))
+                            SubtitleResultsSection(
+                                subs = miraiSources,
+                                loadingText = "جاري تحميل ترجمات Mirai...",
+                                emptyText = "لا توجد ترجمات عربية من Mirai لهذا العنوان.",
+                                downloadingUrl = currentlyDownloadingSourceUrl,
+                                onDownload = { sub, key ->
+                                    miraiScope.launch {
+                                        runSubtitleDownload(
+                                            sub = sub,
+                                            downloadKey = key,
+                                            downloadFn = downloadFn,
+                                            setDownloading = { currentlyDownloadingSourceUrl = it },
+                                            setError = { downloadError = it },
+                                            onSubtitleLoaded = onSubtitleLoaded,
+                                            onBatchComplete = onBatchComplete
+                                        )
                                     }
                                 }
-                            } else {
-                                val subs = miraiSources.orEmpty()
-                                if (subs.isEmpty()) {
-                                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                        Text("لا توجد ترجمات عربية من Mirai لهذا العنوان.", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f), style = MaterialTheme.typography.bodyMedium)
-                                    }
-                                } else {
-                                    LazyColumn(
-                                        modifier = Modifier.fillMaxSize(),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        items(subs, key = { it.url }) { sub ->
-                                            val downloadKey = sub.url
-                                            SourceSubtitleCard(
-                                                item = sub,
-                                                isDownloading = currentlyDownloadingSourceUrl == downloadKey,
-                                                onDownload = {
-                                                    miraiScope.launch {
-                                                        currentlyDownloadingSourceUrl = downloadKey
-                                                        downloadError = null
-                                                        val batchId = UUID.randomUUID().toString()
-                                                        var downloadFailure: String? = null
-                                                        val files = downloadFn(sub.url) { error ->
-                                                            downloadFailure = error.userMessage
-                                                        }
-                                                        var savedCount = 0
-                                                        for ((file, matchedEp) in files) {
-                                                            onSubtitleLoaded(file, sub.lang, sub.langCode, sub.source, sub.name, matchedEp, batchId)
-                                                            savedCount++
-                                                        }
-                                                        if (savedCount > 0) {
-                                                            onBatchComplete(batchId, savedCount, sub.name)
-                                                        } else {
-                                                            downloadError = downloadFailure ?: "تعذر تحميل الترجمة. قد يكون الملف غير مدعوم أو الرابط منتهيًا."
-                                                        }
-                                                        currentlyDownloadingSourceUrl = null
-                                                    }
-                                                }
-                                            )
-                                        }
-                                    }
-                                }
-                            }
+                            )
                         }
                     }
 
@@ -1052,68 +894,32 @@ fun SubtitleSourceSheet(
 
                             Spacer(modifier = Modifier.height(6.dp))
 
-                            if (openSubSources == null) {
-                                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        CircularProgressIndicator(modifier = Modifier.size(32.dp), strokeWidth = 2.5.dp)
-                                        Spacer(modifier = Modifier.height(12.dp))
-                                        Text("جاري تحميل ترجمات OpenSubtitles...", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f))
+                            SubtitleResultsSection(
+                                subs = openSubSources,
+                                loadingText = "جاري تحميل ترجمات OpenSubtitles...",
+                                emptyText = "لا توجد ترجمات متاحة من OpenSubtitles.",
+                                downloadingUrl = currentlyDownloadingSourceUrl,
+                                downloadKeyOf = { it.fileId ?: it.url },
+                                onDownload = { sub, key ->
+                                    sourceScope.launch {
+                                        runSubtitleDownload(
+                                            sub = sub,
+                                            downloadKey = key,
+                                            downloadFn = downloadFn,
+                                            setDownloading = { currentlyDownloadingSourceUrl = it },
+                                            setError = { downloadError = it },
+                                            onSubtitleLoaded = onSubtitleLoaded,
+                                            onBatchComplete = onBatchComplete,
+                                            resolveDownloadUrl = { onError ->
+                                                if (sub.fileId != null)
+                                                    SubtitleSources.getOpenSubtitleDownloadUrl(sub.fileId, onError) ?: sub.url
+                                                else sub.url
+                                            },
+                                            resolveFailureMessage = "تعذر الحصول على رابط التحميل من OpenSubtitles.",
+                                        )
                                     }
                                 }
-                            } else {
-                                val subs = openSubSources.orEmpty()
-                                if (subs.isEmpty()) {
-                                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                        Text("لا توجد ترجمات متاحة من OpenSubtitles.", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f), style = MaterialTheme.typography.bodyMedium)
-                                    }
-                                } else {
-                                    LazyColumn(
-                                        modifier = Modifier.fillMaxSize(),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        items(subs, key = { it.url }) { sub ->
-                                            val downloadKey = sub.fileId ?: sub.url
-                                            SourceSubtitleCard(
-                                                item = sub,
-                                                isDownloading = currentlyDownloadingSourceUrl == downloadKey,
-                                                onDownload = {
-                                                    sourceScope.launch {
-                                                        currentlyDownloadingSourceUrl = downloadKey
-                                                        downloadError = null
-                                                        val batchId = UUID.randomUUID().toString()
-                                                        var downloadFailure: String? = null
-                                                        val downloadUrl = if (sub.fileId != null) {
-                                                            SubtitleSources.getOpenSubtitleDownloadUrl(sub.fileId) { error ->
-                                                                downloadFailure = error.userMessage
-                                                            } ?: sub.url
-                                                        } else {
-                                                            sub.url
-                                                        }
-                                                        if (downloadUrl.isNotEmpty()) {
-                                                            val files = downloadFn(downloadUrl) { error ->
-                                                                downloadFailure = error.userMessage
-                                                            }
-                                                            var savedCount = 0
-                                                            for ((file, matchedEp) in files) {
-                                                                onSubtitleLoaded(file, sub.lang, sub.langCode, sub.source, sub.name, matchedEp, batchId)
-                                                                savedCount++
-                                                            }
-                                                            if (savedCount > 0) {
-                                                                onBatchComplete(batchId, savedCount, sub.name)
-                                                            } else {
-                                                                downloadError = downloadFailure ?: "تعذر تحميل الترجمة. قد يكون الملف غير مدعوم أو الرابط منتهيًا."
-                                                            }
-                                                        } else {
-                                                            downloadError = downloadFailure ?: "تعذر الحصول على رابط التحميل من OpenSubtitles."
-                                                        }
-                                                        currentlyDownloadingSourceUrl = null
-                                                    }
-                                                }
-                                            )
-                                        }
-                                    }
-                                }
-                            }
+                            )
                         }
                     }
                 }
@@ -1179,5 +985,99 @@ private fun SourceOptionRow(
             tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.35f),
             modifier = Modifier.size(16.dp)
         )
+    }
+}
+
+/**
+ * One subtitle download, shared by every source page so the batch id, the
+ * per-file callback and the "nothing saved" error can only be fixed once.
+ */
+private suspend fun runSubtitleDownload(
+    sub: SubtitleHelper.SubtitleItem,
+    downloadKey: String,
+    downloadFn: suspend (downloadUrl: String, onError: (SubtitleHelper.SubtitleError) -> Unit) -> List<Pair<File, Int>>,
+    setDownloading: (String?) -> Unit,
+    setError: (String?) -> Unit,
+    onSubtitleLoaded: (file: File, language: String, languageCode: String, source: String, name: String, matchedEpisode: Int, batchId: String) -> Unit,
+    onBatchComplete: (batchId: String, count: Int, releaseName: String) -> Unit,
+    resolveDownloadUrl: (suspend (onError: (SubtitleHelper.SubtitleError) -> Unit) -> String)? = null,
+    resolveFailureMessage: String = ""
+) {
+    setDownloading(downloadKey)
+    setError(null)
+    val batchId = UUID.randomUUID().toString()
+    var downloadFailure: String? = null
+    val downloadUrl = if (resolveDownloadUrl != null) {
+        resolveDownloadUrl { error -> downloadFailure = error.userMessage }
+    } else {
+        sub.url
+    }
+    if (downloadUrl.isEmpty()) {
+        setError(downloadFailure ?: resolveFailureMessage)
+    } else {
+        val files = downloadFn(downloadUrl) { error ->
+            downloadFailure = error.userMessage
+        }
+        var savedCount = 0
+        for ((file, matchedEp) in files) {
+            onSubtitleLoaded(file, sub.lang, sub.langCode, sub.source, sub.name, matchedEp, batchId)
+            savedCount++
+        }
+        if (savedCount > 0) {
+            onBatchComplete(batchId, savedCount, sub.name)
+        } else {
+            setError(downloadFailure ?: "تعذر تحميل الترجمة. قد يكون الملف غير مدعوم أو الرابط منتهيًا.")
+        }
+    }
+    setDownloading(null)
+}
+
+/**
+ * The results area every source page shows: a spinner while loading, one line
+ * when the source has nothing, otherwise the subtitle cards.
+ */
+@Composable
+private fun SubtitleResultsSection(
+    subs: List<SubtitleHelper.SubtitleItem>?,
+    loadingText: String,
+    emptyText: String,
+    downloadingUrl: String?,
+    downloadKeyOf: (SubtitleHelper.SubtitleItem) -> String = { it.url },
+    onDownload: (SubtitleHelper.SubtitleItem, String) -> Unit
+) {
+    if (subs == null) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                CircularProgressIndicator(modifier = Modifier.size(32.dp), strokeWidth = 2.5.dp)
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = loadingText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
+                )
+            }
+        }
+    } else if (subs.isEmpty()) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(
+                text = emptyText,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
+                style = MaterialTheme.typography.bodyMedium
+            )
+        }
+    } else {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(subs, key = { it.url }) { sub ->
+                val key = downloadKeyOf(sub)
+                SourceSubtitleCard(
+                    item = sub,
+                    isDownloading = downloadingUrl == key,
+                    onDownload = { onDownload(sub, key) }
+                )
+            }
+        }
     }
 }
