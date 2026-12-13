@@ -28,7 +28,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.aistudio.cinemios.fxtyr.data.local.MovieDatabase
 import com.aistudio.cinemios.fxtyr.data.local.SavedImageEntity
-import com.aistudio.cinemios.fxtyr.ui.components.navigation.floatingControlsTopPadding
+import com.aistudio.cinemios.fxtyr.ui.components.navigation.rememberFloatingControlsState
 import com.aistudio.cinemios.fxtyr.ui.components.IosIcons
 import com.aistudio.cinemios.fxtyr.ui.components.detail.AppActionsMenu
 import com.aistudio.cinemios.fxtyr.ui.components.detail.AppMenuAction
@@ -51,6 +51,7 @@ fun SavedImagesScreen(
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         // Edge to edge: the grid runs under the floating controls.
+        val controlsState = rememberFloatingControlsState()
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -59,7 +60,7 @@ fun SavedImagesScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(top = floatingControlsTopPadding())
+                    .padding(top = controlsState.height)
             ) {
             if (images.isEmpty()) {
                 Column(
@@ -113,7 +114,8 @@ fun SavedImagesScreen(
                 title = "الصور المحفوظة",
                 subtitle = if (images.isEmpty()) null else "${images.size} صورة",
                 onBack = onBackClick,
-                modifier = Modifier.align(Alignment.TopStart)
+                modifier = Modifier.align(Alignment.TopStart),
+                state = controlsState
             )
         }
     }

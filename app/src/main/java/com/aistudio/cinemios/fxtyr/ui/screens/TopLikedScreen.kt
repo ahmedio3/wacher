@@ -46,7 +46,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.aistudio.cinemios.fxtyr.data.social.SocialRepository
 import com.aistudio.cinemios.fxtyr.data.social.TopLikedShow
-import com.aistudio.cinemios.fxtyr.ui.components.navigation.floatingControlsTopPadding
+import com.aistudio.cinemios.fxtyr.ui.components.navigation.rememberFloatingControlsState
 import com.aistudio.cinemios.fxtyr.ui.components.IosIcons
 import com.aistudio.cinemios.fxtyr.ui.components.SkeletonItem
 import com.aistudio.cinemios.fxtyr.ui.components.rememberDelayedSkeleton
@@ -77,6 +77,7 @@ fun TopLikedScreen(
         isLoading = false
     }
 
+    val controlsState = rememberFloatingControlsState()
     Box(modifier = modifier.fillMaxSize()) {
         // Edge to edge: the list scrolls under the floating controls.
         Column(
@@ -84,7 +85,7 @@ fun TopLikedScreen(
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
                 .navigationBarsPadding()
-                .padding(top = floatingControlsTopPadding())
+                .padding(top = controlsState.height)
         ) {
 
         AnimatedVisibility(visible = isLoading, enter = fadeIn(), exit = fadeOut()) {
@@ -156,7 +157,8 @@ fun TopLikedScreen(
             title = "الأكثر إعجابًا",
             subtitle = "مرتبين بعدد اللايكات من كل الحسابات",
             onBack = onBackClick,
-            modifier = Modifier.align(Alignment.TopStart)
+            modifier = Modifier.align(Alignment.TopStart),
+            state = controlsState
         )
     }
 }

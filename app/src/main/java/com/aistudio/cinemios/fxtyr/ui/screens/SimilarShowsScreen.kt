@@ -47,7 +47,7 @@ import com.aistudio.cinemios.fxtyr.data.remote.TmdbMediaItem
 import com.aistudio.cinemios.fxtyr.ui.components.IosIcons
 import com.aistudio.cinemios.fxtyr.ui.components.SkeletonItem
 import com.aistudio.cinemios.fxtyr.ui.components.rememberDelayedSkeleton
-import com.aistudio.cinemios.fxtyr.ui.components.navigation.floatingControlsTopPadding
+import com.aistudio.cinemios.fxtyr.ui.components.navigation.rememberFloatingControlsState
 import com.aistudio.cinemios.fxtyr.ui.components.navigation.FloatingScreenControls
 import com.aistudio.cinemios.fxtyr.ui.theme.AppIcons
 import com.aistudio.cinemios.fxtyr.ui.theme.JetBrainsMonoFontFamily
@@ -90,6 +90,7 @@ fun SimilarShowsScreen(
     // Hold the shimmer back briefly so a cached list never flashes a skeleton.
     val showSkeleton = rememberDelayedSkeleton(state is RequestState.Loading)
 
+    val controlsState = rememberFloatingControlsState()
     Box(modifier = modifier.fillMaxSize()) {
         // Edge to edge: the grid runs under the floating controls.
         Column(
@@ -97,7 +98,7 @@ fun SimilarShowsScreen(
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
                 .navigationBarsPadding()
-                .padding(top = floatingControlsTopPadding())
+                .padding(top = controlsState.height)
         ) {
 
         AnimatedVisibility(visible = state is RequestState.Loading, enter = fadeIn(), exit = fadeOut()) {
@@ -148,7 +149,8 @@ fun SimilarShowsScreen(
             title = "عروض مشابهة",
             subtitle = englishTitle?.takeIf { it.isNotBlank() },
             onBack = onBackClick,
-            modifier = Modifier.align(Alignment.TopStart)
+            modifier = Modifier.align(Alignment.TopStart),
+            state = controlsState
         )
     }
 }

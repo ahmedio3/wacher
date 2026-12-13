@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aistudio.cinemios.fxtyr.data.local.SubtitleDownloadEntity
-import com.aistudio.cinemios.fxtyr.ui.components.navigation.floatingControlsTopPadding
+import com.aistudio.cinemios.fxtyr.ui.components.navigation.rememberFloatingControlsState
 import com.aistudio.cinemios.fxtyr.ui.components.DownloadedSubtitleBrowser
 import com.aistudio.cinemios.fxtyr.ui.components.IosIcons
 import com.aistudio.cinemios.fxtyr.ui.components.SubtitleDownloadViewType
@@ -40,6 +40,7 @@ fun SubtitleDownloadsScreen(
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         // Edge to edge: the browser runs under the floating controls.
+        val controlsState = rememberFloatingControlsState()
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -48,7 +49,7 @@ fun SubtitleDownloadsScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(top = floatingControlsTopPadding())
+                    .padding(top = controlsState.height)
             ) {
             Box(
                 modifier = Modifier
@@ -72,7 +73,8 @@ fun SubtitleDownloadsScreen(
                 title = "الترجمات المحملة",
                 subtitle = if (totalFiles > 0) "$totalFiles ملف ترجمة محفوظ" else null,
                 onBack = onBackClick,
-                modifier = Modifier.align(Alignment.TopStart)
+                modifier = Modifier.align(Alignment.TopStart),
+                state = controlsState
             )
         }
     }

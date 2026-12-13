@@ -23,15 +23,20 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -47,10 +52,29 @@ private val FloatingControlsContentHeight: Dp = 76.dp
  * inset: nothing overlaps on a notched phone and there is no extra gap where
  * the inset is zero.
  */
+/** Fallback reserve used for the first frame, before the bar has been measured. */
 @Composable
 fun floatingControlsTopPadding(): Dp {
     val density = LocalDensity.current
     return FloatingControlsContentHeight + with(density) { WindowInsets.statusBars.getTop(density).toDp() }
+}
+
+/**
+ * The floating bar's measured height, published to the screen that hosts it.
+ * The bar grows with the system font scale, so the content reserves what the
+ * bar actually measured instead of a constant.
+ */
+@Stable
+class FloatingControlsState(initialHeight: Dp) {
+    var height: Dp by mutableStateOf(initialHeight)
+        internal set
+}
+
+/** Creates the state a screen shares between its content and [FloatingScreenControls]. */
+@Composable
+fun rememberFloatingControlsState(): FloatingControlsState {
+    val fallback = floatingControlsTopPadding()
+    return remember { FloatingControlsState(fallback) }
 }
 
 /**
@@ -63,13 +87,18 @@ fun FloatingScreenControls(
     title: String,
     subtitle: String? = null,
     onBack: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    state: FloatingControlsState = rememberFloatingControlsState()
 ) {
+    val density = LocalDensity.current
     Row(
         modifier = modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .onGloballyPositioned { coordinates ->
+                state.height = with(density) { coordinates.size.height.toDp() }
+            },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -125,13 +154,17 @@ fun FloatingScreenControls(
                         text = title,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     if (!subtitle.isNullOrBlank()) {
                         Text(
                             text = subtitle,
                             fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
+                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
