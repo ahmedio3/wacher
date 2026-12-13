@@ -52,7 +52,7 @@ object MultiThreadDownloader {
                     )
                 }
             } catch (e: Exception) {
-                e.printStackTrace()
+                CrashReporter.nonFatal(e, "multi-thread downloader")
                 if (isActive) {
                     withContext(Dispatchers.Main) { onComplete(false) }
                 }
@@ -670,14 +670,14 @@ object MultiThreadDownloader {
                                 }
                                 success = true
                             } catch (e: Exception) {
-                                e.printStackTrace()
+                                CrashReporter.nonFatal(e, "multi-thread downloader")
                                 retryCount++
                                 delay((2000L * retryCount).coerceAtMost(10000L))
                             }
                         }
                         success
                     } catch (e: Exception) {
-                        e.printStackTrace()
+                        CrashReporter.nonFatal(e, "multi-thread downloader")
                         false
                     }
                 }

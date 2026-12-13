@@ -1,5 +1,6 @@
 package com.aistudio.cinemios.fxtyr.ui.screens
 
+import com.aistudio.cinemios.fxtyr.utils.CrashReporter
 import com.aistudio.cinemios.fxtyr.utils.userMessageFor
 import android.net.Uri
 import android.os.Environment
@@ -158,7 +159,7 @@ private fun exportSubtitleToDownloads(context: android.content.Context, item: Su
             Toast.makeText(context, "فشل إنشاء الملف في المجلد العام", Toast.LENGTH_SHORT).show()
         }
     } catch (e: Exception) {
-        e.printStackTrace()
+        CrashReporter.nonFatal(context, e, "subtitle download screen")
         Toast.makeText(context, userMessageFor(e, "تعذر تصدير الترجمة"), Toast.LENGTH_SHORT).show()
     }
 }

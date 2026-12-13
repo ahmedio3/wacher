@@ -1,5 +1,6 @@
 package com.aistudio.cinemios.fxtyr.ui.viewmodel
 
+import com.aistudio.cinemios.fxtyr.utils.CrashReporter
 import com.aistudio.cinemios.fxtyr.utils.userMessageFor
 import android.content.Context
 import android.media.MediaMetadataRetriever
@@ -376,7 +377,7 @@ object SubtitleSources {
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            e.printStackTrace()
+            CrashReporter.nonFatal(e, "subtitle sources")
             onError(SubtitleError.Network(userMessageFor(e, "خطأ غير متوقع")))
         } finally {
             try { conn?.disconnect() } catch (_: Exception) { }
@@ -885,7 +886,7 @@ object SubtitleSources {
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            e.printStackTrace()
+            CrashReporter.nonFatal(e, "subtitle sources")
             SubtitleDownloader.reportError(onError, SubtitleError.Network(userMessageFor(e, "خطأ غير متوقع")))
             null
         } finally {

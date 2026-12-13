@@ -1,5 +1,6 @@
 package com.aistudio.cinemios.fxtyr.auth
 
+import com.aistudio.cinemios.fxtyr.utils.CrashReporter
 import android.content.Context
 import androidx.credentials.CredentialManager
 import androidx.credentials.GetCredentialRequest
@@ -86,7 +87,7 @@ object AuthManager {
             user.updateProfile(profileUpdates).await()
             Result.success(Unit)
         } catch (e: Exception) {
-            e.printStackTrace()
+            CrashReporter.nonFatal(e, "auth manager")
             Result.failure(e)
         }
     }

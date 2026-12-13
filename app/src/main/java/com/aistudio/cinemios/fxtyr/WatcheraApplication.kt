@@ -37,7 +37,7 @@ class WatcheraApplication : Application(), ImageLoaderFactory {
         } catch (_: Exception) {
             0
         }
-        com.aistudio.cinemios.fxtyr.utils.CrashReporter.install(versionName, versionCode)
+        com.aistudio.cinemios.fxtyr.utils.CrashReporter.install(this, versionName, versionCode)
     }
 
     override fun newImageLoader(): ImageLoader {

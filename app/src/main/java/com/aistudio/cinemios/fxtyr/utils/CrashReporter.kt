@@ -23,8 +23,19 @@ object CrashReporter {
     private const val ENDPOINT = "https://wacher-app.vercel.app/api/crash"
     private const val TIMEOUT_MS = 5_000
 
+    @Volatile private var appContext: android.content.Context? = null
+    @Volatile private var installedVersion: String = ""
+    @Volatile private var installedVersionCode: Int = 0
+
     /** Installs the handler. Safe to call once, from Application.onCreate. */
-    fun install(appVersion: String, versionCode: Int) {
+    fun install(
+        context: android.content.Context,
+        appVersion: String,
+        versionCode: Int
+    ) {
+        appContext = context.applicationContext
+        installedVersion = appVersion
+        installedVersionCode = versionCode
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
             try {
@@ -37,6 +48,44 @@ object CrashReporter {
             }
         }
     }
+
+    /**
+     * Reports a handled error through the same endpoint, marked non-fatal, so a
+     * failure that the app recovered from is still visible in one place. It runs
+     * on its own thread and never blocks the caller.
+     */
+    fun nonFatal(
+        context: android.content.Context?,
+        throwable: Throwable,
+        note: String? = null
+    ) {
+        try {
+            val ctx = context?.applicationContext ?: appContext
+            var versionName = installedVersion
+            var versionCode = installedVersionCode
+            if (ctx != null) {
+                try {
+                    val info = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
+                    versionName = info.versionName ?: versionName
+                    @Suppress("DEPRECATION")
+                    versionCode = info.versionCode
+                } catch (_: Exception) {
+                }
+            }
+            Log.w(TAG, "non-fatal: ${throwable.javaClass.simpleName} ${throwable.message ?: ""}", throwable)
+            val body = JSONObject(buildPayload(versionName, versionCode, "non-fatal", throwable))
+                .put("severity", "non-fatal")
+                .put("note", note ?: "")
+                .toString()
+            thread(name = "non-fatal-reporter", isDaemon = true) { post(body) }
+        } catch (_: Throwable) {
+            // Reporting must never affect the code that called it.
+        }
+    }
+
+    /** Convenience for call sites that have no context at hand. */
+    fun nonFatal(throwable: Throwable, note: String? = null) =
+        nonFatal(appContext, throwable, note)
 
     /** Builds the JSON body. Kept separate so it can be checked without a network. */
     fun buildPayload(
@@ -59,27 +108,29 @@ object CrashReporter {
         return json.toString()
     }
 
+    private fun post(body: String) {
+        var connection: HttpURLConnection? = null
+        try {
+            connection = (URL(ENDPOINT).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = TIMEOUT_MS
+                readTimeout = TIMEOUT_MS
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            }
+            OutputStreamWriter(connection.outputStream, Charsets.UTF_8).use { it.write(body) }
+            val code = connection.responseCode
+            Log.i(TAG, "crash report sent, HTTP $code")
+        } catch (e: Throwable) {
+            Log.w(TAG, "crash report failed", e)
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
     private fun send(appVersion: String, versionCode: Int, threadName: String, throwable: Throwable) {
         val body = buildPayload(appVersion, versionCode, threadName, throwable)
-        val worker = thread(name = "crash-reporter", isDaemon = true) {
-            var connection: HttpURLConnection? = null
-            try {
-                connection = (URL(ENDPOINT).openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"
-                    connectTimeout = TIMEOUT_MS
-                    readTimeout = TIMEOUT_MS
-                    doOutput = true
-                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                }
-                OutputStreamWriter(connection.outputStream, Charsets.UTF_8).use { it.write(body) }
-                val code = connection.responseCode
-                Log.i(TAG, "crash report sent, HTTP $code")
-            } catch (e: Throwable) {
-                Log.w(TAG, "crash report failed", e)
-            } finally {
-                connection?.disconnect()
-            }
-        }
+        val worker = thread(name = "crash-reporter", isDaemon = true) { post(body) }
         // Wait for the report, but never longer than the budget: a crash must
         // still finish in about five seconds.
         worker.join(TIMEOUT_MS.toLong())
