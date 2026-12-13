@@ -131,31 +131,3 @@ data class AppMenuAction(
     val onClick: () -> Unit
 )
 
-/** Detail-header three-dots capsule: full-screen poster/backdrop viewing. */
-@Composable
-fun PosterActionsMenu(
-    expanded: Boolean,
-    onExpand: () -> Unit,
-    onDismiss: () -> Unit,
-    onViewPoster: () -> Unit,
-    onViewBackdrop: () -> Unit,
-    extraActions: List<AppMenuAction> = emptyList(),
-    showImageActions: Boolean = true,
-    modifier: Modifier = Modifier
-) {
-    val imageActions = if (showImageActions) {
-        listOf(
-            AppMenuAction("عرض البوستر", Icons.Outlined.Image, onViewPoster),
-            AppMenuAction("عرض الغلاف", Icons.Outlined.Landscape, onViewBackdrop)
-        )
-    } else {
-        emptyList()
-    }
-    // The menu keeps its own open state now, so the caller's flags are unused.
-    AppMenuButton(
-        items = (imageActions + extraActions).map { action ->
-            AppMenuItem(label = action.text, icon = action.icon, onClick = action.onClick)
-        },
-        modifier = modifier
-    )
-}

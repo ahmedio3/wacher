@@ -7,6 +7,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import com.aistudio.cinemios.fxtyr.ui.components.AppMenuItem
+import com.aistudio.cinemios.fxtyr.ui.components.AppMenuCapsule
 import com.aistudio.cinemios.fxtyr.ui.components.rememberPressState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
@@ -383,22 +385,40 @@ fun DetailScreen(
 
                 // Floating action capsule: share / subtitles / favorite
                 if (watchlistTarget != null && shareTarget != null) {
-                    Row(
+                    AppMenuCapsule(
+                        items = listOfNotNull(
+                            if (detailImageUrls != null) AppMenuItem(
+                                label = "عرض البوستر",
+                                icon = Icons.Outlined.Image,
+                                onClick = {
+                                    detailImageUrls?.let {
+                                        onViewImage(it.first, watchlistTarget?.title ?: "", "poster")
+                                    }
+                                }
+                            ) else null,
+                            if (detailImageUrls != null) AppMenuItem(
+                                label = "عرض الغلاف",
+                                icon = Icons.Outlined.Landscape,
+                                onClick = {
+                                    detailImageUrls?.let {
+                                        onViewImage(it.second, watchlistTarget?.title ?: "", "backdrop")
+                                    }
+                                }
+                            ) else null,
+                            AppMenuItem(
+                                label = "تخصيص النتيجة",
+                                icon = Icons.Outlined.SyncAlt,
+                                onClick = {
+                                    overrideSheetMessage = null
+                                    showOverrideSheet = true
+                                }
+                            )
+                        ),
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .zIndex(1f)
                             .statusBarsPadding()
                             .padding(horizontal = 16.dp, vertical = 10.dp)
-                            .height(40.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(MaterialTheme.colorScheme.surface)
-                            .border(
-                                width = 1.dp,
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                                shape = RoundedCornerShape(50)
-                            )
-                            .padding(horizontal = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         DetailCapsuleAction(
                             icon = IosIcons.Share,
@@ -445,30 +465,6 @@ fun DetailScreen(
                                 contentDescription = "نتيجة MovieBox مخصّصة",
                                 tint = MaterialTheme.colorScheme.primary,
                                 onClick = { showOverrideInfo = true }
-                            )
-                        }
-                        Box {
-                            PosterActionsMenu(
-                                expanded = showPosterMenu,
-                                onExpand = { showPosterMenu = true },
-                                onDismiss = { showPosterMenu = false },
-                                onViewPoster = {
-                                    detailImageUrls?.let {
-                                        onViewImage(it.first, watchlistTarget?.title ?: "", "poster")
-                                    }
-                                },
-                                onViewBackdrop = {
-                                    detailImageUrls?.let {
-                                        onViewImage(it.second, watchlistTarget?.title ?: "", "backdrop")
-                                    }
-                                },
-                                showImageActions = detailImageUrls != null,
-                                extraActions = listOf(
-                                    AppMenuAction("تخصيص النتيجة", Icons.Outlined.SyncAlt) {
-                                        overrideSheetMessage = null
-                                        showOverrideSheet = true
-                                    }
-                                )
                             )
                         }
                     }

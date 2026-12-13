@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -109,6 +110,71 @@ fun AppMenuButton(
             tint = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.size(22.dp)
         )
+    }
+
+    val buttonBounds = anchor
+    if (expanded && buttonBounds != null) {
+        AppMenuPopup(
+            items = items,
+            anchor = buttonBounds,
+            onDismiss = { expanded = false }
+        )
+    }
+}
+
+/**
+ * The floating capsule at the top of a detail page: whatever [content] the page
+ * puts in it, then a thin divider, then the three-dots button that opens the
+ * menu. With no content it is just the three-dots button, so any page can use it.
+ */
+@Composable
+fun AppMenuCapsule(
+    items: List<AppMenuItem>,
+    modifier: Modifier = Modifier,
+    showDivider: Boolean = true,
+    content: @Composable RowScope.() -> Unit = {}
+) {
+    var expanded by remember { mutableStateOf(false) }
+    var anchor by remember { mutableStateOf<Rect?>(null) }
+
+    Row(
+        modifier = modifier
+            .height(44.dp)
+            .clip(RoundedCornerShape(50))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .shadow(elevation = 6.dp, shape = RoundedCornerShape(50))
+            .padding(horizontal = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        content()
+        if (showDivider) {
+            Box(
+                modifier = Modifier
+                    .padding(horizontal = 2.dp)
+                    .width(1.dp)
+                    .height(20.dp)
+                    .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.12f))
+            )
+        }
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) { expanded = true }
+                .onGloballyPositioned { anchor = it.boundsInWindow() },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.MoreVert,
+                contentDescription = "المزيد",
+                tint = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.size(22.dp)
+            )
+        }
     }
 
     val buttonBounds = anchor

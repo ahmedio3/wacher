@@ -2,6 +2,8 @@ package com.aistudio.cinemios.fxtyr.ui.screens
 
 import com.aistudio.cinemios.fxtyr.utils.userMessageFor
 import com.aistudio.cinemios.fxtyr.ui.theme.AppIcons
+import com.aistudio.cinemios.fxtyr.ui.components.AppMenuItem
+import com.aistudio.cinemios.fxtyr.ui.components.AppMenuCapsule
 import com.aistudio.cinemios.fxtyr.ui.components.IosIcons
 import com.aistudio.cinemios.fxtyr.ui.components.ShowShareSheet
 import com.aistudio.cinemios.fxtyr.ui.components.shareShow
@@ -244,22 +246,44 @@ fun MovieBoxDetailScreen(
                 }
 
                 // Floating action capsule top-left (like TMDB): watchlist + three-dots image menu.
-                Row(
+                AppMenuCapsule(
+                    items = listOf(
+                        AppMenuItem(
+                            label = "عرض البوستر",
+                            icon = Icons.Outlined.Image,
+                            onClick = {
+                                if (displayPoster.isNotBlank()) {
+                                    onViewImage(
+                                        com.aistudio.cinemios.fxtyr.utils.fullQualityImageUrl(displayPoster),
+                                        displayTitle,
+                                        "poster"
+                                    )
+                                } else {
+                                    Toast.makeText(appContext, "لا توجد صورة متاحة", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        ),
+                        AppMenuItem(
+                            label = "عرض الغلاف",
+                            icon = Icons.Outlined.Landscape,
+                            onClick = {
+                                if (displayPoster.isNotBlank()) {
+                                    onViewImage(
+                                        com.aistudio.cinemios.fxtyr.utils.fullQualityImageUrl(displayPoster),
+                                        displayTitle,
+                                        "backdrop"
+                                    )
+                                } else {
+                                    Toast.makeText(appContext, "لا توجد صورة متاحة", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        )
+                    ),
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .zIndex(1f)
                         .statusBarsPadding()
                         .padding(horizontal = 16.dp, vertical = 10.dp)
-                        .height(40.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(MaterialTheme.colorScheme.surface)
-                        .border(
-                            width = 1.dp,
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                            shape = RoundedCornerShape(50)
-                        )
-                        .padding(horizontal = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     DetailCapsuleAction(
                         icon = IosIcons.Share,
@@ -281,27 +305,6 @@ fun MovieBoxDetailScreen(
                             )
                         }
                     )
-                    Box {
-                        PosterActionsMenu(
-                            expanded = showPosterMenu,
-                            onExpand = { showPosterMenu = true },
-                            onDismiss = { showPosterMenu = false },
-                            onViewPoster = {
-                                if (displayPoster.isNotBlank()) {
-                                    onViewImage(com.aistudio.cinemios.fxtyr.utils.fullQualityImageUrl(displayPoster), displayTitle, "poster")
-                                } else {
-                                    Toast.makeText(appContext, "لا توجد صورة متاحة", Toast.LENGTH_SHORT).show()
-                                }
-                            },
-                            onViewBackdrop = {
-                                if (displayPoster.isNotBlank()) {
-                                    onViewImage(com.aistudio.cinemios.fxtyr.utils.fullQualityImageUrl(displayPoster), displayTitle, "backdrop")
-                                } else {
-                                    Toast.makeText(appContext, "لا توجد صورة متاحة", Toast.LENGTH_SHORT).show()
-                                }
-                            }
-                        )
-                    }
                 }
 
                 // Same share sheet the TMDB detail page uses.
