@@ -424,7 +424,7 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                         if (localPath.isNotEmpty()) {
                             navController.navigate("offline_player/$encodedId/$encodedTitle?localFilePath=$encodedPath")
                         } else {
-                            navController.navigate("player/$encodedId/$encodedTitle?localFilePath=")
+                            navController.navigate("offline_player/$encodedId/$encodedTitle?localFilePath=")
                         }
                     },
                     onViewImage = { url, imgTitle, kind ->
@@ -588,7 +588,7 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                         if (localPath.isNotEmpty()) {
                             navController.navigate("offline_player/$encodedId/$encodedTitle?localFilePath=${Uri.encode(localPath)}")
                         } else {
-                            navController.navigate("player/$encodedId/$encodedTitle?localFilePath=")
+                            navController.navigate("offline_player/$encodedId/$encodedTitle?localFilePath=")
                         }
                     },
                     onOpenLiked = { show ->
@@ -641,7 +641,7 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                         if (localPath.isNotEmpty()) {
                             navController.navigate("offline_player/$encodedId/$encodedTitle?localFilePath=$encodedPath")
                         } else {
-                            navController.navigate("player/$encodedId/$encodedTitle?localFilePath=")
+                            navController.navigate("offline_player/$encodedId/$encodedTitle?localFilePath=")
                         }
                     },
                     onNavigateToDetails = { id, type ->
@@ -727,7 +727,7 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                         val routedId =
                             if (season > 0 && episode > 0) "$id-s$season-e$episode" else id
                         val encodedTitle = java.net.URLEncoder.encode(playTitle, "UTF-8")
-                        navController.navigate("player/$routedId/$encodedTitle?localFilePath=")
+                        navController.navigate("offline_player/$routedId/$encodedTitle?localFilePath=")
                     },
                     onNavigateToMovieBoxDetails = { id, type, itemTitle, itemPoster ->
                         navController.navigate(
@@ -766,33 +766,7 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                 }
             }
 
-            composable(
-                route = "player/{mediaId}/{title}?localFilePath={localFilePath}",
-                enterTransition = { fadeIn() },
-                exitTransition = { fadeOut() },
-                arguments = listOf(
-                    navArgument("mediaId") { type = NavType.StringType },
-                    navArgument("title") { type = NavType.StringType },
-                    navArgument("localFilePath") { type = NavType.StringType; defaultValue = "" }
-                )
-            ) { backStackEntry ->
-                val mediaId = backStackEntry.arguments?.getString("mediaId") ?: ""
-                val rawTitle = backStackEntry.arguments?.getString("title") ?: ""
-                val rawPath = backStackEntry.arguments?.getString("localFilePath") ?: ""
-                
-                val decodedTitle = java.net.URLDecoder.decode(rawTitle, "UTF-8")
-                val decodedPath = java.net.URLDecoder.decode(rawPath, "UTF-8")
 
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                    OfflinePlayerScreen(
-                        mediaId = mediaId,
-                        title = decodedTitle,
-                        localFilePath = decodedPath,
-                        viewModel = movieViewModel,
-                        onBack = { navController.popBackStack() }
-                    )
-                }
-            }
         }
 
         AnimatedVisibility(
