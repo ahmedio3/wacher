@@ -46,7 +46,7 @@ val FloatingControlsHeight: Dp = 76.dp
 fun FloatingScreenControls(
     title: String,
     subtitle: String? = null,
-    onBack: (() -> Unit)? = null,
+    onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Row(
@@ -57,7 +57,6 @@ fun FloatingScreenControls(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        if (onBack != null) {
         val interactionSource = remember { MutableInteractionSource() }
         val pressed by interactionSource.collectIsPressedAsState()
         val scale by animateFloatAsState(if (pressed) 0.9f else 1f, tween(120), label = "back_scale")
@@ -88,7 +87,6 @@ fun FloatingScreenControls(
                 tint = MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.size(20.dp)
             )
-        }
         }
 
         if (title.isNotBlank()) {

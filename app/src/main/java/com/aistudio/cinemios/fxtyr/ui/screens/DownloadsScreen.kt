@@ -30,8 +30,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavHostController
 import com.aistudio.cinemios.fxtyr.ui.components.downloads.subtitleIndexOf
-import com.aistudio.cinemios.fxtyr.ui.components.navigation.FloatingControlsHeight
-import com.aistudio.cinemios.fxtyr.ui.components.navigation.FloatingScreenControls
 import com.aistudio.cinemios.fxtyr.ui.components.IosIcons
 import com.aistudio.cinemios.fxtyr.ui.components.downloads.*
 import com.aistudio.cinemios.fxtyr.ui.viewmodel.MovieViewModel
@@ -76,9 +74,33 @@ fun DownloadsScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(top = FloatingControlsHeight)
+                    .statusBarsPadding()
                     .navigationBarsPadding()
             ) {
+                // iOS Styled Custom Header with RTL alignment
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "التحميلات غير المتصلة",
+                        style = MaterialTheme.typography.headlineMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 24.sp
+                        ),
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Icon(
+                        imageVector = IosIcons.ArrowDownCircle,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
+
                 // Elegant iOS Segmented Bar
                 Row(
                     modifier = Modifier
@@ -212,10 +234,6 @@ fun DownloadsScreen(
                     )
                 }
             }
-            FloatingScreenControls(
-                title = "التحميلات غير المتصلة",
-                modifier = Modifier.align(Alignment.TopStart)
-            )
         }
     }
 }

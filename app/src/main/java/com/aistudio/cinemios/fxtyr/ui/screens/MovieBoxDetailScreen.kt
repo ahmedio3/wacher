@@ -2,7 +2,6 @@ package com.aistudio.cinemios.fxtyr.ui.screens
 
 import com.aistudio.cinemios.fxtyr.utils.userMessageFor
 import com.aistudio.cinemios.fxtyr.ui.theme.AppIcons
-import com.aistudio.cinemios.fxtyr.ui.components.navigation.FloatingScreenControls
 import com.aistudio.cinemios.fxtyr.ui.components.IosIcons
 import com.aistudio.cinemios.fxtyr.ui.components.ShowShareSheet
 import com.aistudio.cinemios.fxtyr.ui.components.shareShow
@@ -216,14 +215,33 @@ fun MovieBoxDetailScreen(
                     .fillMaxSize()
                     .background(MaterialTheme.colorScheme.background)
             ) {
-                // Floating back button — the shared floating control, same as every other screen.
-                FloatingScreenControls(
-                    title = "",
-                    onBack = onBackClick,
+                // Floating back button — same placement and border as the TMDB detail header.
+                Box(
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .zIndex(1f)
-                )
+                        .statusBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                ) {
+                    IconButton(
+                        onClick = onBackClick,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surface)
+                            .border(
+                                width = 1.dp,
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                                shape = CircleShape
+                            )
+                    ) {
+                        Icon(
+                            imageVector = IosIcons.ChevronRight,
+                            contentDescription = "رجوع",
+                            tint = MaterialTheme.colorScheme.onBackground
+                        )
+                    }
+                }
 
                 // Floating action capsule top-left (like TMDB): watchlist + three-dots image menu.
                 Row(
