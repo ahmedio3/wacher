@@ -722,6 +722,9 @@ class MovieViewModel(
     // Resume any pending downloads on startup
     fun resumePendingDownloads() = downloadController.resumePendingDownloads()
 
+    /** Re-checks completed downloads against the disk when the screen opens. */
+    fun verifyCompletedFiles() = downloadController.verifyCompletedFiles()
+
     // Saved subtitles (logic lives in SubtitleDownloadStore)
     private val subtitleStore: SubtitleDownloadStore by lazy {
         SubtitleDownloadStore(getApplication<Application>(), repository, viewModelScope)

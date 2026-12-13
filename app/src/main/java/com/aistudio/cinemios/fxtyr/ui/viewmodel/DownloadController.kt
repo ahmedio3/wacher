@@ -412,21 +412,32 @@ class DownloadController private constructor(
             all.filter { it.status == "downloading" && it.id != currentDownloadId }.forEach {
                 repository.addDownload(it.copy(status = "queued", downloadSpeed = "في الانتظار"))
             }
-            // A restored backup brings the rows back but not the video files, so a
-            // row marked complete can point at a file that is no longer there.
-            // Those rows go back to an error state so the row can download again
-            // instead of failing when it is played.
-            val completed = all.filter { it.status == "completed" }
-            if (completed.isNotEmpty()) {
-                val missing = withContext(Dispatchers.IO) {
-                    completed.filterNot { completedFileStillThere(it) }
-                }
-                missing.forEach {
-                    Log.d("DownloadController", "MISSING FILE: ${it.title}")
-                    repository.addDownload(it.copy(status = "error", downloadSpeed = "الملف مش موجود"))
-                }
-            }
+            markCompletedFilesThatVanished(all)
             if (currentDownloadId == null) processQueue()
+        }
+    }
+
+    /**
+     * Re-checks the completed rows of [rows] against the disk and updates only
+     * the ones whose file is gone. Called on startup and when the downloads
+     * screen opens: a restored backup brings the rows back but not the videos.
+     */
+    private suspend fun markCompletedFilesThatVanished(rows: List<DownloadEntity>) {
+        val completed = rows.filter { it.status == "completed" }
+        if (completed.isEmpty()) return
+        val missing = withContext(Dispatchers.IO) {
+            completed.filterNot { completedFileStillThere(it) }
+        }
+        missing.forEach {
+            Log.d("DownloadController", "MISSING FILE: ${it.title}")
+            repository.addDownload(it.copy(status = "error", downloadSpeed = "الملف مش موجود"))
+        }
+    }
+
+    /** Same check, runnable on demand (the downloads screen calls it when it opens). */
+    fun verifyCompletedFiles() {
+        scope.launch {
+            markCompletedFilesThatVanished(repository.downloads.first())
         }
     }
 

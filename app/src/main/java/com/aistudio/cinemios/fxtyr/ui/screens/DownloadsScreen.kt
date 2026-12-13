@@ -50,6 +50,13 @@ fun DownloadsScreen(
     val subtitleDownloads by viewModel.subtitleDownloads.collectAsState(initial = emptyList())
     val subtitleIndex = remember(subtitleDownloads) { subtitleIndexOf(subtitleDownloads) }
 
+    // Files can be gone while the app runs (cleared storage, restored backup):
+    // re-check the completed rows each time this screen opens. Only rows whose
+    // file vanished are written, so the list is not reloaded.
+    LaunchedEffect(Unit) {
+        viewModel.verifyCompletedFiles()
+    }
+
     // Active segment tab: 0 for Series, 1 for Movies, 2 for Local
     var activeSegmentTab by remember { mutableIntStateOf(0) }
     // Grouping series downloads by family name/id
