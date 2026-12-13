@@ -1,43 +1,102 @@
 package com.aistudio.cinemios.fxtyr.ui.screens
 
-import com.aistudio.cinemios.fxtyr.utils.CrashReporter
-import com.aistudio.cinemios.fxtyr.utils.userMessageFor
-import android.net.Uri
-import android.os.Environment
+import android.content.Intent
 import android.widget.Toast
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aistudio.cinemios.fxtyr.data.local.SubtitleDownloadEntity
-import com.aistudio.cinemios.fxtyr.ui.components.DownloadedSubtitleBrowser
+import com.aistudio.cinemios.fxtyr.ui.components.AppMenuItem
+import com.aistudio.cinemios.fxtyr.ui.components.AppMenuPopup
 import com.aistudio.cinemios.fxtyr.ui.components.IosIcons
-import com.aistudio.cinemios.fxtyr.ui.components.SubtitleDownloadViewType
 import com.aistudio.cinemios.fxtyr.ui.viewmodel.MovieViewModel
 import java.io.File
-import java.io.FileInputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/** One title in the list, with every subtitle downloaded for it. */
+data class SubtitleWork(
+    val key: String,
+    val title: String,
+    val mediaType: String,
+    val posterPath: String,
+    val items: List<SubtitleDownloadEntity>
+) {
+    val lastDownloadedAt: Long get() = items.maxOfOrNull { it.downloadedAt } ?: 0L
+}
+
+/** "Breaking Bad S1E3" is one title here, so the episode suffix is stripped. */
+private val episodeSuffix = Regex("\\s*S\\d+E\\d+$", RegexOption.IGNORE_CASE)
+
+fun groupSubtitlesByWork(list: List<SubtitleDownloadEntity>): List<SubtitleWork> =
+    list.groupBy { "${it.mediaType}-${it.tmdbId}" }
+        .map { (key, items) ->
+            SubtitleWork(
+                key = key,
+                title = items.first().title.replace(episodeSuffix, "").ifBlank { items.first().title },
+                mediaType = items.first().mediaType,
+                posterPath = items.first().posterPath,
+                items = items.sortedWith(compareBy({ it.season }, { it.episode }, { it.downloadedAt }))
+            )
+        }
+        .sortedByDescending { it.lastDownloadedAt }
+
+private fun dayFormat(): SimpleDateFormat = SimpleDateFormat("d MMM yyyy", Locale("ar"))
+
+private fun timeFormat(): SimpleDateFormat = SimpleDateFormat("d MMM • HH:mm", Locale("ar"))
 
 @Composable
 fun SubtitleDownloadsScreen(
     viewModel: MovieViewModel,
     onBackClick: () -> Unit
 ) {
-    val subtitleBatchGroups by viewModel.subtitleBatchGroups.collectAsState(initial = emptyList())
-    val context = LocalContext.current
-    val totalFiles = remember(subtitleBatchGroups) {
-        subtitleBatchGroups.sumOf { it.items.size }
-    }
+    val batches by viewModel.subtitleBatchGroups.collectAsState(initial = emptyList())
+    val works = remember(batches) { groupSubtitlesByWork(batches.flatMap { it.items }) }
+    val totalSubtitles = remember(works) { works.sumOf { it.items.size } }
+    var expandedKey by remember { mutableStateOf<String?>(null) }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Column(
@@ -46,13 +105,12 @@ fun SubtitleDownloadsScreen(
                 .background(MaterialTheme.colorScheme.background)
                 .statusBarsPadding()
         ) {
-            // iOS Custom Top Bar with Chevron
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 IconButton(
                     onClick = onBackClick,
@@ -73,7 +131,6 @@ fun SubtitleDownloadsScreen(
                         modifier = Modifier.size(20.dp)
                     )
                 }
-
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "الترجمات المحملة",
@@ -83,83 +140,235 @@ fun SubtitleDownloadsScreen(
                         ),
                         color = MaterialTheme.colorScheme.onBackground
                     )
-                    if (totalFiles > 0) {
+                    if (totalSubtitles > 0) {
                         Text(
-                            text = "$totalFiles ملف ترجمة محفوظ",
+                            text = "${works.size} عمل • $totalSubtitles ترجمة",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
+                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
                         )
                     }
                 }
             }
 
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-            ) {
-                DownloadedSubtitleBrowser(
-                    batchGroups = subtitleBatchGroups,
-                    viewType = SubtitleDownloadViewType.DEFAULT,
-                    onExportFile = { item ->
-                        exportSubtitleToDownloads(context, item)
-                    },
-                    onDeleteFile = { item ->
-                        viewModel.deleteSubtitleDownload(item.id)
+            if (works.isEmpty()) {
+                EmptySubtitles()
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(works, key = { it.key }) { work ->
+                        SubtitleWorkCard(
+                            work = work,
+                            expanded = expandedKey == work.key,
+                            onToggle = {
+                                expandedKey = if (expandedKey == work.key) null else work.key
+                            },
+                            onDeleteWork = {
+                                work.items.forEach { viewModel.deleteSubtitleDownload(it.id) }
+                                if (expandedKey == work.key) expandedKey = null
+                            },
+                            onDeleteOne = { item -> viewModel.deleteSubtitleDownload(item.id) }
+                        )
                     }
-                )
+                }
             }
         }
     }
 }
 
-/**
- * Exports a subtitle file to the public Downloads/Watcher Subtitles/ folder.
- * Works on Android 10+ via MediaStore API.
- */
-private fun exportSubtitleToDownloads(context: android.content.Context, item: SubtitleDownloadEntity) {
+@Composable
+private fun EmptySubtitles() {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Text(
+            text = "لا توجد ترجمات محملة بعد.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun SubtitleWorkCard(
+    work: SubtitleWork,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    onDeleteWork: () -> Unit,
+    onDeleteOne: (SubtitleDownloadEntity) -> Unit
+) {
+    val context = LocalContext.current
+    var showCardMenu by remember { mutableStateOf(false) }
+    var menuItem by remember { mutableStateOf<SubtitleDownloadEntity?>(null) }
+    val count = work.items.size
+    val lastDate = remember(work) {
+        if (work.lastDownloadedAt > 0L) dayFormat().format(Date(work.lastDownloadedAt)) else ""
+    }
+
+    Box {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .combinedClickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onToggle,
+                    onLongClick = { showCardMenu = true }
+                )
+                .animateContentSize()
+                .padding(horizontal = 14.dp, vertical = 12.dp)
+        ) {
+            Text(
+                text = work.title,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = if (lastDate.isEmpty()) "$count ترجمة" else "$count ترجمة • آخر إضافة $lastDate",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            if (expanded) {
+                Spacer(modifier = Modifier.height(8.dp))
+                val episodes = if (work.mediaType == "tv") {
+                    work.items.groupBy { it.season to it.episode }.toList()
+                        .sortedWith(compareBy({ it.first.first }, { it.first.second }))
+                } else {
+                    listOf((0 to 0) to work.items)
+                }
+                episodes.forEachIndexed { index, (episode, rows) ->
+                    if (work.mediaType == "tv") {
+                        if (index > 0) Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "الموسم ${episode.first} • الحلقة ${episode.second}",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
+                        )
+                    }
+                    rows.forEach { item ->
+                        SubtitleLine(
+                            item = item,
+                            onLongPress = { menuItem = item }
+                        )
+                    }
+                }
+            }
+        }
+
+        AppMenuPopup(
+            expanded = showCardMenu,
+            onDismiss = { showCardMenu = false },
+            items = listOf(
+                AppMenuItem(
+                    label = "حذف",
+                    icon = Icons.Outlined.Delete,
+                    onClick = {
+                        showCardMenu = false
+                        onDeleteWork()
+                    },
+                    destructive = true
+                )
+            )
+        )
+
+        AppMenuPopup(
+            expanded = menuItem != null,
+            onDismiss = { menuItem = null },
+            items = listOf(
+                AppMenuItem(
+                    label = "حذف",
+                    icon = Icons.Outlined.Delete,
+                    onClick = {
+                        menuItem?.let { onDeleteOne(it) }
+                        menuItem = null
+                    },
+                    destructive = true
+                ),
+                AppMenuItem(
+                    label = "مشاركة",
+                    icon = Icons.Outlined.Share,
+                    onClick = {
+                        menuItem?.let { shareSubtitle(context, it) }
+                        menuItem = null
+                    }
+                )
+            )
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SubtitleLine(
+    item: SubtitleDownloadEntity,
+    onLongPress: () -> Unit
+) {
+    val whenText = remember(item.downloadedAt) {
+        if (item.downloadedAt > 0L) timeFormat().format(Date(item.downloadedAt)) else ""
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .combinedClickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {},
+                onLongClick = onLongPress
+            )
+            .padding(vertical = 6.dp, horizontal = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = item.language,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Spacer(modifier = Modifier.weight(1f))
+        Text(
+            text = listOf(item.source, whenText).filter { it.isNotBlank() }.joinToString(" • "),
+            fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+/** Hands the subtitle file to another app through the app's own file provider. */
+private fun shareSubtitle(context: android.content.Context, item: SubtitleDownloadEntity) {
     try {
-        val sourceFile = File(item.localFilePath)
-        if (!sourceFile.exists()) {
+        val file = File(item.localFilePath)
+        if (!file.exists()) {
             Toast.makeText(context, "ملف الترجمة غير موجود", Toast.LENGTH_SHORT).show()
             return
         }
-
-        val contentValues = android.content.ContentValues().apply {
-            put(android.provider.MediaStore.Downloads.DISPLAY_NAME, "${item.title}_${item.language}.srt")
-            put(android.provider.MediaStore.Downloads.MIME_TYPE, "application/octet-stream")
-            put(android.provider.MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Watcher Subtitles")
-            put(android.provider.MediaStore.Downloads.IS_PENDING, 1)
+        val uri = androidx.core.content.FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.subtitlefiles",
+            file
+        )
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "application/octet-stream"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_SUBJECT, "${item.title} - ${item.language}")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-
-        val resolver = context.contentResolver
-        val uri = resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, contentValues)
-            ?: run {
-                // Fallback: try using MediaStore.Files
-                val fallbackValues = android.content.ContentValues().apply {
-                    put(android.provider.MediaStore.Files.FileColumns.DISPLAY_NAME, "${item.title}_${item.language}.srt")
-                    put(android.provider.MediaStore.Files.FileColumns.MIME_TYPE, "application/octet-stream")
-                    put(android.provider.MediaStore.Files.FileColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Watcher Subtitles")
-                    put(android.provider.MediaStore.Files.FileColumns.IS_PENDING, 1)
-                }
-                resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, fallbackValues)
-            }
-
-        if (uri != null) {
-            resolver.openOutputStream(uri)?.use { outputStream ->
-                FileInputStream(sourceFile).use { input ->
-                    input.copyTo(outputStream)
-                }
-            }
-            contentValues.clear()
-            contentValues.put(android.provider.MediaStore.Downloads.IS_PENDING, 0)
-            resolver.update(uri, contentValues, null, null)
-            Toast.makeText(context, "تم التصدير إلى Downloads/Watcher Subtitles", Toast.LENGTH_SHORT).show()
-        } else {
-            Toast.makeText(context, "فشل إنشاء الملف في المجلد العام", Toast.LENGTH_SHORT).show()
-        }
+        context.startActivity(Intent.createChooser(intent, "مشاركة الترجمة"))
     } catch (e: Exception) {
-        CrashReporter.nonFatal(context, e, "subtitle download screen")
-        Toast.makeText(context, userMessageFor(e, "تعذر تصدير الترجمة"), Toast.LENGTH_SHORT).show()
+        com.aistudio.cinemios.fxtyr.utils.CrashReporter.nonFatal(context, e, "share subtitle")
+        Toast.makeText(context, "تعذّرت المشاركة", Toast.LENGTH_SHORT).show()
     }
 }

@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -83,9 +84,10 @@ private val MenuMaxWidth = 320.dp
 fun AppMenuCapsule(
     items: List<AppMenuItem>,
     modifier: Modifier = Modifier,
+    expanded: Boolean = false,
+    onExpandedChange: (Boolean) -> Unit = {},
     content: @Composable RowScope.() -> Unit = {}
 ) {
-    var expanded by remember { mutableStateOf(false) }
     val progress by animateFloatAsState(
         targetValue = if (expanded) 1f else 0f,
         animationSpec = if (expanded) {
@@ -123,7 +125,7 @@ fun AppMenuCapsule(
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 content()
-                AppMenuTrigger(expanded = false, onClick = { expanded = true })
+                AppMenuTrigger(expanded = false, onClick = { onExpandedChange(true) })
             }
         } else {
             // Width follows the longest row (text, icon and its padding) plus
@@ -150,14 +152,14 @@ fun AppMenuCapsule(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Start
                     ) {
-                        AppMenuTrigger(expanded = true, onClick = { expanded = false })
+                        AppMenuTrigger(expanded = true, onClick = { onExpandedChange(false) })
                     }
                     Column {
                         items.forEach { item ->
                             AppMenuRow(
                                 item = item,
                                 destructiveColor = destructiveColor,
-                                onDismiss = { expanded = false }
+                                onDismiss = { onExpandedChange(false) }
                             )
                         }
                     }
@@ -189,8 +191,38 @@ private fun AppMenuTrigger(expanded: Boolean, onClick: () -> Unit) {
     }
 }
 
+/**
+ * The same rows as the capsule menu, in a small popup anchored where the long
+ * press happened. Used by lists that have no capsule of their own.
+ */
 @Composable
-private fun AppMenuRow(
+fun AppMenuPopup(
+    expanded: Boolean,
+    onDismiss: () -> Unit,
+    items: List<AppMenuItem>
+) {
+    if (!expanded) return
+    val onDarkSurface = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val menuSurface = if (onDarkSurface) MenuSurfaceDark else MenuSurfaceLight
+    val destructiveColor =
+        if (onDarkSurface) MaterialTheme.colorScheme.error else MenuDestructiveLight
+    DropdownMenu(
+        expanded = true,
+        onDismissRequest = onDismiss,
+        containerColor = menuSurface,
+        shape = RoundedCornerShape(20.dp),
+        border = null,
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp
+    ) {
+        items.forEach { item ->
+            AppMenuRow(item = item, destructiveColor = destructiveColor, onDismiss = onDismiss)
+        }
+    }
+}
+
+@Composable
+fun AppMenuRow(
     item: AppMenuItem,
     destructiveColor: Color,
     onDismiss: () -> Unit

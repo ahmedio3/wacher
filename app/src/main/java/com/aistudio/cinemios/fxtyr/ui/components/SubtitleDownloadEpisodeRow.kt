@@ -20,7 +20,6 @@ import com.aistudio.cinemios.fxtyr.ui.theme.PaletteMutedRed
 @Composable
 fun SubtitleDownloadEpisodeRow(
     item: SubtitleDownloadEntity,
-    onExport: () -> Unit,
     onDelete: () -> Unit,
     onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
@@ -76,19 +75,6 @@ fun SubtitleDownloadEpisodeRow(
                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                 )
             }
-        }
-
-        // Export button (iOS Share icon)
-        IconButton(
-            onClick = onExport,
-            modifier = Modifier.size(32.dp)
-        ) {
-            Icon(
-                imageVector = IosIcons.Share,
-                contentDescription = "تصدير",
-                tint = MaterialTheme.colorScheme.secondary,
-                modifier = Modifier.size(18.dp)
-            )
         }
 
         // Delete button (iOS Trash icon)

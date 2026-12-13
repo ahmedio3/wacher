@@ -29,9 +29,7 @@ fun SubtitleBatchCard(
     batchGroup: SubtitleBatchGroup,
     expanded: Boolean,
     onToggle: () -> Unit,
-    onExportAll: () -> Unit,
     onDeleteAll: () -> Unit,
-    onExportOne: (Int) -> Unit,
     onDeleteOne: (Int) -> Unit,
     onClickOne: ((Int) -> Unit)? = null,
     modifier: Modifier = Modifier
@@ -101,18 +99,6 @@ fun SubtitleBatchCard(
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     IconButton(
-                        onClick = onExportAll,
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(
-                            imageVector = IosIcons.Download,
-                            contentDescription = "تصدير الكل",
-                            tint = MaterialTheme.colorScheme.secondary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-
-                    IconButton(
                         onClick = { showDeleteAllConfirm = true },
                         modifier = Modifier.size(32.dp)
                     ) {
@@ -156,7 +142,6 @@ fun SubtitleBatchCard(
                     batchGroup.items.forEachIndexed { index, item ->
                         SubtitleDownloadEpisodeRow(
                             item = item,
-                            onExport = { onExportOne(index) },
                             onDelete = { onDeleteOne(index) },
                             onClick = if (onClickOne != null) { { onClickOne(index) } } else null
                         )

@@ -1,5 +1,9 @@
 package com.aistudio.cinemios.fxtyr.ui.screens
 
+import androidx.compose.foundation.clickable
+
+import androidx.activity.compose.BackHandler
+
 import com.aistudio.cinemios.fxtyr.utils.userMessageFor
 import android.widget.Toast
 import androidx.compose.animation.*
@@ -220,6 +224,8 @@ fun DetailScreen(
     var likeCountLoading by remember { mutableStateOf(true) }
     var showLikers by remember { mutableStateOf(false) }
     var showLikeAuthSheet by remember { mutableStateOf(false) }
+    var menuExpanded by remember { mutableStateOf(false) }
+    BackHandler(enabled = menuExpanded) { menuExpanded = false }
     val likeMediaKey = remember(mediaType, mediaId) {
         SocialRepository.mediaKey(mediaType, mediaId.toString())
     }
@@ -394,9 +400,25 @@ fun DetailScreen(
                     }
                 }
 
+                // Tapping anywhere outside the open menu closes it, and so does
+                // the back button: no need to aim at the three dots again.
+                if (menuExpanded) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.25f))
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) { menuExpanded = false }
+                    )
+                }
+
                 // Floating action capsule: share / subtitles / favorite
                 if (watchlistTarget != null && shareTarget != null) {
                     AppMenuCapsule(
+                        expanded = menuExpanded,
+                        onExpandedChange = { menuExpanded = it },
                         items = listOfNotNull(
                             if (detailImageUrls != null) AppMenuItem(
                                 label = "عرض البوستر",

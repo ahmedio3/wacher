@@ -1,5 +1,9 @@
 package com.aistudio.cinemios.fxtyr.ui.screens
 
+import androidx.compose.foundation.clickable
+
+import androidx.activity.compose.BackHandler
+
 import com.aistudio.cinemios.fxtyr.utils.userMessageFor
 import com.aistudio.cinemios.fxtyr.ui.theme.AppIcons
 import com.aistudio.cinemios.fxtyr.ui.components.AppMenuItem
@@ -113,6 +117,8 @@ fun MovieBoxDetailScreen(
 
     var showMovieBoxSheet by remember { mutableStateOf(false) }
     var showPosterMenu by remember { mutableStateOf(false) }
+    var menuExpanded by remember { mutableStateOf(false) }
+    BackHandler(enabled = menuExpanded) { menuExpanded = false }
     var showShareSheet by remember { mutableStateOf(false) }
     val shareContext = LocalContext.current
     var pendingDownloadSeason by remember { mutableIntStateOf(0) }
@@ -247,8 +253,24 @@ fun MovieBoxDetailScreen(
                     }
                 }
 
+                // Tapping anywhere outside the open menu closes it, and so does
+                // the back button: no need to aim at the three dots again.
+                if (menuExpanded) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.25f))
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) { menuExpanded = false }
+                    )
+                }
+
                 // Floating action capsule top-left (like TMDB): watchlist + three-dots image menu.
                 AppMenuCapsule(
+                    expanded = menuExpanded,
+                    onExpandedChange = { menuExpanded = it },
                     items = listOf(
                         AppMenuItem(
                             label = "عرض البوستر",

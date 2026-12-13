@@ -2466,16 +2466,6 @@ fun OfflinePlayerScreen(
                                         DownloadedSubtitleBrowser(
                                             batchGroups = batchGroups,
                                             viewType = SubtitleDownloadViewType.PLAYER_SELECTION,
-                                            onExportFile = { item ->
-                                                try {
-                                                    val srcFile = File(item.localFilePath)
-                                                    if (srcFile.exists()) {
-                                                        val cacheFile = File(context.cacheDir, "exported_${item.id}.srt")
-                                                        srcFile.copyTo(cacheFile, overwrite = true)
-                                                        Toast.makeText(context, "تم نسخ الترجمة", Toast.LENGTH_SHORT).show()
-                                                    }
-                                                } catch (_: Exception) { }
-                                            },
                                             onDeleteFile = { item ->
                                                 val wasActive = activeSubtitleRow?.id == item.id
                                                 viewModel.deleteSubtitleDownload(item.id)

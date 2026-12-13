@@ -27,7 +27,6 @@ import com.aistudio.cinemios.fxtyr.ui.viewmodel.SubtitleBatchGroup
 fun DownloadedSubtitleBrowser(
     batchGroups: List<SubtitleBatchGroup>,
     viewType: SubtitleDownloadViewType = SubtitleDownloadViewType.DEFAULT,
-    onExportFile: (SubtitleDownloadEntity) -> Unit,
     onDeleteFile: (SubtitleDownloadEntity) -> Unit,
     onSelectActive: ((SubtitleDownloadEntity) -> Unit)? = null,
     activeFilePath: String? = null
@@ -91,14 +90,8 @@ fun DownloadedSubtitleBrowser(
                 onToggle = {
                     expandedBatchId = if (expandedBatchId == batchGroup.batchId) null else batchGroup.batchId
                 },
-                onExportAll = {
-                    batchGroup.items.forEach { onExportFile(it) }
-                },
                 onDeleteAll = {
                     batchGroup.items.forEach { onDeleteFile(it) }
-                },
-                onExportOne = { index ->
-                    onExportFile(batchGroup.items[index])
                 },
                 onDeleteOne = { index ->
                     onDeleteFile(batchGroup.items[index])
@@ -114,14 +107,8 @@ fun DownloadedSubtitleBrowser(
     SubtitleBatchSheet(
         batchGroup = showBatchSheet,
         onDismiss = { showBatchSheet = null },
-        onExportAll = {
-            showBatchSheet?.items?.forEach { onExportFile(it) }
-        },
         onDeleteAll = {
             showBatchSheet?.items?.forEach { onDeleteFile(it) }
-        },
-        onExportOne = { index ->
-            showBatchSheet?.items?.let { onExportFile(it[index]) }
         },
         onDeleteOne = { index ->
             showBatchSheet?.items?.let { onDeleteFile(it[index]) }

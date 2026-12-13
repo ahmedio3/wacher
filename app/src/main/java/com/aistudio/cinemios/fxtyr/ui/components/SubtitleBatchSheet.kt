@@ -26,9 +26,7 @@ import java.util.*
 fun SubtitleBatchSheet(
     batchGroup: SubtitleBatchGroup?,
     onDismiss: () -> Unit,
-    onExportAll: () -> Unit,
     onDeleteAll: () -> Unit,
-    onExportOne: (Int) -> Unit,
     onDeleteOne: (Int) -> Unit,
     onClickOne: ((Int) -> Unit)? = null
 ) {
@@ -69,14 +67,6 @@ fun SubtitleBatchSheet(
                         )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        IconButton(onClick = onExportAll, modifier = Modifier.size(36.dp)) {
-                            Icon(
-                                imageVector = IosIcons.Download,
-                                contentDescription = "تصدير الكل",
-                                tint = MaterialTheme.colorScheme.secondary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
                         IconButton(onClick = onDeleteAll, modifier = Modifier.size(36.dp)) {
                             Icon(
                                 imageVector = AppIcons.Trash,
@@ -99,7 +89,6 @@ fun SubtitleBatchSheet(
                     items(batchGroup.items.withIndex().toList(), key = { it.index }) { (index, item) ->
                         SubtitleDownloadEpisodeRow(
                             item = item,
-                            onExport = { onExportOne(index) },
                             onDelete = { onDeleteOne(index) },
                             onClick = if (onClickOne != null) { { onClickOne(index) } } else null
                         )
