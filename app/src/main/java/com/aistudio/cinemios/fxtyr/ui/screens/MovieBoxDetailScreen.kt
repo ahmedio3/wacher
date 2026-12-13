@@ -282,9 +282,14 @@ fun MovieBoxDetailScreen(
                         }
                     )
                     Box {
+                        DetailCapsuleAction(
+                            icon = Icons.Default.MoreVert,
+                            contentDescription = "خيارات الصور",
+                            tint = MaterialTheme.colorScheme.onBackground,
+                            onClick = { showPosterMenu = true }
+                        )
                         PosterActionsMenu(
                             expanded = showPosterMenu,
-                            onExpand = { showPosterMenu = true },
                             onDismiss = { showPosterMenu = false },
                             onViewPoster = {
                                 if (displayPoster.isNotBlank()) {
