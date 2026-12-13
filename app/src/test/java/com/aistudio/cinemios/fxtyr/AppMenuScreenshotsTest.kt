@@ -62,31 +62,37 @@ class AppMenuScreenshotsTest {
   )
 
   @Test
-  fun movie_detail_capsule_closed() {
-    composeTestRule.setContent { DetailHeaderScene() }
-    composeTestRule.onRoot().captureRoboImage(filePath = "src/test/screenshots/detail_capsule_closed.png")
+  fun dark_closed() {
+    composeTestRule.setContent { DetailHeaderScene(dark = true) }
+    composeTestRule.onRoot().captureRoboImage(filePath = "src/test/screenshots/dark_closed.png")
   }
 
   @Test
-  fun movie_detail_capsule_open() {
-    composeTestRule.setContent { DetailHeaderScene() }
+  fun dark_open() {
+    composeTestRule.setContent { DetailHeaderScene(dark = true) }
     composeTestRule.onNodeWithContentDescription("المزيد").performClick()
-    composeTestRule.mainClock.advanceTimeBy(700)
-    composeTestRule.onRoot().captureRoboImage(filePath = "src/test/screenshots/detail_capsule_open.png")
+    composeTestRule.mainClock.advanceTimeBy(800)
+    composeTestRule.onRoot().captureRoboImage(filePath = "src/test/screenshots/dark_open.png")
   }
 
   @Test
-  fun tv_detail_capsule_open() {
-    composeTestRule.setContent { DetailHeaderScene(tv = true) }
+  fun light_closed() {
+    composeTestRule.setContent { DetailHeaderScene(dark = false) }
+    composeTestRule.onRoot().captureRoboImage(filePath = "src/test/screenshots/light_closed.png")
+  }
+
+  @Test
+  fun light_open() {
+    composeTestRule.setContent { DetailHeaderScene(dark = false) }
     composeTestRule.onNodeWithContentDescription("المزيد").performClick()
-    composeTestRule.mainClock.advanceTimeBy(700)
-    composeTestRule.onRoot().captureRoboImage(filePath = "src/test/screenshots/detail_capsule_tv_open.png")
+    composeTestRule.mainClock.advanceTimeBy(800)
+    composeTestRule.onRoot().captureRoboImage(filePath = "src/test/screenshots/light_open.png")
   }
 
   /** The top of a detail page: poster gradient, back button, and the capsule. */
   @Composable
-  private fun DetailHeaderScene(tv: Boolean = false) {
-    MyApplicationTheme(darkTheme = true) {
+  private fun DetailHeaderScene(dark: Boolean = true) {
+    MyApplicationTheme(darkTheme = dark) {
       CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
       Box(
         modifier = Modifier
@@ -140,7 +146,7 @@ class AppMenuScreenshotsTest {
           )
           DetailCapsuleAction(
             icon = IosIcons.Bookmark,
-            contentDescription = if (tv) "قائمة المشاهدة" else "قائمة المشاهدة",
+            contentDescription = "قائمة المشاهدة",
             tint = MaterialTheme.colorScheme.onBackground,
             onClick = {}
           )

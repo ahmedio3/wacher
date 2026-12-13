@@ -1,25 +1,26 @@
 package com.aistudio.cinemios.fxtyr.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -36,12 +37,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.layout.Spacer
 import com.aistudio.cinemios.fxtyr.ui.components.IosIcons
 
 /** One row of the menu. [destructive] paints the label and icon in the error colour. */
@@ -62,10 +67,10 @@ private val MenuMaxWidth = 320.dp
  * The floating capsule at the top of a detail page: whatever [content] the page
  * puts in it, then a thin divider, then the three-dots button.
  *
- * Tapping the three dots grows the same capsule into the menu, in place: the
- * page's own buttons fade out, the rows fade in, and closing shrinks it back.
- * Nothing is drawn in a separate window, so it cannot land somewhere else on
- * the screen.
+ * Tapping the three dots turns the same capsule into the menu, in place: the
+ * page's buttons fade out, the rows fade in, and closing shrinks it back. One
+ * animated progress drives the size, the alpha and the corners together, and
+ * the scale is applied in the draw layer so nothing is re-measured per frame.
  */
 @Composable
 fun AppMenuCapsule(
@@ -74,24 +79,28 @@ fun AppMenuCapsule(
     content: @Composable RowScope.() -> Unit = {}
 ) {
     var expanded by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(if (expanded) 24.dp else 50.dp)
+    val progress by animateFloatAsState(
+        targetValue = if (expanded) 1f else 0f,
+        animationSpec = if (expanded) {
+            spring(dampingRatio = 0.7f, stiffness = 500f)
+        } else {
+            tween(120)
+        },
+        label = "app_menu_progress"
+    )
+    val density = LocalDensity.current
+    val screenWidth = LocalConfiguration.current.screenWidthDp.dp
+    val maxMenuWidth = (screenWidth - 32.dp).coerceAtLeast(196.dp)
+    val corner = with(density) { (50.dp * (1f - progress) + 12.dp * progress).toDp() }
 
-    Column(
-        modifier = modifier
-            .then(if (expanded) Modifier.fillMaxWidth() else Modifier)
-            .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .shadow(elevation = 6.dp, shape = shape)
-            .animateContentSize(
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioNoBouncy,
-                    stiffness = Spring.StiffnessMediumLow
-                )
-            )
-    ) {
+    Box(modifier = modifier) {
         if (!expanded) {
             Row(
-                modifier = Modifier.height(44.dp),
+                modifier = Modifier
+                    .height(44.dp)
+                    .clip(RoundedCornerShape(50.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .shadow(elevation = 6.dp, shape = RoundedCornerShape(50.dp)),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
@@ -105,32 +114,41 @@ fun AppMenuCapsule(
                             .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                     )
                 }
-                AppMenuTrigger(
-                    expanded = false,
-                    onClick = { expanded = true }
-                )
+                AppMenuTrigger(expanded = false, onClick = { expanded = true })
             }
         } else {
-            // The trigger stays in the same corner so the same tap closes it.
-            Row(
+            // Sized by its longest row, between 196dp and the screen minus 32dp.
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(40.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Start
+                    .width(IntrinsicSize.Max)
+                    .widthIn(min = 196.dp, max = maxMenuWidth)
+                    .graphicsLayer {
+                        scaleX = 0.85f + 0.15f * progress
+                        scaleY = 0.85f + 0.15f * progress
+                        alpha = progress
+                        transformOrigin = TransformOrigin(pivotFractionX = 1f, pivotFractionY = 0f)
+                    }
+                    .clip(corner)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .shadow(elevation = 8.dp, shape = corner)
+                    .padding(vertical = 8.dp)
             ) {
-                AppMenuTrigger(expanded = true, onClick = { expanded = false })
-            }
-            items.forEachIndexed { index, item ->
-                AnimatedVisibility(
-                    visible = expanded,
-                    enter = fadeIn(tween(180, delayMillis = index * 20)) +
-                        slideInVertically(tween(180, delayMillis = index * 20)) { height -> -height / 2 }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(40.dp)
+                        .graphicsLayer { alpha = progress },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Start
                 ) {
-                    AppMenuRow(item = item, onDismiss = { expanded = false })
+                    AppMenuTrigger(expanded = true, onClick = { expanded = false })
+                }
+                Column(modifier = Modifier.graphicsLayer { alpha = progress }) {
+                    items.forEach { item ->
+                        AppMenuRow(item = item, onDismiss = { expanded = false })
+                    }
                 }
             }
-            Spacer(modifier = Modifier.height(6.dp))
         }
     }
 }
@@ -159,7 +177,7 @@ private fun AppMenuTrigger(expanded: Boolean, onClick: () -> Unit) {
 
 @Composable
 private fun AppMenuRow(item: AppMenuItem, onDismiss: () -> Unit) {
-    val contentColor = if (item.destructive) {
+    val labelColor = if (item.destructive) {
         MaterialTheme.colorScheme.error
     } else {
         MaterialTheme.colorScheme.onSurface
@@ -167,7 +185,7 @@ private fun AppMenuRow(item: AppMenuItem, onDismiss: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(52.dp)
+            .height(48.dp)
             .clickable {
                 onDismiss()
                 item.onClick()
@@ -180,12 +198,13 @@ private fun AppMenuRow(item: AppMenuItem, onDismiss: () -> Unit) {
             imageVector = item.icon,
             contentDescription = item.label,
             tint = if (item.destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(22.dp)
+            modifier = Modifier.size(24.dp)
         )
         Text(
             text = item.label,
-            fontSize = 15.sp,
-            color = contentColor,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Normal,
+            color = labelColor,
             textAlign = TextAlign.Start,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
