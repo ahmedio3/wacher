@@ -4,6 +4,7 @@ plugins {
   alias(libs.plugins.google.devtools.ksp)
   alias(libs.plugins.roborazzi)
   alias(libs.plugins.google.services)
+  alias(libs.plugins.firebase.crashlytics)
 }
 
 android {
@@ -47,11 +48,17 @@ android {
       isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       signingConfig = signingConfigs.getByName("debugConfig")
+      // Upload the mapping file so a release stack trace comes back readable.
+      configure<com.google.firebase.crashlytics.buildtools.gradle.CrashlyticsExtension> {
+        mappingFileUploadEnabled = true
+      }
     }
     debug {
       signingConfig = signingConfigs.getByName("debugConfig")
     }
   }
+
+
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_11
     targetCompatibility = JavaVersion.VERSION_11
@@ -106,6 +113,7 @@ dependencies {
   implementation(libs.converter.moshi)
   implementation(libs.firebase.auth)
   implementation(libs.firebase.firestore)
+  implementation(libs.firebase.crashlytics)
   implementation(libs.androidx.credentials)
   implementation("androidx.documentfile:documentfile:1.0.1")
   implementation(libs.androidx.credentials.play.services.auth)
