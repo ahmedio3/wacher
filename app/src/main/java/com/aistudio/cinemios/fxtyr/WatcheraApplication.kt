@@ -10,6 +10,22 @@ class WatcheraApplication : Application(), ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
+        // Report uncaught exceptions to the app's own endpoint, then let the
+        // previous handler (Crashlytics) finish the crash as usual.
+        val versionName = try {
+            packageManager.getPackageInfo(packageName, 0).versionName ?: ""
+        } catch (_: Exception) {
+            ""
+        }
+        val versionCode = try {
+            packageManager.getPackageInfo(packageName, 0).let {
+                @Suppress("DEPRECATION")
+                it.versionCode
+            }
+        } catch (_: Exception) {
+            0
+        }
+        com.aistudio.cinemios.fxtyr.utils.CrashReporter.install(versionName, versionCode)
     }
 
     override fun newImageLoader(): ImageLoader {
