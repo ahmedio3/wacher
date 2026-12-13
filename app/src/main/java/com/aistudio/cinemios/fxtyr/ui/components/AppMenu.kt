@@ -42,7 +42,6 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -89,10 +88,9 @@ fun AppMenuCapsule(
         },
         label = "app_menu_progress"
     )
-    val density = LocalDensity.current
     val screenWidth = LocalConfiguration.current.screenWidthDp.dp
     val maxMenuWidth = (screenWidth - 32.dp).coerceAtLeast(196.dp)
-    val corner = with(density) { (50.dp * (1f - progress) + 12.dp * progress).toDp() }
+    val corner: Dp = 50.dp * (1f - progress) + 12.dp * progress
 
     Box(modifier = modifier) {
         if (!expanded) {
