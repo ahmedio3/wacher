@@ -2511,18 +2511,6 @@ fun OfflinePlayerScreen(
                                                         batchGroup = batch,
                                                         expanded = false,
                                                         onToggle = { },
-                                                        onExportAll = {
-                                                            batch.items.forEach { item ->
-                                                                try {
-                                                                    val srcFile = File(item.localFilePath)
-                                                                    if (srcFile.exists()) {
-                                                                        val cacheFile = File(context.cacheDir, "exported_${item.id}.srt")
-                                                                        srcFile.copyTo(cacheFile, overwrite = true)
-                                                                    }
-                                                                } catch (_: Exception) { }
-                                                            }
-                                                            Toast.makeText(context, "تم نسخ ${batch.items.size} ترجمة", Toast.LENGTH_SHORT).show()
-                                                        },
                                                         onDeleteAll = {
                                                             val deletesActive = batch.items.any { it.id == activeSubtitleRow?.id }
                                                             batch.items.forEach { viewModel.deleteSubtitleDownload(it.id) }
@@ -2530,17 +2518,6 @@ fun OfflinePlayerScreen(
                                                                 parsedSubtitles = emptyList()
                                                                 activeSubtitleText = ""
                                                             }
-                                                        },
-                                                        onExportOne = { index ->
-                                                            val item = batch.items[index]
-                                                            try {
-                                                                val srcFile = File(item.localFilePath)
-                                                                if (srcFile.exists()) {
-                                                                    val cacheFile = File(context.cacheDir, "exported_${item.id}.srt")
-                                                                    srcFile.copyTo(cacheFile, overwrite = true)
-                                                                    Toast.makeText(context, "تم نسخ الترجمة", Toast.LENGTH_SHORT).show()
-                                                                }
-                                                            } catch (_: Exception) { }
                                                         },
                                                         onDeleteOne = { index ->
                                                             val item = batch.items[index]
