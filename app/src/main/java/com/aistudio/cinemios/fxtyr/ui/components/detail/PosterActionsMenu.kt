@@ -51,6 +51,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.aistudio.cinemios.fxtyr.ui.components.AppMenuButton
+import com.aistudio.cinemios.fxtyr.ui.components.AppMenuItem
 import com.aistudio.cinemios.fxtyr.ui.components.IosIcons
 
 /**
@@ -129,108 +131,6 @@ data class AppMenuAction(
     val onClick: () -> Unit
 )
 
-/**
- * The detail header's options button.
- *
- * Collapsed it is the same small capsule as before. Tapped, the actions open as
- * a vertical panel the width of the screen minus its margins: one row per
- * action, icon then its Arabic name, instead of a row of unlabelled icons that
- * had to be guessed at.
- */
-@Composable
-fun ExpandingActionsCapsule(
-    expanded: Boolean,
-    onExpand: () -> Unit,
-    onCollapse: () -> Unit,
-    actions: List<AppMenuAction>,
-    modifier: Modifier = Modifier
-) {
-    Box(modifier = modifier) {
-        Row(
-            modifier = Modifier
-                .height(40.dp)
-                .clip(RoundedCornerShape(50))
-                .background(MaterialTheme.colorScheme.surface)
-                .border(
-                    width = 1.dp,
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                    shape = RoundedCornerShape(50)
-                )
-                .padding(horizontal = 2.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            DetailCapsuleAction(
-                icon = if (expanded) IosIcons.ChevronRight else Icons.Default.MoreVert,
-                contentDescription = if (expanded) "إغلاق القائمة" else "خيارات",
-                tint = MaterialTheme.colorScheme.onBackground,
-                onClick = { if (expanded) onCollapse() else onExpand() }
-            )
-        }
-
-        if (expanded) {
-            val density = LocalDensity.current
-            val screenWidth = LocalConfiguration.current.screenWidthDp.dp
-            Popup(
-                alignment = Alignment.TopEnd,
-                offset = IntOffset(x = 0, y = with(density) { 48.dp.roundToPx() }),
-                onDismissRequest = onCollapse,
-                properties = PopupProperties(focusable = true)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .width((screenWidth - 32.dp).coerceAtLeast(220.dp))
-                        .clip(RoundedCornerShape(28.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .shadow(elevation = 10.dp, shape = RoundedCornerShape(28.dp))
-                        .animateContentSize(
-                            animationSpec = spring(
-                                dampingRatio = Spring.DampingRatioNoBouncy,
-                                stiffness = Spring.StiffnessMediumLow
-                            )
-                        )
-                        .padding(vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    actions.forEachIndexed { index, action ->
-                        AnimatedVisibility(
-                            visible = true,
-                            enter = fadeIn(tween(200, delayMillis = index * 25)) +
-                                slideInVertically(tween(200, delayMillis = index * 25)) { height -> -height / 4 }
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 52.dp)
-                                    .clickable {
-                                        onCollapse()
-                                        action.onClick()
-                                    }
-                                    .padding(horizontal = 16.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Icon(
-                                    imageVector = action.icon,
-                                    contentDescription = action.text,
-                                    tint = MaterialTheme.colorScheme.onBackground,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                                Text(
-                                    text = action.text,
-                                    fontSize = 15.sp,
-                                    color = MaterialTheme.colorScheme.onBackground,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
 /** Detail-header three-dots capsule: full-screen poster/backdrop viewing. */
 @Composable
 fun PosterActionsMenu(
@@ -251,11 +151,11 @@ fun PosterActionsMenu(
     } else {
         emptyList()
     }
-    ExpandingActionsCapsule(
-        expanded = expanded,
-        onExpand = onExpand,
-        onCollapse = onDismiss,
-        actions = imageActions + extraActions,
+    // The menu keeps its own open state now, so the caller's flags are unused.
+    AppMenuButton(
+        items = (imageActions + extraActions).map { action ->
+            AppMenuItem(label = action.text, icon = action.icon, onClick = action.onClick)
+        },
         modifier = modifier
     )
 }
