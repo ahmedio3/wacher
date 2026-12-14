@@ -136,7 +136,36 @@ class DownloadController private constructor(
                 sourceUrl = storedUrl
             )
             repository.addDownload(entity)
+            // Segments are fetched beside the download, never inside it: the queue
+            // is not delayed, and a failure only means this episode has no skip
+            // points offline. A stored episode is skipped inside SkipSegments.
+            if (mediaType == "tv" || mediaType == "movie") {
+                prefetchSkipSegments(mediaId, mediaType == "tv", season, episode)
+            }
             processQueue()
+        }
+    }
+
+    /**
+     * Fetches one episode's intro/recap/credits and stores them for offline use.
+     * Fire and forget: it shares the controller scope, never the download path.
+     */
+    private fun prefetchSkipSegments(mediaId: String, isTv: Boolean, season: Int, episode: Int) {
+        val tmdbId = mediaId.toIntOrNull() ?: return
+        if (tmdbId <= 0) return
+        scope.launch {
+            try {
+                com.aria.stream.data.remote.SkipSegments.load(
+                    tmdbId = tmdbId,
+                    isTv = isTv,
+                    season = season,
+                    episode = episode,
+                    durationMs = 0L,
+                    dao = com.aria.stream.data.local.MovieDatabase.getDatabase(application).movieDao
+                )
+            } catch (_: Throwable) {
+                // No skip data is a normal outcome, not an error to surface.
+            }
         }
     }
 

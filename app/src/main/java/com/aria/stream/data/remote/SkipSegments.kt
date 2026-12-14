@@ -3,6 +3,9 @@ package com.aria.stream.data.remote
 import com.aria.stream.data.local.MovieDao
 import com.aria.stream.data.local.SkipSegmentEntity
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -18,6 +21,11 @@ object SkipSegments {
 
     private const val TIMEOUT_MS = 5_000L
     private const val MAX_ENTRIES = 200
+
+    /** At most one network call a second, however many episodes are queued. */
+    private const val MIN_REQUEST_GAP_MS = 1_000L
+    private val networkGate = Mutex()
+    private var lastRequestAt = 0L
 
     private val cache = object : LinkedHashMap<String, IntroDbResponse>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, IntroDbResponse>?): Boolean =
@@ -50,6 +58,11 @@ object SkipSegments {
         }
 
         val answer = try {
+            networkGate.withLock {
+                val wait = MIN_REQUEST_GAP_MS - (System.currentTimeMillis() - lastRequestAt)
+                if (wait > 0) delay(wait)
+                lastRequestAt = System.currentTimeMillis()
+            }
             withTimeoutOrNull(TIMEOUT_MS) {
                 RetrofitClient.introDbService.media(
                     tmdbId = tmdbId,
