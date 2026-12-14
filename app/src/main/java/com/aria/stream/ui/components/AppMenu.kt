@@ -60,6 +60,21 @@ import com.aria.stream.ui.theme.LocalFloatingMenuStyle
 import com.aria.stream.ui.theme.MenuDestructiveLight
 import com.aria.stream.ui.theme.MenuSurfaceDark
 import com.aria.stream.ui.theme.MenuSurfaceLight
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalDensity
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 /** One row of the menu. [destructive] paints the label and icon in the error colour. */
 data class AppMenuItem(
@@ -80,9 +95,10 @@ private val MenuMaxWidth = 320.dp
  * puts in it, then a thin divider, then the three-dots button.
  *
  * Tapping the three dots turns the same capsule into the menu, in place: the
- * page's buttons fade out, the rows fade in, and closing shrinks it back. One
- * animated progress drives the size, the alpha and the corners together, and
- * the scale is applied in the draw layer so nothing is re-measured per frame.
+ * page's buttons fade and shrink out while the rows fade and grow in, and the
+ * closing runs the same transition backwards. Swiping the open menu up or down
+ * closes it, a small swipe springs back, and the three-dots button answers a
+ * press with a scale and a tint so it does not feel dead.
  */
 @Composable
 fun AppMenuCapsule(
@@ -92,15 +108,6 @@ fun AppMenuCapsule(
     onExpandedChange: (Boolean) -> Unit = {},
     content: @Composable RowScope.() -> Unit = {}
 ) {
-    val progress by animateFloatAsState(
-        targetValue = if (expanded) 1f else 0f,
-        animationSpec = if (expanded) {
-            spring(dampingRatio = 0.7f, stiffness = 500f)
-        } else {
-            tween(120)
-        },
-        label = "app_menu_progress"
-    )
     val screenWidth = LocalConfiguration.current.screenWidthDp.dp
     val maxMenuWidth = (screenWidth - 32.dp).coerceAtLeast(196.dp)
     // No border and no shadow in either theme: the menu and the capsule carry a
@@ -114,12 +121,41 @@ fun AppMenuCapsule(
     }
     val destructiveColor =
         if (onDarkSurface) MaterialTheme.colorScheme.error else MenuDestructiveLight
-    val cornerDp: Dp = 50.dp * (1f - progress) + 20.dp * progress
-    val corner = RoundedCornerShape(cornerDp)
     val pill = RoundedCornerShape(50.dp)
+    val menuCorner = RoundedCornerShape(20.dp)
 
-    Box(modifier = modifier) {
-        if (!expanded) {
+    // Swipe to close: the capsule follows the finger, springs back when it was a
+    // nudge, and closes when it was pushed far enough (or thrown).
+    val scope = rememberCoroutineScope()
+    val dragY = remember { Animatable(0f) }
+    val density = LocalDensity.current
+    val dismissThreshold = with(density) { 84.dp.toPx() }
+    val maxDrag = with(density) { 220.dp.toPx() }
+
+    Box(
+        modifier = modifier
+            .graphicsLayer {
+                translationY = dragY.value
+                alpha = 1f - (abs(dragY.value) / maxDrag * 0.55f).coerceIn(0f, 0.55f)
+            }
+            .animateContentSize(
+                animationSpec = spring(
+                    dampingRatio = 0.82f,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            )
+    ) {
+        // The collapsed capsule stays in the tree while it fades out, so closing
+        // has a transition instead of the menu simply vanishing.
+        AnimatedVisibility(
+            visible = !expanded,
+            enter = fadeIn(tween(160)) +
+                scaleIn(
+                    initialScale = 0.92f,
+                    animationSpec = spring(dampingRatio = 0.75f, stiffness = 500f)
+                ),
+            exit = fadeOut(tween(90)) + scaleOut(targetScale = 0.94f, animationSpec = tween(90))
+        ) {
             Row(
                 modifier = Modifier
                     .height(44.dp)
@@ -131,20 +167,54 @@ fun AppMenuCapsule(
                 content()
                 AppMenuTrigger(expanded = false, onClick = { onExpandedChange(true) })
             }
-        } else {
+        }
+
+        AnimatedVisibility(
+            visible = expanded,
+            enter = fadeIn(tween(140)) +
+                scaleIn(
+                    initialScale = 0.9f,
+                    transformOrigin = TransformOrigin(pivotFractionX = 1f, pivotFractionY = 0f),
+                    animationSpec = spring(dampingRatio = 0.72f, stiffness = 480f)
+                ),
+            exit = fadeOut(tween(120)) +
+                scaleOut(
+                    targetScale = 0.92f,
+                    transformOrigin = TransformOrigin(pivotFractionX = 1f, pivotFractionY = 0f),
+                    animationSpec = tween(120)
+                )
+        ) {
             // Width follows the longest row (text, icon and its padding) plus
             // 16dp of breathing room, between 180dp and the screen minus 32dp.
             Box(
                 modifier = Modifier
                     .widthIn(min = 180.dp, max = maxMenuWidth)
                     .width(IntrinsicSize.Max)
-                    .graphicsLayer {
-                        scaleX = 0.85f + 0.15f * progress
-                        scaleY = 0.85f + 0.15f * progress
-                        alpha = progress
-                        transformOrigin = TransformOrigin(pivotFractionX = 1f, pivotFractionY = 0f)
-                    }
-                    .clip(corner)
+                    .draggable(
+                        orientation = Orientation.Vertical,
+                        state = rememberDraggableState { delta ->
+                            scope.launch { dragY.snapTo(dragY.value + delta) }
+                        },
+                        onDragStopped = { velocity ->
+                            val pushed = abs(dragY.value) > dismissThreshold ||
+                                abs(velocity) > 1400f
+                            if (pushed) {
+                                val target = if (dragY.value <= 0f) -maxDrag else maxDrag
+                                dragY.animateTo(target, tween(120))
+                                onExpandedChange(false)
+                                // Let the closing transition run before the capsule
+                                // returns to its place, so it does not snap back.
+                                delay(140)
+                                dragY.snapTo(0f)
+                            } else {
+                                dragY.animateTo(
+                                    0f,
+                                    spring(dampingRatio = 0.7f, stiffness = 500f)
+                                )
+                            }
+                        }
+                    )
+                    .clip(menuCorner)
                     .background(menuSurface)
                     .padding(vertical = 8.dp)
             ) {
@@ -175,12 +245,26 @@ fun AppMenuCapsule(
 
 @Composable
 private fun AppMenuTrigger(expanded: Boolean, onClick: () -> Unit) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.86f else 1f,
+        animationSpec = spring(dampingRatio = 0.55f, stiffness = 900f),
+        label = "app_menu_trigger_press"
+    )
     Box(
         modifier = Modifier
             .size(40.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .clip(CircleShape)
+            .background(
+                if (pressed) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f) else Color.Transparent
+            )
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = interactionSource,
                 indication = null,
                 onClick = onClick
             ),
