@@ -553,6 +553,7 @@ fun DetailScreen(
                                     val tvSimState = tvSimilarMap[tv.id]
                                     val tvSimilarList = if (tvSimState is RequestState.Success) tvSimState.data else emptyList()
                                     TvDetailContent(
+                                        scrollState = scrollState,
                                         onViewEpisodeStill = { url, epTitle ->
                                             onViewImage(url, epTitle, "backdrop")
                                         },

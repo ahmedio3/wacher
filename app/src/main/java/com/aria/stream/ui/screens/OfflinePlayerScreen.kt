@@ -115,6 +115,9 @@ import com.aria.stream.ui.components.player.SkipSegmentOverlay
 import com.aria.stream.ui.components.episode.fillerKindAt
 import com.aria.stream.ui.components.episode.EpisodeIndicators
 import com.aria.stream.ui.components.episode.EpisodeBadges
+import com.aria.stream.ui.components.episode.rememberEpisodePaging
+import com.aria.stream.ui.components.episode.EpisodeLoadingRow
+import androidx.compose.runtime.derivedStateOf
 
 /** Which value the unified center overlay is currently displaying. */
 private enum class AdjustMode { VOLUME, BRIGHTNESS }
@@ -136,8 +139,9 @@ fun OfflinePlayerScreen(
     val activity = context as? MainActivity
     val scope = rememberCoroutineScope()
 
-    val isInitiallyStream = localFilePath.isEmpty()
-    var isPortrait by remember { mutableStateOf(isInitiallyStream) }
+    // Always portrait, streaming or offline: an offline episode used to open
+    // straight into landscape, which was not what he expected from a player.
+    var isPortrait by remember { mutableStateOf(true) }
 
     // Keep Screen On & Reset Orientation on dispose
     DisposableEffect(Unit) {
@@ -378,8 +382,18 @@ fun OfflinePlayerScreen(
         seasons?.filter { it.seasonNumber < selectedSeason }?.sumOf { it.episodeCount ?: 0 } ?: 0
     }
 
+    // One listing of the downloads folder, so building the episode list costs no
+    // disk call per episode. Rebuilt only when the downloads themselves change.
+    val subtitleFilesOnDisk: Set<String> = remember(seriesEpisodes, subtitleDownloads) {
+        context.filesDir.resolve("downloads").listFiles()
+            ?.map { it.name }
+            ?.toSet()
+            ?: emptySet()
+    }
+
     val episodesList: List<PlayerEpisodeItem> = remember(
-        isTv, parentTmdbId, selectedSeason, tmdbSeasonState, seriesEpisodes, subtitleDownloads
+        isTv, parentTmdbId, selectedSeason, tmdbSeasonState, seriesEpisodes, subtitleDownloads,
+        subtitleFilesOnDisk
     ) {
         if (!isTv) emptyList()
         else if (tmdbSeasonState is RequestState.Success && !tmdbSeasonState.data.episodes.isNullOrEmpty()) {
@@ -388,8 +402,8 @@ fun OfflinePlayerScreen(
                 val epNum = ep.episodeNumber ?: 1
                 val epId = "$parentTmdbId-s$selectedSeason-e$epNum"
                 val dl = seriesEpisodes.find { it.id == epId }
-                val hasSub = SUBTITLE_EXTENSIONS.any { File(context.filesDir, "downloads/$epId$it").exists() } ||
-                    subtitleDownloads.any { it.mediaId == epId && File(it.localFilePath).exists() }
+                val hasSub = subtitleDownloads.any { it.mediaId == epId } ||
+                    SUBTITLE_EXTENSIONS.any { "${epId}$it" in subtitleFilesOnDisk }
                 PlayerEpisodeItem(
                     id = epId,
                     season = selectedSeason,
@@ -408,8 +422,8 @@ fun OfflinePlayerScreen(
                 .filter { it.season == selectedSeason || selectedSeason == 0 }
                 .sortedBy { it.episode }
                 .map { dl ->
-                    val hasSub = SUBTITLE_EXTENSIONS.any { File(context.filesDir, "downloads/${dl.id}$it").exists() } ||
-                        subtitleDownloads.any { it.mediaId == dl.id && File(it.localFilePath).exists() }
+                    val hasSub = subtitleDownloads.any { it.mediaId == dl.id } ||
+                        SUBTITLE_EXTENSIONS.any { "${dl.id}$it" in subtitleFilesOnDisk }
                     PlayerEpisodeItem(
                         id = dl.id,
                         season = dl.season,
@@ -424,6 +438,21 @@ fun OfflinePlayerScreen(
         } else {
             emptyList()
         }
+    }
+
+    // A long season is drawn one page at a time; the portrait tab and the
+    // landscape drawer share this one state so they can never disagree.
+    val episodePaging = rememberEpisodePaging(selectedSeason)
+    val visibleEpisodes = remember(episodesList, episodePaging.visibleCount) {
+        episodesList.take(episodePaging.visibleCount)
+    }
+
+    // Whichever episode he opened, its row has to be inside the loaded pages.
+    LaunchedEffect(episodesList, activeId) {
+        val idx = episodesList.indexOfFirst {
+            it.id == activeId || (it.season == currentSeason && it.episode == currentEpisode)
+        }
+        if (idx >= 0) episodePaging.reveal(idx)
     }
 
     // Log WATCHED activity once when the player screen is entered
@@ -2110,7 +2139,10 @@ fun OfflinePlayerScreen(
                 currentEpisode = currentEpisode,
                 isStream = activeLocalFilePath.isEmpty(),
                 streamResolution = streamResolutionText,
-                episodes = episodesList,
+                episodes = visibleEpisodes,
+                hasMoreEpisodes = episodePaging.hasMore(episodesList.size),
+                remainingEpisodes = episodePaging.remaining(episodesList.size),
+                onLoadMoreEpisodes = { episodePaging.showMore(episodesList.size) },
                 fillerByAbsolute = fillerByAbsolute,
                 episodesBeforeSeason = episodesBeforeSeason,
                 selectedSeason = selectedSeason,
@@ -2893,7 +2925,19 @@ fun OfflinePlayerScreen(
                                     modifier = Modifier,
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    itemsByKey(seasonEps, id = { it.id }) { ep ->
+                                    val drawerNearEnd by remember(episodesListState) {
+                                        derivedStateOf {
+                                            val info = episodesListState.layoutInfo
+                                            val last = info.visibleItemsInfo.lastOrNull()?.index ?: 0
+                                            info.totalItemsCount > 0 && last >= info.totalItemsCount - 3
+                                        }
+                                    }
+                                    LaunchedEffect(drawerNearEnd, seasonEps.size) {
+                                        if (drawerNearEnd && episodePaging.hasMore(seasonEps.size)) {
+                                            episodePaging.showMore(seasonEps.size)
+                                        }
+                                    }
+                                    itemsByKey(seasonEps.take(episodePaging.visibleCount), id = { it.id }) { ep ->
                                         val isPlayingThis = ep.id == activeId ||
                                             (ep.season == currentSeason && ep.episode == currentEpisode)
                                         Row(
@@ -2947,6 +2991,13 @@ fun OfflinePlayerScreen(
                                                     )
                                                 ),
                                                 iconSize = 16.dp
+                                            )
+                                        }
+                                    }
+                                    if (episodePaging.hasMore(seasonEps.size)) {
+                                        item {
+                                            EpisodeLoadingRow(
+                                                remaining = episodePaging.remaining(seasonEps.size)
                                             )
                                         }
                                     }

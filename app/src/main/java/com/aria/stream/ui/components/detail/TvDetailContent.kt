@@ -43,6 +43,8 @@ import com.aria.stream.ui.theme.JetBrainsMonoFontFamily
 import com.aria.stream.ui.viewmodel.MovieViewModel
 import com.aria.stream.ui.viewmodel.RequestState
 import com.aria.stream.utils.isLatinText
+import com.aria.stream.ui.components.episode.rememberEpisodePaging
+import com.aria.stream.ui.components.episode.EpisodeLoadingRow
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -58,6 +60,8 @@ fun TvDetailContent(
     onPlayEpisode: (Int, Int) -> Unit,
     onDownloadEpisode: (String, String, String, String, String, Int, Int) -> Unit,
     onDownloadFullSeries: () -> Unit = {},
+    /** The page's own scroll state, so a long season can load as the reader reaches its end. */
+    scrollState: ScrollState? = null,
     onSubtitleDownloadClick: (String, String, String, Int, Int) -> Unit = { _, _, _, _, _ -> },
     onViewEpisodeStill: (String, String) -> Unit = { _, _ -> },
     onNavigateToDetails: (Int, String) -> Unit = { _, _ -> },
@@ -333,10 +337,24 @@ fun TvDetailContent(
                         // cannot disagree with it about what is on the device.
                         val downloadsNow by viewModel.downloads.collectAsState()
                         val subtitleDownloadsNow by viewModel.subtitleDownloads.collectAsState()
+                        // A season can run to hundreds of episodes; drawing them all
+                        // before the first frame is what kept this page blank on a
+                        // long show. One page at a time, growing as he scrolls.
+                        val episodePaging = rememberEpisodePaging(seasonKey)
+                        LaunchedEffect(scrollState, episodes.size) {
+                            val st = scrollState ?: return@LaunchedEffect
+                            snapshotFlow { st.value to st.maxValue }.collect { (value, max) ->
+                                if (max > 0 && value >= max - 900 &&
+                                    episodePaging.hasMore(episodes.size)
+                                ) {
+                                    episodePaging.showMore(episodes.size)
+                                }
+                            }
+                        }
                         Column(
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            episodes.forEach { episode ->
+                            episodes.take(episodePaging.visibleCount).forEach { episode ->
                                 val episodeMediaId = "${tv.id}-s$selectedSeasonNumber-e${episode.episodeNumber}"
                                 EpisodeRowCard(
                                     episode = episode,
@@ -380,6 +398,9 @@ fun TvDetailContent(
                                     }
                                 )
                             }
+                        }
+                        if (episodePaging.hasMore(episodes.size)) {
+                            EpisodeLoadingRow(remaining = episodePaging.remaining(episodes.size))
                         }
                     }
                     is RequestState.Loading -> {

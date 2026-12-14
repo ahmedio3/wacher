@@ -38,6 +38,8 @@ import com.aria.stream.utils.itemsByKey
 import com.aria.stream.ui.components.episode.EpisodeBadges
 import com.aria.stream.ui.components.episode.EpisodeIndicators
 import com.aria.stream.ui.components.episode.fillerKindAt
+import com.aria.stream.ui.components.episode.EpisodeLoadingRow
+import androidx.compose.runtime.derivedStateOf
 
 data class PlayerEpisodeItem(
     val id: String,
@@ -65,6 +67,10 @@ fun PortraitPlayerBottomContent(
     /** Filler flags by absolute episode number, and how many episodes came before this season. */
     fillerByAbsolute: Map<Int, String> = emptyMap(),
     episodesBeforeSeason: Int = 0,
+    /** True while the season still has rows that have not been drawn yet. */
+    hasMoreEpisodes: Boolean = false,
+    remainingEpisodes: Int = 0,
+    onLoadMoreEpisodes: () -> Unit = {},
     selectedSeason: Int,
     onSelectSeason: (Int) -> Unit,
     onSelectEpisode: (PlayerEpisodeItem) -> Unit,
@@ -469,6 +475,16 @@ fun PortraitPlayerBottomContent(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         contentPadding = PaddingValues(bottom = 24.dp)
                     ) {
+                        val nearEnd by remember(episodesListState) {
+                            derivedStateOf {
+                                val info = episodesListState.layoutInfo
+                                val last = info.visibleItemsInfo.lastOrNull()?.index ?: 0
+                                info.totalItemsCount > 0 && last >= info.totalItemsCount - 3
+                            }
+                        }
+                        LaunchedEffect(nearEnd, seasonEpisodes.size) {
+                            if (nearEnd && hasMoreEpisodes) onLoadMoreEpisodes()
+                        }
                         itemsByKey(seasonEpisodes, id = { it.id }) { ep ->
                             val isPlayingThis = ep.id == activeId || (ep.season == currentSeason && ep.episode == currentEpisode)
 
@@ -560,6 +576,9 @@ fun PortraitPlayerBottomContent(
                                     )
                                 }
                             }
+                        }
+                        if (hasMoreEpisodes) {
+                            item { EpisodeLoadingRow(remaining = remainingEpisodes) }
                         }
                     }
                 }
