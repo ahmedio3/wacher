@@ -1,3 +1,8 @@
+package com.aria.stream.data.remote
+
+import retrofit2.Retrofit
+import retrofit2.converter.moshi.MoshiConverterFactory
+
 object RetrofitClient {
     /** TheIntroDB answers 403 to a request with no browser User-Agent. */
     private const val BROWSER_UA =
