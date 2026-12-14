@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aria.stream.data.remote.TmdbSeason
 
 /**
  * Everything the app marks on one episode, decided once and drawn the same way on
@@ -43,6 +44,28 @@ fun fillerKindAt(
     episodesBeforeSeason: Int,
     episodeNumber: Int
 ): String? = fillerByAbsolute[absoluteEpisodeNumber(episodesBeforeSeason, episodeNumber)]
+
+/**
+ * How many episodes come before [seasonNumber] in animefillerlist's numbering.
+ *
+ * The site counts one continuous run of regular episodes; specials (season 0) are
+ * not part of it. Counting them shifted every tag in the player by four episodes
+ * on Bleach, so they are excluded here — once, for every screen that shows a tag.
+ */
+fun fillerEpisodesBefore(seasons: List<TmdbSeason>, seasonNumber: Int): Int =
+    seasons.filter { it.seasonNumber in 1 until seasonNumber }.sumOf { it.episodeCount ?: 0 }
+
+/** The filler kind of one episode of a season, numbered the way the site numbers them. */
+fun fillerKindForSeason(
+    fillerByAbsolute: Map<Int, String>,
+    seasons: List<TmdbSeason>,
+    seasonNumber: Int,
+    episodeNumber: Int
+): String? = fillerKindAt(
+    fillerByAbsolute,
+    fillerEpisodesBefore(seasons, seasonNumber),
+    episodeNumber
+)
 
 @Composable
 fun EpisodeBadges(

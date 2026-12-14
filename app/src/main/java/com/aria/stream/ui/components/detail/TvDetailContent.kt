@@ -45,6 +45,7 @@ import com.aria.stream.ui.viewmodel.RequestState
 import com.aria.stream.utils.isLatinText
 import com.aria.stream.ui.components.episode.rememberEpisodePaging
 import com.aria.stream.ui.components.episode.EpisodeLoadingRow
+import com.aria.stream.ui.components.episode.fillerEpisodesBefore
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -330,9 +331,7 @@ fun TvDetailContent(
                         LaunchedEffect(tv.id, tv.name) {
                             fillerByAbsoluteEpisode = viewModel.fillerFor(tv.id, tv.name ?: "")
                         }
-                        val episodesBeforeSeason = validSeasons
-                            .filter { it.seasonNumber < selectedSeasonNumber }
-                            .sumOf { it.episodeCount ?: 0 }
+                        val episodesBeforeSeason = fillerEpisodesBefore(validSeasons, selectedSeasonNumber)
                         // The same two lists the downloads screen reads, so the row
                         // cannot disagree with it about what is on the device.
                         val downloadsNow by viewModel.downloads.collectAsState()

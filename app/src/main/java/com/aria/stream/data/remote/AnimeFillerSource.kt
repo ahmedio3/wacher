@@ -82,11 +82,16 @@ class AnimeFillerSource(
         try {
             val known = dao.fillerShow(tmdbId)
             if (known != null) {
-                return@withContext dao.fillerEpisodes(tmdbId).associate { it.absoluteEpisode to it.kind }
+                val cached = dao.fillerEpisodes(tmdbId).associate { it.absoluteEpisode to it.kind }
+                if (cached.isNotEmpty()) return@withContext cached
+                // A row with no episodes is a failed earlier attempt — a placeholder
+                // title or a page that did not parse — not an answer. Ask again so it
+                // can heal instead of hiding the tags on every screen for good.
             }
             val slug = slugFor(title)
             if (slug == null) {
-                dao.putFillerShow(FillerShowEntity(tmdbId, "", System.currentTimeMillis()))
+                // No slug means this title did not match, not that the show has no
+                // filler. Nothing is written, so a better title can still succeed.
                 return@withContext emptyMap()
             }
             val wait = CRAWL_DELAY_MS - (System.currentTimeMillis() - lastRequestAt)
@@ -94,12 +99,12 @@ class AnimeFillerSource(
             lastRequestAt = System.currentTimeMillis()
             val html = fetch("$BASE/shows/$slug") ?: return@withContext emptyMap()
             val parsed = parse(html)
+            // Only a real parse is remembered; an empty one is retried next time.
+            if (parsed.isEmpty()) return@withContext emptyMap()
             dao.putFillerShow(FillerShowEntity(tmdbId, slug, System.currentTimeMillis()))
-            if (parsed.isNotEmpty()) {
-                dao.putFillerEpisodes(
-                    parsed.map { (episode, kind) -> FillerEpisodeEntity(tmdbId, episode, kind) }
-                )
-            }
+            dao.putFillerEpisodes(
+                parsed.map { (episode, kind) -> FillerEpisodeEntity(tmdbId, episode, kind) }
+            )
             parsed
         } catch (_: Exception) {
             emptyMap()

@@ -120,6 +120,7 @@ import com.aria.stream.ui.components.episode.rememberEpisodeWindowScroll
 import com.aria.stream.ui.components.episode.EpisodeWindow
 import com.aria.stream.ui.components.episode.EpisodeEarlierRow
 import com.aria.stream.ui.components.episode.EPISODE_EARLIER_KEY
+import com.aria.stream.ui.components.episode.fillerEpisodesBefore
 
 /** Which value the unified center overlay is currently displaying. */
 private enum class AdjustMode { VOLUME, BRIGHTNESS }
@@ -373,15 +374,20 @@ fun OfflinePlayerScreen(
     LaunchedEffect(parentTmdbId, isTv, activeTitle) {
         if (isTv) {
             val id = parentTmdbId.toIntOrNull() ?: 0
-            if (id > 0) {
-                fillerByAbsolute = viewModel.fillerFor(id, activeTitle.substringBefore(" - ").trim())
+            // A blank or placeholder title would be remembered as "this show has no
+            // filler" for the id, so it is only asked once there is a real title.
+            val title = activeTitle.substringBefore(" - ").trim()
+            if (id > 0 && title.length >= 3) {
+                fillerByAbsolute = viewModel.fillerFor(id, title)
             }
         }
     }
+    // Specials (season 0) are not part of the filler list's numbering, and counting
+    // them shifted every tag by four episodes on Bleach.
     val episodesBeforeSeason = remember(selectedSeason, tvDetailsMap, parentTmdbId) {
         val state = tvDetailsMap[parentTmdbId.toIntOrNull() ?: 0]
         val seasons = (state as? RequestState.Success)?.data?.seasons
-        seasons?.filter { it.seasonNumber < selectedSeason }?.sumOf { it.episodeCount ?: 0 } ?: 0
+        if (seasons == null) 0 else fillerEpisodesBefore(seasons, selectedSeason)
     }
 
     // One listing of the downloads folder, so building the episode list costs no

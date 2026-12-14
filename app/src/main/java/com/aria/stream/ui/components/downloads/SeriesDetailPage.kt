@@ -43,6 +43,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.aria.stream.utils.itemsByKey
+import com.aria.stream.ui.components.episode.fillerEpisodesBefore
 
 // FULL PAGE: per-series downloaded-episodes viewer + season switcher (replaces ModalBottomSheet)
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -103,7 +104,13 @@ fun SeriesDetailPage(
     var fillerByAbsolute by remember(seriesId) { mutableStateOf<Map<Int, String>>(emptyMap()) }
     LaunchedEffect(seriesId, seriesTitle) {
         val id = seriesId.toIntOrNull() ?: 0
-        if (id > 0) fillerByAbsolute = viewModel.fillerFor(id, seriesTitle)
+        // This page opens before the download list has loaded, and the title is a
+        // placeholder then. Asking with it used to record "no filler" for the show
+        // and hide the tags on every screen afterwards, so it waits for the real one.
+        val title = seriesTitle.trim()
+        if (id > 0 && title.length >= 3 && title != "مسلسل") {
+            fillerByAbsolute = viewModel.fillerFor(id, title)
+        }
     }
 
     // Offline season-metadata fallback (cached from prior successful network fetches)
@@ -334,9 +341,7 @@ fun SeriesDetailPage(
                             )
                         }
                     }
-                    val episodesBeforeSeason = seasons
-                        .filter { it.seasonNumber < season }
-                        .sumOf { it.episodeCount ?: 0 }
+                    val episodesBeforeSeason = fillerEpisodesBefore(seasons, season)
                     itemsByKey(listForSeason, id = { it.id }) { item ->
                         CompactEpisodeRow(
                             fillerKind = fillerByAbsolute[episodesBeforeSeason + item.episode],
