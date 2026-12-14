@@ -37,6 +37,7 @@ import com.aria.stream.ui.theme.FloatingMenuStyle
 import com.aria.stream.ui.theme.readFloatingMenuStyle
 import com.aria.stream.ui.theme.writeFloatingMenuStyle
 import com.aria.stream.ui.viewmodel.MovieViewModel
+import com.aria.stream.ui.components.AppVersionLabel
 
 /** كل ما يخص مكتبتك: المحفوظات والترجمات والصور. */
 @Composable
@@ -275,13 +276,7 @@ fun GeneralSettingsPage(
         }
 
         Spacer(modifier = Modifier.height(26.dp))
-        Text(
-            text = "ARIA • الإصدار ${BuildConfig.VERSION_NAME}",
-            modifier = Modifier.fillMaxWidth(),
-            textAlign = TextAlign.Center,
-            fontSize = 11.sp,
-            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.35f)
-        )
+        AppVersionLabel()
     }
 
     if (showLogoutDialog) {

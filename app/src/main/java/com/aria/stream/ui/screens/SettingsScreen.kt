@@ -46,6 +46,7 @@ import com.aria.stream.ui.viewmodel.MovieViewModel
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import kotlinx.coroutines.launch
+import com.aria.stream.ui.components.AppVersionLabel
 
 @Composable
 fun SettingsScreen(
@@ -162,13 +163,7 @@ fun SettingsScreen(
 
         Spacer(modifier = Modifier.height(26.dp))
 
-        Text(
-            text = "ARIA • الإصدار ${BuildConfig.VERSION_NAME}",
-            modifier = Modifier.fillMaxWidth(),
-            textAlign = TextAlign.Center,
-            fontSize = 11.sp,
-            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.35f)
-        )
+        AppVersionLabel()
     }
 
     if (showAuthSheet) {
