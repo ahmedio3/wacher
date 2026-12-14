@@ -89,7 +89,7 @@ fun DownloadRowMenu(
                 text = { Text(if (isPaused) "استئناف التحميل" else "إيقاف التحميل") },
                 onClick = {
                     onDismiss()
-                    if (isPaused) viewModel.resumeDownload(item.id) else viewModel.pauseDownload(item.id)
+                    if (isPaused) viewModel.resumeDownload(item.id) else viewModel.pauseDownload(item.id, "row_menu")
                 },
                 leadingIcon = {
                     Icon(

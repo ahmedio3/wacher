@@ -24,9 +24,18 @@ object MultiThreadDownloader {
         onProgress: (Int, Long, Long, String) -> Unit, // progress, downloadedBytes, totalBytes, speed string
         onComplete: (Boolean) -> Unit
     ) {
-        if (activeDownloads.containsKey(downloadId)) return
+        if (activeDownloads.containsKey(downloadId)) {
+            DownloadTrace.note(downloadId, "start ignored: a job for this id is still active")
+            return
+        }
 
         val isDash = url.contains(".mpd") || url.contains("/dash/")
+        DownloadTrace.note(
+            downloadId,
+            "start dash=$isDash host=${DownloadTrace.hostOf(url)} " +
+                "headers=${headers?.keys?.joinToString(",") ?: "none"} " +
+                "target=$targetQuality file=${outputFile.name}"
+        )
 
         val job = scope.launch(Dispatchers.IO) {
             try {
@@ -52,7 +61,14 @@ object MultiThreadDownloader {
                     )
                 }
             } catch (e: Exception) {
-                CrashReporter.nonFatal(e, "multi-thread downloader")
+                DownloadTrace.note(downloadId, "exception ${e.javaClass.simpleName}: ${e.message}")
+                if (e is kotlinx.coroutines.CancellationException) {
+                    // A cancelled job means a pause or a newer start, not a failed
+                    // transfer. It is recorded in the trace and not reported as a
+                    // crash, which is what made a pause look like an error before.
+                } else {
+                    CrashReporter.nonFatal(e, "download exception | ${DownloadTrace.dump(downloadId)}")
+                }
                 if (isActive) {
                     withContext(Dispatchers.Main) { onComplete(false) }
                 }
@@ -144,9 +160,15 @@ object MultiThreadDownloader {
 
         val validMpdText = mpdText
         if (validMpdText == null) {
+            DownloadTrace.note(downloadId, "mpd unavailable after 3 attempts, last code=$mpdCode")
+            CrashReporter.nonFatal(
+                IllegalStateException("mpd unavailable (last code $mpdCode, host ${DownloadTrace.hostOf(currentUrl)})"),
+                "download failure | ${DownloadTrace.dump(downloadId)}"
+            )
             withContext(Dispatchers.Main) { onComplete(false) }
             return
         }
+        DownloadTrace.note(downloadId, "mpd ok bytes=${validMpdText.length}")
 
         // 2. Parse representations
         val reps = mutableListOf<DashRep>()
@@ -162,9 +184,18 @@ object MultiThreadDownloader {
         }
 
         if (reps.isEmpty()) {
+            DownloadTrace.note(downloadId, "mpd has no Representation rows")
+            CrashReporter.nonFatal(
+                IllegalStateException("mpd has no representations (host ${DownloadTrace.hostOf(currentUrl)})"),
+                "download failure | ${DownloadTrace.dump(downloadId)}"
+            )
             withContext(Dispatchers.Main) { onComplete(false) }
             return
         }
+        DownloadTrace.note(
+            downloadId,
+            "mpd reps=${reps.size} video=${reps.count { !it.isAudio }} audio=${reps.count { it.isAudio }}"
+        )
 
         // 3. Select target video representation and audio representation
         val targetHeight = Regex("""(\d+)""").find(targetQuality)?.groupValues?.get(1)?.toIntOrNull() ?: 1080
@@ -483,6 +514,10 @@ object MultiThreadDownloader {
                             }
                         }
                         if (!success) {
+                            DownloadTrace.note(
+                                downloadId,
+                                "segment failed after 5 tries: ${fileName} host=${DownloadTrace.hostOf(fileUrl)}"
+                            )
                             return@async false
                         }
                     }
@@ -498,9 +533,18 @@ object MultiThreadDownloader {
 
             if (allSuccess && isActive) {
                 val finalBytes = totalDownloadedBytes.get()
+                DownloadTrace.note(downloadId, "dash done bytes=$finalBytes")
                 onProgress(100, finalBytes, finalBytes, "مكتمل")
                 withContext(Dispatchers.Main) { onComplete(true) }
             } else if (isActive) {
+                DownloadTrace.note(
+                    downloadId,
+                    "dash failed: ${results.count { !it }} of ${results.size} segments"
+                )
+                CrashReporter.nonFatal(
+                    IllegalStateException("dash segments failed: ${results.count { !it }}/${results.size}"),
+                    "download failure | ${DownloadTrace.dump(downloadId)}"
+                )
                 withContext(Dispatchers.Main) { onComplete(false) }
             }
         }
@@ -521,13 +565,23 @@ object MultiThreadDownloader {
         connection.readTimeout = 10000
         connection.setRequestProperty("User-Agent", "okhttp/4.10.0")
         headers?.forEach { (k, v) -> connection.setRequestProperty(k, v) }
+        val headCode = connection.responseCode
         val fileSize = connection.contentLengthLong
         connection.disconnect()
 
         if (fileSize <= 0) {
+            DownloadTrace.note(
+                downloadId,
+                "head code=$headCode length=$fileSize host=${DownloadTrace.hostOf(url)}"
+            )
+            CrashReporter.nonFatal(
+                IllegalStateException("no content length (code $headCode, host ${DownloadTrace.hostOf(url)})"),
+                "download failure | ${DownloadTrace.dump(downloadId)}"
+            )
             withContext(Dispatchers.Main) { onComplete(false) }
             return
         }
+        DownloadTrace.note(downloadId, "head code=$headCode size=$fileSize")
 
         // Prepare file and random access bounds
         val hadContent = outputFile.exists() && outputFile.length() > 0L

@@ -169,8 +169,9 @@ class DownloadController private constructor(
         }
     }
 
-    fun pauseDownload(downloadId: String) {
+    fun pauseDownload(downloadId: String, reason: String = "unknown") {
         scope.launch {
+            com.aria.stream.utils.DownloadTrace.note(downloadId, "pause requested by $reason")
             com.aria.stream.utils.MultiThreadDownloader.pauseDownload(downloadId)
             if (currentDownloadId == downloadId) {
                 currentDownloadId = null
@@ -245,6 +246,11 @@ class DownloadController private constructor(
                 finalizedDownloads.remove(next.id)
                 queuedCount = (all.count { it.status == "queued" } - 1).coerceAtLeast(0)
                 publishState(next.id, next.title, next.progress, "0 KB/s")
+                com.aria.stream.utils.DownloadTrace.note(
+                    next.id,
+                    "queue start status=${next.status} quality=${next.quality} " +
+                        "source=${com.aria.stream.utils.DownloadTrace.hostOf(next.sourceUrl)}"
+                )
                 DownloadService.start(application)
                 var (rawUrl, headers) = unpackSourceUrl(next.sourceUrl)
                 val isDash = rawUrl.contains(".mpd") || rawUrl.contains("/dash/")
@@ -438,8 +444,27 @@ class DownloadController private constructor(
                                   localFilePath = file.absolutePath,
                                   downloadSpeed = "مكتمل"
                               ))
+                              com.aria.stream.utils.DownloadTrace.clear(downloadId)
                               Log.d("DownloadController", "DOWNLOADED: ${current.title}")
                          } else if (current.status != "paused") {
+                             com.aria.stream.utils.DownloadTrace.note(
+                                 downloadId,
+                                 "marked error success=$success onDisk=$onDisk " +
+                                     "total=${current.totalBytes} downloaded=${current.downloadedBytes}"
+                             )
+                             // The downloader reports its own exceptions; this covers
+                             // every failure that ended without one.
+                             if (!com.aria.stream.utils.DownloadTrace.hasException(downloadId)) {
+                                 com.aria.stream.utils.CrashReporter.nonFatal(
+                                     IllegalStateException(
+                                         "download failed without an exception: " +
+                                             "success=$success onDisk=$onDisk " +
+                                             "total=${current.totalBytes} " +
+                                             "downloaded=${current.downloadedBytes}"
+                                     ),
+                                     "download failure | ${com.aria.stream.utils.DownloadTrace.dump(downloadId)}"
+                                 )
+                             }
                              repository.addDownload(current.copy(
                                  status = "error",
                                  downloadSpeed = "خطأ في التحميل"
@@ -523,7 +548,7 @@ class DownloadController private constructor(
     fun pauseActiveFromNotification() {
         val running = currentDownloadId
         if (running != null) {
-            pauseDownload(running)
+            pauseDownload(running, "notification")
         } else {
             queuedCount = 0
             _activeState.value = null

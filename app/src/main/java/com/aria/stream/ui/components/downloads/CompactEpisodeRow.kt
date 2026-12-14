@@ -179,7 +179,11 @@ fun CompactEpisodeRow(
                             } else {
                                 if (isCompleted) onPlayClick(item.localFilePath)
                                 else if (isPaused) viewModel.resumeDownload(item.id)
-                                else if (!isCompleted) viewModel.pauseDownload(item.id)
+                                // A tap on a running row used to pause it. A finger
+                                // landing on the row a moment after the download
+                                // started therefore looked exactly like the download
+                                // failing at once. Only the button at the end of the
+                                // row pauses now.
                             }
                         },
                         onLongClick = {
@@ -373,7 +377,7 @@ fun CompactEpisodeRow(
                     IconButton(
                         onClick = {
                             if (isPaused) viewModel.resumeDownload(item.id)
-                            else viewModel.pauseDownload(item.id)
+                            else viewModel.pauseDownload(item.id, "row_button")
                         },
                         modifier = Modifier.size(36.dp)
                     ) {

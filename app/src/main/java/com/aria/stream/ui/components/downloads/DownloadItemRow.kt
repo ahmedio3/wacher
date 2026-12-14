@@ -115,7 +115,7 @@ fun DownloadItemRow(
                     } else if (isPaused) {
                         viewModel.resumeDownload(item.id)
                     } else {
-                        viewModel.pauseDownload(item.id)
+                        viewModel.pauseDownload(item.id, "row_tap")
                     }
                 },
                 onLongClick = { showContextMenu = true }

@@ -830,7 +830,8 @@ class MovieViewModel(
         downloadController.requestDownload(mediaId, title, posterPath, stillPath, mediaType, season, episode, quality, customUrl, customHeaders)
     }
 
-    fun pauseDownload(downloadId: String) = downloadController.pauseDownload(downloadId)
+    fun pauseDownload(downloadId: String, reason: String = "unknown") =
+        downloadController.pauseDownload(downloadId, reason)
 
     fun resumeDownload(downloadId: String) = downloadController.resumeDownload(downloadId)
 
