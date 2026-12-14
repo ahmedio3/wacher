@@ -2882,6 +2882,21 @@ fun OfflinePlayerScreen(
                             }
                         }
 
+                        // The drawer list's own content lambda is not a composable
+                        // scope, so the end-of-loaded-rows state lives out here.
+                        val drawerNearEnd by remember(episodesListState) {
+                            derivedStateOf {
+                                val info = episodesListState.layoutInfo
+                                val last = info.visibleItemsInfo.lastOrNull()?.index ?: 0
+                                info.totalItemsCount > 0 && last >= info.totalItemsCount - 3
+                            }
+                        }
+                        LaunchedEffect(drawerNearEnd, seasonEps.size) {
+                            if (drawerNearEnd && episodePaging.hasMore(seasonEps.size)) {
+                                episodePaging.showMore(seasonEps.size)
+                            }
+                        }
+
                         Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -2925,18 +2940,6 @@ fun OfflinePlayerScreen(
                                     modifier = Modifier,
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    val drawerNearEnd by remember(episodesListState) {
-                                        derivedStateOf {
-                                            val info = episodesListState.layoutInfo
-                                            val last = info.visibleItemsInfo.lastOrNull()?.index ?: 0
-                                            info.totalItemsCount > 0 && last >= info.totalItemsCount - 3
-                                        }
-                                    }
-                                    LaunchedEffect(drawerNearEnd, seasonEps.size) {
-                                        if (drawerNearEnd && episodePaging.hasMore(seasonEps.size)) {
-                                            episodePaging.showMore(seasonEps.size)
-                                        }
-                                    }
                                     itemsByKey(seasonEps.take(episodePaging.visibleCount), id = { it.id }) { ep ->
                                         val isPlayingThis = ep.id == activeId ||
                                             (ep.season == currentSeason && ep.episode == currentEpisode)

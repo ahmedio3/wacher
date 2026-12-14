@@ -115,6 +115,19 @@ fun PortraitPlayerBottomContent(
         }
     }
 
+    // The list content lambda is not a composable scope, so the "he reached the
+    // end of the loaded rows" state lives here, in the composable body.
+    val nearEpisodesEnd by remember(episodesListState) {
+        derivedStateOf {
+            val info = episodesListState.layoutInfo
+            val last = info.visibleItemsInfo.lastOrNull()?.index ?: 0
+            info.totalItemsCount > 0 && last >= info.totalItemsCount - 3
+        }
+    }
+    LaunchedEffect(nearEpisodesEnd, seasonEpisodes.size) {
+        if (nearEpisodesEnd && hasMoreEpisodes) onLoadMoreEpisodes()
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -475,16 +488,6 @@ fun PortraitPlayerBottomContent(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         contentPadding = PaddingValues(bottom = 24.dp)
                     ) {
-                        val nearEnd by remember(episodesListState) {
-                            derivedStateOf {
-                                val info = episodesListState.layoutInfo
-                                val last = info.visibleItemsInfo.lastOrNull()?.index ?: 0
-                                info.totalItemsCount > 0 && last >= info.totalItemsCount - 3
-                            }
-                        }
-                        LaunchedEffect(nearEnd, seasonEpisodes.size) {
-                            if (nearEnd && hasMoreEpisodes) onLoadMoreEpisodes()
-                        }
                         itemsByKey(seasonEpisodes, id = { it.id }) { ep ->
                             val isPlayingThis = ep.id == activeId || (ep.season == currentSeason && ep.episode == currentEpisode)
 
