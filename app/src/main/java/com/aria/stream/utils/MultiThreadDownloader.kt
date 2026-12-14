@@ -93,6 +93,55 @@ object MultiThreadDownloader {
         val isBoundary: Boolean
     )
 
+    /** The attributes of the SegmentTemplate that governs one representation, if the MPD has one. */
+    private fun templateAttrsFor(mpd: String, repId: String): Map<String, String> {
+        val adaptation = Regex(
+            """<AdaptationSet\s+([^>]*?)>(.*?)</AdaptationSet>""",
+            RegexOption.DOT_MATCHES_ALL
+        )
+        val templateTag = Regex("""<SegmentTemplate\s+([^>]*?)/?>""")
+        for (match in adaptation.findAll(mpd)) {
+            val attrs = match.groupValues[1]
+            val body = match.groupValues[2]
+            if (!body.contains("""id="$repId"""") && !attrs.contains("""id="$repId"""")) continue
+            val repBlock = Regex(
+                """<Representation\s+[^>]*id="${Regex.escape(repId)}"[^>]*>(.*?)</Representation>""",
+                RegexOption.DOT_MATCHES_ALL
+            ).find(body)?.groupValues?.get(1) ?: ""
+            val tag = templateTag.find(repBlock)?.groupValues?.get(1)
+                ?: templateTag.find(body)?.groupValues?.get(1)
+                ?: templateTag.find(attrs)?.groupValues?.get(1)
+            if (tag != null) return parseAttrs(tag)
+        }
+        val global = templateTag.find(mpd)?.groupValues?.get(1)
+        return if (global != null) parseAttrs(global) else emptyMap()
+    }
+
+    private fun parseAttrs(tag: String): Map<String, String> =
+        Regex("""([\w-]+)="([^"]*)"""")
+            .findAll(tag)
+            .associate { it.groupValues[1] to it.groupValues[2] }
+
+    /**
+     * Expands a SegmentTemplate into a concrete file name.
+     *
+     * The app used to assume MovieBox's own naming — `chunk-stream<id>-00001.m4s` —
+     * for every manifest. A title whose MPD names its segments differently got
+     * every chunk URL wrong, the server answered 404, and the 404s were read as
+     * "the stream ended", so the download was declared finished with only the
+     * init files on disk. The manifest's own `media` and `initialization` win now;
+     * the old naming stays as the fallback for manifests without a template.
+     */
+    private fun expandTemplate(template: String, repId: String, number: Int): String? {
+        if (template.contains("\$Time\$")) return null
+        var out = template.replace("\$RepresentationID\$", repId)
+        out = Regex("""\$Number(%0(\d+)d)?\$""").replace(out) { m ->
+            val width = m.groupValues[2].toIntOrNull()
+            if (width != null && width > 0) String.format("%0${width}d", number) else number.toString()
+        }
+        return if (out.contains("\$")) null else out
+    }
+
     private suspend fun downloadDashStream(
         downloadId: String,
         url: String,
@@ -308,27 +357,78 @@ object MultiThreadDownloader {
         val initVideoName = "init-stream${selectedVideo.id}.m4s"
         val initAudioName = selectedAudio?.let { "init-stream${it.id}.m4s" }
 
+        // The manifest's own naming, when it has one.
+        val videoAttrs = templateAttrsFor(validMpdText, selectedVideo.id)
+        val audioAttrs = selectedAudio?.let { templateAttrsFor(validMpdText, it.id) } ?: emptyMap()
+        val videoMedia = videoAttrs["media"]
+        val audioMedia = audioAttrs["media"]
+        val videoStart = videoAttrs["startNumber"]?.toIntOrNull() ?: 1
+        val audioStart = audioAttrs["startNumber"]?.toIntOrNull() ?: 1
+
+        fun nameFor(template: String?, repId: String, number: Int, fallback: String): String =
+            template?.let { expandTemplate(it, repId, number) }?.substringAfterLast("/") ?: fallback
+
+        fun urlFor(template: String?, repId: String, number: Int, fallbackName: String): String {
+            val expanded = template?.let { expandTemplate(it, repId, number) }
+            return if (expanded != null && expanded.startsWith("http")) expanded else "$baseUrl$fallbackName"
+        }
+
         val allFiles = mutableListOf<DashFileItem>()
-        allFiles.add(DashFileItem(initVideoName, "$baseUrl$initVideoName", isBoundary = false))
-        if (initAudioName != null) {
-            allFiles.add(DashFileItem(initAudioName, "$baseUrl$initAudioName", isBoundary = false))
+        val initVideoResolved = videoAttrs["initialization"]?.let {
+            expandTemplate(it, selectedVideo.id, 0)?.substringAfterLast("/")
+        } ?: initVideoName
+        allFiles.add(
+            DashFileItem(
+                initVideoResolved,
+                if (videoAttrs["initialization"]?.startsWith("http") == true) {
+                    videoAttrs["initialization"]!!
+                } else "$baseUrl$initVideoResolved",
+                isBoundary = false
+            )
+        )
+        if (initAudioName != null && selectedAudio != null) {
+            val initAudioResolved = audioAttrs["initialization"]?.let {
+                expandTemplate(it, selectedAudio.id, 0)?.substringAfterLast("/")
+            } ?: initAudioName
+            allFiles.add(
+                DashFileItem(
+                    initAudioResolved,
+                    if (audioAttrs["initialization"]?.startsWith("http") == true) {
+                        audioAttrs["initialization"]!!
+                    } else "$baseUrl$initAudioResolved",
+                    isBoundary = false
+                )
+            )
         }
 
         for (chunkIdx in 1..videoChunks) {
-            val numStr = String.format("%05d", chunkIdx)
-            val videoChunk = "chunk-stream${selectedVideo.id}-$numStr.m4s"
+            val number = videoStart + chunkIdx - 1
+            val fallback = "chunk-stream${selectedVideo.id}-${String.format("%05d", chunkIdx)}.m4s"
+            val name = nameFor(videoMedia, selectedVideo.id, number, fallback)
             val isBoundary = (chunkIdx == videoChunks)
-            allFiles.add(DashFileItem(videoChunk, "$baseUrl$videoChunk", isBoundary))
+            allFiles.add(
+                DashFileItem(name, urlFor(videoMedia, selectedVideo.id, number, name), isBoundary)
+            )
         }
 
         if (selectedAudio != null && audioChunks > 0) {
             for (chunkIdx in 1..audioChunks) {
-                val numStr = String.format("%05d", chunkIdx)
-                val audioChunk = "chunk-stream${selectedAudio.id}-$numStr.m4s"
+                val number = audioStart + chunkIdx - 1
+                val fallback = "chunk-stream${selectedAudio.id}-${String.format("%05d", chunkIdx)}.m4s"
+                val name = nameFor(audioMedia, selectedAudio.id, number, fallback)
                 val isBoundary = (chunkIdx == audioChunks)
-                allFiles.add(DashFileItem(audioChunk, "$baseUrl$audioChunk", isBoundary))
+                allFiles.add(
+                    DashFileItem(name, urlFor(audioMedia, selectedAudio.id, number, name), isBoundary)
+                )
             }
         }
+
+        DownloadTrace.note(
+            downloadId,
+            "chunks video=$videoChunks audio=$audioChunks items=${allFiles.size} " +
+                "template=${if (videoMedia != null) "mpd" else "convention"} " +
+                "start=$videoStart first=${allFiles.getOrNull(2)?.fileName ?: "-"}"
+        )
 
         val totalItemsCount = allFiles.size
         // The MPD states how many segments each stream has and how long the title
@@ -489,14 +589,30 @@ object MultiThreadDownloader {
                                         completedFileBytes.addAndGet(gotLength)
                                         completedCount.incrementAndGet()
                                         success = true
+                                    } else {
+                                        // A 200 with no body is not a segment. Counting
+                                        // it as success let a whole download finish with
+                                        // nothing on disk.
+                                        DownloadTrace.note(
+                                            downloadId,
+                                            "empty body: ${fileName} code=$code"
+                                        )
+                                        throw Exception("Empty segment body: $fileName (code $code)")
                                     }
                                 } else if (code == HttpURLConnection.HTTP_NOT_FOUND || code == HttpURLConnection.HTTP_GONE) {
-                                    // The segment is not there. The MPD can over-count
-                                    // segments (a template duration that rounds up, or a
-                                    // last partial one), so a missing segment means the
-                                    // stream ended here. Retrying it five times is what
-                                    // froze progress on a download that had already
-                                    // fetched everything it could.
+                                    // The MPD can over-count segments (a template duration
+                                    // that rounds up, or a last partial one), so a missing
+                                    // segment at the end means the stream ended here.
+                                    // But a missing FIRST segment means the URLs are wrong
+                                    // for this manifest, and treating that as the end is
+                                    // what declared a 4KB download finished.
+                                    if (completedCount.get() <= 0) {
+                                        DownloadTrace.note(
+                                            downloadId,
+                                            "first segment 404: ${fileName} code=$code"
+                                        )
+                                        throw Exception("First segment not found (code $code): $fileName")
+                                    }
                                     tmpFile.delete()
                                     completedCount.incrementAndGet()
                                     success = true
