@@ -135,7 +135,9 @@ object MultiThreadDownloader {
     private fun expandTemplate(template: String, repId: String, number: Int): String? {
         if (template.contains("\$Time\$")) return null
         var out = template.replace("\$RepresentationID\$", repId)
-        out = Regex("""\$Number(%0(\d+)d)?\$""").replace(out) { m ->
+        // A regular string, not a raw one: a raw string still interpolates `$`,
+        // and `$Number` there names the class Number instead of the placeholder.
+        out = Regex("\\\$Number(%0(\\d+)d)?\\\$").replace(out) { m ->
             val width = m.groupValues[2].toIntOrNull()
             if (width != null && width > 0) String.format("%0${width}d", number) else number.toString()
         }
