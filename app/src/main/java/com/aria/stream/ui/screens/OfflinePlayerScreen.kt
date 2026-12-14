@@ -1093,9 +1093,8 @@ fun OfflinePlayerScreen(
                         exoPlayer.seekTo(target)
                         currentPosition = target
                     },
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(end = 14.dp, bottom = if (isPortrait) 84.dp else 96.dp)
+                    bottomPadding = if (isPortrait) 84.dp else 96.dp,
+                    endPadding = 14.dp
                 )
 
                 // YouTube-style Double Tap Seek Animation Overlay (shared for Portrait & Landscape)

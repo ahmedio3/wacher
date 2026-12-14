@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -17,9 +18,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import com.aria.stream.data.remote.IntroDbResponse
 import com.aria.stream.data.remote.IntroDbSegment
 import com.aria.stream.ui.viewmodel.MovieViewModel
@@ -46,6 +52,8 @@ fun SkipSegmentOverlay(
     durationMs: Long,
     viewModel: MovieViewModel,
     onSeekTo: (Long) -> Unit,
+    bottomPadding: Dp = 84.dp,
+    endPadding: Dp = 14.dp,
     modifier: Modifier = Modifier
 ) {
     var markers by remember(tmdbId, season, episode) { mutableStateOf<IntroDbResponse?>(null) }
@@ -57,23 +65,39 @@ fun SkipSegmentOverlay(
         activeSkip(markers, positionMs, durationMs)
     } ?: return
 
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(50))
-            .background(Color.Black.copy(alpha = 0.62f))
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null
-            ) { onSeekTo(active.targetMs) }
-            .padding(horizontal = 16.dp, vertical = 9.dp)
+    // A popup, not a box drawn in the player's layout: the player puts a
+    // full-screen gesture layer over the video, and anything drawn inside that
+    // layout loses every touch to it. A popup has its own window, so a tap lands
+    // on the pill and nowhere else; taps outside it still reach the player.
+    val density = LocalDensity.current
+    Popup(
+        alignment = Alignment.BottomEnd,
+        offset = IntOffset(
+            x = -with(density) { endPadding.roundToPx() },
+            y = -with(density) { bottomPadding.roundToPx() }
+        ),
+        properties = PopupProperties(focusable = false, dismissOnClickOutside = false, dismissOnBackPress = false)
     ) {
-        Text(
-            text = active.label,
-            color = Color.White,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-            fontFamily = IBMPlexSansArabicFontFamily
-        )
+        Box(
+            modifier = modifier
+                .heightIn(min = 44.dp)
+                .clip(RoundedCornerShape(50))
+                .background(Color.Black.copy(alpha = 0.62f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) { onSeekTo(active.targetMs) }
+                .padding(horizontal = 18.dp, vertical = 10.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = active.label,
+                color = Color.White,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontFamily = IBMPlexSansArabicFontFamily
+            )
+        }
     }
 }
 
