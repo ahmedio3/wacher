@@ -137,12 +137,20 @@ jobs:
           # "latest" pointer away from the main release.
           if [[ "${{ steps.kind.outputs.is_release }}" == "true" && "${GITHUB_REF_NAME}" == "main" ]]; then
             tag="v${version:-unversioned}"
+            # 1.0.x is experimental: it ships as a prerelease, so the site and
+            # /releases/latest keep pointing at the last official release. From
+            # 1.1.0 on, a main release becomes the latest one again.
+            latest_flag="--latest"
+            if [[ "$version" == 1.0 || "$version" == 1.0.* ]]; then
+              latest_flag="--prerelease"
+              echo "$tag is experimental, publishing it as a prerelease."
+            fi
             if gh release view "$tag" >/dev/null 2>&1; then
               # The same version built again: replace its APK instead of failing.
               echo "release $tag already exists, replacing its assets"
-              gh release edit "$tag" --title "ARIA $tag" --latest
+              gh release edit "$tag" --title "ARIA $tag" $latest_flag
             else
-              gh release create "$tag" --title "ARIA $tag" --generate-notes --latest
+              gh release create "$tag" --title "ARIA $tag" --generate-notes $latest_flag
             fi
           elif [[ "${{ steps.kind.outputs.is_release }}" == "true" ]]; then
             tag="build-${{ github.run_id }}"
