@@ -335,7 +335,7 @@ fun SeriesDetailPage(
                         }
                     }
                     val episodesBeforeSeason = seasons
-                        .filter { it.seasonNumber < season.seasonNumber }
+                        .filter { it.seasonNumber < season }
                         .sumOf { it.episodeCount ?: 0 }
                     itemsByKey(listForSeason, id = { it.id }) { item ->
                         CompactEpisodeRow(

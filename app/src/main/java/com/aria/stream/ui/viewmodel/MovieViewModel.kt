@@ -264,6 +264,9 @@ class MovieViewModel(
 
     /** Filler classification per absolute episode, asked for once per show. */
     private val fillerCache = mutableMapOf<Int, Map<Int, String>>()
+    /** The dao, captured where the constructor's application is in scope. */
+    private val appDao by lazy { MovieDatabase.getDatabase(application).movieDao }
+
     private val animeFiller by lazy {
         com.aria.stream.data.remote.AnimeFillerSource(
             application,
@@ -285,7 +288,7 @@ class MovieViewModel(
             season = season,
             episode = episode,
             durationMs = durationMs,
-            dao = MovieDatabase.getDatabase(application).movieDao
+            dao = appDao
         )
     } catch (_: Exception) {
         null

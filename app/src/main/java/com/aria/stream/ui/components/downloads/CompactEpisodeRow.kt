@@ -66,7 +66,7 @@ fun CompactEpisodeRow(
     onSubtitleFetched: () -> Unit = {},
     durationCache: MutableMap<String, Long> = mutableMapOf(),
     sizeCache: MutableMap<String, String> = mutableMapOf(),
-    subtitleIndex: SubtitleIndex? = null
+    subtitleIndex: SubtitleIndex? = null,
     /** "filler", "mixed" or null. Null draws nothing. */
     fillerKind: String? = null
 ) {
