@@ -131,5 +131,18 @@ interface MovieDao {
     @Query("DELETE FROM saved_images WHERE id = :id")
     suspend fun deleteSavedImageById(id: String)
 
+    // ---- Anime filler cache (animefillerlist.com, one fetch per show) ----
+    @Query("SELECT * FROM filler_shows WHERE tmdbId = :tmdbId LIMIT 1")
+    suspend fun fillerShow(tmdbId: Int): FillerShowEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putFillerShow(item: FillerShowEntity)
+
+    @Query("SELECT * FROM filler_episodes WHERE tmdbId = :tmdbId")
+    suspend fun fillerEpisodes(tmdbId: Int): List<FillerEpisodeEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putFillerEpisodes(items: List<FillerEpisodeEntity>)
+
 }
 

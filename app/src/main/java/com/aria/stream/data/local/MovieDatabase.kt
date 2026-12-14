@@ -15,9 +15,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SubtitleDownloadEntity::class,
         EpisodeWatchStatusEntity::class,
         SeasonMetaEntity::class,
-        SavedImageEntity::class
+        SavedImageEntity::class,
+        FillerShowEntity::class,
+        FillerEpisodeEntity::class
     ],
-    version = 19,
+    version = 20,
     exportSchema = false
 )
 abstract class MovieDatabase : RoomDatabase() {
@@ -66,6 +68,26 @@ abstract class MovieDatabase : RoomDatabase() {
                         "`localFilePath` TEXT NOT NULL, " +
                         "`savedAt` INTEGER NOT NULL, " +
                         "PRIMARY KEY(`id`))"
+                )
+            }
+        }
+
+
+        val MIGRATION_19_20 = object : Migration(19, 20) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `filler_shows` (" +
+                        "`tmdbId` INTEGER NOT NULL, " +
+                        "`slug` TEXT NOT NULL, " +
+                        "`fetchedAt` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`tmdbId`))"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `filler_episodes` (" +
+                        "`tmdbId` INTEGER NOT NULL, " +
+                        "`absoluteEpisode` INTEGER NOT NULL, " +
+                        "`kind` TEXT NOT NULL, " +
+                        "PRIMARY KEY(`tmdbId`, `absoluteEpisode`))"
                 )
             }
         }
@@ -148,7 +170,7 @@ abstract class MovieDatabase : RoomDatabase() {
                     "aria_database"
                 ).addMigrations(
                     MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16,
-                    MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19
+                    MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20
                 )
                     .fallbackToDestructiveMigrationOnDowngrade()
                     .build()

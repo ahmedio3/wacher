@@ -111,6 +111,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import com.aria.stream.utils.itemsByKey
+import com.aria.stream.ui.components.player.SkipSegmentOverlay
 
 /** Which value the unified center overlay is currently displaying. */
 private enum class AdjustMode { VOLUME, BRIGHTNESS }
@@ -1053,6 +1054,24 @@ fun OfflinePlayerScreen(
                         )
                     }
                 }
+
+                // Skip intro / recap / credits from TheIntroDB. Draws nothing unless
+                // a segment covers the playhead, and the lookup runs beside playback.
+                SkipSegmentOverlay(
+                    tmdbId = parentTmdbId.toIntOrNull() ?: 0,
+                    isTv = isTv,
+                    season = currentSeason,
+                    episode = currentEpisode,
+                    positionMs = currentPosition,
+                    durationMs = exoPlayer.duration.coerceAtLeast(0L),
+                    onSeekTo = { target ->
+                        exoPlayer.seekTo(target)
+                        currentPosition = target
+                    },
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 14.dp, bottom = if (isPortrait) 84.dp else 96.dp)
+                )
 
                 // YouTube-style Double Tap Seek Animation Overlay (shared for Portrait & Landscape)
                 DoubleTapSeekOverlay(

@@ -262,6 +262,26 @@ class MovieViewModel(
     private val _isRefreshingHome = MutableStateFlow(false)
     val isRefreshingHome: StateFlow<Boolean> = _isRefreshingHome.asStateFlow()
 
+    /** Filler classification per absolute episode, asked for once per show. */
+    private val fillerCache = mutableMapOf<Int, Map<Int, String>>()
+    private val animeFiller by lazy {
+        com.aria.stream.data.remote.AnimeFillerSource(
+            application,
+            MovieDatabase.getDatabase(application).movieDao
+        )
+    }
+
+    suspend fun fillerFor(tmdbId: Int, title: String): Map<Int, String> {
+        fillerCache[tmdbId]?.let { return it }
+        val map = try {
+            animeFiller.fillerMap(tmdbId, title)
+        } catch (_: Exception) {
+            emptyMap()
+        }
+        fillerCache[tmdbId] = map
+        return map
+    }
+
     init {
         val database = MovieDatabase.getDatabase(application)
         repository = MovieRepository(database.movieDao)

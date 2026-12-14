@@ -318,12 +318,26 @@ fun TvDetailContent(
                 when (seasonState) {
                     is RequestState.Success -> {
                         val episodes = seasonState.data.episodes ?: emptyList()
+                        // Filler flags come from animefillerlist.com, numbered across the
+                        // whole series, so the earlier seasons' episode counts shift them.
+                        var fillerByAbsoluteEpisode by remember(tv.id) {
+                            mutableStateOf<Map<Int, String>>(emptyMap())
+                        }
+                        LaunchedEffect(tv.id, tv.name) {
+                            fillerByAbsoluteEpisode = viewModel.fillerFor(tv.id, tv.name ?: "")
+                        }
+                        val episodesBeforeSeason = validSeasons
+                            .filter { it.seasonNumber < selectedSeasonNumber }
+                            .sumOf { it.episodeCount ?: 0 }
                         Column(
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             episodes.forEach { episode ->
                                 EpisodeRowCard(
                                     episode = episode,
+                                    fillerKind = fillerByAbsoluteEpisode[
+                                        episodesBeforeSeason + episode.episodeNumber
+                                    ],
                                     onPlay = { onPlayEpisode(selectedSeasonNumber, episode.episodeNumber) },
                                     onDownload = {
                                         onDownloadEpisode(
