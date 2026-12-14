@@ -35,6 +35,9 @@ import com.aria.stream.ui.theme.AppIcons
 import com.aria.stream.ui.viewmodel.SubtitleLine
 import kotlinx.coroutines.delay
 import com.aria.stream.utils.itemsByKey
+import com.aria.stream.ui.components.episode.EpisodeBadges
+import com.aria.stream.ui.components.episode.EpisodeIndicators
+import com.aria.stream.ui.components.episode.fillerKindAt
 
 data class PlayerEpisodeItem(
     val id: String,
@@ -59,6 +62,9 @@ fun PortraitPlayerBottomContent(
     isStream: Boolean,
     streamResolution: String,
     episodes: List<PlayerEpisodeItem>,
+    /** Filler flags by absolute episode number, and how many episodes came before this season. */
+    fillerByAbsolute: Map<Int, String> = emptyMap(),
+    episodesBeforeSeason: Int = 0,
     selectedSeason: Int,
     onSelectSeason: (Int) -> Unit,
     onSelectEpisode: (PlayerEpisodeItem) -> Unit,
@@ -539,15 +545,19 @@ fun PortraitPlayerBottomContent(
                                         }
                                     }
 
-                                    if (ep.isDownloaded) {
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Icon(
-                                            imageVector = Icons.Default.DownloadDone,
-                                            contentDescription = "محمل محلياً",
-                                            tint = Color(0xFF2E7D32),
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    EpisodeBadges(
+                                        indicators = EpisodeIndicators(
+                                            downloaded = ep.isDownloaded,
+                                            subtitle = ep.hasSubtitle,
+                                            fillerKind = fillerKindAt(
+                                                fillerByAbsolute,
+                                                episodesBeforeSeason,
+                                                ep.episode
+                                            )
+                                        ),
+                                        iconSize = 18.dp
+                                    )
                                 }
                             }
                         }

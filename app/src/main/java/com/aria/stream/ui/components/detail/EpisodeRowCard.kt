@@ -29,6 +29,8 @@ import com.aria.stream.data.remote.TmdbEpisode
 import com.aria.stream.ui.components.IosIcons
 import com.aria.stream.ui.theme.JetBrainsMonoFontFamily
 import com.aria.stream.utils.isLatinText
+import com.aria.stream.ui.components.episode.EpisodeBadges
+import com.aria.stream.ui.components.episode.EpisodeIndicators
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -39,7 +41,9 @@ fun EpisodeRowCard(
     onDownloadSubtitle: () -> Unit = {},
     onViewStill: () -> Unit = {},
     /** "filler", "mixed" or null. Null draws nothing, exactly as before. */
-    fillerKind: String? = null
+    fillerKind: String? = null,
+    isDownloaded: Boolean = false,
+    hasSubtitle: Boolean = false
 ) {
     // Long-press opens the shared menu (episode subtitles / view episode poster).
     var showEpisodeMenu by remember { mutableStateOf(false) }
@@ -107,24 +111,13 @@ fun EpisodeRowCard(
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.onBackground
                 )
-                if (fillerKind == "filler" || fillerKind == "mixed") {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(
-                                if (fillerKind == "filler") Color(0xFFE23B2E)
-                                else Color(0xFFE23B2E).copy(alpha = 0.55f)
-                            )
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            text = if (fillerKind == "filler") "فلر" else "فلر جزئي",
-                            color = Color.White,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
+                EpisodeBadges(
+                    indicators = EpisodeIndicators(
+                        downloaded = isDownloaded,
+                        subtitle = hasSubtitle,
+                        fillerKind = fillerKind
+                    )
+                )
             }
             Text(
                 text = episode.name ?: "بدون عنوان",

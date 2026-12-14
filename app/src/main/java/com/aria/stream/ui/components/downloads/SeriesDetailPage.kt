@@ -98,6 +98,14 @@ fun SeriesDetailPage(
         animationSpec = if (selectedForContextMenu != null) tween(250) else tween(180)
     )
 
+    // Filler flags for the offline page: same source and same numbering as the
+    // series screen and the player.
+    var fillerByAbsolute by remember(seriesId) { mutableStateOf<Map<Int, String>>(emptyMap()) }
+    LaunchedEffect(seriesId, seriesTitle) {
+        val id = seriesId.toIntOrNull() ?: 0
+        if (id > 0) fillerByAbsolute = viewModel.fillerFor(id, seriesTitle)
+    }
+
     // Offline season-metadata fallback (cached from prior successful network fetches)
     var seasonMetaList by remember { mutableStateOf<List<SeasonMetaEntity>>(emptyList()) }
     LaunchedEffect(seriesId) {
@@ -326,8 +334,12 @@ fun SeriesDetailPage(
                             )
                         }
                     }
+                    val episodesBeforeSeason = seasons
+                        .filter { it.seasonNumber < season.seasonNumber }
+                        .sumOf { it.episodeCount ?: 0 }
                     itemsByKey(listForSeason, id = { it.id }) { item ->
                         CompactEpisodeRow(
+                            fillerKind = fillerByAbsolute[episodesBeforeSeason + item.episode],
                             item = item,
                             viewModel = viewModel,
                             subtitleIndex = subtitleIndex,

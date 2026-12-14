@@ -271,6 +271,26 @@ class MovieViewModel(
         )
     }
 
+    /** Skip segments for one episode: on the device first, then the network. */
+    suspend fun skipSegmentsFor(
+        tmdbId: Int,
+        isTv: Boolean,
+        season: Int,
+        episode: Int,
+        durationMs: Long
+    ): IntroDbResponse? = try {
+        SkipSegments.load(
+            tmdbId = tmdbId,
+            isTv = isTv,
+            season = season,
+            episode = episode,
+            durationMs = durationMs,
+            dao = MovieDatabase.getDatabase(application).movieDao
+        )
+    } catch (_: Exception) {
+        null
+    }
+
     suspend fun fillerFor(tmdbId: Int, title: String): Map<Int, String> {
         fillerCache[tmdbId]?.let { return it }
         val map = try {

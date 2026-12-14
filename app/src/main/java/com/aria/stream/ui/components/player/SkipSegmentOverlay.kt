@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aria.stream.data.remote.IntroDbResponse
 import com.aria.stream.data.remote.IntroDbSegment
-import com.aria.stream.data.remote.SkipSegments
+import com.aria.stream.ui.viewmodel.MovieViewModel
 import com.aria.stream.ui.theme.IBMPlexSansArabicFontFamily
 
 /** A segment that covers the playhead right now, with the words for its button. */
@@ -44,12 +44,13 @@ fun SkipSegmentOverlay(
     episode: Int,
     positionMs: Long,
     durationMs: Long,
+    viewModel: MovieViewModel,
     onSeekTo: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var markers by remember(tmdbId, season, episode) { mutableStateOf<IntroDbResponse?>(null) }
     LaunchedEffect(tmdbId, isTv, season, episode) {
-        markers = SkipSegments.load(tmdbId, isTv, season, episode, durationMs)
+        markers = viewModel.skipSegmentsFor(tmdbId, isTv, season, episode, durationMs)
     }
 
     val active = remember(markers, positionMs, durationMs) {

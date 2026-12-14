@@ -112,6 +112,9 @@ import java.util.Date
 import java.util.Locale
 import com.aria.stream.utils.itemsByKey
 import com.aria.stream.ui.components.player.SkipSegmentOverlay
+import com.aria.stream.ui.components.episode.fillerKindAt
+import com.aria.stream.ui.components.episode.EpisodeIndicators
+import com.aria.stream.ui.components.episode.EpisodeBadges
 
 /** Which value the unified center overlay is currently displaying. */
 private enum class AdjustMode { VOLUME, BRIGHTNESS }
@@ -353,6 +356,27 @@ fun OfflinePlayerScreen(
 
     val tmdbKey = "$parentTmdbId-$selectedSeason"
     val tmdbSeasonState = seasonDetailsMap[tmdbKey]
+
+    // Filler flags are numbered across the whole series, so the player needs the
+    // earlier seasons' episode counts to place them on this season's rows.
+    val tvDetailsMap by viewModel.tvDetails.collectAsState()
+    var fillerByAbsolute by remember(parentTmdbId) { mutableStateOf<Map<Int, String>>(emptyMap()) }
+    LaunchedEffect(parentTmdbId, isTv) {
+        if (isTv) parentTmdbId.toIntOrNull()?.let { id -> viewModel.fetchTvDetails(id) }
+    }
+    LaunchedEffect(parentTmdbId, isTv, activeTitle) {
+        if (isTv) {
+            val id = parentTmdbId.toIntOrNull() ?: 0
+            if (id > 0) {
+                fillerByAbsolute = viewModel.fillerFor(id, activeTitle.substringBefore(" - ").trim())
+            }
+        }
+    }
+    val episodesBeforeSeason = remember(selectedSeason, tvDetailsMap, parentTmdbId) {
+        val state = tvDetailsMap[parentTmdbId.toIntOrNull() ?: 0]
+        val seasons = (state as? RequestState.Success)?.data?.seasons
+        seasons?.filter { it.seasonNumber < selectedSeason }?.sumOf { it.episodeCount ?: 0 } ?: 0
+    }
 
     val episodesList: List<PlayerEpisodeItem> = remember(
         isTv, parentTmdbId, selectedSeason, tmdbSeasonState, seriesEpisodes, subtitleDownloads
@@ -1064,6 +1088,7 @@ fun OfflinePlayerScreen(
                     episode = currentEpisode,
                     positionMs = currentPosition,
                     durationMs = exoPlayer.duration.coerceAtLeast(0L),
+                    viewModel = viewModel,
                     onSeekTo = { target ->
                         exoPlayer.seekTo(target)
                         currentPosition = target
@@ -2087,6 +2112,8 @@ fun OfflinePlayerScreen(
                 isStream = activeLocalFilePath.isEmpty(),
                 streamResolution = streamResolutionText,
                 episodes = episodesList,
+                fillerByAbsolute = fillerByAbsolute,
+                episodesBeforeSeason = episodesBeforeSeason,
                 selectedSeason = selectedSeason,
                 onSelectSeason = { s -> selectedSeason = s },
                 onSelectEpisode = { epItem ->
@@ -2909,20 +2936,19 @@ fun OfflinePlayerScreen(
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
-                                            val epHasSubtitle = remember(ep.id, subtitleDownloads) {
-                                                subtitleDownloads.any { sub ->
-                                                    sub.tmdbId == parentTmdbId && sub.season == ep.season && sub.episode == ep.episode
-                                                }
-                                            }
-                                            if (epHasSubtitle) {
-                                                Spacer(modifier = Modifier.width(6.dp))
-                                                Icon(
-                                                    imageVector = IosIcons.ClosedCaptions,
-                                                    contentDescription = "ترجمة",
-                                                    tint = MaterialTheme.colorScheme.tertiary,
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                            }
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            EpisodeBadges(
+                                                indicators = EpisodeIndicators(
+                                                    downloaded = ep.isDownloaded,
+                                                    subtitle = ep.hasSubtitle,
+                                                    fillerKind = fillerKindAt(
+                                                        fillerByAbsolute,
+                                                        episodesBeforeSeason,
+                                                        ep.episode
+                                                    )
+                                                ),
+                                                iconSize = 16.dp
+                                            )
                                         }
                                     }
                                 }

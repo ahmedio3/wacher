@@ -329,15 +329,26 @@ fun TvDetailContent(
                         val episodesBeforeSeason = validSeasons
                             .filter { it.seasonNumber < selectedSeasonNumber }
                             .sumOf { it.episodeCount ?: 0 }
+                        // The same two lists the downloads screen reads, so the row
+                        // cannot disagree with it about what is on the device.
+                        val downloadsNow by viewModel.downloads.collectAsState()
+                        val subtitleDownloadsNow by viewModel.subtitleDownloads.collectAsState()
                         Column(
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             episodes.forEach { episode ->
+                                val episodeMediaId = "${tv.id}-s$selectedSeasonNumber-e${episode.episodeNumber}"
                                 EpisodeRowCard(
                                     episode = episode,
                                     fillerKind = fillerByAbsoluteEpisode[
                                         episodesBeforeSeason + episode.episodeNumber
                                     ],
+                                    isDownloaded = downloadsNow.any {
+                                        it.id == episodeMediaId && it.status == "completed"
+                                    },
+                                    hasSubtitle = subtitleDownloadsNow.any {
+                                        it.mediaId == episodeMediaId
+                                    },
                                     onPlay = { onPlayEpisode(selectedSeasonNumber, episode.episodeNumber) },
                                     onDownload = {
                                         onDownloadEpisode(

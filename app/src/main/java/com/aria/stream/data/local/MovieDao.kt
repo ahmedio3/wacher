@@ -144,5 +144,12 @@ interface MovieDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun putFillerEpisodes(items: List<FillerEpisodeEntity>)
 
+    // ---- Skip segments (TheIntroDB, kept so offline playback can skip too) ----
+    @Query("SELECT * FROM skip_segments WHERE tmdbId = :tmdbId AND season = :season AND episode = :episode LIMIT 1")
+    suspend fun skipSegment(tmdbId: Int, season: Int, episode: Int): SkipSegmentEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putSkipSegment(item: SkipSegmentEntity)
+
 }
 

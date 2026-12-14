@@ -44,6 +44,7 @@ import java.io.File
 import com.aria.stream.ui.components.CircularSelectionIndicator
 import com.aria.stream.ui.viewmodel.SubtitleHelper
 import com.aria.stream.ui.viewmodel.SubtitleSources
+import com.aria.stream.ui.components.episode.FillerChip
 
 // Compact row for bottom sheet episode list (no card background, larger thumb, gradient progress bar)
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
@@ -66,6 +67,8 @@ fun CompactEpisodeRow(
     durationCache: MutableMap<String, Long> = mutableMapOf(),
     sizeCache: MutableMap<String, String> = mutableMapOf(),
     subtitleIndex: SubtitleIndex? = null
+    /** "filler", "mixed" or null. Null draws nothing. */
+    fillerKind: String? = null
 ) {
     val context = LocalContext.current
     val isCompleted = item.status == "completed"
@@ -288,6 +291,9 @@ fun CompactEpisodeRow(
                                 fontWeight = FontWeight.ExtraBold,
                                 fontFamily = JetBrainsMonoFontFamily
                             )
+                        }
+                        if (fillerKind == "filler" || fillerKind == "mixed") {
+                            FillerChip(partial = fillerKind == "mixed")
                         }
                         if (isDownloadingSubtitle) {
                             CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.tertiary)
