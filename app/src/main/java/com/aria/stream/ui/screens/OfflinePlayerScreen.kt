@@ -115,9 +115,11 @@ import com.aria.stream.ui.components.player.SkipSegmentOverlay
 import com.aria.stream.ui.components.episode.fillerKindAt
 import com.aria.stream.ui.components.episode.EpisodeIndicators
 import com.aria.stream.ui.components.episode.EpisodeBadges
-import com.aria.stream.ui.components.episode.rememberEpisodePaging
 import com.aria.stream.ui.components.episode.EpisodeLoadingRow
-import androidx.compose.runtime.derivedStateOf
+import com.aria.stream.ui.components.episode.rememberEpisodeWindowScroll
+import com.aria.stream.ui.components.episode.EpisodeWindow
+import com.aria.stream.ui.components.episode.EpisodeEarlierRow
+import com.aria.stream.ui.components.episode.EPISODE_EARLIER_KEY
 
 /** Which value the unified center overlay is currently displaying. */
 private enum class AdjustMode { VOLUME, BRIGHTNESS }
@@ -440,20 +442,29 @@ fun OfflinePlayerScreen(
         }
     }
 
-    // A long season is drawn one page at a time; the portrait tab and the
-    // landscape drawer share this one state so they can never disagree.
-    val episodePaging = rememberEpisodePaging(selectedSeason)
-    val visibleEpisodes = remember(episodesList, episodePaging.visibleCount) {
-        episodesList.take(episodePaging.visibleCount)
-    }
-
-    // Whichever episode he opened, its row has to be inside the loaded pages.
-    LaunchedEffect(episodesList, activeId) {
-        val idx = episodesList.indexOfFirst {
+    // The episode he opened decides where the list starts: the window opens on the
+    // batch that holds it, so episode 300 of a long season costs one batch instead
+    // of every episode before it. Older batches load upwards, newer ones downwards.
+    // The portrait tab and the landscape drawer share this one window.
+    val currentEpisodeIdxInList = remember(episodesList, activeId, currentSeason, currentEpisode) {
+        episodesList.indexOfFirst {
             it.id == activeId || (it.season == currentSeason && it.episode == currentEpisode)
         }
-        if (idx >= 0) episodePaging.reveal(idx)
     }
+    val episodeWindow = remember(selectedSeason, currentEpisodeIdxInList, episodesList.isNotEmpty()) {
+        EpisodeWindow(seedIndex = currentEpisodeIdxInList, total = episodesList.size)
+    }
+    val windowStart = episodeWindow.start.coerceAtMost(episodesList.size)
+    val windowEnd = episodeWindow.end.coerceAtMost(episodesList.size)
+    val visibleEpisodes = remember(episodesList, windowStart, windowEnd) {
+        if (windowEnd > windowStart) episodesList.subList(windowStart, windowEnd) else emptyList()
+    }
+    val currentEpisodeIdxInSlice =
+        if (currentEpisodeIdxInList in windowStart until windowEnd) {
+            currentEpisodeIdxInList - windowStart
+        } else {
+            -1
+        }
 
     // Log WATCHED activity once when the player screen is entered
     LaunchedEffect(Unit) {
@@ -2140,9 +2151,12 @@ fun OfflinePlayerScreen(
                 isStream = activeLocalFilePath.isEmpty(),
                 streamResolution = streamResolutionText,
                 episodes = visibleEpisodes,
-                hasMoreEpisodes = episodePaging.hasMore(episodesList.size),
-                remainingEpisodes = episodePaging.remaining(episodesList.size),
-                onLoadMoreEpisodes = { episodePaging.showMore(episodesList.size) },
+                currentEpisodeIndex = currentEpisodeIdxInSlice,
+                hasEarlierEpisodes = episodeWindow.hasEarlier(),
+                hasLaterEpisodes = episodeWindow.hasLater(episodesList.size),
+                remainingLaterEpisodes = episodeWindow.laterCount(episodesList.size),
+                onLoadEarlierEpisodes = { episodeWindow.loadEarlier() },
+                onLoadLaterEpisodes = { episodeWindow.loadLater(episodesList.size) },
                 fillerByAbsolute = fillerByAbsolute,
                 episodesBeforeSeason = episodesBeforeSeason,
                 selectedSeason = selectedSeason,
@@ -2867,35 +2881,34 @@ fun OfflinePlayerScreen(
                         val availableSeasons = remember(episodesList) {
                             episodesList.map { it.season }.distinct().sorted()
                         }
-                        val seasonEps = remember(episodesList, selectedSeason) {
-                            episodesList.filter { it.season == selectedSeason }.sortedBy { it.episode }
+                        val seasonEps = remember(visibleEpisodes, selectedSeason) {
+                            visibleEpisodes.filter { it.season == selectedSeason }.sortedBy { it.episode }
                         }
+                        val drawerEarlierRows = if (episodeWindow.hasEarlier()) 1 else 0
+                        val drawerEpisodeIds = remember(seasonEps) { seasonEps.map { it.id } }
                         val episodesListState = rememberLazyListState()
                         val currentEpIndex = remember(seasonEps, activeId) {
                             seasonEps.indexOfFirst { it.id == activeId }.coerceAtLeast(0)
                         }
 
-                        LaunchedEffect(showEpisodesDrawer, selectedSeason, currentEpIndex, seasonEps.size) {
+                        // Only when the drawer opens or the episode changes: a batch
+                        // being added must not pull him back to the watched episode.
+                        LaunchedEffect(showEpisodesDrawer, selectedSeason, currentEpIndex) {
                             if (showEpisodesDrawer && seasonEps.isNotEmpty()) {
                                 delay(150)
-                                episodesListState.animateScrollToItem(currentEpIndex)
+                                episodesListState.animateScrollToItem(currentEpIndex + drawerEarlierRows)
                             }
                         }
 
-                        // The drawer list's own content lambda is not a composable
-                        // scope, so the end-of-loaded-rows state lives out here.
-                        val drawerNearEnd by remember(episodesListState) {
-                            derivedStateOf {
-                                val info = episodesListState.layoutInfo
-                                val last = info.visibleItemsInfo.lastOrNull()?.index ?: 0
-                                info.totalItemsCount > 0 && last >= info.totalItemsCount - 3
-                            }
-                        }
-                        LaunchedEffect(drawerNearEnd, seasonEps.size) {
-                            if (drawerNearEnd && episodePaging.hasMore(seasonEps.size)) {
-                                episodePaging.showMore(seasonEps.size)
-                            }
-                        }
+                        val requestEarlierDrawer = rememberEpisodeWindowScroll(
+                            state = episodesListState,
+                            ids = drawerEpisodeIds,
+                            hasEarlier = episodeWindow.hasEarlier(),
+                            hasLater = episodeWindow.hasLater(episodesList.size),
+                            topRows = drawerEarlierRows,
+                            onLoadEarlier = { episodeWindow.loadEarlier() },
+                            onLoadLater = { episodeWindow.loadLater(episodesList.size) }
+                        )
 
                         Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
                             Row(
@@ -2940,7 +2953,12 @@ fun OfflinePlayerScreen(
                                     modifier = Modifier,
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    itemsByKey(seasonEps.take(episodePaging.visibleCount), id = { it.id }) { ep ->
+                                    if (episodeWindow.hasEarlier()) {
+                                        item(key = EPISODE_EARLIER_KEY) {
+                                            EpisodeEarlierRow(onClick = requestEarlierDrawer)
+                                        }
+                                    }
+                                    itemsByKey(seasonEps, id = { it.id }) { ep ->
                                         val isPlayingThis = ep.id == activeId ||
                                             (ep.season == currentSeason && ep.episode == currentEpisode)
                                         Row(
@@ -2997,10 +3015,10 @@ fun OfflinePlayerScreen(
                                             )
                                         }
                                     }
-                                    if (episodePaging.hasMore(seasonEps.size)) {
+                                    if (episodeWindow.hasLater(episodesList.size)) {
                                         item {
                                             EpisodeLoadingRow(
-                                                remaining = episodePaging.remaining(seasonEps.size)
+                                                remaining = episodeWindow.laterCount(episodesList.size)
                                             )
                                         }
                                     }

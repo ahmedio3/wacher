@@ -39,7 +39,9 @@ import com.aria.stream.ui.components.episode.EpisodeBadges
 import com.aria.stream.ui.components.episode.EpisodeIndicators
 import com.aria.stream.ui.components.episode.fillerKindAt
 import com.aria.stream.ui.components.episode.EpisodeLoadingRow
-import androidx.compose.runtime.derivedStateOf
+import com.aria.stream.ui.components.episode.rememberEpisodeWindowScroll
+import com.aria.stream.ui.components.episode.EpisodeEarlierRow
+import com.aria.stream.ui.components.episode.EPISODE_EARLIER_KEY
 
 data class PlayerEpisodeItem(
     val id: String,
@@ -67,10 +69,13 @@ fun PortraitPlayerBottomContent(
     /** Filler flags by absolute episode number, and how many episodes came before this season. */
     fillerByAbsolute: Map<Int, String> = emptyMap(),
     episodesBeforeSeason: Int = 0,
-    /** True while the season still has rows that have not been drawn yet. */
-    hasMoreEpisodes: Boolean = false,
-    remainingEpisodes: Int = 0,
-    onLoadMoreEpisodes: () -> Unit = {},
+    /** Index of the opened episode inside [episodes], or -1 when it sits outside the loaded window. */
+    currentEpisodeIndex: Int = -1,
+    hasEarlierEpisodes: Boolean = false,
+    hasLaterEpisodes: Boolean = false,
+    remainingLaterEpisodes: Int = 0,
+    onLoadEarlierEpisodes: () -> Unit = {},
+    onLoadLaterEpisodes: () -> Unit = {},
     selectedSeason: Int,
     onSelectSeason: (Int) -> Unit,
     onSelectEpisode: (PlayerEpisodeItem) -> Unit,
@@ -105,28 +110,28 @@ fun PortraitPlayerBottomContent(
         episodes.filter { it.season == selectedSeason }.sortedBy { it.episode }
     }
 
-    LaunchedEffect(activeId, selectedSeason, seasonEpisodes.size) {
-        val currentIdx = seasonEpisodes.indexOfFirst {
-            it.id == activeId || (it.episode == currentEpisode && it.season == currentSeason)
-        }
-        if (currentIdx >= 0) {
+    val earlierRows = if (hasEarlierEpisodes) 1 else 0
+    val episodeIds = remember(seasonEpisodes) { seasonEpisodes.map { it.id } }
+
+    // The window already opens on the batch that holds the watched episode, so this
+    // is a short hop. It must not re-run when a batch is added, or the list would
+    // jump back to the watched episode while he reads older ones.
+    LaunchedEffect(activeId, selectedSeason, currentEpisodeIndex >= 0) {
+        if (currentEpisodeIndex >= 0) {
             delay(120)
-            episodesListState.animateScrollToItem(currentIdx)
+            episodesListState.animateScrollToItem(currentEpisodeIndex + earlierRows)
         }
     }
 
-    // The list content lambda is not a composable scope, so the "he reached the
-    // end of the loaded rows" state lives here, in the composable body.
-    val nearEpisodesEnd by remember(episodesListState) {
-        derivedStateOf {
-            val info = episodesListState.layoutInfo
-            val last = info.visibleItemsInfo.lastOrNull()?.index ?: 0
-            info.totalItemsCount > 0 && last >= info.totalItemsCount - 3
-        }
-    }
-    LaunchedEffect(nearEpisodesEnd, seasonEpisodes.size) {
-        if (nearEpisodesEnd && hasMoreEpisodes) onLoadMoreEpisodes()
-    }
+    val requestEarlierEpisodes = rememberEpisodeWindowScroll(
+        state = episodesListState,
+        ids = episodeIds,
+        hasEarlier = hasEarlierEpisodes,
+        hasLater = hasLaterEpisodes,
+        topRows = earlierRows,
+        onLoadEarlier = onLoadEarlierEpisodes,
+        onLoadLater = onLoadLaterEpisodes
+    )
 
     Column(
         modifier = modifier
@@ -488,6 +493,11 @@ fun PortraitPlayerBottomContent(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         contentPadding = PaddingValues(bottom = 24.dp)
                     ) {
+                        if (hasEarlierEpisodes) {
+                            item(key = EPISODE_EARLIER_KEY) {
+                                EpisodeEarlierRow(onClick = requestEarlierEpisodes)
+                            }
+                        }
                         itemsByKey(seasonEpisodes, id = { it.id }) { ep ->
                             val isPlayingThis = ep.id == activeId || (ep.season == currentSeason && ep.episode == currentEpisode)
 
@@ -580,8 +590,8 @@ fun PortraitPlayerBottomContent(
                                 }
                             }
                         }
-                        if (hasMoreEpisodes) {
-                            item { EpisodeLoadingRow(remaining = remainingEpisodes) }
+                        if (hasLaterEpisodes) {
+                            item { EpisodeLoadingRow(remaining = remainingLaterEpisodes) }
                         }
                     }
                 }
