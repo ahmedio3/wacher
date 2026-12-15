@@ -18,6 +18,8 @@ import com.aria.stream.data.local.MovieDatabase
 import com.aria.stream.data.local.RecentViewedItem
 import com.aria.stream.data.local.SubtitleDownloadEntity
 import com.aria.stream.data.local.WatchlistEntity
+import com.aria.stream.data.local.WatchStats
+import com.aria.stream.data.local.WatchStatsStore
 import com.aria.stream.data.remote.*
 import com.aria.stream.data.repository.MovieRepository
 import com.aria.stream.data.remote.moviebox.models.*
@@ -450,6 +452,43 @@ class MovieViewModel(
     }
     val continueWatching: StateFlow<List<ContinueWatchingItem>> = continueWatchingStore.continueWatching
 
+    // ------------------------------------------------------------- watch stats
+
+    private val watchStatsStore = WatchStatsStore(sharedPrefs)
+    val watchStats: StateFlow<WatchStats> = watchStatsStore.stats
+    private var statsSyncJob: Job? = null
+    private var statsRestoreAttempted = false
+
+    /** The stats page reads this; it never waits on the network. */
+    fun refreshWatchStats() = watchStatsStore.refresh()
+
+    /**
+     * Fills the store from the account once per launch, and only when this device
+     * has nothing of its own, so a reinstall gets its history back without ever
+     * overwriting fresher local numbers.
+     */
+    fun ensureWatchStatsRestored() {
+        if (statsRestoreAttempted) return
+        statsRestoreAttempted = true
+        if (watchStatsStore.stats.value.hasAnything) return
+        viewModelScope.launch {
+            val remote = SocialRepository.pullWatchStats() ?: return@launch
+            watchStatsStore.restoreFrom(remote)
+        }
+    }
+
+    /**
+     * Pushes the blob to the account at most once every 20 seconds while the
+     * player keeps reporting, so a long episode is one write, not hundreds.
+     */
+    private fun scheduleStatsSync() {
+        if (statsSyncJob?.isActive == true) return
+        statsSyncJob = viewModelScope.launch {
+            delay(20_000L)
+            SocialRepository.pushWatchStats(watchStatsStore.snapshotJson())
+        }
+    }
+
     /**
      * Poster/title of the page the user pressed play from, keyed by parent id.
      * MovieBox ids are not TMDB ids, so their artwork can only come from here.
@@ -529,6 +568,23 @@ class MovieViewModel(
             existing
         }
         val download = downloads.value.firstOrNull { it.id == mediaId && it.status == "completed" }
+
+        // Statistics are recorded before the shelf cleanup below, because a
+        // finished episode is still a watched one. Time is added as it plays, so
+        // a session that crosses 06:00 lands on both days by itself.
+        watchStatsStore.recordProgress(
+            mediaId = mediaId,
+            title = seriesEntry?.title?.takeIf { it.isNotBlank() }
+                ?: playbackSources[parentId]?.title?.takeIf { it.isNotBlank() }
+                ?: playbackTitle,
+            mediaType = if (isTv) "tv" else "movie",
+            parentKey = parentId,
+            posterPath = seriesEntry?.posterPath?.takeIf { it.isNotBlank() }
+                ?: playbackSources[parentId]?.posterPath.orEmpty(),
+            positionMs = positionMs,
+            durationMs = durationMs
+        )
+        scheduleStatsSync()
 
         // Finished or almost finished: remove it from the shelf
         val finished = progress >= 0.97f ||

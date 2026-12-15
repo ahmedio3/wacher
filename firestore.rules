@@ -17,6 +17,12 @@ service cloud.firestore {
       match /likedShows/{mediaKey} {
         allow read, write: if request.auth != null && request.auth.uid == uid;
       }
+
+      // An account's own watch statistics: one document holding the whole
+      // history. Owner-only, like the liked-shows mirror above.
+      match /watchStats/{docId} {
+        allow read, write: if request.auth != null && request.auth.uid == uid;
+      }
     }
 
     // One document per show, holding the ordering counter and what the "most

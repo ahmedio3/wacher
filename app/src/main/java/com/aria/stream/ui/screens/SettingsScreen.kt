@@ -58,6 +58,7 @@ fun SettingsScreen(
     onNavigateToAppearance: () -> Unit = {},
     onNavigateToGeneral: () -> Unit = {},
     onNavigateToHistory: () -> Unit = {},
+    onNavigateToStats: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var user by remember { mutableStateOf(FirebaseAuth.getInstance().currentUser) }
@@ -137,6 +138,13 @@ fun SettingsScreen(
                 title = "السجل",
                 subtitle = "ما شاهدته وما أعجبك",
                 onClick = onNavigateToHistory
+            )
+            SettingsDivider()
+            SettingsRow(
+                icon = IosIcons.Sparkles,
+                title = "إحصائياتي",
+                subtitle = "وقت المشاهدة والحلقات والأعمال",
+                onClick = onNavigateToStats
             )
             SettingsDivider()
             SettingsRow(

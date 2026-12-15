@@ -528,7 +528,23 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                     onNavigateToHomeSettings = { navController.navigate("settings-home") },
                     onNavigateToAppearance = { navController.navigate("settings-appearance") },
                     onNavigateToGeneral = { navController.navigate("settings-general") },
-                    onNavigateToHistory = { navController.navigate("history") }
+                    onNavigateToHistory = { navController.navigate("history") },
+                    onNavigateToStats = { navController.navigate("stats") }
+                )
+            }
+
+            composable("stats") {
+                val stats by movieViewModel.watchStats.collectAsState()
+                LaunchedEffect(Unit) {
+                    movieViewModel.ensureWatchStatsRestored()
+                    movieViewModel.refreshWatchStats()
+                }
+                StatsScreen(
+                    stats = stats,
+                    onBackClick = { navController.popBackStack() },
+                    onOpenTitle = { mediaKey, mediaType ->
+                        mediaKey.toIntOrNull()?.let { navController.navigate("detail/$it/$mediaType") }
+                    }
                 )
             }
 

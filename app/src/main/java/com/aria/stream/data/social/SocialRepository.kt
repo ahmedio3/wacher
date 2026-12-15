@@ -72,6 +72,8 @@ object SocialRepository {
     private const val SHOWS = "shows"
     private const val LIKES = "likes"
     private const val LIKED_SHOWS = "likedShows"
+    private const val WATCH_STATS = "watchStats"
+    private const val STATS_DOC = "summary"
 
     /** Names and photos already fetched, so a likers list is one query per page. */
     private val profileCache = mutableMapOf<String, Pair<String?, String?>>()
@@ -327,6 +329,42 @@ object SocialRepository {
                 posterPath = doc.getString("posterPath"),
                 likeCount = (doc.getLong("likeCount") ?: 0L).toInt()
             )
+        }
+    }
+
+    // ------------------------------------------------------------- watch stats
+
+    /**
+     * The whole statistics blob is one document, so a sync is a single write and
+     * a fresh install can read its history back in one read. Rules allow this
+     * only for the owning account.
+     */
+    suspend fun pushWatchStats(json: String): Boolean {
+        val user = FirebaseAuth.getInstance().currentUser ?: return false
+        return try {
+            db.collection(USERS).document(user.uid)
+                .collection(WATCH_STATS).document(STATS_DOC)
+                .set(
+                    mapOf("json" to json, "updatedAt" to System.currentTimeMillis()),
+                    SetOptions.merge()
+                )
+                .await()
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    suspend fun pullWatchStats(): String? {
+        val user = FirebaseAuth.getInstance().currentUser ?: return null
+        return try {
+            val doc = db.collection(USERS).document(user.uid)
+                .collection(WATCH_STATS).document(STATS_DOC)
+                .get()
+                .await()
+            doc.getString("json")?.takeIf { it.isNotBlank() }
+        } catch (_: Exception) {
+            null
         }
     }
 }
