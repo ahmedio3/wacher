@@ -272,7 +272,7 @@ private fun WeekCard(days: List<DayWatch>) {
                         Box(
                             modifier = Modifier
                                 .width(18.dp)
-                                .height((if (day.watchedMs > 0L) 12 + 64 * fraction else 6).dp)
+                                .height((if (day.watchedMs > 0L) 12f + 64f * fraction else 6f).dp)
                                 .clip(RoundedCornerShape(7.dp))
                                 .background(
                                     when {
