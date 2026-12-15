@@ -52,6 +52,15 @@ import com.aria.stream.ui.theme.JetBrainsMonoFontFamily
 import com.aria.stream.ui.viewmodel.MovieViewModel
 import com.aria.stream.ui.viewmodel.RequestState
 import com.aria.stream.utils.itemsByKey
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 
 /**
  * "عروض مشابهة": the recommendations TMDB sends with the details call, laid out
@@ -88,6 +97,14 @@ fun SimilarShowsScreen(
 
     // Hold the shimmer back briefly so a cached list never flashes a skeleton.
     val showSkeleton = rememberDelayedSkeleton(state is RequestState.Loading)
+
+    // "عرض المزيد": the first page arrives with the details call, every page after
+    // that is one more request. Pages are kept per screen and dropped on leaving.
+    val scope = rememberCoroutineScope()
+    var extraPages by remember(mediaId, mediaType) { mutableStateOf<List<TmdbMediaItem>>(emptyList()) }
+    var nextPage by remember(mediaId, mediaType) { mutableIntStateOf(2) }
+    var loadingMore by remember(mediaId, mediaType) { mutableStateOf(false) }
+    var moreExhausted by remember(mediaId, mediaType) { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -173,6 +190,9 @@ fun SimilarShowsScreen(
         }
 
         val list = (state as? RequestState.Success)?.data ?: emptyList()
+        val allShows = remember(list, extraPages) {
+            (list + extraPages).distinctBy { "${it.id}-${it.mediaType ?: mediaType}" }
+        }
         AnimatedVisibility(visible = state is RequestState.Success, enter = fadeIn(), exit = fadeOut()) {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(3),
@@ -181,12 +201,58 @@ fun SimilarShowsScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                itemsByKey(list, id = { "${it.id}-${it.mediaType ?: mediaType}" }) { show ->
+                itemsByKey(allShows, id = { "${it.id}-${it.mediaType ?: mediaType}" }) { show ->
                     SimilarShowCard(
                         show = show,
                         mediaType = mediaType,
                         onClick = { onOpenShow(show.id, show.mediaType ?: mediaType) }
                     )
+                }
+                if (!moreExhausted) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 6.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            TextButton(
+                                enabled = !loadingMore,
+                                onClick = {
+                                    if (loadingMore) return@TextButton
+                                    loadingMore = true
+                                    scope.launch {
+                                        val page = viewModel.fetchRecommendationsPage(
+                                            mediaId = mediaId,
+                                            mediaType = mediaType,
+                                            page = nextPage
+                                        )
+                                        if (page.isEmpty()) {
+                                            moreExhausted = true
+                                        } else {
+                                            extraPages = extraPages + page
+                                            nextPage += 1
+                                        }
+                                        loadingMore = false
+                                    }
+                                }
+                            ) {
+                                if (loadingMore) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(15.dp),
+                                        strokeWidth = 2.dp
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                }
+                                Text(
+                                    text = "عرض المزيد",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

@@ -261,6 +261,24 @@ class DetailsController(
      * The recommendations ride along with the details request, so opening the
      * recommendations page only needs a fetch when the details were never loaded.
      */
+    /**
+     * One more page of recommendations, for the "show more" button. The first page
+     * arrives with the details call; every page after that is a separate request,
+     * and TMDB serves them one page at a time.
+     */
+    suspend fun fetchRecommendationsPage(mediaId: Int, isTv: Boolean, page: Int): List<TmdbMediaItem> {
+        return try {
+            val response = if (isTv) {
+                repository.getTvRecommendations(mediaId, language = currentLang(), page = page)
+            } else {
+                repository.getMovieRecommendations(mediaId, language = currentLang(), page = page)
+            }
+            response.results?.filter { !it.posterPath.isNullOrEmpty() } ?: emptyList()
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
     fun ensureRecommendations(mediaId: Int, isTv: Boolean) {
         if (isTv) {
             if (_tvRecommendations.value[mediaId] is RequestState.Success) return

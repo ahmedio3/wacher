@@ -761,6 +761,9 @@ class MovieViewModel(
     fun ensureRecommendations(mediaId: Int, mediaType: String) =
         details.ensureRecommendations(mediaId, isTv = mediaType != "movie")
 
+    suspend fun fetchRecommendationsPage(mediaId: Int, mediaType: String, page: Int) =
+        details.fetchRecommendationsPage(mediaId, isTv = mediaType != "movie", page = page)
+
     fun fetchTvSimilar(tvId: Int) = details.fetchTvSimilar(tvId)
 
     fun fetchTvRecommendations(tvId: Int) = details.fetchTvRecommendations(tvId)
