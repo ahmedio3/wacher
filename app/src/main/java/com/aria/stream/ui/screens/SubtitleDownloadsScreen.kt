@@ -60,6 +60,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import com.aria.stream.utils.itemsByKey
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.graphics.Color
 
 /** One title in the list, with every subtitle downloaded for it. */
 data class SubtitleWork(
@@ -204,7 +206,10 @@ internal fun SubtitleWorkCard(
     expanded: Boolean,
     onToggle: () -> Unit,
     onDeleteWork: () -> Unit,
-    onDeleteOne: (SubtitleDownloadEntity) -> Unit
+    onDeleteOne: (SubtitleDownloadEntity) -> Unit,
+    /** When set, tapping a row picks that subtitle (the player does this). */
+    onSelect: ((SubtitleDownloadEntity) -> Unit)? = null,
+    activeFilePath: String? = null
 ) {
     val context = LocalContext.current
     var showCardMenu by remember { mutableStateOf(false) }
@@ -256,7 +261,15 @@ internal fun SubtitleWorkCard(
                 }
                 episodes.forEachIndexed { index, (episode, rows) ->
                     if (work.mediaType == "tv") {
-                        if (index > 0) Spacer(modifier = Modifier.height(6.dp))
+                        if (index > 0) {
+                            // A thin line between episodes: each one reads as its own
+                            // row instead of the whole list running together.
+                            HorizontalDivider(
+                                thickness = 0.5.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                                modifier = Modifier.padding(vertical = 6.dp)
+                            )
+                        }
                         Text(
                             text = "الموسم ${episode.first} • الحلقة ${episode.second}",
                             fontSize = 12.sp,
@@ -267,6 +280,8 @@ internal fun SubtitleWorkCard(
                     rows.forEach { item ->
                         SubtitleLine(
                             item = item,
+                            isActive = activeFilePath != null && item.localFilePath == activeFilePath,
+                            onSelect = onSelect,
                             onLongPress = { menuItem = item }
                         )
                     }
@@ -320,7 +335,9 @@ internal fun SubtitleWorkCard(
 @Composable
 private fun SubtitleLine(
     item: SubtitleDownloadEntity,
-    onLongPress: () -> Unit
+    onLongPress: () -> Unit,
+    isActive: Boolean = false,
+    onSelect: ((SubtitleDownloadEntity) -> Unit)? = null
 ) {
     val whenText = remember(item.downloadedAt) {
         if (item.downloadedAt > 0L) timeFormat().format(Date(item.downloadedAt)) else ""
@@ -329,17 +346,23 @@ private fun SubtitleLine(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
+            .background(
+                if (isActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+                else Color.Transparent
+            )
             .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-                onClick = {},
+                onClick = { onSelect?.invoke(item) },
                 onLongClick = onLongPress
             )
             .padding(vertical = 6.dp, horizontal = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        // Named by source, not by language: every subtitle here is Arabic, so the
+        // language said nothing while the source says where it came from.
         Text(
-            text = item.language,
+            text = item.source.ifBlank { item.language },
             fontSize = 14.sp,
             fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.onSurface,
@@ -349,7 +372,7 @@ private fun SubtitleLine(
         )
         Spacer(modifier = Modifier.width(8.dp))
         Text(
-            text = listOf(item.source, whenText).filter { it.isNotBlank() }.joinToString(" • "),
+            text = whenText,
             fontSize = 11.sp,
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
             maxLines = 1,

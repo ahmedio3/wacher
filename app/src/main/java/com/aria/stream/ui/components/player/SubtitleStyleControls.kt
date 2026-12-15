@@ -130,7 +130,9 @@ fun SubtitleStyleControls(
                     },
                     modifier = Modifier.size(36.dp)
                 ) {
-                    Text("-10", fontSize = 10.sp, color = accent)
+                    // Raising the subtitle reads as +10, lowering it as -10: the
+                    // number and the two buttons share that one direction.
+                    Text("+10", fontSize = 10.sp, color = accent)
                 }
                 IconButton(
                     onClick = {
@@ -148,7 +150,7 @@ fun SubtitleStyleControls(
                     )
                 }
                 Text(
-                    text = "${yOffsetDp.toInt()}",
+                    text = "${(-yOffsetDp).toInt()}",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     color = accent,
@@ -178,7 +180,7 @@ fun SubtitleStyleControls(
                     },
                     modifier = Modifier.size(36.dp)
                 ) {
-                    Text("+10", fontSize = 10.sp, color = accent)
+                    Text("-10", fontSize = 10.sp, color = accent)
                 }
             }
         }

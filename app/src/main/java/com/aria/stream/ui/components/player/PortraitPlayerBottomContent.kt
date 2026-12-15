@@ -42,6 +42,8 @@ import com.aria.stream.ui.components.episode.EpisodeLoadingRow
 import com.aria.stream.ui.components.episode.rememberEpisodeWindowScroll
 import com.aria.stream.ui.components.episode.EpisodeEarlierRow
 import com.aria.stream.ui.components.episode.EPISODE_EARLIER_KEY
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 
 data class PlayerEpisodeItem(
     val id: String,
@@ -630,10 +632,13 @@ fun PortraitPlayerBottomContent(
             }
         } else {
             // ===== TAB 1: SUBTITLES =====
+            // Scrollable: the last button of this tab used to sit below the fold
+            // with no way to reach it.
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {

@@ -121,6 +121,8 @@ import com.aria.stream.ui.components.episode.EpisodeWindow
 import com.aria.stream.ui.components.episode.EpisodeEarlierRow
 import com.aria.stream.ui.components.episode.EPISODE_EARLIER_KEY
 import com.aria.stream.ui.components.episode.fillerEpisodesBefore
+import com.aria.stream.ui.screens.SubtitleWorkCard
+import com.aria.stream.ui.screens.groupSubtitlesByWork
 
 /** Which value the unified center overlay is currently displaying. */
 private enum class AdjustMode { VOLUME, BRIGHTNESS }
@@ -660,7 +662,12 @@ fun OfflinePlayerScreen(
 
     fun persistCurrentProgress() {
         val position = exoPlayer.currentPosition.coerceAtLeast(0L)
+        // The duration is stored beside the position: a DASH download is an
+        // .mpd plus chunks, and nothing can read its length off the file, which
+        // is why the progress bar on the downloaded rows stopped appearing.
+        val duration = exoPlayer.duration
         prefs.edit().putLong("pos_$activeId", position).apply()
+        if (duration > 0L) prefs.edit().putLong("dur_$activeId", duration).apply()
         viewModel.updatePlaybackProgress(
             mediaId = activeId,
             playbackTitle = activeTitle,
@@ -1023,6 +1030,7 @@ fun OfflinePlayerScreen(
                 val finalPosition = exoPlayer.currentPosition
                 val finalDuration = exoPlayer.duration
                 prefs.edit().putLong("pos_$latestActiveId", finalPosition).apply()
+                if (finalDuration > 0L) prefs.edit().putLong("dur_$latestActiveId", finalDuration).apply()
                 if (finalPosition > 0L && finalDuration > 0L) {
                     viewModel.updatePlaybackProgress(
                         mediaId = latestActiveId,
@@ -2572,35 +2580,70 @@ fun OfflinePlayerScreen(
 
                                     // ===== PAGE 4: Downloaded subtitle browser (selection mode) =====
                                     4 -> {
-                                        val batchGroups by viewModel.subtitleBatchGroups.collectAsState(initial = emptyList())
-                                        DownloadedSubtitleBrowser(
-                                            batchGroups = batchGroups,
-                                            viewType = SubtitleDownloadViewType.PLAYER_SELECTION,
-                                            onDeleteFile = { item ->
-                                                val wasActive = activeSubtitleRow?.id == item.id
-                                                viewModel.deleteSubtitleDownload(item.id)
-                                                if (wasActive) {
-                                                    parsedSubtitles = emptyList()
-                                                    activeSubtitleText = ""
+                                        // The same design as the subtitles screen: one card
+                                        // per title, episodes inside it, a line between them.
+                                        val allSubtitles by viewModel.subtitleDownloads.collectAsState(initial = emptyList())
+                                        val works = remember(allSubtitles) { groupSubtitlesByWork(allSubtitles) }
+                                        var expandedKey by remember { mutableStateOf<String?>(works.firstOrNull()?.key) }
+                                        LazyColumn(
+                                            modifier = Modifier.fillMaxSize(),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                                            contentPadding = PaddingValues(vertical = 4.dp)
+                                        ) {
+                                            if (works.isEmpty()) {
+                                                item {
+                                                    Box(
+                                                        modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
+                                                        Text(
+                                                            "لا توجد ترجمات محملة",
+                                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
+                                                        )
+                                                    }
                                                 }
-                                            },
-                                            onSelectActive = { item ->
-                                                val file = File(item.localFilePath)
-                                                if (file.exists()) {
-                                                    viewModel.selectSubtitleDownload(item.id)
-                                                    parsedSubtitles = SubtitleParser.parseBlock(file)
-                                                    subtitleProvenance = SubtitleProvenance(
-                                                        source = "ترجمة محمّلة",
-                                                        name = file.name,
-                                                        automatic = false
-                                                    )
-                                                    showSubtitleDrawer = false
-                                                    subtitlePage = 0
-                                                    Toast.makeText(context, "تم تفعيل ترجمة ${item.language}", Toast.LENGTH_SHORT).show()
-                                                }
-                                            },
-                                            activeFilePath = activeSubtitleRow?.localFilePath
-                                        )
+                                            }
+                                            itemsByKey(works, id = { it.key }) { work ->
+                                                SubtitleWorkCard(
+                                                    work = work,
+                                                    expanded = expandedKey == work.key,
+                                                    onToggle = {
+                                                        expandedKey = if (expandedKey == work.key) null else work.key
+                                                    },
+                                                    onDeleteWork = {
+                                                        val deletesActive = work.items.any { it.id == activeSubtitleRow?.id }
+                                                        work.items.forEach { viewModel.deleteSubtitleDownload(it.id) }
+                                                        if (deletesActive) {
+                                                            parsedSubtitles = emptyList()
+                                                            activeSubtitleText = ""
+                                                        }
+                                                    },
+                                                    onDeleteOne = { item ->
+                                                        if (item.id == activeSubtitleRow?.id) {
+                                                            parsedSubtitles = emptyList()
+                                                            activeSubtitleText = ""
+                                                        }
+                                                        viewModel.deleteSubtitleDownload(item.id)
+                                                    },
+                                                    onSelect = { item ->
+                                                        val file = File(item.localFilePath)
+                                                        if (file.exists()) {
+                                                            viewModel.selectSubtitleDownload(item.id)
+                                                            parsedSubtitles = SubtitleParser.parseBlock(file)
+                                                            subtitleProvenance = SubtitleProvenance(
+                                                                source = item.source.ifBlank { "ترجمة محمّلة" },
+                                                                name = file.name,
+                                                                automatic = false
+                                                            )
+                                                            showSubtitleDrawer = false
+                                                            subtitlePage = 0
+                                                            Toast.makeText(context, "تم تفعيل الترجمة", Toast.LENGTH_SHORT).show()
+                                                        }
+                                                    },
+                                                    activeFilePath = activeSubtitleRow?.localFilePath
+                                                )
+                                            }
+                                        }
                                     }
 
                                     // ===== PAGE 5: Batch management overview =====

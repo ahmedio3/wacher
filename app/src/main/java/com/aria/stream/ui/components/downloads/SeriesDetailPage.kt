@@ -64,6 +64,11 @@ fun SeriesDetailPage(
         downloads.filter { it.mediaType == "tv" && it.mediaId == seriesId }
     }
     val seriesTitle = downloadedEpisodes.firstOrNull()?.title?.substringBefore(" - ") ?: "مسلسل"
+    // The episode this series was last left on, so the list can point at it.
+    val continueWatching by viewModel.continueWatching.collectAsState()
+    val lastWatchedEpisodeId = remember(continueWatching, seriesId) {
+        continueWatching.firstOrNull { it.parentId == seriesId }?.id
+    }
     val posterPath = downloadedEpisodes.firstOrNull()?.posterPath ?: ""
     // Total combined file size of all the series' downloaded episodes (for the header subtitle)
     val totalDownloadedBytes = downloadedEpisodes.sumOf { it.totalBytes }
@@ -345,6 +350,7 @@ fun SeriesDetailPage(
                     itemsByKey(listForSeason, id = { it.id }) { item ->
                         CompactEpisodeRow(
                             fillerKind = fillerByAbsolute[episodesBeforeSeason + item.episode],
+                            isLastWatched = item.id == lastWatchedEpisodeId,
                             item = item,
                             viewModel = viewModel,
                             subtitleIndex = subtitleIndex,

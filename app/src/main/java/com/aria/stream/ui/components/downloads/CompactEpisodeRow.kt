@@ -68,7 +68,9 @@ fun CompactEpisodeRow(
     sizeCache: MutableMap<String, String> = mutableMapOf(),
     subtitleIndex: SubtitleIndex? = null,
     /** "filler", "mixed" or null. Null draws nothing. */
-    fillerKind: String? = null
+    fillerKind: String? = null,
+    /** The episode this series was last left on. */
+    isLastWatched: Boolean = false
 ) {
     val context = LocalContext.current
     val isCompleted = item.status == "completed"
@@ -146,8 +148,13 @@ fun CompactEpisodeRow(
     // Watch progress (durationSecs / fileSizeText are loaded async + cached above)
     val prefs = context.getSharedPreferences("player_prefs", android.content.Context.MODE_PRIVATE)
     val lastPos = prefs.getLong("pos_${item.id}", 0L)
-    val progress = if (isCompleted && durationSecs > 0 && lastPos > 0) {
-        (lastPos.toFloat() / 1000f / durationSecs.toFloat()).coerceIn(0f, 1f)
+    // A DASH download is an .mpd plus chunks, so the file itself carries no length
+    // the retriever can read. The player now records the duration it knows, and
+    // that is what brings the bar back.
+    val savedDurationSecs = prefs.getLong("dur_${item.id}", 0L) / 1000L
+    val playableDuration = if (durationSecs > 0) durationSecs else savedDurationSecs
+    val progress = if (isCompleted && playableDuration > 0 && lastPos > 0) {
+        (lastPos.toFloat() / 1000f / playableDuration.toFloat()).coerceIn(0f, 1f)
     } else 0f
 
     Box(
@@ -282,6 +289,21 @@ fun CompactEpisodeRow(
                             color = MaterialTheme.colorScheme.onBackground,
                             maxLines = 1
                         )
+                        if (isLastWatched) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f))
+                                    .padding(horizontal = 4.dp, vertical = 1.dp)
+                            ) {
+                                Text(
+                                    text = "آخر مشاهدة",
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(4.dp))
@@ -360,6 +382,17 @@ fun CompactEpisodeRow(
                             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
                             fontFamily = JetBrainsMonoFontFamily
                         )
+                        // How far into the episode he got, in the same shape the
+                        // continue-watching card uses.
+                        if (progress > 0f) {
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "${clockText(lastPos)} / ${clockText(playableDuration * 1000L)}",
+                                fontSize = 10.sp,
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                                fontFamily = JetBrainsMonoFontFamily
+                            )
+                        }
                         LinearProgressIndicator(
                             progress = { item.progress / 100f },
                             modifier = Modifier
@@ -428,4 +461,10 @@ fun CompactEpisodeRow(
         )
     }
 
+}
+
+/** m:ss for the watched-time line. */
+private fun clockText(ms: Long): String {
+    val total = (ms / 1000L).coerceAtLeast(0L)
+    return "%d:%02d".format(total / 60, total % 60)
 }
