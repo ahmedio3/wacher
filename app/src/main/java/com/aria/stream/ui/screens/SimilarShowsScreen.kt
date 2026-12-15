@@ -201,6 +201,10 @@ private fun SimilarShowCard(
 ) {
     val posterUrl = "https://image.tmdb.org/t/p/w185${show.posterPath}"
     val title = show.title ?: show.name ?: "غير معروف"
+    val vote = show.voteAverage
+    val year = (show.releaseDate ?: show.firstAirDate)
+        ?.take(4)
+        ?.takeIf { it.length == 4 && it.all { c -> c.isDigit() } }
     Column(
         modifier = Modifier
             .clip(RoundedCornerShape(14.dp))
@@ -219,32 +223,7 @@ private fun SimilarShowCard(
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop
             )
-            val vote = show.voteAverage
-            if (vote != null && vote > 0) {
-                Row(
-                    modifier = Modifier
-                        .padding(4.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(Color.Black.copy(alpha = 0.65f))
-                        .padding(horizontal = 4.dp, vertical = 1.dp)
-                        .align(Alignment.BottomStart),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = AppIcons.Star,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.tertiary,
-                        modifier = Modifier.size(8.dp)
-                    )
-                    Spacer(modifier = Modifier.width(2.dp))
-                    Text(
-                        text = String.format("%.1f", vote),
-                        color = Color.White,
-                        fontSize = 8.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
+
         }
         Spacer(modifier = Modifier.height(4.dp))
         Text(
@@ -257,6 +236,38 @@ private fun SimilarShowCard(
             textAlign = TextAlign.Right,
             modifier = Modifier.fillMaxWidth()
         )
+        // Year and rating under the title: the small badge on the poster was too
+        // small to read, and the year was missing entirely.
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            if (year != null) {
+                Text(
+                    text = year,
+                    fontSize = 10.sp,
+                    fontFamily = JetBrainsMonoFontFamily,
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f)
+                )
+            }
+            if (vote != null && vote > 0) {
+                Icon(
+                    imageVector = AppIcons.Star,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.tertiary,
+                    modifier = Modifier.size(10.dp)
+                )
+                Text(
+                    text = String.format("%.1f", vote),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.75f)
+                )
+            }
+        }
     }
 }
 

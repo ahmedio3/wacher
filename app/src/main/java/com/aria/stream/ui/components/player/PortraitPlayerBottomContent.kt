@@ -87,6 +87,10 @@ fun PortraitPlayerBottomContent(
     onSubtitleTimeOffsetChange: (Long) -> Unit,
     subtitleSize: Float,
     onSubtitleSizeChange: (Float) -> Unit,
+    subtitleYOffset: Float = 0f,
+    onSubtitleYOffsetChange: (Float) -> Unit = {},
+    subtitleWeight: Int = 500,
+    onSubtitleWeightChange: (Int) -> Unit = {},
     isSubtitleHidden: Boolean,
     onToggleSubtitleHidden: () -> Unit,
     onOpenSubtitleSourceSheet: () -> Unit,
@@ -755,30 +759,17 @@ fun PortraitPlayerBottomContent(
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
                 )
 
-                // Subtitle Size Row
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("حجم خط الترجمة", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        IconButton(
-                            onClick = { onSubtitleSizeChange((subtitleSize - 2f).coerceAtLeast(14f)) }
-                        ) {
-                            Text("A-", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MaterialTheme.colorScheme.primary)
-                        }
-                        Text("${subtitleSize.toInt()} sp", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                        IconButton(
-                            onClick = { onSubtitleSizeChange((subtitleSize + 2f).coerceAtMost(32f)) }
-                        ) {
-                            Text("A+", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = MaterialTheme.colorScheme.primary)
-                        }
-                    }
-                }
+                // Size, position and weight — the same three controls the landscape
+                // drawer draws, so the two orientations can no longer disagree.
+                SubtitleStyleControls(
+                    sizeSp = subtitleSize,
+                    yOffsetDp = subtitleYOffset,
+                    weight = subtitleWeight,
+                    onSizeChange = onSubtitleSizeChange,
+                    onYOffsetChange = onSubtitleYOffsetChange,
+                    onWeightChange = onSubtitleWeightChange,
+                    modifier = Modifier.padding(vertical = 8.dp)
+                )
 
                 HorizontalDivider(
                     thickness = 0.5.dp,

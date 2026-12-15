@@ -266,6 +266,10 @@ fun OfflinePlayerScreen(
     // Subtitle Custom Variables
     var subtitleYOffset by remember { mutableFloatStateOf(prefs.getFloat("sub_y", 0f)) }
     var subtitleSize by remember { mutableFloatStateOf(prefs.getFloat("sub_size", 16f)) }
+    // Weight is a global look setting like size and position: set once, kept.
+    var subtitleWeight by remember {
+        mutableIntStateOf(prefs.getInt("sub_weight", com.aria.stream.ui.components.player.SubtitleStyleLimits.DEFAULT_WEIGHT))
+    }
     var parsedSubtitles by remember { mutableStateOf<List<SubtitleLine>>(emptyList()) }
     var activeSubtitleText by remember { mutableStateOf("") }
     var isDownloadingSub by remember { mutableStateOf(false) }
@@ -532,6 +536,9 @@ fun OfflinePlayerScreen(
     // Save subtitle position & size when changed
     LaunchedEffect(subtitleYOffset) {
         prefs.edit().putFloat("sub_y", subtitleYOffset).apply()
+    }
+    LaunchedEffect(subtitleWeight) {
+        prefs.edit().putInt("sub_weight", subtitleWeight).apply()
     }
     LaunchedEffect(subtitleSize) {
         prefs.edit().putFloat("sub_size", subtitleSize).apply()
@@ -1109,7 +1116,7 @@ fun OfflinePlayerScreen(
                                 // The same face the rest of the app uses, bundled in the APK.
                                 fontFamily = com.aria.stream.ui.theme.IBMPlexSansArabicFontFamily,
                                 fontSize = if (isPortrait) (subtitleSize * 0.82f).sp else subtitleSize.sp,
-                                fontWeight = FontWeight.Medium,
+                                fontWeight = FontWeight(subtitleWeight.coerceIn(100, 900)),
                                 lineHeight = if (isPortrait) (subtitleSize * 1.25f).sp else (subtitleSize * 1.5).sp,
                                 textAlign = TextAlign.Center,
                                 shadow = androidx.compose.ui.graphics.Shadow(
@@ -2183,6 +2190,10 @@ fun OfflinePlayerScreen(
                 onSubtitleTimeOffsetChange = { offset -> subtitleTimeOffsetMs = offset },
                 subtitleSize = subtitleSize,
                 onSubtitleSizeChange = { sz -> subtitleSize = sz },
+                subtitleYOffset = subtitleYOffset,
+                onSubtitleYOffsetChange = { y -> subtitleYOffset = y },
+                subtitleWeight = subtitleWeight,
+                onSubtitleWeightChange = { w -> subtitleWeight = w },
                 isSubtitleHidden = isSubtitleHidden,
                 onToggleSubtitleHidden = { isSubtitleHidden = !isSubtitleHidden },
                 onOpenSubtitleSourceSheet = {
@@ -2338,16 +2349,17 @@ fun OfflinePlayerScreen(
                                                             }
                                                         }
                                                         Spacer(modifier = Modifier.height(4.dp))
-                                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                                            Text("موضع الترجمة", style = MaterialTheme.typography.bodyMedium)
-                                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                                IconButton(onClick = { subtitleYOffset -= 10f }, modifier = Modifier.size(36.dp)) { Text("-10", fontSize = 10.sp) }
-                                                                IconButton(onClick = { subtitleYOffset -= 1f }, modifier = Modifier.size(36.dp)) { Icon(Icons.Default.ArrowUpward, "أعلى") }
-                                                                Text("${(-subtitleYOffset).toInt()}", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(30.dp), textAlign = TextAlign.Center)
-                                                                IconButton(onClick = { subtitleYOffset += 1f }, modifier = Modifier.size(36.dp)) { Icon(Icons.Default.ArrowDownward, "أسفل") }
-                                                                IconButton(onClick = { subtitleYOffset += 10f }, modifier = Modifier.size(36.dp)) { Text("+10", fontSize = 10.sp) }
-                                                            }
-                                                        }
+                                                        // Size, position and weight in one block, the same
+                                                        // composable the portrait tab uses.
+                                                        com.aria.stream.ui.components.player.SubtitleStyleControls(
+                                                            sizeSp = subtitleSize,
+                                                            yOffsetDp = subtitleYOffset,
+                                                            weight = subtitleWeight,
+                                                            onSizeChange = { sz -> subtitleSize = sz },
+                                                            onYOffsetChange = { y -> subtitleYOffset = y },
+                                                            onWeightChange = { w -> subtitleWeight = w },
+                                                            textColor = MaterialTheme.colorScheme.onSurface
+                                                        )
                                                         Spacer(modifier = Modifier.height(4.dp))
                                                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                                             Text("تزامن الوقت", style = MaterialTheme.typography.bodyMedium)
