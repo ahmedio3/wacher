@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -91,191 +92,68 @@ private val MenuMargin = 12.dp
 private val MenuMaxWidth = 320.dp
 
 /**
- * The floating capsule at the top of a detail page: whatever [content] the page
- * puts in it, then a thin divider, then the three-dots button.
- *
- * Tapping the three dots turns the same capsule into the menu, in place: the
- * page's buttons fade and shrink out while the rows fade and grow in, and the
- * closing runs the same transition backwards. Swiping the open menu up or down
- * closes it, a small swipe springs back, and the three-dots button answers a
- * press with a scale and a tint so it does not feel dead.
+ * The ordinary overflow button: a plain three-dots circle that drops a menu
+ * under it. No transformation, no swipe, no full-screen layer. The menu opens
+ * where the button is and closes on an outside tap, a row tap, or back.
  */
 @Composable
-fun AppMenuCapsule(
+fun AppMenuButton(
     items: List<AppMenuItem>,
-    modifier: Modifier = Modifier,
     expanded: Boolean = false,
     onExpandedChange: (Boolean) -> Unit = {},
-    content: @Composable RowScope.() -> Unit = {}
+    modifier: Modifier = Modifier
 ) {
-    val screenWidth = LocalConfiguration.current.screenWidthDp.dp
-    val maxMenuWidth = (screenWidth - 32.dp).coerceAtLeast(196.dp)
-    // No border and no shadow in either theme: the menu and the capsule carry a
-    // surface of their own instead — near-black on dark, white on beige.
     val onDarkSurface = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val floatingMenuStyle = LocalFloatingMenuStyle.current
-    val menuSurface = when {
-        onDarkSurface -> MenuSurfaceDark
-        floatingMenuStyle == FloatingMenuStyle.LikeBackButton -> MaterialTheme.colorScheme.surface
-        else -> MenuSurfaceLight
-    }
+    val surface = if (onDarkSurface) MenuSurfaceDark else MaterialTheme.colorScheme.surface
     val destructiveColor =
         if (onDarkSurface) MaterialTheme.colorScheme.error else MenuDestructiveLight
-    val pill = RoundedCornerShape(50.dp)
-    val menuCorner = RoundedCornerShape(20.dp)
 
-    // Swipe to close: the capsule follows the finger, springs back when it was a
-    // nudge, and closes when it was pushed far enough (or thrown).
-    val scope = rememberCoroutineScope()
-    val dragY = remember { Animatable(0f) }
-    val density = LocalDensity.current
-    val dismissThreshold = with(density) { 84.dp.toPx() }
-    val maxDrag = with(density) { 220.dp.toPx() }
-
-    Box(
-        modifier = modifier
-            .graphicsLayer {
-                translationY = dragY.value
-                alpha = 1f - (abs(dragY.value) / maxDrag * 0.55f).coerceIn(0f, 0.55f)
-            }
-            .animateContentSize(
-                animationSpec = spring(
-                    dampingRatio = 0.82f,
-                    stiffness = Spring.StiffnessMediumLow
-                )
-            )
-    ) {
-        // The collapsed capsule stays in the tree while it fades out, so closing
-        // has a transition instead of the menu simply vanishing.
-        AnimatedVisibility(
-            visible = !expanded,
-            enter = fadeIn(tween(160)) +
-                scaleIn(
-                    initialScale = 0.92f,
-                    animationSpec = spring(dampingRatio = 0.75f, stiffness = 500f)
-                ),
-            exit = fadeOut(tween(90)) + scaleOut(targetScale = 0.94f, animationSpec = tween(90))
+    Box(modifier = modifier) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(surface)
+                .clickable { onExpandedChange(true) },
+            contentAlignment = Alignment.Center
         ) {
-            Row(
-                modifier = Modifier
-                    .height(44.dp)
-                    .clip(pill)
-                    .background(menuSurface),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                content()
-                AppMenuTrigger(expanded = false, onClick = { onExpandedChange(true) })
+            Icon(
+                imageVector = Icons.Default.MoreVert,
+                contentDescription = "المزيد",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { onExpandedChange(false) }
+        ) {
+            items.forEach { item ->
+                val tint = if (item.destructive) destructiveColor else MaterialTheme.colorScheme.onSurface
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = item.label,
+                            color = tint,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = item.icon,
+                            contentDescription = null,
+                            tint = tint,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    },
+                    onClick = {
+                        onExpandedChange(false)
+                        item.onClick()
+                    }
+                )
             }
         }
-
-        AnimatedVisibility(
-            visible = expanded,
-            enter = fadeIn(tween(140)) +
-                scaleIn(
-                    initialScale = 0.9f,
-                    transformOrigin = TransformOrigin(pivotFractionX = 1f, pivotFractionY = 0f),
-                    animationSpec = spring(dampingRatio = 0.72f, stiffness = 480f)
-                ),
-            exit = fadeOut(tween(120)) +
-                scaleOut(
-                    targetScale = 0.92f,
-                    transformOrigin = TransformOrigin(pivotFractionX = 1f, pivotFractionY = 0f),
-                    animationSpec = tween(120)
-                )
-        ) {
-            // Width follows the longest row (text, icon and its padding) plus
-            // 16dp of breathing room, between 180dp and the screen minus 32dp.
-            Box(
-                modifier = Modifier
-                    .widthIn(min = 180.dp, max = maxMenuWidth)
-                    .width(IntrinsicSize.Max)
-                    .draggable(
-                        orientation = Orientation.Vertical,
-                        state = rememberDraggableState { delta ->
-                            scope.launch { dragY.snapTo(dragY.value + delta) }
-                        },
-                        onDragStopped = { velocity ->
-                            val pushed = abs(dragY.value) > dismissThreshold ||
-                                abs(velocity) > 1400f
-                            if (pushed) {
-                                val target = if (dragY.value <= 0f) -maxDrag else maxDrag
-                                dragY.animateTo(target, tween(120))
-                                onExpandedChange(false)
-                                // Let the closing transition run before the capsule
-                                // returns to its place, so it does not snap back.
-                                delay(140)
-                                dragY.snapTo(0f)
-                            } else {
-                                dragY.animateTo(
-                                    0f,
-                                    spring(dampingRatio = 0.7f, stiffness = 500f)
-                                )
-                            }
-                        }
-                    )
-                    .clip(menuCorner)
-                    .background(menuSurface)
-                    .padding(vertical = 8.dp)
-            ) {
-                Column(modifier = Modifier.padding(horizontal = 8.dp)) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(40.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Start
-                    ) {
-                        AppMenuTrigger(expanded = true, onClick = { onExpandedChange(false) })
-                    }
-                    Column {
-                        items.forEach { item ->
-                            AppMenuRow(
-                                item = item,
-                                destructiveColor = destructiveColor,
-                                onDismiss = { onExpandedChange(false) }
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AppMenuTrigger(expanded: Boolean, onClick: () -> Unit) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.86f else 1f,
-        animationSpec = spring(dampingRatio = 0.55f, stiffness = 900f),
-        label = "app_menu_trigger_press"
-    )
-    Box(
-        modifier = Modifier
-            .size(40.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .clip(CircleShape)
-            .background(
-                if (pressed) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f) else Color.Transparent
-            )
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick
-            ),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = Icons.Default.MoreVert,
-            contentDescription = if (expanded) "إغلاق القائمة" else "المزيد",
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(22.dp)
-        )
     }
 }
 
