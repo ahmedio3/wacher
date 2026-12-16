@@ -240,6 +240,32 @@ fun CompactEpisodeRow(
                                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
                         )
                     }
+                    // Where to continue: the episode he last watched carries a
+                    // play badge on its own poster, so the row he should tap
+                    // reads at a glance without hunting for a tag.
+                    if (isLastWatched) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color.Black.copy(alpha = 0.30f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.94f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = IosIcons.Play,
+                                    contentDescription = "كمّل من هنا",
+                                    tint = Color(0xFF2C241E),
+                                    modifier = Modifier.size(13.dp)
+                                )
+                            }
+                        }
+                    }
                     // Gradient progress bar at bottom of thumbnail
                     if (isCompleted && progress > 0f) {
                         Box(
@@ -289,21 +315,6 @@ fun CompactEpisodeRow(
                             color = MaterialTheme.colorScheme.onBackground,
                             maxLines = 1
                         )
-                        if (isLastWatched) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f))
-                                    .padding(horizontal = 4.dp, vertical = 1.dp)
-                            ) {
-                                Text(
-                                    text = "آخر مشاهدة",
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                        }
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(4.dp))
@@ -421,6 +432,23 @@ fun CompactEpisodeRow(
                             modifier = Modifier.size(24.dp)
                         )
                     }
+                }
+
+                // The last child of the row is the far-left edge in Arabic, which
+                // is where he wants the tag: a solid pill, fully rounded, instead
+                // of the old faint chip sitting next to the episode number.
+                if (isLastWatched) {
+                    Text(
+                        text = "آخر مشاهدة",
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(percent = 50))
+                            .background(MaterialTheme.colorScheme.primary)
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        maxLines = 1
+                    )
                 }
 
             }
