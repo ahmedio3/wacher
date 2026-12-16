@@ -122,6 +122,9 @@ object CrashReporter {
         json.put("exception", throwable.javaClass.name)
         json.put("stack", Log.getStackTraceString(throwable))
         json.put("message", throwable.message ?: "")
+        // Which screen it happened on. The route name only: no titles, no
+        // content, and nothing that identifies the person using the app.
+        json.put("route", AppRoute.current ?: "")
         return json.toString()
     }
 
