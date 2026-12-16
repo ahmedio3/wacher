@@ -596,6 +596,16 @@ fun OfflinePlayerScreen(
     var availableVideoFiles by remember { mutableStateOf<List<VideoFile>>(emptyList()) }
     var selectedVideoFile by remember { mutableStateOf<VideoFile?>(null) }
 
+
+    // Setup ExoPlayer
+    val exoPlayer = remember {
+        val extractorsFactory = androidx.media3.extractor.DefaultExtractorsFactory()
+        val mediaSourceFactory = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(context, extractorsFactory)
+        ExoPlayer.Builder(context).setMediaSourceFactory(mediaSourceFactory).build().apply {
+            playWhenReady = true
+        }
+    }
+
     // Scrub preview: the player is moved to the position under the finger and the
     // frame it shows is copied off its surface. A downloaded DASH episode is an
     // .mpd plus chunks that no file reader can open, which is why reading frames
@@ -612,15 +622,6 @@ fun OfflinePlayerScreen(
         com.aria.stream.utils.PlayerFrameGrabber.grab(
             playerViewRef?.videoSurfaceView as? android.view.SurfaceView
         )
-    }
-
-    // Setup ExoPlayer
-    val exoPlayer = remember {
-        val extractorsFactory = androidx.media3.extractor.DefaultExtractorsFactory()
-        val mediaSourceFactory = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(context, extractorsFactory)
-        ExoPlayer.Builder(context).setMediaSourceFactory(mediaSourceFactory).build().apply {
-            playWhenReady = true
-        }
     }
 
     fun playStreamFile(videoFile: VideoFile, seekPos: Long = -1L) {
