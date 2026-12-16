@@ -21,6 +21,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -197,6 +200,30 @@ fun rememberScrubFrame(
         delay(if (ScrubFrameLoader.isRemote(path)) 240L else 110L)
         val frame = ScrubFrameLoader.frame(context, path, positionMs, headers)
         value = if (frame != null) ScrubFrameState.Ready(frame) else ScrubFrameState.Unavailable
+    }
+    return state
+}
+
+/**
+ * The preview frame taken from the player's own surface: the player is moved to
+ * the position under the finger, then the picture it shows is copied. Works for
+ * a stream, a plain file and a DASH download alike.
+ */
+@Composable
+fun rememberPlayerScrubFrame(
+    positionMs: Long,
+    grab: suspend (Long) -> Bitmap?
+): ScrubFrameState {
+    var state by remember { mutableStateOf<ScrubFrameState>(ScrubFrameState.Idle) }
+    LaunchedEffect(positionMs) {
+        if (positionMs < 0L) {
+            state = ScrubFrameState.Idle
+            return@LaunchedEffect
+        }
+        state = ScrubFrameState.Loading
+        delay(140)
+        val bitmap = grab(positionMs)
+        state = if (bitmap != null) ScrubFrameState.Ready(bitmap) else ScrubFrameState.Unavailable
     }
     return state
 }

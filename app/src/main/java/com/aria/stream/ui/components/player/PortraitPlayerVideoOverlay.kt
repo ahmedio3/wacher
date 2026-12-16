@@ -35,8 +35,7 @@ fun PortraitPlayerVideoOverlay(
     onBack: () -> Unit,
     onExpandToLandscape: () -> Unit,
     /** File or stream URL to read scrub frames from. */
-    framePreviewPath: String? = null,
-    framePreviewHeaders: Map<String, String>? = null,
+    grabFrameAt: suspend (Long) -> android.graphics.Bitmap? = { null },
     modifier: Modifier = Modifier
 ) {
     AnimatedVisibility(
@@ -202,10 +201,9 @@ fun PortraitPlayerVideoOverlay(
                     if (isDragging && settled && totalDuration > 0) {
                         val previewPos = (dragFraction * totalDuration).toLong()
                         ScrubPreviewCard(
-                            state = rememberScrubFrame(
-                                path = framePreviewPath,
+                            state = rememberPlayerScrubFrame(
                                 positionMs = previewPos,
-                                headers = framePreviewHeaders
+                                grab = grabFrameAt
                             ),
                             timeText = formatTime(previewPos),
                             width = 112.dp,
