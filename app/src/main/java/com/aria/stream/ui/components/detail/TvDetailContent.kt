@@ -28,6 +28,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
@@ -63,6 +64,8 @@ fun TvDetailContent(
     onDownloadFullSeries: () -> Unit = {},
     /** The page's own scroll state, so a long season can load as the reader reaches its end. */
     scrollState: ScrollState? = null,
+    /** Where the last-watched episode sits, so the page can offer to jump to it. */
+    onResumeAnchorChange: (Float) -> Unit = {},
     onSubtitleDownloadClick: (String, String, String, Int, Int) -> Unit = { _, _, _, _, _ -> },
     onViewEpisodeStill: (String, String) -> Unit = { _, _ -> },
     onNavigateToDetails: (Int, String) -> Unit = { _, _ -> },
@@ -350,12 +353,37 @@ fun TvDetailContent(
                                 }
                             }
                         }
+                        val continueWatching by viewModel.continueWatching.collectAsState()
+                        val resumeEpisode = remember(continueWatching, tv.id) {
+                            continueWatching.firstOrNull { it.parentId == tv.id.toString() }
+                        }
+                        val resumeEpisodeNumber = resumeEpisode
+                            ?.takeIf { it.season == selectedSeasonNumber }
+                            ?.episode
+                        // A long season only draws its first page, so the resume row
+                        // has to be inside the window before it can be measured.
+                        LaunchedEffect(resumeEpisodeNumber, episodes.size) {
+                            val number = resumeEpisodeNumber ?: return@LaunchedEffect
+                            val index = episodes.indexOfFirst { it.episodeNumber == number }
+                            if (index >= 0 && index >= episodePaging.visibleCount) {
+                                episodePaging.showMore(episodes.size)
+                            }
+                        }
                         Column(
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             episodes.take(episodePaging.visibleCount).forEach { episode ->
                                 val episodeMediaId = "${tv.id}-s$selectedSeasonNumber-e${episode.episodeNumber}"
+                                val isResumeRow = resumeEpisodeNumber == episode.episodeNumber
+                                Box(
+                                    modifier = Modifier.onGloballyPositioned { coords ->
+                                        if (isResumeRow) {
+                                            onResumeAnchorChange(coords.positionInParent().y)
+                                        }
+                                    }
+                                ) {
                                 EpisodeRowCard(
+                                    isLastWatched = isResumeRow,
                                     episode = episode,
                                     fillerKind = fillerByAbsoluteEpisode[
                                         episodesBeforeSeason + episode.episodeNumber
@@ -396,6 +424,7 @@ fun TvDetailContent(
                                         }
                                     }
                                 )
+                                }
                             }
                         }
                         if (episodePaging.hasMore(episodes.size)) {

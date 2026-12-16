@@ -231,6 +231,13 @@ fun DetailScreen(
         SocialRepository.mediaKey(mediaType, mediaId.toString())
     }
     val likeScope = rememberCoroutineScope()
+    // Where the last-watched episode of this show sits, measured by the season
+    // list, so the resume button can scroll straight to it.
+    var resumeAnchor by remember { mutableFloatStateOf(-1f) }
+    val continueWatchingNow by viewModel.continueWatching.collectAsState()
+    val resumeItem = remember(continueWatchingNow, mediaId) {
+        continueWatchingNow.firstOrNull { it.parentId == mediaId.toString() }
+    }
 
     DisposableEffect(Unit) {
         val auth = FirebaseAuth.getInstance()
@@ -489,6 +496,47 @@ fun DetailScreen(
                         }
                     }
                 }
+                // Out of sight is exactly when it is useful: one tap moves the
+                // page to the episode he stopped on.
+                if (mediaType == "tv" && resumeItem != null && resumeAnchor >= 0f) {
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 22.dp)
+                            .zIndex(2f)
+                            .clip(RoundedCornerShape(50))
+                            .background(MaterialTheme.colorScheme.primary)
+                            .clickable {
+                                likeScope.launch {
+                                    val item = resumeItem ?: return@launch
+                                    if (selectedTvSeason != item.season) {
+                                        selectedTvSeason = item.season
+                                        kotlinx.coroutines.delay(500)
+                                    }
+                                    scrollState.animateScrollTo(
+                                        (resumeAnchor - 140f).toInt().coerceAtLeast(0)
+                                    )
+                                }
+                            }
+                            .padding(horizontal = 18.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.PlayArrow,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Text(
+                            text = "أكمل من حيث توقفت",
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -562,6 +610,7 @@ fun DetailScreen(
                                         similarShows = tvSimilarList,
                                         viewModel = viewModel,
                                         seasonDetailsMap = seasonDetailsMap,
+                                        onResumeAnchorChange = { resumeAnchor = it },
                                         selectedSeasonNumber = selectedTvSeason,
                                         onSeasonSelected = { selectedTvSeason = it },
                                         isPlayerPlaying = false,

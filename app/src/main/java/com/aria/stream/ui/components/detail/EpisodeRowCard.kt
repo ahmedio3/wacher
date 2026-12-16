@@ -7,6 +7,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.Image
@@ -43,7 +44,9 @@ fun EpisodeRowCard(
     /** "filler", "mixed" or null. Null draws nothing, exactly as before. */
     fillerKind: String? = null,
     isDownloaded: Boolean = false,
-    hasSubtitle: Boolean = false
+    hasSubtitle: Boolean = false,
+    /** The episode he stopped on: its own poster carries the resume badge. */
+    isLastWatched: Boolean = false
 ) {
     // Long-press opens the shared menu (episode subtitles / view episode poster).
     var showEpisodeMenu by remember { mutableStateOf(false) }
@@ -93,6 +96,30 @@ fun EpisodeRowCard(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(imageVector = IosIcons.Play, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                }
+            }
+            // Where to continue: same badge as the downloaded-series list.
+            if (isLastWatched) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.30f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(24.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.94f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.PlayArrow,
+                            contentDescription = "كمّل من هنا",
+                            tint = Color(0xFF2C241E),
+                            modifier = Modifier.size(13.dp)
+                        )
+                    }
                 }
             }
         }
