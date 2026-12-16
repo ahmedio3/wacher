@@ -4,6 +4,7 @@ import android.content.SharedPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Calendar
 
@@ -25,6 +26,33 @@ data class DayWatch(
     val episodes: Int
 )
 
+/**
+ * One stretch of watching: from the moment an episode was opened until the player
+ * stopped reporting it. A pause of more than three minutes ends the session, so
+ * coming back later is a new entry, which is what a log should say.
+ */
+data class WatchSession(
+    val mediaId: String,
+    val title: String,
+    val parentKey: String,
+    val mediaType: String,
+    val season: Int,
+    val episode: Int,
+    val posterPath: String,
+    val openedAt: Long,
+    val endedAt: Long,
+    val watchedMs: Long,
+    val completed: Boolean
+) {
+    val episodeLabel: String
+        get() = when {
+            mediaType != "tv" -> ""
+            season > 0 && episode > 0 -> "الموسم $season · الحلقة $episode"
+            episode > 0 -> "الحلقة $episode"
+            else -> ""
+        }
+}
+
 /** Everything the achievements page draws, already totalled. */
 data class WatchStats(
     val totalWatchedMs: Long = 0L,
@@ -34,7 +62,9 @@ data class WatchStats(
     val todayWatchedMs: Long = 0L,
     val titles: List<TitleWatchStat> = emptyList(),
     val last7Days: List<DayWatch> = emptyList(),
-    val streakDays: Int = 0
+    val streakDays: Int = 0,
+    /** Newest first. */
+    val sessions: List<WatchSession> = emptyList()
 ) {
     val hasAnything: Boolean get() = totalWatchedMs > 0L || totalEpisodes > 0
 }
@@ -60,6 +90,10 @@ class WatchStatsStore(private val prefs: SharedPreferences) {
         private const val MAX_STEP_MS = 120_000L
         /** An episode counts once it is this far through. */
         private const val COMPLETE_FRACTION = 0.90f
+        /** A pause longer than this closes the session instead of extending it. */
+        private const val SESSION_GAP_MS = 180_000L
+        /** The log is bounded by count, so the blob cannot grow without limit. */
+        private const val MAX_SESSIONS = 800
 
         /** "yyyy-MM-dd" of the 6 AM day a timestamp belongs to. */
         fun dayKeyFor(timestampMs: Long): String {
@@ -76,6 +110,12 @@ class WatchStatsStore(private val prefs: SharedPreferences) {
 
     private val data: JSONObject = load()
     private val lastPositions = HashMap<String, Long>()
+
+    // The session currently being written to, kept by index into data.sessions.
+    private var openIndex = -1
+    private var openMediaId = ""
+    private var openLastAt = 0L
+    private var lastPersistAt = 0L
 
     private val _stats = MutableStateFlow(buildStats(data))
     val stats: StateFlow<WatchStats> = _stats.asStateFlow()
@@ -98,16 +138,23 @@ class WatchStatsStore(private val prefs: SharedPreferences) {
         posterPath: String,
         positionMs: Long,
         durationMs: Long,
-        nowMs: Long = System.currentTimeMillis()
+        nowMs: Long = System.currentTimeMillis(),
+        season: Int = 0,
+        episode: Int = 0
     ) {
         if (mediaId.isBlank() || durationMs <= 0L || positionMs <= 0L) return
         val previous = lastPositions[mediaId] ?: 0L
         lastPositions[mediaId] = positionMs
         val step = positionMs - previous
-        // Only forward playback counts: a seek, a rewind or a resume adds no time.
-        val watched = if (step in 1..MAX_STEP_MS) step else 0L
         val dayKey = dayKeyFor(nowMs)
         val completed = positionMs.toFloat() / durationMs.toFloat() >= COMPLETE_FRACTION
+
+        // A new episode, or the same one after a long pause, starts a new log
+        // entry. Its first report carries no measurable playback, because the
+        // gap is not something he watched.
+        val continuing = openMediaId == mediaId && nowMs - openLastAt <= SESSION_GAP_MS
+        // Only forward playback counts: a seek, a rewind or a resume adds no time.
+        val watched = if (continuing && step in 1..MAX_STEP_MS) step else 0L
 
         val episodes = data.optJSONObject("episodes") ?: JSONObject()
         val days = data.optJSONObject("days") ?: JSONObject()
@@ -136,10 +183,68 @@ class WatchStatsStore(private val prefs: SharedPreferences) {
             data.put("totalEpisodes", data.optInt("totalEpisodes") + 1)
         }
         data.put("totalMs", data.optLong("totalMs") + watched)
+        writeSession(mediaId, title, mediaType, parentKey, posterPath, season, episode, nowMs, watched, completed)
         data.put("episodes", episodes)
         data.put("days", prune(days))
         data.put("titles", titles)
-        persist()
+        persist(force = isNewEpisode)
+    }
+
+    /**
+     * Appends to, or extends, the log entry for this stretch of watching. The end
+     * time moves with every report, so it is the last moment the player said it
+     * was playing; opening the episode again later starts a second entry.
+     */
+    private fun writeSession(
+        mediaId: String,
+        title: String,
+        mediaType: String,
+        parentKey: String,
+        posterPath: String,
+        season: Int,
+        episode: Int,
+        nowMs: Long,
+        watched: Long,
+        completed: Boolean
+    ) {
+        val sessions = data.optJSONArray("sessions")
+            ?: JSONArray().also { data.put("sessions", it) }
+
+        val continuing = openMediaId == mediaId &&
+            openIndex in 0 until sessions.length() &&
+            nowMs - openLastAt <= SESSION_GAP_MS
+
+        val entry = if (continuing) {
+            sessions.optJSONObject(openIndex)
+        } else {
+            val fresh = JSONObject()
+            fresh.put("id", mediaId)
+            fresh.put("t", title)
+            fresh.put("k", parentKey)
+            fresh.put("ty", mediaType)
+            if (season > 0) fresh.put("s", season)
+            if (episode > 0) fresh.put("e", episode)
+            if (posterPath.isNotBlank()) fresh.put("p", posterPath)
+            fresh.put("a", nowMs)
+            fresh.put("b", nowMs)
+            fresh.put("w", 0L)
+            fresh.put("c", false)
+            sessions.put(fresh)
+            // Oldest first, so the front is what goes when the log is full.
+            while (sessions.length() > MAX_SESSIONS) sessions.remove(0)
+            openIndex = sessions.length() - 1
+            openMediaId = mediaId
+            fresh
+        }
+
+        if (entry != null) {
+            entry.put("b", nowMs)
+            entry.put("w", entry.optLong("w") + watched)
+            if (completed) entry.put("c", true)
+            if (title.isNotBlank() && entry.optString("t").isBlank()) entry.put("t", title)
+            if (posterPath.isNotBlank() && entry.optString("p").isBlank()) entry.put("p", posterPath)
+        }
+        openLastAt = nowMs
     }
 
     /** Keeps the day buckets bounded so the blob cannot grow without limit. */
@@ -151,7 +256,15 @@ class WatchStatsStore(private val prefs: SharedPreferences) {
         return days
     }
 
-    private fun persist() {
+    /**
+     * Writes the blob and rebuilds the totals. Reports arrive every few seconds
+     * during playback, so the write is throttled: the in-memory blob is always
+     * current, and only the disk copy and the flow wait for the next tick.
+     */
+    private fun persist(force: Boolean = true) {
+        val now = System.currentTimeMillis()
+        if (!force && now - lastPersistAt < 10_000L) return
+        lastPersistAt = now
         prefs.edit().putString(KEY, data.toString()).apply()
         _stats.value = buildStats(data)
     }
@@ -226,6 +339,24 @@ class WatchStatsStore(private val prefs: SharedPreferences) {
             }
         }
 
+        val sessionsJson = source.optJSONArray("sessions")
+        val sessions = (0 until (sessionsJson?.length() ?: 0)).mapNotNull { i ->
+            val o = sessionsJson?.optJSONObject(i) ?: return@mapNotNull null
+            WatchSession(
+                mediaId = o.optString("id"),
+                title = o.optString("t"),
+                parentKey = o.optString("k"),
+                mediaType = o.optString("ty", "movie"),
+                season = o.optInt("s"),
+                episode = o.optInt("e"),
+                posterPath = o.optString("p"),
+                openedAt = o.optLong("a"),
+                endedAt = o.optLong("b"),
+                watchedMs = o.optLong("w"),
+                completed = o.optBoolean("c")
+            )
+        }.asReversed()
+
         return WatchStats(
             totalWatchedMs = totalMs,
             totalEpisodes = totalEpisodes,
@@ -234,7 +365,8 @@ class WatchStatsStore(private val prefs: SharedPreferences) {
             todayWatchedMs = today?.optLong("ms") ?: 0L,
             titles = titles,
             last7Days = last7,
-            streakDays = streak
+            streakDays = streak,
+            sessions = sessions
         )
     }
 }

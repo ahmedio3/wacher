@@ -42,6 +42,7 @@ import coil.compose.AsyncImage
 import com.aria.stream.data.local.DayWatch
 import com.aria.stream.data.local.TitleWatchStat
 import com.aria.stream.data.local.WatchStats
+import com.aria.stream.data.local.WatchStatsStore
 import com.aria.stream.ui.components.IosIcons
 import com.aria.stream.ui.theme.PaletteTertiary
 import java.util.Calendar
@@ -56,6 +57,7 @@ fun StatsScreen(
     stats: WatchStats,
     onBackClick: () -> Unit,
     onOpenTitle: (mediaKey: String, mediaType: String) -> Unit = { _, _ -> },
+    onOpenLog: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -132,6 +134,44 @@ fun StatsScreen(
                             }
                         }
                     )
+                }
+            }
+            if (stats.sessions.isNotEmpty()) {
+                item("log-header") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 4.dp, top = 6.dp)
+                            .clickable(onClick = onOpenLog),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "سجل المشاهدة",
+                            modifier = Modifier.weight(1f),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
+                        )
+                        Text(
+                            text = "كل السجل",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+                val recent = stats.sessions.take(15)
+                recent.groupBy { WatchStatsStore.dayKeyFor(it.openedAt) }.forEach { (dayKey, daySessions) ->
+                    item(key = "preview-day-$dayKey") {
+                        DayHeader(
+                            label = dayLabel(dayKey),
+                            episodes = daySessions.count { it.completed },
+                            watchedMs = daySessions.sumOf { it.watchedMs }
+                        )
+                    }
+                    items(daySessions, key = { "preview-${it.openedAt}-${it.mediaId}" }) { session ->
+                        WatchSessionRow(session = session)
+                    }
                 }
             }
         }

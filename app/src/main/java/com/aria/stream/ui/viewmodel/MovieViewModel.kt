@@ -582,7 +582,9 @@ class MovieViewModel(
             posterPath = seriesEntry?.posterPath?.takeIf { it.isNotBlank() }
                 ?: playbackSources[parentId]?.posterPath.orEmpty(),
             positionMs = positionMs,
-            durationMs = durationMs
+            durationMs = durationMs,
+            season = season,
+            episode = episode
         )
         scheduleStatsSync()
 

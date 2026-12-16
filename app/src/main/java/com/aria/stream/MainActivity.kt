@@ -544,7 +544,16 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                     onBackClick = { navController.popBackStack() },
                     onOpenTitle = { mediaKey, mediaType ->
                         mediaKey.toIntOrNull()?.let { navController.navigate("detail/$it/$mediaType") }
-                    }
+                    },
+                    onOpenLog = { navController.navigate("watch-log") }
+                )
+            }
+
+            composable("watch-log") {
+                val stats by movieViewModel.watchStats.collectAsState()
+                WatchLogScreen(
+                    sessions = stats.sessions,
+                    onBackClick = { navController.popBackStack() }
                 )
             }
 
