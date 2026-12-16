@@ -9,6 +9,7 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -69,6 +70,10 @@ fun SeriesDetailPage(
     val lastWatchedEpisodeId = remember(continueWatching, seriesId) {
         continueWatching.firstOrNull { it.parentId == seriesId }?.id
     }
+    // One scroll state per season, so the resume button can move the list the
+    // season is actually showing.
+    val seasonListStates = remember { mutableMapOf<Int, LazyListState>() }
+    val resumeScope = rememberCoroutineScope()
     val posterPath = downloadedEpisodes.firstOrNull()?.posterPath ?: ""
     // Total combined file size of all the series' downloaded episodes (for the header subtitle)
     val totalDownloadedBytes = downloadedEpisodes.sumOf { it.totalBytes }
@@ -296,11 +301,15 @@ fun SeriesDetailPage(
 
         // Listing current downloaded or downloading episodes in season — slide+fade between seasons
         val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+        ) {
         AnimatedContent(
             targetState = selectedSeasonNumber,
             modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
+                .fillMaxSize(),
             transitionSpec = {
                 val forward = targetState > initialState
                 val enterOffset: (Int) -> Int = { full ->
@@ -311,7 +320,61 @@ fun SeriesDetailPage(
                 }
                 slideInHorizontally(animationSpec = tween(250), initialOffsetX = enterOffset) + fadeIn(animationSpec = tween(250)) togetherWith
                     slideOutHorizontally(animationSpec = tween(250), targetOffsetX = exitOffset) + fadeOut(animationSpec = tween(250))
-            },
+            }
+
+            // Out of sight, so offer the way back to it instead of scrolling the
+            // list on its own every time the page opens.
+            val lastWatchedSeason = downloadedEpisodes
+                .firstOrNull { it.id == lastWatchedEpisodeId }?.season
+            if (lastWatchedEpisodeId != null && lastWatchedSeason != null) {
+                val activeState = seasonListStates[selectedSeasonNumber]
+                val onScreen = activeState?.layoutInfo?.visibleItemsInfo
+                    ?.any { it.key == lastWatchedEpisodeId } == true
+                if (!onScreen) {
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 18.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(MaterialTheme.colorScheme.primary)
+                            .clickable {
+                                resumeScope.launch {
+                                    if (selectedSeasonNumber != lastWatchedSeason) {
+                                        selectedSeasonNumber = lastWatchedSeason
+                                        kotlinx.coroutines.delay(340)
+                                    }
+                                    val seasonEpisodes = downloadedEpisodes
+                                        .filter { it.season == lastWatchedSeason }
+                                        .sortedBy { it.episode }
+                                    val index = seasonEpisodes
+                                        .indexOfFirst { it.id == lastWatchedEpisodeId }
+                                    if (index >= 0) {
+                                        seasonListStates
+                                            .getOrPut(lastWatchedSeason) { LazyListState() }
+                                            .animateScrollToItem(index)
+                                    }
+                                }
+                            }
+                            .padding(horizontal = 18.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.PlayArrow,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Text(
+                            text = "أكمل من حيث توقفت",
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        },
             label = "seasonList"
         ) { season ->
             val listForSeason = downloadedEpisodes
@@ -331,6 +394,7 @@ fun SeriesDetailPage(
                 }
             } else {
                 LazyColumn(
+                    state = seasonListStates.getOrPut(season) { LazyListState() },
                     modifier = Modifier
                         .fillMaxSize(),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
