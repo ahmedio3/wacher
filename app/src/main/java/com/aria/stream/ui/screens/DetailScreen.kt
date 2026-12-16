@@ -12,7 +12,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.aria.stream.ui.components.AppMenuItem
-import com.aria.stream.ui.components.AppMenuButton
+import com.aria.stream.ui.components.AppMenuCapsule
+import com.aria.stream.ui.components.MenuDismissLayer
 import com.aria.stream.ui.components.rememberPressState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
@@ -402,16 +403,7 @@ fun DetailScreen(
 
                 // Floating action capsule: share / subtitles / favorite
                 if (watchlistTarget != null && shareTarget != null) {
-                    Row(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .zIndex(1f)
-                            .statusBarsPadding()
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        AppMenuButton(
+                    AppMenuCapsule(
                         expanded = menuExpanded,
                         onExpandedChange = { menuExpanded = it },
                         items = listOfNotNull(
@@ -442,7 +434,12 @@ fun DetailScreen(
                                 }
                             )
                         ),
-                        )
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .zIndex(1f)
+                            .statusBarsPadding()
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                    ) {
                         DetailCapsuleAction(
                             icon = IosIcons.Share,
                             contentDescription = "مشاركة العرض",
@@ -625,6 +622,16 @@ fun DetailScreen(
                     }
                 }
 
+                // Transparent tap-catcher: it paints nothing at all. It sits above the
+                // page and below the capsule (zIndex 0.5 against the capsule's 1), so a
+                // tap outside the open menu closes it, and a drag is swallowed instead of
+                // scrolling the page behind it.
+                if (menuExpanded) {
+                    MenuDismissLayer(
+                        onDismiss = { menuExpanded = false },
+                        modifier = Modifier.zIndex(0.5f)
+                    )
+                }
             }
         }
 

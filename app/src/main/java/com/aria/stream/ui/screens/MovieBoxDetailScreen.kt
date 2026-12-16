@@ -7,7 +7,7 @@ import androidx.activity.compose.BackHandler
 import com.aria.stream.utils.userMessageFor
 import com.aria.stream.ui.theme.AppIcons
 import com.aria.stream.ui.components.AppMenuItem
-import com.aria.stream.ui.components.AppMenuButton
+import com.aria.stream.ui.components.AppMenuCapsule
 import com.aria.stream.ui.components.MenuDismissLayer
 import com.aria.stream.ui.components.IosIcons
 import com.aria.stream.ui.components.ShowShareSheet
@@ -255,16 +255,47 @@ fun MovieBoxDetailScreen(
                     }
                 }
 
-                // Floating actions top-left (like TMDB): share, watchlist, and a
-                // plain three-dots button that drops the image menu.
-                Row(
+                // Floating action capsule top-left (like TMDB): watchlist + three-dots image menu.
+                AppMenuCapsule(
+                    expanded = menuExpanded,
+                    onExpandedChange = { menuExpanded = it },
+                    items = listOf(
+                        AppMenuItem(
+                            label = "عرض البوستر",
+                            icon = Icons.Outlined.Image,
+                            onClick = {
+                                if (displayPoster.isNotBlank()) {
+                                    onViewImage(
+                                        com.aria.stream.utils.fullQualityImageUrl(displayPoster),
+                                        displayTitle,
+                                        "poster"
+                                    )
+                                } else {
+                                    Toast.makeText(appContext, "لا توجد صورة متاحة", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        ),
+                        AppMenuItem(
+                            label = "عرض الغلاف",
+                            icon = Icons.Outlined.Landscape,
+                            onClick = {
+                                if (displayPoster.isNotBlank()) {
+                                    onViewImage(
+                                        com.aria.stream.utils.fullQualityImageUrl(displayPoster),
+                                        displayTitle,
+                                        "backdrop"
+                                    )
+                                } else {
+                                    Toast.makeText(appContext, "لا توجد صورة متاحة", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        )
+                    ),
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .zIndex(1f)
                         .statusBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
                 ) {
                     DetailCapsuleAction(
                         icon = IosIcons.Share,
@@ -285,42 +316,6 @@ fun MovieBoxDetailScreen(
                                 rating = itemDetail?.rating ?: 0.0
                             )
                         }
-                    )
-                    AppMenuButton(
-                        expanded = menuExpanded,
-                        onExpandedChange = { menuExpanded = it },
-                        items = listOf(
-                            AppMenuItem(
-                                label = "عرض البوستر",
-                                icon = Icons.Outlined.Image,
-                                onClick = {
-                                    if (displayPoster.isNotBlank()) {
-                                        onViewImage(
-                                            com.aria.stream.utils.fullQualityImageUrl(displayPoster),
-                                            displayTitle,
-                                            "poster"
-                                        )
-                                    } else {
-                                        Toast.makeText(appContext, "لا توجد صورة متاحة", Toast.LENGTH_SHORT).show()
-                                    }
-                                }
-                            ),
-                            AppMenuItem(
-                                label = "عرض الغلاف",
-                                icon = Icons.Outlined.Landscape,
-                                onClick = {
-                                    if (displayPoster.isNotBlank()) {
-                                        onViewImage(
-                                            com.aria.stream.utils.fullQualityImageUrl(displayPoster),
-                                            displayTitle,
-                                            "backdrop"
-                                        )
-                                    } else {
-                                        Toast.makeText(appContext, "لا توجد صورة متاحة", Toast.LENGTH_SHORT).show()
-                                    }
-                                }
-                            )
-                        )
                     )
                 }
 
