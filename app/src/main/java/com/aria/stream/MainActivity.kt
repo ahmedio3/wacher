@@ -173,14 +173,6 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String?> = androidx.compose.runtime.mutableStateOf(null)) {
     val navController = rememberNavController()
-    // Remember which screen is open, so a crash report can name it.
-    DisposableEffect(navController) {
-        val listener = androidx.navigation.NavController.OnDestinationChangedListener { _, destination, _ ->
-            com.aria.stream.utils.AppRoute.current = destination.route
-        }
-        navController.addOnDestinationChangedListener(listener)
-        onDispose { navController.removeOnDestinationChangedListener(listener) }
-    }
     val context = LocalContext.current.applicationContext as android.app.Application
     
     val movieViewModel: MovieViewModel = viewModel(

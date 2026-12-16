@@ -42,9 +42,6 @@ object CrashReporter {
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
             try {
                 Log.e(TAG, "uncaught exception on ${thread.name}", throwable)
-                // The Firestore copy is what the admin page reads; it is written
-                // first because the process is about to die.
-                CrashFirestore.report("crash", throwable, fatal = true)
                 send(appVersion, versionCode, thread.name, throwable)
             } catch (_: Throwable) {
                 // Reporting must never change what happens to the crash.
@@ -79,7 +76,6 @@ object CrashReporter {
                 }
             }
             Log.w(TAG, "non-fatal: ${throwable.javaClass.simpleName} ${throwable.message ?: ""}", throwable)
-            CrashFirestore.report("error", throwable, message = note)
             val payload = JSONObject(buildPayload(versionName, versionCode, "non-fatal", throwable))
             // The site shows the message, not the note, so the note is carried in
             // the message itself: a report that cannot say where it came from is

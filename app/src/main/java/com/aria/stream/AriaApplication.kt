@@ -38,7 +38,6 @@ class AriaApplication : Application(), ImageLoaderFactory {
             0
         }
         com.aria.stream.utils.CrashReporter.install(this, versionName, versionCode)
-        com.aria.stream.utils.CrashFirestore.install(this)
     }
 
     override fun newImageLoader(): ImageLoader {

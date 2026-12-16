@@ -15,8 +15,8 @@ android {
     applicationId = "com.aria.stream"
     minSdk = 24
     targetSdk = 36
-    versionCode = 10092
-    versionName = "1.0.92"
+    versionCode = 10091
+    versionName = "1.0.91"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -26,10 +26,6 @@ android {
     buildConfigField("String", "TMDB_API_KEY", "\"${tmdbApiKey}\"")
     buildConfigField("String", "SUBDL_API_KEY", "\"${subdlApiKey}\"")
     buildConfigField("String", "OPENSUBTITLES_API_KEY", "\"${opensubtitlesApiKey}\"")
-    // The CI run that built this APK, so a crash report can be traced back to a
-    // mapping file. Local builds say "local".
-    val buildId = (project.findProperty("buildId") as? String)?.takeIf { it.isNotBlank() } ?: "local"
-    buildConfigField("String", "BUILD_ID", "\"${buildId}\"")
   }
 
   signingConfigs {

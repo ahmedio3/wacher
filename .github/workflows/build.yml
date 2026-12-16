@@ -55,7 +55,7 @@ jobs:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
           SUBDL_API_KEY: ${{ secrets.SUBDL_API_KEY }}
           OPENSUBTITLES_API_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
-        run: gradle assembleDebug -PbuildId=${{ github.run_id }}
+        run: gradle assembleDebug
 
       - name: Build release APK
         if: steps.kind.outputs.is_release == 'true'
@@ -63,7 +63,7 @@ jobs:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
           SUBDL_API_KEY: ${{ secrets.SUBDL_API_KEY }}
           OPENSUBTITLES_API_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
-        run: gradle assembleRelease -PbuildId=${{ github.run_id }}
+        run: gradle assembleRelease
 
       - name: Collect the APK under the published name
         id: collect
