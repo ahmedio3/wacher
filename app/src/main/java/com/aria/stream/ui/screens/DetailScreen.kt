@@ -402,7 +402,16 @@ fun DetailScreen(
 
                 // Floating action capsule: share / subtitles / favorite
                 if (watchlistTarget != null && shareTarget != null) {
-                    AppMenuButton(
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .zIndex(1f)
+                            .statusBarsPadding()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        AppMenuButton(
                         expanded = menuExpanded,
                         onExpandedChange = { menuExpanded = it },
                         items = listOfNotNull(
@@ -433,12 +442,7 @@ fun DetailScreen(
                                 }
                             )
                         ),
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .zIndex(1f)
-                            .statusBarsPadding()
-                            .padding(horizontal = 16.dp, vertical = 10.dp)
-                    ) {
+                        )
                         DetailCapsuleAction(
                             icon = IosIcons.Share,
                             contentDescription = "مشاركة العرض",
