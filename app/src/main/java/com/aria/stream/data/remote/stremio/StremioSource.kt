@@ -382,6 +382,13 @@ object StremioSources {
     const val ARMATION = "https://armation.vercel.app/manifest.json"
 
     /**
+     * AKO Arabic sources. The addon's whole config is base64 inside the path, so
+     * this is the constant to use as-is. Honest resolution labels (360/480/720/
+     * 1080) where Tarboosh often says unknown, and Arabic verified in the picture.
+     */
+    const val AKO = "https://akotv.sweenyxq.me/c_eyJjIjpbImFyYWJpYy1tb3ZpZXMiLCJhcmFiaWMtc2VyaWVzIiwicmFtYWRhbiIsInR1cmtpc2giLCJmb3JlaWduIiwiY2xhc3NpYy1jYXJ0b29ucyJdLCJxIjpbIjIxNjBwIiwiMTA4MHAiLCI3MjBwIiwiNDgwcCJdLCJzIjpbInNob29mbGl2ZSIsImVzaGVlZXEiLCJzaG9vZnZvZCIsInZpbmlwbGF5Iiwia3JtenkiLCJzdGFyZGltYSIsInR4Y2ltYSIsImFyYWJmbGV4IiwidG9wY2luZW1hIiwiZGltYXRvb24iLCJhcmFic2VlZCJdLCJvIjoiZGVzYyIsIm1xIjowLCJtcCI6MH0/manifest.json"
+
+    /**
      * Best free quality of the addons tested: 2160p HEVC for a movie, 1080p for
      * series and anime, direct mp4 over plain HTTP, no account. No Arabic
      * anything: audio is en/pt-BR and it carries no subtitles at all.
@@ -395,35 +402,64 @@ object StremioSources {
      */
     // FenixFlix is deliberately not in the list: it carries no Arabic at all and
     // its selling point is 4K, which is not what this app is for.
-    val ALL: List<String> = listOf(TARBOOSH, ARMATION)
+    val ALL: List<String> = listOf(TARBOOSH, AKO, ARMATION)
 
     /** Result of asking every addon in turn. [manifestUrl] says who answered. */
     data class Sourced(val manifestUrl: String, val addonName: String, val streams: List<StremioAddon.AddonStream>)
 
     /**
-     * Walks [ALL] and returns the first addon that offers playable candidates,
-     * so one dead addon costs a request, not a failed playback. The caller can
-     * still show [Sourced.streams] as a quality list.
+     * Asks every addon in [ALL] and merges what they return, so one dead addon
+     * costs a request rather than a failed playback, and a stream one addon
+     * cannot label does not hide a labelled 480p from another. Sorted Arabic
+     * first, then resolution, then HLS, then dub; nothing is dropped and no
+     * duplicate url is shown twice.
      */
-    suspend fun resolve(type: String, id: String): Result<Sourced> {
+    /** Fast addons: they answer in a second or two and start playback. */
+    val FAST: List<String> = listOf(TARBOOSH, ARMATION)
+
+    /** Slow addon: queried on its own so it can never delay the fast ones. */
+    val SLOW: List<String> = listOf(AKO)
+
+    suspend fun resolve(
+        type: String,
+        id: String,
+        manifests: List<String> = ALL
+    ): Result<Sourced> = withContext(Dispatchers.IO) {
+        val merged = mutableListOf<StremioAddon.AddonStream>()
+        var firstManifest: String? = null
+        var firstAddonName: String? = null
         var lastFailure: Throwable? = null
-        for (manifestUrl in ALL) {
+        for (manifestUrl in manifests) {
             val addon = StremioAddon(manifestUrl)
             val manifest = addon.manifest().getOrNull()
             if (manifest != null && !manifest.serves(type, id)) continue
             val candidates = addon.candidates(type, id)
-            candidates.getOrNull()?.let { streams ->
-                if (streams.isNotEmpty()) {
-                    return Result.success(Sourced(manifestUrl, manifest?.name ?: manifestUrl, streams))
-                }
+            val streams = candidates.getOrNull()
+            if (streams.isNullOrEmpty()) {
+                lastFailure = candidates.exceptionOrNull() ?: lastFailure
+                continue
             }
-            lastFailure = candidates.exceptionOrNull() ?: lastFailure
+            if (firstManifest == null) {
+                firstManifest = manifestUrl
+                firstAddonName = manifest?.name ?: manifestUrl
+            }
+            merged += streams
         }
-        return Result.failure(
-            lastFailure ?: StremioAddon.Failure(
-                StremioAddon.Failure.Kind.NO_PLAYABLE_STREAMS,
-                "لا توجد روابط قابلة للتشغيل لهذا العمل"
+        if (merged.isEmpty()) {
+            return@withContext Result.failure(
+                lastFailure ?: StremioAddon.Failure(
+                    StremioAddon.Failure.Kind.NO_PLAYABLE_STREAMS,
+                    "لا توجد روابط قابلة للتشغيل لهذا العمل"
+                )
             )
+        }
+        val ordered = merged.distinctBy { it.url }.sortedWith(
+            compareByDescending<StremioAddon.AddonStream> { it.hasArabic }
+                .thenByDescending { it.resolution }
+                .thenByDescending { it.isHls }
+                .thenByDescending { it.isDub }
         )
+        Result.success(Sourced(firstManifest ?: "", firstAddonName ?: "", ordered))
     }
+
 }

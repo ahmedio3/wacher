@@ -878,11 +878,17 @@ fun OfflinePlayerScreen(
                         val sourced = withTimeoutOrNull(15_000) {
                             runCatching {
                                 if (isTv) com.aria.stream.data.remote.stremio.StremioSources
-                                    .resolve("series", "tmdb:$stremioTmdbId:$mbSeason:$mbEpisode")
-                                    .getOrNull()
+                                    .resolve(
+                                        "series",
+                                        "tmdb:$stremioTmdbId:$mbSeason:$mbEpisode",
+                                        com.aria.stream.data.remote.stremio.StremioSources.FAST
+                                    ).getOrNull()
                                 else com.aria.stream.data.remote.stremio.StremioSources
-                                    .resolve("movie", "tmdb:$stremioTmdbId")
-                                    .getOrNull()
+                                    .resolve(
+                                        "movie",
+                                        "tmdb:$stremioTmdbId",
+                                        com.aria.stream.data.remote.stremio.StremioSources.FAST
+                                    ).getOrNull()
                             }.onFailure { error ->
                                 stremioWhy = (error as? com.aria.stream.data.remote.stremio.StremioAddon.Failure)
                                     ?.message
@@ -915,6 +921,43 @@ fun OfflinePlayerScreen(
                             }
                             val subbed = probedStreams.filter { !it.isDub }
                             val offered = if (subbed.isNotEmpty()) probedStreams else probedStreams
+                            // The slow addon (AKO) is asked separately: whatever it
+                            // returns is added to the list when it arrives, and a slow
+                            // or empty answer can never delay what is playing now.
+                            val slowId = if (isTv) {
+                                "tmdb:$stremioTmdbId:$mbSeason:$mbEpisode"
+                            } else {
+                                "tmdb:$stremioTmdbId"
+                            }
+                            val slowType = if (isTv) "series" else "movie"
+                            launch {
+                                val slow = withTimeoutOrNull(35_000) {
+                                    com.aria.stream.data.remote.stremio.StremioSources
+                                        .resolve(
+                                            slowType,
+                                            slowId,
+                                            com.aria.stream.data.remote.stremio.StremioSources.SLOW
+                                        ).getOrNull()
+                                }
+                                if (slow != null && slow.streams.isNotEmpty()) {
+                                    val known = availableVideoFiles.map { it.url }.toSet()
+                                    val extra = slow.streams
+                                        .filter { it.url !in known && !it.isDub }
+                                        .map { stream ->
+                                            com.aria.stream.data.remote.stremio.StremioAddon
+                                                .toVideoFile(
+                                                    stream = stream,
+                                                    season = if (isTv) mbSeason else 0,
+                                                    episode = if (isTv) mbEpisode else 0
+                                                )
+                                        }
+                                    if (extra.isNotEmpty()) {
+                                        availableVideoFiles = (availableVideoFiles + extra)
+                                            .distinctBy { it.url }
+                                            .sortedByDescending { it.resolution }
+                                    }
+                                }
+                            }
                             videoList = offered
                                 .sortedBy { if (it.isDub) 1 else 0 }
                                 .map { stream ->
@@ -926,9 +969,10 @@ fun OfflinePlayerScreen(
                                     )
                                 // Arabic audio needs no subtitles, so the flag rides
                                 // along to the quality row as a label.
-                                // Only the dub flag rides in the label; the rest of the
-                                // row stays a plain resolution.
-                                if (stream.isDub) file.copy(sizeString = "مدبلج") else file
+                                // The row says where the line came from, and flags a dub.
+                                file.copy(
+                                    sizeString = if (stream.isDub) "مدبلج" else stream.addonName
+                                )
                             }
                         }
                     }

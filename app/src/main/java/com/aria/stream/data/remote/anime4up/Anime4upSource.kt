@@ -547,7 +547,9 @@ class Anime4upSource(
                 if (query.isEmpty()) "$proxyBase/api/a4u/catalog"
                 else "$proxyBase/api/a4u/catalog?$query"
             }
-            url.contains("/wp-content/") || url.contains(".m3u8") || url.contains(".vtt") -> url
+            // The Arabic VTT lives on the site itself, not on the CDN, so it has to
+            // ride the proxy like any other page; only media playlists stay direct.
+            url.contains(".m3u8") -> url
             else -> "$proxyBase/api/a4u/page?url=" +
                 java.net.URLEncoder.encode(url, "UTF-8")
         }
