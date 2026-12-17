@@ -221,7 +221,16 @@ class SearchController(
                     // The site's own catalogue: romaji names only, so a search in
                     // Arabic or in a localized title legitimately returns nothing.
                     val source = com.aria.stream.data.remote.anime4up.Anime4upSource()
-                    val shows = source.search(q, limit = 24)
+                    // Never leave the grid spinning: the whole lookup is bounded.
+                    val shows = kotlinx.coroutines.withTimeoutOrNull(15_000) {
+                        source.search(q, limit = 24)
+                    }
+                    if (shows == null) {
+                        _anime4upSearchResults.value = RequestState.Error(
+                            "Anime4up: مفيش رد في ١٥ ثانية — الموقع غالبًا محجوب على الشبكة دي"
+                        )
+                        return@launch
+                    }
                     // An empty list is not the same answer as a failed request: the
                     // screen has to say which one happened.
                     _anime4upSearchResults.value = if (shows.isEmpty()) {

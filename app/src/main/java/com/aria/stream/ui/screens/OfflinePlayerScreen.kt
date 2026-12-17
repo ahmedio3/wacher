@@ -844,7 +844,12 @@ fun OfflinePlayerScreen(
                 // Anime4up first unless MovieBox was forced. Its Arabic WebVTT rides
                 // along inside the VideoFile, and the HLS url is rewritten so the
                 // player needs no change.
-                if (sourceOverride != "moviebox") {
+                // A source that just failed at the network level is skipped unless
+                // the viewer forced it, so playback does not pay the wait again.
+                val a4uAllowed = sourceOverride == "anime4up" ||
+                    (sourceOverride == "auto" &&
+                        !com.aria.stream.data.remote.anime4up.Anime4upSource.isCoolingDown())
+                if (sourceOverride != "moviebox" && a4uAllowed) {
                     val anime4up = com.aria.stream.data.remote.anime4up.Anime4upSource()
                     // Bounded: a blocked host must not hold the player hostage. When
                     // the choice was forced the viewer gets a longer wait, otherwise

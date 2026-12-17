@@ -120,6 +120,23 @@ class Anime4upSource(
 
         /** The site's own player path, e.g. `/Anime4up-S1/mal/52991/1/sub/`. */
         private const val OWN_PLAYER = "/Anime4up-"
+
+        /**
+         * After a hard network failure (DNS, timeout, TLS, refusal) the source
+         * stays quiet for a while, so a blocked host does not cost the viewer a
+         * wait on every single playback. A forced choice ignores this.
+         */
+        @Volatile
+        private var quietUntilMs: Long = 0L
+
+        fun isCoolingDown(): Boolean = System.currentTimeMillis() < quietUntilMs
+
+        private fun markHardFailure(token: String?) {
+            if (token == null) return
+            val hard = token == "dns" || token == "timeout" || token == "tls" ||
+                token == "io" || token.startsWith("blocked")
+            if (hard) quietUntilMs = System.currentTimeMillis() + 5 * 60 * 1000L
+        }
     }
 
     /**
@@ -524,9 +541,11 @@ class Anime4upSource(
                 lastFailure = if (
                     response.code == 403 || response.code == 451 || response.code == 503
                 ) "blocked:${response.code}" else "http:${response.code}"
+                markHardFailure(lastFailure)
                 null
             } else {
                 lastFailure = null
+                quietUntilMs = 0L
                 response.body?.string()
             }
         }
@@ -539,6 +558,7 @@ class Anime4upSource(
             is java.io.IOException -> "io"
             else -> "unknown"
         }
+        markHardFailure(lastFailure)
         null
     }
 
