@@ -48,17 +48,25 @@ import org.json.JSONTokener
  *    [toVideoFile] still sets `streamType = "hls"` for the UI.
  *
  * The site rotates its domain (anime4up.bond -> 4q.tjucnpr.shop ->
- * animee4up.com). [base] is a constructor parameter so a move is a one-line
- * change; the `play` URL the API hands back always lives on the current one.
+ * animee4up.com), so [bases] holds the domains that answered when this was
+ * written and [search] keeps whichever answered last. The `play` URL the API
+ * hands back is absolute and always lives on the domain that is current then.
  */
 class Anime4upSource(
     private val client: OkHttpClient = HttpClients.base,
-    private val base: String = DEFAULT_BASE
+    private val bases: List<String> = listOf("https://animee4up.com", "https://4q.tjucnpr.shop")
 ) {
 
+    /**
+     * The site moves between domains. Both entries below answered the catalogue
+     * API on 2026-12-17; [search] keeps whichever answered last.
+     */
+    @Volatile
+    private var activeBase: String = bases.firstOrNull() ?: "https://animee4up.com"
+
+    private val base: String get() = activeBase
+
     companion object {
-        /** Canonical domain as of 2026-12-17. */
-        const val DEFAULT_BASE = "https://animee4up.com"
 
         private const val USER_AGENT =
             "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) " +
@@ -97,20 +105,25 @@ class Anime4upSource(
 
     /** Catalogue search. Returns the site's own entries, best match is not sorted. */
     suspend fun search(title: String, limit: Int = 8): List<Show> = withContext(Dispatchers.IO) {
-        val url = "$base/wp-json/wp/v2/anime".toHttpUrlOrNull()?.newBuilder()
-            ?.addQueryParameter("search", title)
-            ?.addQueryParameter("per_page", limit.toString())
-            ?.build() ?: return@withContext emptyList()
-        val body = get(url.toString()) ?: return@withContext emptyList()
-        runCatching {
-            val array = JSONArray(body)
-            (0 until array.length()).mapNotNull { i ->
-                val item = array.optJSONObject(i) ?: return@mapNotNull null
-                val name = item.optString("name").ifBlank { return@mapNotNull null }
-                val link = item.optString("link").ifBlank { return@mapNotNull null }
-                Show(name = name, url = link, episodeCount = item.optInt("count", 0))
-            }
-        }.getOrDefault(emptyList())
+        for (candidate in listOf(activeBase) + bases.filter { it != activeBase }) {
+            val url = "$candidate/wp-json/wp/v2/anime".toHttpUrlOrNull()?.newBuilder()
+                ?.addQueryParameter("search", title)
+                ?.addQueryParameter("per_page", limit.toString())
+                ?.build() ?: continue
+            val body = get(url.toString()) ?: continue
+            val shows = runCatching {
+                val array = JSONArray(body)
+                (0 until array.length()).mapNotNull { i ->
+                    val item = array.optJSONObject(i) ?: return@mapNotNull null
+                    val name = item.optString("name").ifBlank { return@mapNotNull null }
+                    val link = item.optString("link").ifBlank { return@mapNotNull null }
+                    Show(name = name, url = link, episodeCount = item.optInt("count", 0))
+                }
+            }.getOrNull() ?: continue
+            activeBase = candidate
+            return@withContext shows
+        }
+        emptyList()
     }
 
     /**

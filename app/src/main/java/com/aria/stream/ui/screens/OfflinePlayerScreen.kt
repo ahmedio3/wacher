@@ -2278,7 +2278,13 @@ fun OfflinePlayerScreen(
                 // and the download then shows up in the downloads list like any other.
                 // Opens the very same sheet as the download button on an episode
                 // row, quality choices included; hidden once the episode is here.
-                onDownloadClick = if (downloadsList.any { it.id == activeId && it.status == "completed" }) {
+                // Anime4up streams are HLS with no mp4 behind them, and the existing
+                // downloader takes mp4 only. Hiding the button beats a download that
+                // always fails; HLS offline downloads are their own piece of work.
+                onDownloadClick = if (
+                    downloadsList.any { it.id == activeId && it.status == "completed" } ||
+                    selectedVideoFile?.streamType == "hls"
+                ) {
                     null
                 } else {
                     { showDownloadSheet = true }
