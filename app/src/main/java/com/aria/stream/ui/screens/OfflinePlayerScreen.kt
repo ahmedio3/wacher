@@ -87,8 +87,6 @@ import com.aria.stream.ui.components.player.DoubleTapSeekOverlay
 import com.aria.stream.ui.components.player.PlayerEpisodeItem
 import com.aria.stream.ui.components.player.PortraitPlayerBottomContent
 import com.aria.stream.ui.components.player.PortraitPlayerVideoOverlay
-import com.aria.stream.ui.components.player.ScrubPreviewCard
-import com.aria.stream.ui.components.player.rememberPlayerScrubFrame
 import com.aria.stream.ui.components.player.SeekDirection
 import com.aria.stream.ui.viewmodel.MovieViewModel
 import com.aria.stream.ui.viewmodel.SubtitleHelper
@@ -589,9 +587,6 @@ fun OfflinePlayerScreen(
     }
 
     var isStreamLoading by remember { mutableStateOf(false) }
-    // The view whose surface carries the picture, so the scrub preview can copy
-    // the frame the player is showing.
-    var playerViewRef by remember { mutableStateOf<androidx.media3.ui.PlayerView?>(null) }
     var streamResolutionText by remember { mutableStateOf("") }
     var availableVideoFiles by remember { mutableStateOf<List<VideoFile>>(emptyList()) }
     var selectedVideoFile by remember { mutableStateOf<VideoFile?>(null) }
@@ -606,23 +601,6 @@ fun OfflinePlayerScreen(
         }
     }
 
-    // Scrub preview: the player is moved to the position under the finger and the
-    // frame it shows is copied off its surface. A downloaded DASH episode is an
-    // .mpd plus chunks that no file reader can open, which is why reading frames
-    // from the file never produced one.
-    val grabScrubFrame: suspend (Long) -> android.graphics.Bitmap? = { positionMs ->
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-            try {
-                exoPlayer.seekTo(positionMs)
-                currentPosition = positionMs
-            } catch (_: Throwable) {
-            }
-        }
-        kotlinx.coroutines.delay(180)
-        com.aria.stream.utils.PlayerFrameGrabber.grab(
-            playerViewRef?.videoSurfaceView as? android.view.SurfaceView
-        )
-    }
 
     fun playStreamFile(videoFile: VideoFile, seekPos: Long = -1L) {
         selectedVideoFile = videoFile
@@ -1105,7 +1083,7 @@ fun OfflinePlayerScreen(
                                 ViewGroup.LayoutParams.MATCH_PARENT,
                                 ViewGroup.LayoutParams.MATCH_PARENT
                             )
-                        }.also { playerViewRef = it }
+                        }
                     },
                     modifier = Modifier.fillMaxSize()
                 )
@@ -1264,7 +1242,6 @@ fun OfflinePlayerScreen(
                         onExpandToLandscape = {
                             isPortrait = false
                         },
-                        grabFrameAt = grabScrubFrame
                     )
 
                     // 2x Speed Badge (Portrait)
@@ -2045,17 +2022,19 @@ fun OfflinePlayerScreen(
                                 )
                             }
                             // Frame preview while dragging (local files only)
-                            if (isDraggingSlider && sliderSettled && totalDuration > 0) {
+                            if (isDraggingSlider && totalDuration > 0) {
                                 val previewPos = (dragPosition * totalDuration).toLong()
-                                ScrubPreviewCard(
-                                    state = rememberPlayerScrubFrame(
-                                        positionMs = previewPos,
-                                        grab = grabScrubFrame
-                                    ),
-                                    timeText = formatTimeRange(previewPos),
+                                Text(
+                                    text = formatTimeRange(previewPos),
                                     modifier = Modifier
                                         .align(Alignment.TopCenter)
-                                        .offset(y = (-96).dp)
+                                        .offset(y = (-30).dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(Color.Black.copy(alpha = 0.75f))
+                                        .padding(horizontal = 10.dp, vertical = 3.dp),
+                                    color = Color.White,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
                                 )
                             }
                         }

@@ -231,9 +231,8 @@ fun DetailScreen(
         SocialRepository.mediaKey(mediaType, mediaId.toString())
     }
     val likeScope = rememberCoroutineScope()
-    // Where the last-watched episode of this show sits, measured by the season
-    // list, so the resume button can scroll straight to it.
-    var resumeAnchor by remember { mutableFloatStateOf(-1f) }
+    // Bumped on every tap of the resume button; the season list answers it.
+    var resumeRequest by remember { mutableIntStateOf(0) }
     val continueWatchingNow by viewModel.continueWatching.collectAsState()
     val resumeItem = remember(continueWatchingNow, mediaId) {
         continueWatchingNow.firstOrNull { it.parentId == mediaId.toString() }
@@ -498,7 +497,7 @@ fun DetailScreen(
                 }
                 // Out of sight is exactly when it is useful: one tap moves the
                 // page to the episode he stopped on.
-                if (mediaType == "tv" && resumeItem != null && resumeAnchor >= 0f) {
+                if (mediaType == "tv" && resumeItem != null) {
                     Row(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
@@ -511,11 +510,9 @@ fun DetailScreen(
                                     val item = resumeItem ?: return@launch
                                     if (selectedTvSeason != item.season) {
                                         selectedTvSeason = item.season
-                                        kotlinx.coroutines.delay(500)
+                                        kotlinx.coroutines.delay(450)
                                     }
-                                    scrollState.animateScrollTo(
-                                        (resumeAnchor - 140f).toInt().coerceAtLeast(0)
-                                    )
+                                    resumeRequest++
                                 }
                             }
                             .padding(horizontal = 18.dp, vertical = 11.dp),
@@ -610,7 +607,7 @@ fun DetailScreen(
                                         similarShows = tvSimilarList,
                                         viewModel = viewModel,
                                         seasonDetailsMap = seasonDetailsMap,
-                                        onResumeAnchorChange = { resumeAnchor = it },
+                                        resumeRequest = resumeRequest,
                                         selectedSeasonNumber = selectedTvSeason,
                                         onSeasonSelected = { selectedTvSeason = it },
                                         isPlayerPlaying = false,

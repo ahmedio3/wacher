@@ -35,7 +35,6 @@ fun PortraitPlayerVideoOverlay(
     onBack: () -> Unit,
     onExpandToLandscape: () -> Unit,
     /** File or stream URL to read scrub frames from. */
-    grabFrameAt: suspend (Long) -> android.graphics.Bitmap? = { null },
     modifier: Modifier = Modifier
 ) {
     AnimatedVisibility(
@@ -197,19 +196,21 @@ fun PortraitPlayerVideoOverlay(
                         )
                     }
 
-                    // Frame preview on drag (file or stream)
-                    if (isDragging && settled && totalDuration > 0) {
+                    // While dragging, show the minute the bar is on. The frame
+                    // preview was removed: it made the player heavy.
+                    if (isDragging && totalDuration > 0) {
                         val previewPos = (dragFraction * totalDuration).toLong()
-                        ScrubPreviewCard(
-                            state = rememberPlayerScrubFrame(
-                                positionMs = previewPos,
-                                grab = grabFrameAt
-                            ),
-                            timeText = formatTime(previewPos),
-                            width = 112.dp,
+                        Text(
+                            text = formatTime(previewPos),
                             modifier = Modifier
                                 .align(Alignment.TopCenter)
-                                .offset(y = (-74).dp)
+                                .offset(y = (-34).dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color.Black.copy(alpha = 0.75f))
+                                .padding(horizontal = 10.dp, vertical = 3.dp),
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
                         )
                     }
                 }

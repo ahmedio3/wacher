@@ -11,6 +11,8 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -28,8 +30,6 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
@@ -65,8 +65,8 @@ fun TvDetailContent(
     onDownloadFullSeries: () -> Unit = {},
     /** The page's own scroll state, so a long season can load as the reader reaches its end. */
     scrollState: ScrollState? = null,
-    /** Where the last-watched episode sits, so the page can offer to jump to it. */
-    onResumeAnchorChange: (Float) -> Unit = {},
+    /** Bumped when the page asks to jump to the last-watched episode. */
+    resumeRequest: Int = 0,
     onSubtitleDownloadClick: (String, String, String, Int, Int) -> Unit = { _, _, _, _, _ -> },
     onViewEpisodeStill: (String, String) -> Unit = { _, _ -> },
     onNavigateToDetails: (Int, String) -> Unit = { _, _ -> },
@@ -344,13 +344,22 @@ fun TvDetailContent(
                         // before the first frame is what kept this page blank on a
                         // long show. One page at a time, growing as he scrolls.
                         val episodePaging = rememberEpisodePaging(seasonKey)
+                        // The next page is composed in one frame, which used to look
+                        // like a freeze with nothing on screen. The skeleton row is
+                        // given a frame to paint first, so the pause reads as loading.
+                        var loadingNextPage by remember(seasonKey) { mutableStateOf(false) }
                         LaunchedEffect(scrollState, episodes.size) {
                             val st = scrollState ?: return@LaunchedEffect
                             snapshotFlow { st.value to st.maxValue }.collect { (value, max) ->
                                 if (max > 0 && value >= max - 900 &&
-                                    episodePaging.hasMore(episodes.size)
+                                    episodePaging.hasMore(episodes.size) &&
+                                    !loadingNextPage
                                 ) {
+                                    loadingNextPage = true
+                                    kotlinx.coroutines.delay(60)
                                     episodePaging.showMore(episodes.size)
+                                    kotlinx.coroutines.delay(16)
+                                    loadingNextPage = false
                                 }
                             }
                         }
@@ -361,14 +370,24 @@ fun TvDetailContent(
                         val resumeEpisodeNumber = resumeEpisode
                             ?.takeIf { it.season == selectedSeasonNumber }
                             ?.episode
-                        // A long season only draws its first page, so the resume row
-                        // has to be inside the window before it can be measured.
-                        LaunchedEffect(resumeEpisodeNumber, episodes.size) {
+                        // The jump target lives somewhere in a long season, and only
+                        // the first page is drawn. On request the window grows until it
+                        // holds the episode, then the row brings itself into view — so
+                        // nothing is loaded ahead of time and the page still opens fast.
+                        val resumeBringIntoView = remember { BringIntoViewRequester() }
+                        LaunchedEffect(resumeRequest, resumeEpisodeNumber, selectedSeasonNumber) {
+                            if (resumeRequest <= 0) return@LaunchedEffect
                             val number = resumeEpisodeNumber ?: return@LaunchedEffect
                             val index = episodes.indexOfFirst { it.episodeNumber == number }
-                            if (index >= 0 && index >= episodePaging.visibleCount) {
+                            if (index < 0) return@LaunchedEffect
+                            var guard = 0
+                            while (index >= episodePaging.visibleCount && guard < 40) {
                                 episodePaging.showMore(episodes.size)
+                                kotlinx.coroutines.delay(16)
+                                guard++
                             }
+                            kotlinx.coroutines.delay(80)
+                            runCatching { resumeBringIntoView.bringIntoView() }
                         }
                         Column(
                             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -377,10 +396,10 @@ fun TvDetailContent(
                                 val episodeMediaId = "${tv.id}-s$selectedSeasonNumber-e${episode.episodeNumber}"
                                 val isResumeRow = resumeEpisodeNumber == episode.episodeNumber
                                 Box(
-                                    modifier = Modifier.onGloballyPositioned { coords ->
-                                        if (isResumeRow) {
-                                            onResumeAnchorChange(coords.positionInParent().y)
-                                        }
+                                    modifier = if (isResumeRow) {
+                                        Modifier.bringIntoViewRequester(resumeBringIntoView)
+                                    } else {
+                                        Modifier
                                     }
                                 ) {
                                 EpisodeRowCard(
@@ -428,7 +447,7 @@ fun TvDetailContent(
                                 }
                             }
                         }
-                        if (episodePaging.hasMore(episodes.size)) {
+                        if (loadingNextPage || episodePaging.hasMore(episodes.size)) {
                             EpisodeLoadingRow(remaining = episodePaging.remaining(episodes.size))
                         }
                     }
