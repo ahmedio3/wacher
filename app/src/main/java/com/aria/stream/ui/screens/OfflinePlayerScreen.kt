@@ -829,6 +829,9 @@ fun OfflinePlayerScreen(
 
                 var videoList: List<com.aria.stream.data.remote.moviebox.models.VideoFile> =
                     emptyList()
+                // Kept outside the block: the subtitle step below asks MovieBox for
+                // subtitles by this id when the chosen stream carries none.
+                var movieBoxSubjectId: String? = null
 
                 // Anime4up first unless MovieBox was forced. Its Arabic WebVTT rides
                 // along inside the VideoFile, and the HLS url is rewritten so the
@@ -865,7 +868,7 @@ fun OfflinePlayerScreen(
 
                 // MovieBox second: a manual match still wins over the name search.
                 if (videoList.isEmpty() && sourceOverride != "anime4up") {
-                    val movieBoxSubjectId: String? = if (isTmdb) {
+                    movieBoxSubjectId = if (isTmdb) {
                         manualMatch?.subjectId ?: run {
                             val searchRes = viewModel.movieBoxRepository.search(query = cleanQuery)
                             val results = searchRes.getOrNull() ?: emptyList()
