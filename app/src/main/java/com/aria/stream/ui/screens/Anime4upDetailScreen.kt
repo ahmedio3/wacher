@@ -62,13 +62,19 @@ fun Anime4upDetailScreen(
     var hasNext by remember { mutableStateOf(true) }
     var loading by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
+    var failMessage by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(page) {
         if (loading) return@LaunchedEffect
         loading = true
         val result = runCatching { source.episodesPage(showUrl, page) }.getOrNull()
-        if (result == null) {
-            if (page == 1) failed = true
+        // A failed request comes back as an empty page, not as an exception, so the
+        // screen has to ask the source why instead of showing an empty list.
+        if (result == null || (result.episodes.isEmpty() && page == 1)) {
+            if (page == 1) {
+                failed = true
+                failMessage = source.failureMessage()
+            }
             hasNext = false
         } else {
             episodes = (episodes + result.episodes)
@@ -149,7 +155,7 @@ fun Anime4upDetailScreen(
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             text = when {
-                                failed -> "تعذر تحميل الحلقات"
+                                failed -> failMessage ?: "تعذر تحميل الحلقات"
                                 episodes.isEmpty() -> "بيتم تحميل الحلقات..."
                                 else -> "${episodes.size} حلقة ظاهرة"
                             },
@@ -213,7 +219,7 @@ fun Anime4upDetailScreen(
                     }
                 } else if (failed) {
                     Text(
-                        text = "مش قادر أجيب الحلقات دلوقتي. جرّب ترجع وتفتح العمل تاني.",
+                        text = failMessage ?: "مش قادر أجيب الحلقات دلوقتي. جرّب ترجع وتفتح العمل تاني.",
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
