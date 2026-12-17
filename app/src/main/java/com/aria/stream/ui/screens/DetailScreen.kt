@@ -45,6 +45,8 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -233,6 +235,9 @@ fun DetailScreen(
     val likeScope = rememberCoroutineScope()
     // Bumped on every tap of the resume button; the season list answers it.
     var resumeRequest by remember { mutableIntStateOf(0) }
+    // Where the scrolling column starts on screen, so the season list can work out
+    // the exact content offset of the resume row before scrolling once.
+    var scrollViewportTop by remember { mutableFloatStateOf(0f) }
     val continueWatchingNow by viewModel.continueWatching.collectAsState()
     val resumeItem = remember(continueWatchingNow, mediaId) {
         continueWatchingNow.firstOrNull { it.parentId == mediaId.toString() }
@@ -537,6 +542,7 @@ fun DetailScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
+                        .onGloballyPositioned { scrollViewportTop = it.positionInRoot().y }
                         .verticalScroll(scrollState)
                         .padding(bottom = 44.dp)
                 ) {
@@ -608,6 +614,7 @@ fun DetailScreen(
                                         viewModel = viewModel,
                                         seasonDetailsMap = seasonDetailsMap,
                                         resumeRequest = resumeRequest,
+                                        scrollViewportTop = scrollViewportTop,
                                         selectedSeasonNumber = selectedTvSeason,
                                         onSeasonSelected = { selectedTvSeason = it },
                                         isPlayerPlaying = false,

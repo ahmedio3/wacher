@@ -72,6 +72,8 @@ fun TvDetailContent(
     scrollState: ScrollState? = null,
     /** Bumped when the page asks to jump to the last-watched episode. */
     resumeRequest: Int = 0,
+    /** Screen y where the page's scrolling column starts, used to place the row exactly. */
+    scrollViewportTop: Float = 0f,
     onSubtitleDownloadClick: (String, String, String, Int, Int) -> Unit = { _, _, _, _, _ -> },
     onViewEpisodeStill: (String, String) -> Unit = { _, _ -> },
     onNavigateToDetails: (Int, String) -> Unit = { _, _ -> },
@@ -379,7 +381,6 @@ fun TvDetailContent(
                         // the first page is drawn. On request the window grows until it
                         // holds the episode, then the row brings itself into view — so
                         // nothing is loaded ahead of time and the page still opens fast.
-                        val resumeBringIntoView = remember { BringIntoViewRequester() }
                         var resumeRowRootY by remember { mutableFloatStateOf(-1f) }
                         LaunchedEffect(resumeRequest, resumeEpisodeNumber, selectedSeasonNumber) {
                             if (resumeRequest <= 0) return@LaunchedEffect
@@ -393,16 +394,20 @@ fun TvDetailContent(
                                 guard++
                             }
                             kotlinx.coroutines.delay(80)
-                            runCatching { resumeBringIntoView.bringIntoView() }
-                            // Bringing it into view leaves it at the very edge, often
-                            // under the floating button. Move it to the middle instead.
-                            kotlinx.coroutines.delay(90)
+                            // Wait for the row to be laid out, work out its final
+                            // offset, then move there once — no second visible jump.
+                            var waited = 0
+                            while (resumeRowRootY < 0f && waited < 40) {
+                                kotlinx.coroutines.delay(16)
+                                waited++
+                            }
                             val state = scrollState
-                            if (state != null && state.viewportSize > 0 && resumeRowRootY > 0f) {
-                                val delta = resumeRowRootY - state.viewportSize / 2f
-                                if (kotlin.math.abs(delta) > 12f) {
-                                    runCatching { state.scrollBy(delta) }
-                                }
+                            if (state != null && state.viewportSize > 0 && resumeRowRootY >= 0f) {
+                                val contentY = state.value + (resumeRowRootY - scrollViewportTop)
+                                val target = (contentY - state.viewportSize / 2f)
+                                    .toInt()
+                                    .coerceAtLeast(0)
+                                runCatching { state.animateScrollTo(target) }
                             }
                         }
                         Column(
@@ -419,7 +424,6 @@ fun TvDetailContent(
                                 Box(
                                     modifier = if (isResumeRow) {
                                         Modifier
-                                            .bringIntoViewRequester(resumeBringIntoView)
                                             .clip(RoundedCornerShape(14.dp))
                                             .background(rowTint)
                                             .onGloballyPositioned {

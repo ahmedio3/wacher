@@ -590,7 +590,14 @@ fun MovieBoxDownloadSheet(
                                         }
                                     }
 
-                                    episodesMap.forEach { (episodeId, files) ->
+                                    // A download started from one episode's button shows
+                                    // that episode alone; the rest of the chunk is noise.
+                                    val shownEpisodes = if (episodeInfo != null && episodeInfo > 0) {
+                                        episodesMap.filterKeys { it == episodeInfo }
+                                    } else {
+                                        episodesMap
+                                    }
+                                    shownEpisodes.forEach { (episodeId, files) ->
                                         item(key = "ep_$episodeId") {
                                             val exactFile = files.find { it.resolution == selectedQuality }
                                             val nearestFile = files.minByOrNull { Math.abs(it.resolution - selectedQuality) }
