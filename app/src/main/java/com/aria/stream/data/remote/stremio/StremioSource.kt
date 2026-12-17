@@ -115,7 +115,9 @@ class StremioAddon(
         val bingeGroup: String?,
         val isDub: Boolean,
         val isHls: Boolean,
-        val resolution: Int
+        val resolution: Int,
+        /** The addon says this entry carries Arabic subtitles. */
+        val hasArabic: Boolean = false
     )
 
     /** Typed failure so the UI can say something useful in Arabic. */
@@ -170,9 +172,14 @@ class StremioAddon(
                 if (all.isEmpty()) {
                     throw Failure(Failure.Kind.NO_PLAYABLE_STREAMS, "لا توجد روابط قابلة للتشغيل لهذا العمل")
                 }
+                // Arabic first, then resolution: a 480p with Arabic outranks a 1080p
+                // without it. Nothing is filtered and nothing is collapsed: two 480p
+                // rows can be two different servers, and the second may be the one
+                // that plays.
                 all.sortedWith(
-                    compareByDescending<AddonStream> { it.isHls }
+                    compareByDescending<AddonStream> { it.hasArabic }
                         .thenByDescending { it.resolution }
+                        .thenByDescending { it.isHls }
                         .thenByDescending { it.isDub }
                 )
             }
@@ -224,10 +231,17 @@ class StremioAddon(
         val label = optString("name").ifBlank { description.lineSequence().firstOrNull().orEmpty() }
         // FenixFlix states it outright ("resolution": "2160p"), others only say
         // it in the name or the description, and "4K" has no digits at all.
+        // The addon's own field first, then its label. Tarboosh writes the quality
+        // in Arabic on the Arabic entries: فل اتش دي 1080، اتش دي 720، اس دي 480.
         val resolution = optString("resolution").toResolutionOrZero()
-            ?: Regex("""(\d{3,4})\s*[pP]""").find(label)?.groupValues?.get(1)?.toIntOrNull()
-            ?: Regex("""RESOLUTION=\d+x(\d{3,4})""").find(description)?.groupValues?.get(1)?.toIntOrNull()
-            ?: if (Regex("""\b(4k|uhd|2160)\b""", RegexOption.IGNORE_CASE).containsMatchIn(label + " " + description)) 2160 else 0
+            ?: (label + " " + description).toResolutionOrZero()
+            ?: 0
+        // The addon states Arabic availability in words: "الترجمة العربية متوفرة"
+        // in the Arabic format, "sᴜʙ (ᴀʀ🇸🇦)" in the English one.
+        val hasArabic = description.contains("الترجمة العربية متوفرة") ||
+            description.contains("العربية متوفرة") ||
+            Regex("""s[ᴜu]b\s*\(\s*ᴀ?[aA]?ʀ?[rR]""").containsMatchIn(description) ||
+            Regex("""\(ᴀʀ""").containsMatchIn(description)
         val isHls = url.contains(".m3u8", ignoreCase = true) ||
             description.contains("HLS", ignoreCase = true)
         val isDub = bingeGroup?.contains("dub", ignoreCase = true) == true ||
@@ -241,7 +255,8 @@ class StremioAddon(
             bingeGroup = bingeGroup,
             isDub = isDub,
             isHls = isHls,
-            resolution = resolution
+            resolution = resolution,
+            hasArabic = hasArabic
         )
     }
 
@@ -249,6 +264,12 @@ class StremioAddon(
     private fun String.toResolutionOrZero(): Int? {
         if (isBlank()) return null
         if (Regex("""(4k|uhd|2160)""", RegexOption.IGNORE_CASE).containsMatchIn(this)) return 2160
+        // Arabic labels the addon actually writes.
+        if (contains("فل اتش دي")) return 1080
+        if (contains("فل اتش")) return 1080
+        if (contains("غير معروفة")) return 0
+        if (contains("اتش دي")) return 720
+        if (contains("اس دي")) return 480
         return Regex("""(\d{3,4})""").find(this)?.groupValues?.get(1)?.toIntOrNull()
     }
 
