@@ -348,6 +348,7 @@ fun PortraitPlayerBottomContent(
                         // The owner's labels, in the bundled monospace face: Auto / 4Up / MB.
                         listOf(
                             "auto" to "Auto",
+                            "stremio" to "ST",
                             "anime4up" to "4Up",
                             "moviebox" to "MB"
                         ).forEach { (key, label) ->

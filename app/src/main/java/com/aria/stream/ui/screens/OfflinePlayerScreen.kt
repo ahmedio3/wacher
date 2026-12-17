@@ -853,7 +853,7 @@ fun OfflinePlayerScreen(
                 // there is no title matching and no episode numbering to get wrong,
                 // and one GET returns every candidate stream. The other two sources
                 // stay exactly as they are behind it.
-                if (sourceOverride == "auto") {
+                if (sourceOverride == "auto" || sourceOverride == "stremio") {
                     val stremioTmdbId = parentTmdbId.toIntOrNull()
                     if (stremioTmdbId != null) {
                         val sourced = withTimeoutOrNull(15_000) {
@@ -894,7 +894,9 @@ fun OfflinePlayerScreen(
                 val a4uAllowed = sourceOverride == "anime4up" ||
                     (sourceOverride == "auto" &&
                         !com.aria.stream.data.remote.anime4up.Anime4upSource.isCoolingDown())
-                if (sourceOverride != "moviebox" && a4uAllowed && videoList.isEmpty()) {
+                if (sourceOverride != "moviebox" && sourceOverride != "stremio" &&
+                    a4uAllowed && videoList.isEmpty()
+                ) {
                     val anime4up = com.aria.stream.data.remote.anime4up.Anime4upSource()
                     // Bounded: a blocked host must not hold the player hostage. When
                     // the choice was forced the viewer gets a longer wait, otherwise
@@ -972,7 +974,9 @@ fun OfflinePlayerScreen(
                 }
 
                 // MovieBox second: a manual match still wins over the name search.
-                if (videoList.isEmpty() && sourceOverride != "anime4up") {
+                if (videoList.isEmpty() && sourceOverride != "anime4up" &&
+                    sourceOverride != "stremio"
+                ) {
                     movieBoxSubjectId = if (isTmdb) {
                         manualMatch?.subjectId ?: run {
                             val searchRes = viewModel.movieBoxRepository.search(query = cleanQuery)

@@ -14,6 +14,7 @@ import android.content.Context
 object SourcePreference {
 
     const val AUTO = "auto"
+    const val STREMIO = "stremio"
     const val ANIME4UP = "anime4up"
     const val MOVIEBOX = "moviebox"
 
@@ -21,16 +22,16 @@ object SourcePreference {
     private const val KEY = "stream_source"
 
     /** The three values in display order: Auto, 4Up, MB. */
-    val options: List<String> = listOf(AUTO, ANIME4UP, MOVIEBOX)
+    val options: List<String> = listOf(AUTO, STREMIO, ANIME4UP, MOVIEBOX)
 
     fun get(context: Context): String {
         val stored = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
             .getString(KEY, AUTO)
-        return if (stored == ANIME4UP || stored == MOVIEBOX) stored else AUTO
+        return if (stored == STREMIO || stored == ANIME4UP || stored == MOVIEBOX) stored else AUTO
     }
 
     fun set(context: Context, value: String) {
-        val safe = if (value == ANIME4UP || value == MOVIEBOX) value else AUTO
+        val safe = if (value == STREMIO || value == ANIME4UP || value == MOVIEBOX) value else AUTO
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY, safe)
@@ -39,6 +40,7 @@ object SourcePreference {
 
     /** The short label the owner asked for: Auto / 4Up / MB. */
     fun label(value: String): String = when (value) {
+        STREMIO -> "ST"
         ANIME4UP -> "4Up"
         MOVIEBOX -> "MB"
         else -> "Auto"
