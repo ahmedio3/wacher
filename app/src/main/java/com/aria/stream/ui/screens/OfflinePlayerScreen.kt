@@ -768,8 +768,9 @@ fun OfflinePlayerScreen(
                         else -> streamOrigin.ifBlank { "غير معروف" }
                     }
                     val quality = if (file.resolution > 0) "${file.resolution}p" else "غير معروفة"
-                    com.aria.stream.data.local.WatchStatsStore.get(context)
-                        .notePlayback(sourceName, quality, ttff)
+                    com.aria.stream.data.local.WatchStatsStore(
+                        com.aria.stream.utils.AriaPrefs.get(context)
+                    ).notePlayback(sourceName, quality, ttff)
                 }
             }
             override fun onIsPlayingChanged(playing: Boolean) {
@@ -985,7 +986,9 @@ fun OfflinePlayerScreen(
                                 "tmdb:$stremioTmdbId"
                             }
                             val slowType = if (isTv) "series" else "movie"
-                            launch {
+                            // Only Auto fans out. With ST or AKO chosen, that source
+                            // and nothing else is queried.
+                            if (sourceOverride == "auto") launch {
                                 val slow = withTimeoutOrNull(35_000) {
                                     com.aria.stream.data.remote.stremio.StremioSources
                                         .resolve(
