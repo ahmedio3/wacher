@@ -644,8 +644,13 @@ fun OfflinePlayerScreen(
     }
 
 
+    // Wall clock of the tap that started this stream, for the watch log's
+    // time-to-first-frame number. Nothing is shown on screen.
+    var playRequestedAt by remember { mutableStateOf(0L) }
+
     fun playStreamFile(videoFile: VideoFile, seekPos: Long = -1L) {
         playbackError = null
+        playRequestedAt = System.currentTimeMillis()
         selectedVideoFile = videoFile
         streamResolutionText = "${videoFile.resolution}p"
         val resolvedUrl = videoFile.url
@@ -750,6 +755,22 @@ fun OfflinePlayerScreen(
         val listener = object : androidx.media3.common.Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 isBuffering = (playbackState == androidx.media3.common.Player.STATE_BUFFERING)
+                if (playbackState == androidx.media3.common.Player.STATE_READY &&
+                    playRequestedAt > 0L
+                ) {
+                    val ttff = System.currentTimeMillis() - playRequestedAt
+                    playRequestedAt = 0L
+                    val file = selectedVideoFile ?: return
+                    val sourceName = when (streamOrigin) {
+                        "stremio" -> file.sizeString.ifBlank { "Stremio" }
+                        "anime4up" -> "Anime4up"
+                        "moviebox" -> "MovieBox"
+                        else -> streamOrigin.ifBlank { "غير معروف" }
+                    }
+                    val quality = if (file.resolution > 0) "${file.resolution}p" else "غير معروفة"
+                    com.aria.stream.data.local.WatchStatsStore.get(context)
+                        .notePlayback(sourceName, quality, ttff)
+                }
             }
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
@@ -761,7 +782,21 @@ fun OfflinePlayerScreen(
                 val source = selectedVideoFile?.sizeString
                     ?.takeIf { it.isNotBlank() && it != "مدبلج" }
                     ?: streamOrigin.ifBlank { "المصدر" }
-                playbackError = "تعذر التشغيل من $source — ${error.errorCodeName}"
+                val cause = error.cause
+                val status = (cause as? androidx.media3.datasource.HttpDataSource
+                    .InvalidResponseCodeException)?.responseCode
+                val reason = when {
+                    status != null && status == 403 ->
+                        "الموقع رافض الطلب (403) — زي ما بيحصل لما التوكن يبقى مربوط بجهاز تاني"
+                    status != null -> "الموقع رد بـHTTP $status"
+                    error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_TIMEOUT ->
+                        "مهلة الشبكة — مفيش رد في الوقت"
+                    cause is java.net.UnknownHostException -> "الهوست مش بيتفتح من الشبكة دي"
+                    error.errorCode == androidx.media3.common.PlaybackException
+                        .ERROR_CODE_IO_NETWORK_CONNECTION_FAILED -> "اتصال الشبكة فشل"
+                    else -> error.errorCodeName
+                }
+                playbackError = "تعذر التشغيل من $source: $reason"
                 Toast.makeText(context, playbackError, Toast.LENGTH_LONG).show()
             }
         }

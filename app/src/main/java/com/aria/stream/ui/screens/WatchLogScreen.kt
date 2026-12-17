@@ -259,6 +259,21 @@ internal fun WatchSessionRow(session: WatchSession, showTitle: Boolean = true) {
                     append(formatClock(session.openedAt))
                     append(" – ")
                     append(formatClock(session.endedAt))
+                    // Quiet diagnostics: which source played it, at what label, and
+                    // how long the first frame took.
+                    if (session.source.isNotBlank()) {
+                        append(" · ")
+                        append(session.source)
+                    }
+                    if (session.quality.isNotBlank()) {
+                        append(" · ")
+                        append(session.quality)
+                    }
+                    if (session.ttffMs > 0L) {
+                        append(" · أول فريم ")
+                        append(String.format("%.1f", session.ttffMs / 1000.0))
+                        append("ث")
+                    }
                 },
                 fontSize = 10.sp,
                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.42f),

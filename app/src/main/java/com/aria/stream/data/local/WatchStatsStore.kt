@@ -42,7 +42,12 @@ data class WatchSession(
     val openedAt: Long,
     val endedAt: Long,
     val watchedMs: Long,
-    val completed: Boolean
+    val completed: Boolean,
+    /** Which source played this stretch, its quality label, and how long it took
+     *  to reach the first frame. Recorded quietly, shown only in the watch log. */
+    val source: String = "",
+    val quality: String = "",
+    val ttffMs: Long = 0L
 ) {
     val episodeLabel: String
         get() = when {
@@ -124,6 +129,22 @@ class WatchStatsStore(private val prefs: SharedPreferences) {
         JSONObject(prefs.getString(KEY, "{}") ?: "{}")
     } catch (_: Exception) {
         JSONObject()
+    }
+
+    // Set by the player as playback starts, read when the session entry is created.
+    private var pendingSource: String = ""
+    private var pendingQuality: String = ""
+    private var pendingTtffMs: Long = 0L
+
+    /**
+     * Notes how this playback started: which source, which quality label, and the
+     * milliseconds from the play tap to the first frame. It lands in the watch log
+     * with the session, so every session quietly leaves a number behind.
+     */
+    fun notePlayback(source: String, quality: String, ttffMs: Long) {
+        pendingSource = source
+        pendingQuality = quality
+        pendingTtffMs = ttffMs
     }
 
     /**
@@ -229,6 +250,9 @@ class WatchStatsStore(private val prefs: SharedPreferences) {
             fresh.put("b", nowMs)
             fresh.put("w", 0L)
             fresh.put("c", false)
+            if (pendingSource.isNotBlank()) fresh.put("src", pendingSource)
+            if (pendingQuality.isNotBlank()) fresh.put("q", pendingQuality)
+            if (pendingTtffMs > 0L) fresh.put("tf", pendingTtffMs)
             sessions.put(fresh)
             // Oldest first, so the front is what goes when the log is full.
             while (sessions.length() > MAX_SESSIONS) sessions.remove(0)
@@ -353,7 +377,10 @@ class WatchStatsStore(private val prefs: SharedPreferences) {
                 openedAt = o.optLong("a"),
                 endedAt = o.optLong("b"),
                 watchedMs = o.optLong("w"),
-                completed = o.optBoolean("c")
+                completed = o.optBoolean("c"),
+                source = o.optString("src"),
+                quality = o.optString("q"),
+                ttffMs = o.optLong("tf")
             )
         }.asReversed()
 
