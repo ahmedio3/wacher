@@ -159,7 +159,7 @@ fun FloatingSearchOverlay(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Icon(
-                                imageVector = if (isAnime4upSearch) AppIcons.Play else AppIcons.MovieBox,
+                                imageVector = if (isAnime4upSearch) IosIcons.Play else AppIcons.MovieBox,
                                 contentDescription = null,
                                 tint = if (isMovieBoxSearch || isAnime4upSearch) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(14.dp)
