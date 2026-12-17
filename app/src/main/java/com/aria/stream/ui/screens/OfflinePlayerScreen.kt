@@ -593,7 +593,11 @@ fun OfflinePlayerScreen(
     // The same download sheet the episode rows open, so the player offers the
     // same quality choices instead of inventing a shortcut of its own.
     val movieBoxViewModel: com.aria.stream.data.remote.moviebox.viewmodel.MovieBoxViewModel =
-        androidx.lifecycle.viewmodel.compose.viewModel(factory = com.aria.stream.ui.viewmodel.ViewModelFactory(context))
+        androidx.lifecycle.viewmodel.compose.viewModel(
+            factory = com.aria.stream.ui.viewmodel.ViewModelFactory(
+                context.applicationContext as android.app.Application
+            )
+        )
     var showDownloadSheet by remember { mutableStateOf(false) }
 
 
