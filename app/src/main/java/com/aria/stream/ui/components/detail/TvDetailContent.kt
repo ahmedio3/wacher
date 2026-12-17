@@ -10,8 +10,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -26,10 +28,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
@@ -375,6 +380,7 @@ fun TvDetailContent(
                         // holds the episode, then the row brings itself into view — so
                         // nothing is loaded ahead of time and the page still opens fast.
                         val resumeBringIntoView = remember { BringIntoViewRequester() }
+                        var resumeRowRootY by remember { mutableFloatStateOf(-1f) }
                         LaunchedEffect(resumeRequest, resumeEpisodeNumber, selectedSeasonNumber) {
                             if (resumeRequest <= 0) return@LaunchedEffect
                             val number = resumeEpisodeNumber ?: return@LaunchedEffect
@@ -388,6 +394,16 @@ fun TvDetailContent(
                             }
                             kotlinx.coroutines.delay(80)
                             runCatching { resumeBringIntoView.bringIntoView() }
+                            // Bringing it into view leaves it at the very edge, often
+                            // under the floating button. Move it to the middle instead.
+                            kotlinx.coroutines.delay(90)
+                            val state = scrollState
+                            if (state != null && state.viewportSize > 0 && resumeRowRootY > 0f) {
+                                val delta = resumeRowRootY - state.viewportSize / 2f
+                                if (kotlin.math.abs(delta) > 12f) {
+                                    runCatching { state.scrollBy(delta) }
+                                }
+                            }
                         }
                         Column(
                             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -395,9 +411,20 @@ fun TvDetailContent(
                             episodes.take(episodePaging.visibleCount).forEach { episode ->
                                 val episodeMediaId = "${tv.id}-s$selectedSeasonNumber-e${episode.episodeNumber}"
                                 val isResumeRow = resumeEpisodeNumber == episode.episodeNumber
+                                // The row he stopped on carries a calm tint of its own,
+                                // quiet enough in both the light and the dark theme.
+                                val rowTint = MaterialTheme.colorScheme.primary.copy(
+                                    alpha = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) 0.20f else 0.10f
+                                )
                                 Box(
                                     modifier = if (isResumeRow) {
-                                        Modifier.bringIntoViewRequester(resumeBringIntoView)
+                                        Modifier
+                                            .bringIntoViewRequester(resumeBringIntoView)
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(rowTint)
+                                            .onGloballyPositioned {
+                                                resumeRowRootY = it.positionInRoot().y
+                                            }
                                     } else {
                                         Modifier
                                     }

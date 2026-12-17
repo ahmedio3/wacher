@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import com.aria.stream.ui.theme.AppIcons
 import com.aria.stream.ui.viewmodel.SubtitleLine
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.aria.stream.utils.itemsByKey
 import com.aria.stream.ui.components.episode.EpisodeBadges
 import com.aria.stream.ui.components.episode.EpisodeIndicators
@@ -110,6 +111,8 @@ fun PortraitPlayerBottomContent(
     var selectedTab by remember(isTv) { mutableIntStateOf(if (isTv) 0 else 1) }
 
     val episodesListState = rememberLazyListState()
+    var loadingNextPage by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     // Auto-scroll to currently playing episode
     val seasonEpisodes = remember(episodes, selectedSeason) {
@@ -136,7 +139,20 @@ fun PortraitPlayerBottomContent(
         hasLater = hasLaterEpisodes,
         topRows = earlierRows,
         onLoadEarlier = onLoadEarlierEpisodes,
-        onLoadLater = onLoadLaterEpisodes
+        onLoadLater = {
+            // The next page is composed in one frame, which read as a freeze.
+            // Give the skeleton row below a frame to paint first, so the pause
+            // looks like loading instead of a hang.
+            if (!loadingNextPage) {
+                loadingNextPage = true
+                scope.launch {
+                    delay(60)
+                    onLoadLaterEpisodes()
+                    delay(16)
+                    loadingNextPage = false
+                }
+            }
+        }
     )
 
     Column(
@@ -596,7 +612,7 @@ fun PortraitPlayerBottomContent(
                                 }
                             }
                         }
-                        if (hasLaterEpisodes) {
+                        if (loadingNextPage || hasLaterEpisodes) {
                             item { EpisodeLoadingRow(remaining = remainingLaterEpisodes) }
                         }
                     }
