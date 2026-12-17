@@ -915,6 +915,8 @@ fun OfflinePlayerScreen(
                                     )
                                 // Arabic audio needs no subtitles, so the flag rides
                                 // along to the quality row as a label.
+                                // Only the dub flag rides in the label; the rest of the
+                                // row stays a plain resolution.
                                 if (stream.isDub) file.copy(sizeString = "مدبلج") else file
                             }
                         }
@@ -1054,8 +1056,12 @@ fun OfflinePlayerScreen(
                 availableVideoFiles = videoList.sortedByDescending { it.resolution }
 
                 // Default to 480p as requested (fallback to lowest available or first)
+                // 480p is the one he asks for, then 720p, then 1080p. A 4K entry is
+                // never the automatic pick on a phone: it is a multi-gigabyte file.
                 val chosenQuality = videoList.firstOrNull { it.resolution == 480 }
-                    ?: videoList.filter { it.resolution > 0 }.maxByOrNull { it.resolution }
+                    ?: videoList.firstOrNull { it.resolution == 720 }
+                    ?: videoList.firstOrNull { it.resolution == 1080 }
+                    ?: videoList.filter { it.resolution in 1..1440 }.maxByOrNull { it.resolution }
                     ?: videoList.firstOrNull()
 
                 if (chosenQuality != null) {
@@ -2452,7 +2458,7 @@ fun OfflinePlayerScreen(
                 },
                 qualityLabels = availableVideoFiles.map { file ->
                     val base = if (file.resolution > 0) "${file.resolution}p" else "جودة غير محددة"
-                    if (file.sizeString == "مدبلج") "$base · مدبلج" else base
+                    if (file.sizeString.isBlank()) base else "$base · ${file.sizeString}"
                 },
                 selectedQualityIndex = availableVideoFiles.indexOf(selectedVideoFile)
                     .takeIf { it >= 0 },

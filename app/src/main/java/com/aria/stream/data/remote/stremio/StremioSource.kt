@@ -1,7 +1,6 @@
 package com.aria.stream.data.remote.stremio
 
 import com.aria.stream.data.remote.HttpClients
-import com.aria.stream.data.remote.moviebox.models.Subtitle
 import com.aria.stream.data.remote.moviebox.models.VideoFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -78,14 +77,10 @@ class StremioAddon(
             season = season,
             episode = episode,
             resourceId = "stremio:${stream.bingeGroup ?: stream.label}",
-            subtitlesAvailable = stream.subtitles.isNotEmpty(),
-            hasArabicSubtitle = stream.subtitles.any {
-                it.languageCode.startsWith("ar") || it.languageName.contains("عرب")
-            },
-            arabicSubtitleUrl = stream.subtitles.firstOrNull {
-                it.languageCode.startsWith("ar") || it.languageName.contains("عرب")
-            }?.url,
-            allSubtitles = stream.subtitles,
+            subtitlesAvailable = false,
+            hasArabicSubtitle = false,
+            arabicSubtitleUrl = null,
+            allSubtitles = emptyList(),
             codec = null,
             duration = 0,
             sourceUrl = stream.url,
@@ -120,9 +115,7 @@ class StremioAddon(
         val bingeGroup: String?,
         val isDub: Boolean,
         val isHls: Boolean,
-        val resolution: Int,
-        /** Subtitles the addon attaches to this stream, best first. */
-        val subtitles: List<Subtitle> = emptyList()
+        val resolution: Int
     )
 
     /** Typed failure so the UI can say something useful in Arabic. */
@@ -229,7 +222,12 @@ class StremioAddon(
             }
         }
         val label = optString("name").ifBlank { description.lineSequence().firstOrNull().orEmpty() }
-        val resolution = parseResolution(label) ?: parseResolution(description) ?: 0
+        // FenixFlix states it outright ("resolution": "2160p"), others only say
+        // it in the name or the description, and "4K" has no digits at all.
+        val resolution = optString("resolution").toResolutionOrZero()
+            ?: Regex("""(\d{3,4})\s*[pP]""").find(label)?.groupValues?.get(1)?.toIntOrNull()
+            ?: Regex("""RESOLUTION=\d+x(\d{3,4})""").find(description)?.groupValues?.get(1)?.toIntOrNull()
+            ?: if (Regex("""\b(4k|uhd|2160)\b""", RegexOption.IGNORE_CASE).containsMatchIn(label + " " + description)) 2160 else 0
         val isHls = url.contains(".m3u8", ignoreCase = true) ||
             description.contains("HLS", ignoreCase = true)
         val isDub = bingeGroup?.contains("dub", ignoreCase = true) == true ||
@@ -243,67 +241,26 @@ class StremioAddon(
             bingeGroup = bingeGroup,
             isDub = isDub,
             isHls = isHls,
-            resolution = resolution,
-            subtitles = parseSubtitles(this)
+            resolution = resolution
         )
     }
 
-    /** `subtitles: [{url, lang, name}]` as the app's own [Subtitle] rows. */
-    private fun parseSubtitles(stream: JSONObject): List<Subtitle> {
-        val array = stream.optJSONArray("subtitles") ?: return emptyList()
-        val out = mutableListOf<Subtitle>()
-        for (i in 0 until array.length()) {
-            val item = array.optJSONObject(i) ?: continue
-            val url = item.optString("url").ifBlank { continue }
-            val lang = item.optString("lang").ifBlank { item.optString("language") }
-            val name = item.optString("name").ifBlank { lang }
-            if (lang.isBlank()) continue
-            out.add(
-                Subtitle(
-                    languageCode = lang.lowercase(),
-                    languageName = name,
-                    url = url
-                )
-            )
-        }
-        // Arabic first, then whatever the addon listed.
-        return out.sortedByDescending { it.languageCode.startsWith("ar") || it.languageName.contains("عرب") }
+    /** "2160p" -> 2160, "4K" -> 2160, anything else -> null. */
+    private fun String.toResolutionOrZero(): Int? {
+        if (isBlank()) return null
+        if (Regex("""(4k|uhd|2160)""", RegexOption.IGNORE_CASE).containsMatchIn(this)) return 2160
+        return Regex("""(\d{3,4})""").find(this)?.groupValues?.get(1)?.toIntOrNull()
     }
 
     /**
-     * A resolution from any of the shapes the addons actually use: "480p",
-     * "1080P", "RESOLUTION=1920x1080", "4K", "FHD", "HD", "SD". Zero means the
-     * stream carries no usable label and the UI says so instead of printing 0p.
-     */
-    private fun parseResolution(text: String): Int? {
-        if (text.isBlank()) return null
-        Regex("""(\d{3,4})\s*[pP]\b""").find(text)?.groupValues?.get(1)?.toIntOrNull()
-            ?.let { return it }
-        Regex("""RESOLUTION=\d+x(\d{3,4})""").find(text)?.groupValues?.get(1)?.toIntOrNull()
-            ?.let { return it }
-        Regex("""\b(2160|1440|1080|720|576|480|360|240)\b""").find(text)?.groupValues?.get(1)
-            ?.toIntOrNull()?.let { return it }
-        val upper = text.uppercase()
-        return when {
-            upper.contains("4K") || upper.contains("UHD") -> 2160
-            upper.contains("FHD") -> 1080
-            upper.contains("HD") -> 720
-            upper.contains("SD") -> 480
-            else -> null
-        }
-    }
-
-    /**
-     * Why the last request failed, in the same tokens the Anime4up source uses:
-     * "dns", "timeout", "blocked:403", "http:500", "io", "tls". The addon host can
-     * be blocked on a mobile network, and a silent null would look like "no
-     * streams" instead of "we could not reach the addon at all".
+     * Why the last request failed ("dns", "timeout", "blocked:403", "http:500",
+     * "io", "tls"). The addon host can be blocked on a mobile network, and a
+     * silent null would look like "no streams" instead of "unreachable".
      */
     @Volatile
     var lastFailure: String? = null
         private set
 
-    /** A short Arabic sentence for [lastFailure]. */
     fun failureMessage(): String = when {
         lastFailure == null -> "Stremio: الإضافة مردّتش"
         lastFailure == "dns" -> "Stremio: عنوان الإضافة مش بيتفتح (فشل DNS) — محجوب على الشبكة دي"
@@ -358,7 +315,20 @@ object StremioSources {
     /** Arabic-dubbed animation index. Small catalogue, direct MKV files, tt ids only. */
     const val ARMATION = "https://armation.vercel.app/manifest.json"
 
-    /** Try order for playback. Armation is last because its catalogue is tiny. */
+    /**
+     * Best free quality of the addons tested: 2160p HEVC for a movie, 1080p for
+     * series and anime, direct mp4 over plain HTTP, no account. No Arabic
+     * anything: audio is en/pt-BR and it carries no subtitles at all.
+     */
+    const val FENIXFLIX = "https://fenixflix.fenixhub.online/manifest.json"
+
+    /**
+     * Try order for playback. Tarboosh first because it is the Arabic one
+     * (burned-in Arabic subtitles and Arabic dubs); FenixFlix next for quality;
+     * Armation last because its catalogue is tiny.
+     */
+    // FenixFlix is deliberately not in the list: it carries no Arabic at all and
+    // its selling point is 4K, which is not what this app is for.
     val ALL: List<String> = listOf(TARBOOSH, ARMATION)
 
     /** Result of asking every addon in turn. [manifestUrl] says who answered. */
