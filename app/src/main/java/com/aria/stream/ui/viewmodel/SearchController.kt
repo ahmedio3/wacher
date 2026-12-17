@@ -34,6 +34,16 @@ class SearchController(
     private val _isMovieBoxSearchMode = MutableStateFlow(false)
     val isMovieBoxSearchMode: StateFlow<Boolean> = _isMovieBoxSearchMode.asStateFlow()
 
+    /** "tmdb" | "moviebox" | "anime4up": the three entries of the search picker. */
+    private val _searchMode = MutableStateFlow("tmdb")
+    val searchMode: StateFlow<String> = _searchMode.asStateFlow()
+
+    private val _anime4upSearchResults = MutableStateFlow<
+        RequestState<List<com.aria.stream.data.remote.anime4up.Anime4upSource.Show>>>(RequestState.Idle)
+    val anime4upSearchResults: StateFlow<
+        RequestState<List<com.aria.stream.data.remote.anime4up.Anime4upSource.Show>>> =
+        _anime4upSearchResults.asStateFlow()
+
     private val _movieBoxSearchResults = MutableStateFlow<RequestState<List<com.aria.stream.data.remote.moviebox.models.SearchResult>>>(RequestState.Idle)
     val movieBoxSearchResults: StateFlow<RequestState<List<com.aria.stream.data.remote.moviebox.models.SearchResult>>> = _movieBoxSearchResults.asStateFlow()
 
@@ -76,13 +86,23 @@ class SearchController(
     // not immediately re-open the suggestion chips for that same text.
     private var suppressSuggestionQuery: String? = null
 
-    fun updateSearchMode(isMovieBox: Boolean) {
-        _isMovieBoxSearchMode.value = isMovieBox
+    fun updateSearchMode(isMovieBox: Boolean) =
+        updateSearchMode(if (isMovieBox) "moviebox" else "tmdb")
+
+    /** Switches the search entry: "tmdb", "moviebox" or "anime4up". */
+    fun updateSearchMode(mode: String) {
+        val safe = when (mode) {
+            "moviebox", "anime4up" -> mode
+            else -> "tmdb"
+        }
+        _searchMode.value = safe
+        _isMovieBoxSearchMode.value = safe == "moviebox"
         _searchV2Tabs.value = emptyList()
         _searchV2Groups.value = emptyList()
+        _anime4upSearchResults.value = RequestState.Idle
         _selectedSearchTab.value = "all"
         val q = _searchQuery.value.trim()
-        if (isMovieBox && q.length >= 2) {
+        if (safe == "moviebox" && q.length >= 2) {
             fetchSuggestions(q)
         } else {
             _searchSuggestions.value = emptyList()
@@ -102,6 +122,7 @@ class SearchController(
             suggestionsJob?.cancel()
             _searchResults.value = RequestState.Idle
             _movieBoxSearchResults.value = RequestState.Idle
+            _anime4upSearchResults.value = RequestState.Idle
             _searchSuggestions.value = emptyList()
             _searchV2Tabs.value = emptyList()
             _searchV2Groups.value = emptyList()
@@ -178,6 +199,7 @@ class SearchController(
             activeSearchJob?.cancel()
             _searchResults.value = RequestState.Idle
             _movieBoxSearchResults.value = RequestState.Idle
+            _anime4upSearchResults.value = RequestState.Idle
             _searchSuggestions.value = emptyList()
             _searchV2Groups.value = emptyList()
             return
@@ -192,7 +214,23 @@ class SearchController(
         activeSearchJob = scope.launch {
             _searchResults.value = RequestState.Loading
             _movieBoxSearchResults.value = RequestState.Loading
+            _anime4upSearchResults.value = RequestState.Loading
             _searchV2Groups.value = emptyList()
+            if (_searchMode.value == "anime4up") {
+                try {
+                    // The site's own catalogue: romaji names only, so a search in
+                    // Arabic or in a localized title legitimately returns nothing.
+                    val shows = com.aria.stream.data.remote.anime4up.Anime4upSource()
+                        .search(q, limit = 24)
+                    _anime4upSearchResults.value = RequestState.Success(shows)
+                } catch (e: Exception) {
+                    if (e !is kotlinx.coroutines.CancellationException) {
+                        _anime4upSearchResults.value =
+                            RequestState.Error(userMessageFor(e, "تعذر البحث في Anime4up"))
+                    }
+                }
+                return@launch
+            }
             if (_isMovieBoxSearchMode.value) {
                 try {
                     if (_selectedSearchTab.value == "all") {

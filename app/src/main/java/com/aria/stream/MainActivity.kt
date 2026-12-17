@@ -606,6 +606,40 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                 )
             }
 
+            composable(
+                route = "a4u_details?url={url}&name={name}&poster={poster}",
+                arguments = listOf(
+                    navArgument("url") { type = NavType.StringType; defaultValue = "" },
+                    navArgument("name") { type = NavType.StringType; defaultValue = "" },
+                    navArgument("poster") { type = NavType.StringType; defaultValue = "" }
+                )
+            ) { entry ->
+                val a4uShowUrl = entry.arguments?.getString("url").orEmpty()
+                val a4uShowName = entry.arguments?.getString("name").orEmpty()
+                val a4uPoster = entry.arguments?.getString("poster").orEmpty()
+                Anime4upDetailScreen(
+                    showUrl = a4uShowUrl,
+                    showName = a4uShowName,
+                    posterUrl = a4uPoster,
+                    onBack = { navController.popBackStack() },
+                    onPlay = { showUrl, episodeNumber, showName ->
+                        // The player id carries the show page and the episode number,
+                        // so an Anime4up episode resolves straight from the site
+                        // instead of being searched again by name.
+                        val encodedShow = android.util.Base64.encodeToString(
+                            showUrl.toByteArray(),
+                            android.util.Base64.URL_SAFE or
+                                android.util.Base64.NO_WRAP or
+                                android.util.Base64.NO_PADDING
+                        )
+                        val rawId = "a4u|$encodedShow|$episodeNumber"
+                        navController.navigate(
+                            "offline_player/${Uri.encode(rawId)}/${Uri.encode(showName)}?localFilePath="
+                        )
+                    }
+                )
+            }
+
             composable("history") {
                 HistoryScreen(
                     viewModel = movieViewModel,
@@ -816,6 +850,11 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                 onNavigateToMovieBoxDetails = { id, type, title, posterUrl ->
                     navController.navigate(
                         "mb_details/$id/$type?title=${java.net.URLEncoder.encode(title, "UTF-8")}&posterUrl=${java.net.URLEncoder.encode(posterUrl, "UTF-8")}"
+                    )
+                },
+                onNavigateToAnime4upDetails = { url, name, poster ->
+                    navController.navigate(
+                        "a4u_details?url=${Uri.encode(url)}&name=${Uri.encode(name)}&poster=${Uri.encode(poster)}"
                     )
                 }
             )

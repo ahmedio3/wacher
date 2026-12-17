@@ -160,6 +160,14 @@ class MovieViewModel(
     val isMovieBoxSearchMode: StateFlow<Boolean>
         get() = search.isMovieBoxSearchMode
 
+    /** "tmdb" | "moviebox" | "anime4up" — the search entry picker. */
+    val searchMode: StateFlow<String>
+        get() = search.searchMode
+
+    val anime4upSearchResults: StateFlow<
+        RequestState<List<com.aria.stream.data.remote.anime4up.Anime4upSource.Show>>>
+        get() = search.anime4upSearchResults
+
     val movieBoxSearchResults: StateFlow<RequestState<List<com.aria.stream.data.remote.moviebox.models.SearchResult>>>
         get() = search.movieBoxSearchResults
 
@@ -702,6 +710,8 @@ class MovieViewModel(
     fun closeSearch() = search.closeSearch()
 
     fun updateSearchMode(isMovieBox: Boolean) = search.updateSearchMode(isMovieBox)
+
+    fun updateSearchMode(mode: String) = search.updateSearchMode(mode)
 
     fun setSearchQueryOnly(query: String) = search.setSearchQueryOnly(query)
 

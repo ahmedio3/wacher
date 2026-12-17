@@ -602,8 +602,13 @@ fun OfflinePlayerScreen(
     // The source choice belongs to the app, not to one episode: it is read from
     // SourcePreference and written back whenever it changes, so it survives a
     // restart. "auto" is Anime4up first, MovieBox second.
+    // An episode opened from the Anime4up detail screen has no MovieBox id, so it
+    // is pinned to Anime4up for that screen instead of following the saved choice.
     var sourceOverride by remember {
-        mutableStateOf(com.aria.stream.data.SourcePreference.get(context))
+        mutableStateOf(
+            if (activeId.startsWith("a4u|")) com.aria.stream.data.SourcePreference.ANIME4UP
+            else com.aria.stream.data.SourcePreference.get(context)
+        )
     }
 
 
@@ -839,6 +844,34 @@ fun OfflinePlayerScreen(
                 if (sourceOverride != "moviebox") {
                     val anime4up = com.aria.stream.data.remote.anime4up.Anime4upSource()
                     val wantedEpisode = (if (isTv) mbEpisode else 1).coerceAtLeast(1)
+                    if (activeId.startsWith("a4u|")) {
+                        // Straight from the Anime4up detail screen: the id carries the
+                        // show page and the episode number, so nothing is searched.
+                        val parts = activeId.split("|")
+                        val showUrl = runCatching {
+                            String(
+                                android.util.Base64.decode(
+                                    parts.getOrElse(1) { "" },
+                                    android.util.Base64.URL_SAFE or
+                                        android.util.Base64.NO_WRAP or
+                                        android.util.Base64.NO_PADDING
+                                )
+                            )
+                        }.getOrDefault("")
+                        val directEpisode = parts.getOrNull(2)?.toIntOrNull() ?: wantedEpisode
+                        var target: com.aria.stream.data.remote.anime4up.Anime4upSource.Episode? = null
+                        var pageIndex = 1
+                        while (target == null && pageIndex <= 3) {
+                            val page = anime4up.episodesPage(showUrl, pageIndex)
+                            target = page.episodes.firstOrNull { it.number == directEpisode }
+                            if (!page.hasNext) break
+                            pageIndex++
+                        }
+                        videoList = target
+                            ?.let { anime4up.resolve(it.url) }
+                            ?.let { listOf(anime4up.toVideoFile(it, 0, directEpisode)) }
+                            .orEmpty()
+                    } else {
                     // The catalogue is indexed by romaji name only: "Demon Slayer"
                     // and the Arabic titles return nothing, "Kimetsu no Yaiba" hits.
                     // TMDB's original title is that romaji name, so it goes first and
@@ -864,6 +897,7 @@ fun OfflinePlayerScreen(
                             )
                         }
                         .orEmpty()
+                    }
                 }
 
                 // MovieBox second: a manual match still wins over the name search.
