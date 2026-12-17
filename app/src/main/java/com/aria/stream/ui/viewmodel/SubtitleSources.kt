@@ -894,6 +894,30 @@ object SubtitleSources {
         }
     }
 
+    /**
+     * The one place a new Arabic subtitle source plugs in.
+     *
+     * Today the chain is the existing providers (MovieBox, then SubDL /
+     * OpenSubtitles / subf2m / Mirai, all reached from
+     * [fetchAndSaveMovieBoxSubtitle]). A Stremio-style subtitle addon only needs
+     * to return a subtitle url for (tmdbId, season, episode); it goes in as one
+     * more step below, before the null.
+     */
+    suspend fun fetchAndSaveArabicSubtitle(
+        context: Context,
+        tmdbId: String,
+        isTv: Boolean,
+        season: Int,
+        episode: Int,
+        title: String,
+        mediaId: String
+    ): File? {
+        fetchAndSaveMovieBoxSubtitle(context, tmdbId, isTv, season, episode, title, mediaId)
+            ?.let { return it }
+        // Next source goes here.
+        return null
+    }
+
     // Shared: fetch MovieBox Arabic subtitle → download → save to Room → return File
     suspend fun fetchAndSaveMovieBoxSubtitle(
         context: Context,

@@ -794,7 +794,7 @@ fun OfflinePlayerScreen(
                         val tmdbIdStr = parentTmdbId
                         val seasonSub = if (isTv) currentSeason else 0
                         val episodeSub = if (isTv) currentEpisode else 0
-                        val subFile = SubtitleSources.fetchAndSaveMovieBoxSubtitle(
+                        val subFile = SubtitleSources.fetchAndSaveArabicSubtitle(
                             context, tmdbIdStr, isTv, seasonSub, episodeSub,
                             activeTitle, activeId
                         )
@@ -862,7 +862,14 @@ fun OfflinePlayerScreen(
                             }.getOrNull()
                         }
                         if (sourced != null && sourced.streams.isNotEmpty()) {
-                            videoList = sourced.streams.map { stream ->
+                            // Subbed original first: dubbed streams are only offered
+                            // when the addon has nothing else, and then they sit at the
+                            // end of the quality row with their label.
+                            val subbed = sourced.streams.filter { !it.isDub }
+                            val offered = if (subbed.isNotEmpty()) subbed else sourced.streams
+                            videoList = offered
+                                .sortedBy { if (it.isDub) 1 else 0 }
+                                .map { stream ->
                                 val file = com.aria.stream.data.remote.stremio.StremioAddon
                                     .toVideoFile(
                                         stream = stream,
@@ -1044,7 +1051,7 @@ fun OfflinePlayerScreen(
 
                             if (downloadedSubFile == null) {
                                 val tmdbIdStr = parentTmdbId
-                                downloadedSubFile = SubtitleSources.fetchAndSaveMovieBoxSubtitle(
+                                downloadedSubFile = SubtitleSources.fetchAndSaveArabicSubtitle(
                                     context, tmdbIdStr, isTv, startSeason, startEpisode, activeTitle, activeId
                                 )
                                 registeredByHelper = downloadedSubFile != null
