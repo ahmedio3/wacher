@@ -54,7 +54,9 @@ import org.json.JSONTokener
  */
 class Anime4upSource(
     private val client: OkHttpClient = HttpClients.base,
-    private val bases: List<String> = listOf("https://animee4up.com", "https://4q.tjucnpr.shop")
+    private val bases: List<String> = listOf("https://animee4up.com", "https://4q.tjucnpr.shop"),
+    /** Where the site's own player lives; the `play` URLs it hands back use this host. */
+    private val playBases: List<String> = listOf("https://4q.tjucnpr.shop")
 ) {
 
     /**
@@ -180,34 +182,40 @@ class Anime4upSource(
         for ((watchId, serverName) in ordered) {
             val play = resolveServer(episodeUrl, episodeId, watchId) ?: continue
             if (!play.contains(OWN_PLAYER)) continue
-            // The player page answers 403 without a Referer (verified 2026-12-17).
-            val playerHtml = get(play, referer = "$base/") ?: continue
-            val rawUrl = STREAM_URL.find(playerHtml)?.groupValues?.get(1) ?: continue
-            val streamUrl = runCatching { JSONTokener(rawUrl).nextValue() as String }.getOrNull()
-                ?: continue
-            if (streamUrl.isBlank()) continue
+            streamFromPlayerPage(play, serverName, episodeUrl)?.let { return@withContext it }
+        }
+        null
+    }
 
-            val playableUrl = hlsUrl(streamUrl)
-            val track = arabicTrack(playerHtml)
-            return@withContext Stream(
-                url = playableUrl,
-                subtitleUrl = track?.first,
-                subtitleLabel = track?.second,
-                quality = masterQuality(playableUrl, play),
-                serverName = serverName,
-                episodeUrl = episodeUrl
-            )
+    /**
+     * Shortest route: the site addresses its own player by MAL id and episode
+     * number, so with a MAL id nothing has to be searched or scraped — one GET
+     * to the player page and the stream plus its Arabic subtitle are there.
+     * Verified 2026-12-17: MAL 5114 ep3, 40748 ep3, 21 ep3, 52991 ep5.
+     * [episodeUrl] is only provenance for the caller; nothing is fetched there.
+     */
+    suspend fun resolveByMalId(malId: Int, episode: Int): Stream? = withContext(Dispatchers.IO) {
+        for (host in playBases) {
+            for (server in listOf("S1", "S2")) {
+                val playUrl = "${host.trimEnd('/')}/Anime4up-$server/mal/$malId/$episode/sub/"
+                streamFromPlayerPage(playUrl, "anime4up$server", playUrl)?.let { return@withContext it }
+            }
         }
         null
     }
 
     /**
      * The convenience entry point: find the show by title, pick the episode by
-     * number, resolve it. The caller decides what to do when this fails.
+     * number, resolve it. When [malId] is known it is used first, which also
+     * sidesteps the site's own episode numbering. The caller decides what to do
+     * when this fails.
      */
-    suspend fun streamFor(title: String, episodeNumber: Int): Result<Stream> =
+    suspend fun streamFor(title: String, episodeNumber: Int, malId: Int? = null): Result<Stream> =
         withContext(Dispatchers.IO) {
             runCatching {
+                if (malId != null) {
+                    resolveByMalId(malId, episodeNumber)?.let { return@runCatching it }
+                }
                 val show = search(title).bestMatch(title)
                     ?: throw IllegalStateException("Anime4up: لا يوجد عمل بهذا الاسم")
                 val episode = episodes(show.url).firstOrNull { it.number == episodeNumber }
@@ -271,6 +279,32 @@ class Anime4upSource(
         .replace(Regex("""\(tv\)|\(dub\)|\(sub\)|the |anime|انمي"""), " ")
         .replace(Regex("""[^a-z0-9\u0600-\u06FF]+"""), " ")
         .trim()
+
+    /**
+     * Player page -> [Stream]. The page answers 403 without a Referer
+     * (verified 2026-12-17), so one is always sent.
+     */
+    private fun streamFromPlayerPage(
+        playUrl: String,
+        serverName: String,
+        episodeUrl: String
+    ): Stream? {
+        val playerHtml = get(playUrl, referer = "$base/") ?: return null
+        val rawUrl = STREAM_URL.find(playerHtml)?.groupValues?.get(1) ?: return null
+        val streamUrl = runCatching { JSONTokener(rawUrl).nextValue() as String }.getOrNull()
+            ?: return null
+        if (streamUrl.isBlank()) return null
+        val playableUrl = hlsUrl(streamUrl)
+        val track = arabicTrack(playerHtml)
+        return Stream(
+            url = playableUrl,
+            subtitleUrl = track?.first,
+            subtitleLabel = track?.second,
+            quality = masterQuality(playableUrl, playUrl),
+            serverName = serverName,
+            episodeUrl = episodeUrl
+        )
+    }
 
     private fun resolveServer(episodeUrl: String, episodeId: String, watchId: String): String? {
         val url = "$episodeUrl?a4sl_media=1"
