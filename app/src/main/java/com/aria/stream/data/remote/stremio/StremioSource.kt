@@ -1,0 +1,301 @@
+package com.aria.stream.data.remote.stremio
+
+import com.aria.stream.data.remote.HttpClients
+import com.aria.stream.data.remote.moviebox.models.VideoFile
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONObject
+
+/**
+ * A client for the Stremio addon protocol, plus the two Arabic addons that
+ * survived testing on 2026-12-18.
+ *
+ * The protocol is plain HTTP JSON: no auth, no cookies, no browser.
+ *
+ *  GET {base}/manifest.json                          -> id, name, types, resources, idPrefixes
+ *  GET {base}/stream/{type}/{id}.json                -> {"streams":[...]}
+ *  GET {base}/catalog/{type}/{catalogId}.json?search= -> {"metas":[...]}
+ *  GET {base}/subtitles/{type}/{id}.json             -> {"subtitles":[...]}  (not used: see below)
+ *
+ * `type` is "movie" or "series". An id is `tt1234567` for a movie and
+ * `tt1234567:1:4` for a series episode; addons also accept `tmdb:`, `kitsu:`,
+ * `mal:`, `anilist:` and `tvdb:` prefixes. Tarboosh accepts `tmdb:`, which is
+ * the id this app already owns, so no title matching happens anywhere here.
+ *
+ * One stream object looks like:
+ *  {
+ *    "name": "1080P",
+ *    "description": "✎ Demon Slayer | S01 · E01\n▣ HLS\n⛉ Tarboosh · LuluStream\n⛿ ᴊᴀ · sᴜʙ (ᴀʀ)",
+ *    "url": "https://host/path.m3u8?t=...",
+ *    "behaviorHints": {
+ *      "bingeGroup": "turkar-LuluStream-dub",
+ *      "notWebReady": true,
+ *      "proxyHeaders": { "request": { "User-Agent": "...", "Accept-Language": "ar,en;q=0.8" } }
+ *    }
+ *  }
+ *
+ * Four things that bite if ignored, all verified against the live addons:
+ *  1. `behaviorHints.proxyHeaders.request` must be sent with the stream.
+ *     LuluStream answers 403 to a mobile User-Agent and 200 to the addon's own
+ *     desktop User-Agent plus `Accept-Language: ar`. Skip them and the source
+ *     looks dead.
+ *  2. `url` tokens expire (LuluStream carries e=28800, eight hours), so resolve
+ *     per playback; never cache the URL.
+ *  3. `description` labels are hints, not facts. Streams labelled "sᴜʙ (ᴀʀ)"
+ *     were checked frame by frame and carried Japanese + romaji + Chinese
+ *     hardcoded, no Arabic. Arabic *dubbing* (`bingeGroup` ending in "-dub") is
+ *     the reliable Arabic option; Arabic subtitles for the JP streams should
+ *     come from the app's own subtitle sources, which already run automatically.
+ *  4. A stream may carry only `externalUrl` (a web page) or `infoHash`+`fileIdx`
+ *     (a torrent). Neither is playable here, so both are dropped.
+ */
+class StremioAddon(
+    manifestUrl: String = StremioSources.TARBOOSH,
+    private val client: OkHttpClient = HttpClients.withReadTimeout(30)
+) {
+
+    companion object {
+        private const val USER_AGENT =
+            "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) " +
+                "Chrome/120.0.0.0 Mobile Safari/537.36"
+
+        /**
+         * Shapes a candidate as the app's [VideoFile] so it rides the existing
+         * player path. `streamType` is "hls" for playlists and "mp4" otherwise
+         * (MKV goes through the same progressive path); [VideoFile.headers]
+         * carries the proxy headers, and the player already forwards those to
+         * DefaultHttpDataSource. Subtitles stay empty on purpose: the app's own
+         * Arabic subtitle path fills them in.
+         */
+        fun toVideoFile(stream: AddonStream, season: Int, episode: Int): VideoFile = VideoFile(
+            url = stream.url,
+            resolution = stream.resolution,
+            size = 0L,
+            sizeString = "",
+            season = season,
+            episode = episode,
+            resourceId = "stremio:${stream.bingeGroup ?: stream.label}",
+            subtitlesAvailable = false,
+            hasArabicSubtitle = false,
+            arabicSubtitleUrl = null,
+            allSubtitles = emptyList(),
+            codec = null,
+            duration = 0,
+            sourceUrl = stream.url,
+            streamType = if (stream.isHls) "hls" else "mp4",
+            cookie = null,
+            headers = stream.headers.ifEmpty { null }
+        )
+    }
+
+    /** `https://host`, i.e. the manifest URL without its last segment. */
+    val base: String = manifestUrl.substringBeforeLast("/manifest.json").trimEnd('/')
+
+    /** What the addon says it can serve. */
+    data class Manifest(
+        val id: String,
+        val name: String,
+        val types: List<String>,
+        val streamIdPrefixes: List<String>
+    ) {
+        fun serves(type: String, id: String): Boolean =
+            (types.isEmpty() || types.contains(type)) &&
+                (streamIdPrefixes.isEmpty() || streamIdPrefixes.any { id.startsWith(it) })
+    }
+
+    /** One playable candidate. [headers] is what the player must send with it. */
+    data class AddonStream(
+        val addonName: String,
+        val label: String,
+        val description: String,
+        val url: String,
+        val headers: Map<String, String>,
+        val bingeGroup: String?,
+        val isDub: Boolean,
+        val isHls: Boolean,
+        val resolution: Int
+    )
+
+    /** Typed failure so the UI can say something useful in Arabic. */
+    class Failure(val kind: Kind, message: String) : Exception(message) {
+        enum class Kind { MANIFEST_UNREACHABLE, STREAM_CALL_FAILED, NO_PLAYABLE_STREAMS, ADDON_DOES_NOT_SERVE }
+    }
+
+    // ------------------------------------------------------------------ public
+
+    suspend fun manifest(): Result<Manifest> = withContext(Dispatchers.IO) {
+        runCatching {
+            val body = get("$base/manifest.json")
+                ?: throw Failure(Failure.Kind.MANIFEST_UNREACHABLE, "تعذّر الوصول إلى إضافة $base")
+            val json = JSONObject(body)
+            val streamPrefixes = mutableListOf<String>()
+            val resources = json.optJSONArray("resources")
+            if (resources != null) {
+                for (i in 0 until resources.length()) {
+                    val entry = resources.optJSONObject(i) ?: continue
+                    if (entry.optString("name") != "stream") continue
+                    val prefixes = entry.optJSONArray("idPrefixes") ?: continue
+                    for (j in 0 until prefixes.length()) streamPrefixes.add(prefixes.optString(j))
+                }
+            }
+            Manifest(
+                id = json.optString("id"),
+                name = json.optString("name").ifBlank { base },
+                types = json.optJSONArray("types")?.let { arr ->
+                    (0 until arr.length()).map { arr.optString(it) }
+                }.orEmpty(),
+                streamIdPrefixes = streamPrefixes
+            )
+        }
+    }
+
+    /**
+     * Every playable candidate for one id, best first: HLS before progressive,
+     * higher resolution first, Arabic dub first inside the same resolution. An
+     * empty list is a [Failure.NO_PLAYABLE_STREAMS], not a silent success, so
+     * the caller can fall through to the next source.
+     */
+    suspend fun candidates(type: String, id: String): Result<List<AddonStream>> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val body = get("$base/stream/$type/$id.json")
+                    ?: throw Failure(Failure.Kind.STREAM_CALL_FAILED, "الإضافة $base لم تردّ على طلب الروابط")
+                val json = JSONObject(body)
+                val array = json.optJSONArray("streams")
+                val addonName = json.optString("addonName").ifBlank { base }
+                val all = if (array == null) emptyList() else (0 until array.length())
+                    .mapNotNull { i -> array.optJSONObject(i)?.toAddonStream(addonName) }
+                if (all.isEmpty()) {
+                    throw Failure(Failure.Kind.NO_PLAYABLE_STREAMS, "لا توجد روابط قابلة للتشغيل لهذا العمل")
+                }
+                all.sortedWith(
+                    compareByDescending<AddonStream> { it.isHls }
+                        .thenByDescending { it.resolution }
+                        .thenByDescending { it.isDub }
+                )
+            }
+        }
+
+    /** TMDB movie id -> candidates. The id space Tarboosh accepts directly. */
+    suspend fun movieCandidates(tmdbId: Int): Result<List<AddonStream>> =
+        candidates("movie", "tmdb:$tmdbId")
+
+    /** TMDB episode -> candidates, with the Arabic-dub flag on each one. */
+    suspend fun episodeCandidates(tmdbId: Int, season: Int, episode: Int): Result<List<AddonStream>> =
+        candidates("series", "tmdb:$tmdbId:$season:$episode")
+
+    /** The addon's own catalogue, for addons that do not take TMDB ids. */
+    suspend fun catalog(type: String, catalogId: String, search: String? = null): Result<List<CatalogItem>> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val query = if (search.isNullOrBlank()) "" else "?search=" + java.net.URLEncoder.encode(search, "UTF-8")
+                val body = get("$base/catalog/$type/$catalogId.json$query")
+                    ?: throw Failure(Failure.Kind.STREAM_CALL_FAILED, "تعذّر قراءة فهرس $base")
+                val metas = JSONObject(body).optJSONArray("metas")
+                    ?: return@runCatching emptyList<CatalogItem>()
+                (0 until metas.length()).mapNotNull { i ->
+                    val meta = metas.optJSONObject(i) ?: return@mapNotNull null
+                    val id = meta.optString("id").ifBlank { return@mapNotNull null }
+                    CatalogItem(id = id, name = meta.optString("name"), type = type, catalogId = catalogId)
+                }
+            }
+        }
+
+    data class CatalogItem(val id: String, val name: String, val type: String, val catalogId: String)
+
+    // ---------------------------------------------------------------- internals
+
+    private fun JSONObject.toAddonStream(addonName: String): AddonStream? {
+        val url = optString("url")
+        if (url.isBlank()) return null // externalUrl / infoHash / ytId: nothing to play
+        val description = optString("description")
+        val hints = optJSONObject("behaviorHints")
+        val bingeGroup = hints?.optString("bingeGroup")?.ifBlank { null }
+        val headers = mutableMapOf<String, String>()
+        val request = hints?.optJSONObject("proxyHeaders")?.optJSONObject("request")
+        if (request != null) {
+            for (key in request.keys()) {
+                val value = request.optString(key)
+                if (value.isNotBlank()) headers[key] = value
+            }
+        }
+        val label = optString("name").ifBlank { description.lineSequence().firstOrNull().orEmpty() }
+        val resolution = Regex("""(\d{3,4})\s*[pP]""").find(label)?.groupValues?.get(1)?.toIntOrNull()
+            ?: Regex("""RESOLUTION=\d+x(\d{3,4})""").find(description)?.groupValues?.get(1)?.toIntOrNull()
+            ?: 0
+        val isHls = url.contains(".m3u8", ignoreCase = true) ||
+            description.contains("HLS", ignoreCase = true)
+        val isDub = bingeGroup?.contains("dub", ignoreCase = true) == true ||
+            description.contains("مدبلج")
+        return AddonStream(
+            addonName = addonName,
+            label = label,
+            description = description,
+            url = url,
+            headers = headers,
+            bingeGroup = bingeGroup,
+            isDub = isDub,
+            isHls = isHls,
+            resolution = resolution
+        )
+    }
+
+    private fun get(url: String): String? = runCatching {
+        val request = Request.Builder()
+            .url(url)
+            .header("User-Agent", USER_AGENT)
+            .header("Accept", "application/json")
+            .build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) null else response.body?.string()
+        }
+    }.getOrNull()
+}
+
+/**
+ * The addons, in the order the app should try them. Add one line here to add a
+ * source; nothing else in the adapter changes.
+ */
+object StremioSources {
+
+    /** Arabic addon with direct HTTP streams from Arabic sites. Takes tmdb:/tt/kitsu:/mal:. */
+    const val TARBOOSH = "https://tarboosh.wixct.cc/manifest.json"
+
+    /** Arabic-dubbed animation index. Small catalogue, direct MKV files, tt ids only. */
+    const val ARMATION = "https://armation.vercel.app/manifest.json"
+
+    /** Try order for playback. Armation is last because its catalogue is tiny. */
+    val ALL: List<String> = listOf(TARBOOSH, ARMATION)
+
+    /** Result of asking every addon in turn. [manifestUrl] says who answered. */
+    data class Sourced(val manifestUrl: String, val addonName: String, val streams: List<StremioAddon.AddonStream>)
+
+    /**
+     * Walks [ALL] and returns the first addon that offers playable candidates,
+     * so one dead addon costs a request, not a failed playback. The caller can
+     * still show [Sourced.streams] as a quality list.
+     */
+    suspend fun resolve(type: String, id: String): Result<Sourced> {
+        var lastFailure: Throwable? = null
+        for (manifestUrl in ALL) {
+            val addon = StremioAddon(manifestUrl)
+            val manifest = addon.manifest().getOrNull()
+            if (manifest != null && !manifest.serves(type, id)) continue
+            val candidates = addon.candidates(type, id)
+            candidates.getOrNull()?.let { streams ->
+                if (streams.isNotEmpty()) {
+                    return Result.success(Sourced(manifestUrl, manifest?.name ?: manifestUrl, streams))
+                }
+            }
+            lastFailure = candidates.exceptionOrNull() ?: lastFailure
+        }
+        return Result.failure(
+            lastFailure ?: StremioAddon.Failure(
+                StremioAddon.Failure.Kind.NO_PLAYABLE_STREAMS,
+                "لا توجد روابط قابلة للتشغيل لهذا العمل"
+            )
+        )
+    }
+}

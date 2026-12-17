@@ -844,12 +844,45 @@ fun OfflinePlayerScreen(
                 // Anime4up first unless MovieBox was forced. Its Arabic WebVTT rides
                 // along inside the VideoFile, and the HLS url is rewritten so the
                 // player needs no change.
+                // Stremio addons lead in Auto: the id comes straight from TMDB, so
+                // there is no title matching and no episode numbering to get wrong,
+                // and one GET returns every candidate stream. The other two sources
+                // stay exactly as they are behind it.
+                if (sourceOverride == "auto") {
+                    val stremioTmdbId = parentTmdbId.toIntOrNull()
+                    if (stremioTmdbId != null) {
+                        val sourced = withTimeoutOrNull(15_000) {
+                            runCatching {
+                                if (isTv) com.aria.stream.data.remote.stremio.StremioSources
+                                    .resolve("series", "tmdb:$stremioTmdbId:$mbSeason:$mbEpisode")
+                                    .getOrNull()
+                                else com.aria.stream.data.remote.stremio.StremioSources
+                                    .resolve("movie", "tmdb:$stremioTmdbId")
+                                    .getOrNull()
+                            }.getOrNull()
+                        }
+                        if (sourced != null && sourced.streams.isNotEmpty()) {
+                            videoList = sourced.streams.map { stream ->
+                                val file = com.aria.stream.data.remote.stremio.StremioAddon
+                                    .toVideoFile(
+                                        stream = stream,
+                                        season = if (isTv) mbSeason else 0,
+                                        episode = if (isTv) mbEpisode else 0
+                                    )
+                                // Arabic audio needs no subtitles, so the flag rides
+                                // along to the quality row as a label.
+                                if (stream.isDub) file.copy(sizeString = "مدبلج") else file
+                            }
+                        }
+                    }
+                }
+
                 // A source that just failed at the network level is skipped unless
                 // the viewer forced it, so playback does not pay the wait again.
                 val a4uAllowed = sourceOverride == "anime4up" ||
                     (sourceOverride == "auto" &&
                         !com.aria.stream.data.remote.anime4up.Anime4upSource.isCoolingDown())
-                if (sourceOverride != "moviebox" && a4uAllowed) {
+                if (sourceOverride != "moviebox" && a4uAllowed && videoList.isEmpty()) {
                     val anime4up = com.aria.stream.data.remote.anime4up.Anime4upSource()
                     // Bounded: a blocked host must not hold the player hostage. When
                     // the choice was forced the viewer gets a longer wait, otherwise
@@ -2350,6 +2383,10 @@ fun OfflinePlayerScreen(
                     showSubtitleDrawer = true
                 },
                 availableQualities = availableVideoFiles.map { it.resolution }.distinct().sorted(),
+                dubQualities = availableVideoFiles
+                    .filter { it.sizeString == "مدبلج" }
+                    .map { it.resolution }
+                    .toSet(),
                 selectedQuality = selectedVideoFile?.resolution ?: streamResolutionText.removeSuffix("p").toIntOrNull(),
                 onSelectQuality = { res ->
                     val targetFile = availableVideoFiles.find { it.resolution == res }

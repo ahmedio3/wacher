@@ -101,6 +101,8 @@ fun PortraitPlayerBottomContent(
     // Quality selection
     availableQualities: List<Int> = emptyList(),
     selectedQuality: Int? = null,
+    /** Resolutions whose stream is an Arabic dub, labelled in the quality row. */
+    dubQualities: Set<Int> = emptySet(),
     onSelectQuality: ((Int) -> Unit)? = null,
     // Action callbacks
     playbackSpeed: Float,
@@ -303,7 +305,7 @@ fun PortraitPlayerBottomContent(
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Text(
-                                            text = "${q}p",
+                                            text = if (q in dubQualities) "${q}p · مدبلج" else "${q}p",
                                             fontWeight = if (q == selectedQuality) FontWeight.Bold else FontWeight.Normal,
                                             color = if (q == selectedQuality) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                                         )
