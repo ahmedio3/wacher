@@ -593,6 +593,9 @@ fun OfflinePlayerScreen(
     var streamResolutionText by remember { mutableStateOf("") }
     var availableVideoFiles by remember { mutableStateOf<List<VideoFile>>(emptyList()) }
     var selectedVideoFile by remember { mutableStateOf<VideoFile?>(null) }
+    // Which source the streams on screen came from: the download button and the
+    // subtitle policy both depend on it.
+    var streamOrigin by remember { mutableStateOf("") }
     // The same download sheet the episode rows open, so the player offers the
     // same quality choices instead of inventing a shortcut of its own.
     val movieBoxViewModel: com.aria.stream.data.remote.moviebox.viewmodel.MovieBoxViewModel =
@@ -856,9 +859,7 @@ fun OfflinePlayerScreen(
                 var a4uFailure: String? = null
                 // Why Stremio had nothing, shown with the rest of the reasons.
                 var stremioNote: String? = null
-                // Which source the streams on screen came from: the download button
-                // and the subtitle path both depend on it.
-                var streamOrigin = ""
+
                 var stremioWhy: String? = null
 
                 // Anime4up first unless MovieBox was forced. Its Arabic WebVTT rides
@@ -1080,7 +1081,11 @@ fun OfflinePlayerScreen(
                         null
                     }
 
-                    if (parsedSubtitles.isEmpty()) {
+                    // Stremio streams often have Arabic burned into the picture, so an
+                    // automatic external track would stack two subtitles on screen.
+                    // The subtitle menu stays open for him; the automatic picker runs
+                    // for MovieBox streams only.
+                    if (parsedSubtitles.isEmpty() && streamOrigin == "moviebox") {
                         launch(Dispatchers.IO) {
                             var downloadedSubFile: File? = null
                             var registeredByHelper = false
