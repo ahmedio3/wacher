@@ -235,6 +235,9 @@ fun DetailScreen(
     val likeScope = rememberCoroutineScope()
     // Bumped on every tap of the resume button; the season list answers it.
     var resumeRequest by remember { mutableIntStateOf(0) }
+    // The jump can take a moment on a long season: the button shows a spinner
+    // until the list reports that it has arrived.
+    var resumeLoading by remember { mutableStateOf(false) }
     // Where the scrolling column starts on screen, so the season list can work out
     // the exact content offset of the resume row before scrolling once.
     var scrollViewportTop by remember { mutableFloatStateOf(0f) }
@@ -511,25 +514,42 @@ fun DetailScreen(
                             .clip(RoundedCornerShape(50))
                             .background(MaterialTheme.colorScheme.primary)
                             .clickable {
+                                if (resumeLoading) return@clickable
+                                resumeLoading = true
                                 likeScope.launch {
-                                    val item = resumeItem ?: return@launch
+                                    val item = resumeItem
+                                    if (item == null) {
+                                        resumeLoading = false
+                                        return@launch
+                                    }
                                     if (selectedTvSeason != item.season) {
                                         selectedTvSeason = item.season
                                         kotlinx.coroutines.delay(450)
                                     }
                                     resumeRequest++
+                                    // Safety net: never leave the spinner turning.
+                                    kotlinx.coroutines.delay(4000)
+                                    resumeLoading = false
                                 }
                             }
                             .padding(horizontal = 18.dp, vertical = 11.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.KeyboardArrowDown,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(18.dp)
-                        )
+                        if (resumeLoading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.KeyboardArrowDown,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                         Text(
                             text = "أكمل من حيث توقفت",
                             color = MaterialTheme.colorScheme.onPrimary,
@@ -615,6 +635,7 @@ fun DetailScreen(
                                         seasonDetailsMap = seasonDetailsMap,
                                         resumeRequest = resumeRequest,
                                         scrollViewportTop = scrollViewportTop,
+                                        onResumeHandled = { resumeLoading = false },
                                         selectedSeasonNumber = selectedTvSeason,
                                         onSeasonSelected = { selectedTvSeason = it },
                                         isPlayerPlaying = false,

@@ -74,6 +74,8 @@ fun TvDetailContent(
     resumeRequest: Int = 0,
     /** Screen y where the page's scrolling column starts, used to place the row exactly. */
     scrollViewportTop: Float = 0f,
+    /** Told when the jump has finished, so the button can drop its spinner. */
+    onResumeHandled: () -> Unit = {},
     onSubtitleDownloadClick: (String, String, String, Int, Int) -> Unit = { _, _, _, _, _ -> },
     onViewEpisodeStill: (String, String) -> Unit = { _, _ -> },
     onNavigateToDetails: (Int, String) -> Unit = { _, _ -> },
@@ -384,7 +386,10 @@ fun TvDetailContent(
                         var resumeRowRootY by remember { mutableFloatStateOf(-1f) }
                         LaunchedEffect(resumeRequest, resumeEpisodeNumber, selectedSeasonNumber) {
                             if (resumeRequest <= 0) return@LaunchedEffect
-                            val number = resumeEpisodeNumber ?: return@LaunchedEffect
+                            val number = resumeEpisodeNumber ?: run {
+                                onResumeHandled()
+                                return@LaunchedEffect
+                            }
                             val index = episodes.indexOfFirst { it.episodeNumber == number }
                             if (index < 0) return@LaunchedEffect
                             var guard = 0
@@ -409,6 +414,7 @@ fun TvDetailContent(
                                     .coerceAtLeast(0)
                                 runCatching { state.animateScrollTo(target) }
                             }
+                            onResumeHandled()
                         }
                         Column(
                             verticalArrangement = Arrangement.spacedBy(12.dp)

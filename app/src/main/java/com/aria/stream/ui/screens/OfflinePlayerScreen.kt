@@ -590,6 +590,11 @@ fun OfflinePlayerScreen(
     var streamResolutionText by remember { mutableStateOf("") }
     var availableVideoFiles by remember { mutableStateOf<List<VideoFile>>(emptyList()) }
     var selectedVideoFile by remember { mutableStateOf<VideoFile?>(null) }
+    // The same download sheet the episode rows open, so the player offers the
+    // same quality choices instead of inventing a shortcut of its own.
+    val movieBoxViewModel: com.aria.stream.data.remote.moviebox.viewmodel.MovieBoxViewModel =
+        androidx.lifecycle.viewmodel.compose.viewModel(factory = com.aria.stream.ui.viewmodel.ViewModelFactory(context))
+    var showDownloadSheet by remember { mutableStateOf(false) }
 
 
     // Setup ExoPlayer
@@ -1087,6 +1092,37 @@ fun OfflinePlayerScreen(
                     },
                     modifier = Modifier.fillMaxSize()
                 )
+
+                if (showDownloadSheet) {
+                    com.aria.stream.ui.components.moviebox.MovieBoxDownloadSheet(
+                        movieTitle = activeTitle.split(" - ").firstOrNull()?.trim() ?: activeTitle,
+                        movieYear = null,
+                        mediaType = if (activeTvInfo != null) "tv" else "movie",
+                        seasonInfo = activeTvInfo?.season?.takeIf { it > 0 },
+                        episodeInfo = activeTvInfo?.episode?.takeIf { it > 0 },
+                        viewModel = movieBoxViewModel,
+                        onDismissRequest = { showDownloadSheet = false },
+                        onTryOtherMethod = { showDownloadSheet = false },
+                        onDownloadClick = { url, quality, s, ep, still, headers ->
+                            viewModel.requestDownload(
+                                mediaId = activeId,
+                                title = activeTitle,
+                                posterPath = downloadsList.firstOrNull { it.id == activeId }?.posterPath ?: "",
+                                stillPath = still,
+                                mediaType = if (activeTvInfo != null) "tv" else "movie",
+                                season = s,
+                                episode = ep,
+                                quality = quality,
+                                customUrl = url,
+                                customHeaders = headers
+                            )
+                            showDownloadSheet = false
+                        },
+                        alreadyDownloaded = { _, _, _ ->
+                            downloadsList.any { it.id == activeId && it.status == "completed" }
+                        }
+                    )
+                }
 
                 // Custom Subtitle Overlay (directly overlaid on the video surface)
                 if (!isSubtitleHidden && activeSubtitleText.isNotEmpty()) {
@@ -2213,30 +2249,12 @@ fun OfflinePlayerScreen(
                 // Same action as the download button on the episode row: take the
                 // episode that is playing now. It is hidden once it is on the device,
                 // and the download then shows up in the downloads list like any other.
-                onDownloadClick = run {
-                    val alreadyHere = downloadsList.any {
-                        it.id == activeId && it.status == "completed"
-                    }
-                    val streamUrl = selectedVideoFile?.url
-                    if (alreadyHere || streamUrl.isNullOrBlank()) {
-                        null
-                    } else {
-                        {
-                            val tv = SubtitleHelper.parseTvMediaId(activeId)
-                            viewModel.requestDownload(
-                                mediaId = activeId,
-                                title = activeTitle,
-                                posterPath = downloadsList.firstOrNull { it.id == activeId }?.posterPath ?: "",
-                                stillPath = "",
-                                mediaType = if (tv != null) "tv" else "movie",
-                                season = tv?.season ?: 0,
-                                episode = tv?.episode ?: 0,
-                                quality = selectedVideoFile?.resolution?.let { "${it}p" } ?: "1080p",
-                                customUrl = streamUrl,
-                                customHeaders = selectedVideoFile?.headers
-                            )
-                        }
-                    }
+                // Opens the very same sheet as the download button on an episode
+                // row, quality choices included; hidden once the episode is here.
+                onDownloadClick = if (downloadsList.any { it.id == activeId && it.status == "completed" }) {
+                    null
+                } else {
+                    { showDownloadSheet = true }
                 },
                 modifier = Modifier
                     .fillMaxWidth()
