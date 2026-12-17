@@ -2210,7 +2210,34 @@ fun OfflinePlayerScreen(
                     }
                     exoPlayer.setPlaybackSpeed(playbackSpeed)
                 },
-                onDownloadClick = null,
+                // Same action as the download button on the episode row: take the
+                // episode that is playing now. It is hidden once it is on the device,
+                // and the download then shows up in the downloads list like any other.
+                onDownloadClick = run {
+                    val alreadyHere = downloadsList.any {
+                        it.id == activeId && it.status == "completed"
+                    }
+                    val streamUrl = selectedVideoFile?.url
+                    if (alreadyHere || streamUrl.isNullOrBlank()) {
+                        null
+                    } else {
+                        {
+                            val tv = SubtitleHelper.parseTvMediaId(activeId)
+                            viewModel.requestDownload(
+                                mediaId = activeId,
+                                title = activeTitle,
+                                posterPath = downloadsList.firstOrNull { it.id == activeId }?.posterPath ?: "",
+                                stillPath = "",
+                                mediaType = if (tv != null) "tv" else "movie",
+                                season = tv?.season ?: 0,
+                                episode = tv?.episode ?: 0,
+                                quality = selectedVideoFile?.resolution?.let { "${it}p" } ?: "1080p",
+                                customUrl = streamUrl,
+                                customHeaders = selectedVideoFile?.headers
+                            )
+                        }
+                    }
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
