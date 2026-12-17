@@ -911,7 +911,8 @@ object SubtitleSources {
         episode: Int,
         title: String,
         mediaId: String,
-        durationMs: Long = 0L
+        durationMs: Long = 0L,
+        onDiagnostics: (String) -> Unit = {}
     ): File? {
         // A stream has no file name, so the release-name score has nothing to work
         // with and the ranking collapses to popularity: that is how a subtitle cut
@@ -926,7 +927,14 @@ object SubtitleSources {
                 it.lang.contains("Arabic", true)
         }
         val ranked = SubtitleMatching.rankSubtitleItems(arabic, "", null)
-        val chosen = pickByDuration(ranked, durationMs) ?: ranked.firstOrNull()
+        val outcome = pickByDuration(ranked, durationMs)
+        val chosen = outcome.item ?: ranked.firstOrNull()
+        // Visible in the subtitle menu while this is being tuned: how far the
+        // pipeline got, and whether the duration or the old order decided.
+        onDiagnostics(
+            "مرشحين ${candidates.size} • عربي ${arabic.size} • " +
+                "${outcome.detail} • طُبِّق: ${if (outcome.item != null) "بالمدة" else "الترتيب القديم"}"
+        )
         if (chosen != null) {
             val file = SubtitleDownloader.downloadAndExtractSubtitle(context, chosen.url, mediaId)
             if (file != null) return file
@@ -942,30 +950,39 @@ object SubtitleSources {
      * tolerance. Null means "no opinion" and the caller keeps today's order: a
      * candidate that cannot be read or carries no timings is never dropped.
      */
+    private data class PickOutcome(val item: SubtitleItem?, val detail: String)
+
     private suspend fun pickByDuration(
         items: List<SubtitleItem>,
         durationMs: Long
-    ): SubtitleItem? {
-        if (durationMs <= 0L || items.isEmpty()) return null
+    ): PickOutcome {
+        if (durationMs <= 0L) return PickOutcome(null, "المدة مش معروفة")
+        if (items.isEmpty()) return PickOutcome(null, "مفيش مرشحين")
         // 90s, not "closest wins": in the measurements the closest file was the bad
         // one in 2 of 5 episodes, with the good file 100-120s further away.
         val tolerance = 90_000L
         var bestItem: SubtitleItem? = null
         var bestDelta = Long.MAX_VALUE
+        var textPass = 0
+        var timingPass = 0
         for (item in items.take(6)) {
             val text = fetchSubtitleText(item.url) ?: continue
             if (!passesTextGates(text, durationMs)) continue
+            textPass++
             val end = lastCueEndMs(text) ?: continue
             // A last cue far past the episode is a multi-episode pack, not a wrong
             // cut, and must never be applied automatically.
             if (end - durationMs > 180_000L) continue
             val delta = kotlin.math.abs(end - durationMs)
-            if (delta <= tolerance && delta < bestDelta) {
-                bestDelta = delta
-                bestItem = item
+            if (delta <= tolerance) {
+                timingPass++
+                if (delta < bestDelta) {
+                    bestDelta = delta
+                    bestItem = item
+                }
             }
         }
-        return bestItem
+        return PickOutcome(bestItem, "نص $textPass • مدة $timingPass")
     }
 
     /**

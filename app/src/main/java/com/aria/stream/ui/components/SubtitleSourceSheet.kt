@@ -50,6 +50,8 @@ import com.aria.stream.utils.itemsByKey
  */
 @Composable
 fun SubtitleSourceSheet(
+    /** Temporary diagnostics line for the automatic Arabic picker. */
+    diagnostics: String? = null,
     tmdbId: String,
     isTv: Boolean,
     season: Int = 0,
@@ -135,6 +137,15 @@ fun SubtitleSourceSheet(
                     .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f))
                     .align(Alignment.CenterHorizontally)
             )
+
+            if (!diagnostics.isNullOrBlank()) {
+                Text(
+                    text = diagnostics,
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
+            }
 
             // Header with navigation
             Row(

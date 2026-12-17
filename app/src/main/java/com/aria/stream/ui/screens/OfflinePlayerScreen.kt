@@ -241,6 +241,9 @@ fun OfflinePlayerScreen(
     // Overlays
     var showEpisodesDrawer by remember { mutableStateOf(false) }
     var showSubtitleDrawer by remember { mutableStateOf(false) }
+    // Temporary: what the automatic Arabic subtitle picker actually saw, shown at
+    // the top of the subtitle menu so one screenshot answers it.
+    var subtitleDiag by remember { mutableStateOf<String?>(null) }
 
     // Opened automatically when this title has no MovieBox match or no links.
     var showOverrideSheet by remember { mutableStateOf(false) }
@@ -628,8 +631,13 @@ fun OfflinePlayerScreen(
         val resolvedUrl = videoFile.url
         val resolvedHeaders = videoFile.headers
 
+        // A source that asks for its own User-Agent keeps it: the CDN answers 403
+        // to anything else, and that includes the AES key request.
+        val sourceUa = resolvedHeaders?.entries
+            ?.firstOrNull { it.key.equals("User-Agent", ignoreCase = true) }
+            ?.value
         val httpDataSourceFactory = androidx.media3.datasource.DefaultHttpDataSource.Factory()
-            .setUserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+            .setUserAgent(sourceUa ?: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
             .setAllowCrossProtocolRedirects(true)
         resolvedHeaders?.let { headers ->
             httpDataSourceFactory.setDefaultRequestProperties(headers)
@@ -801,7 +809,10 @@ fun OfflinePlayerScreen(
                             ?: 0L
                         val subFile = SubtitleSources.fetchAndSaveArabicSubtitle(
                             context, tmdbIdStr, isTv, seasonSub, episodeSub,
-                            activeTitle, activeId, knownDuration
+                            activeTitle, activeId, knownDuration,
+                            onDiagnostics = { line ->
+                                withContext(Dispatchers.Main) { subtitleDiag = line }
+                            }
                         )
                         if (subFile != null) {
                             parsedSubtitles = SubtitleParser.parseBlock(subFile)
@@ -845,6 +856,9 @@ fun OfflinePlayerScreen(
                 // Why Anime4up had nothing, so the screen can say it instead of
                 // showing an unexplained sheet or an endless spinner.
                 var a4uFailure: String? = null
+                // Why Stremio had nothing, shown with the rest of the reasons.
+                var stremioNote: String? = null
+                var stremioWhy: String? = null
 
                 // Anime4up first unless MovieBox was forced. Its Arabic WebVTT rides
                 // along inside the VideoFile, and the HLS url is rewritten so the
@@ -855,6 +869,9 @@ fun OfflinePlayerScreen(
                 // stay exactly as they are behind it.
                 if (sourceOverride == "auto" || sourceOverride == "stremio") {
                     val stremioTmdbId = parentTmdbId.toIntOrNull()
+                    if (stremioTmdbId == null) {
+                        stremioNote = "Stremio: مفيش معرّف TMDB للعنصر ده"
+                    }
                     if (stremioTmdbId != null) {
                         val sourced = withTimeoutOrNull(15_000) {
                             runCatching {
@@ -864,7 +881,19 @@ fun OfflinePlayerScreen(
                                 else com.aria.stream.data.remote.stremio.StremioSources
                                     .resolve("movie", "tmdb:$stremioTmdbId")
                                     .getOrNull()
+                            }.onFailure { error ->
+                                stremioWhy = (error as? com.aria.stream.data.remote.stremio.StremioAddon.Failure)
+                                    ?.message
+                                    ?: "Stremio: تعذر الاتصال بالإضافة"
                             }.getOrNull()
+                        } ?: run {
+                            if (stremioWhy == null) {
+                                stremioWhy = "Stremio: مفيش رد في ١٥ ثانية"
+                            }
+                            null
+                        }
+                        if (sourced == null) {
+                            stremioNote = stremioWhy ?: "Stremio: مفيش ستروات"
                         }
                         if (sourced != null && sourced.streams.isNotEmpty()) {
                             // Subbed original first: dubbed streams are only offered
@@ -1000,6 +1029,10 @@ fun OfflinePlayerScreen(
                     overrideOriginalTitle = cleanQuery
                     overrideSheetMessage = buildString {
                         append("لم يتم العثور على العرض على سيرفرات البث.")
+                        if (stremioNote != null) {
+                            append("\n")
+                            append(stremioNote)
+                        }
                         if (a4uFailure != null) {
                             append("\n")
                             append(a4uFailure)
@@ -2752,6 +2785,7 @@ fun OfflinePlayerScreen(
                                         val episodeNum = if (isTv) currentEpisode else 0
 
                                         SubtitleSourceSheet(
+                                            diagnostics = subtitleDiag,
                                             tmdbId = parentTmdbId,
                                             isTv = isTv,
                                             season = seasonNum,

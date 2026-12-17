@@ -161,7 +161,7 @@ class StremioAddon(
         withContext(Dispatchers.IO) {
             runCatching {
                 val body = get("$base/stream/$type/$id.json")
-                    ?: throw Failure(Failure.Kind.STREAM_CALL_FAILED, "الإضافة $base لم تردّ على طلب الروابط")
+                    ?: throw Failure(Failure.Kind.STREAM_CALL_FAILED, failureMessage())
                 val json = JSONObject(body)
                 val array = json.optJSONArray("streams")
                 val addonName = json.optString("addonName").ifBlank { base }
@@ -242,6 +242,29 @@ class StremioAddon(
         )
     }
 
+    /**
+     * Why the last request failed, in the same tokens the Anime4up source uses:
+     * "dns", "timeout", "blocked:403", "http:500", "io", "tls". The addon host can
+     * be blocked on a mobile network, and a silent null would look like "no
+     * streams" instead of "we could not reach the addon at all".
+     */
+    @Volatile
+    var lastFailure: String? = null
+        private set
+
+    /** A short Arabic sentence for [lastFailure]. */
+    fun failureMessage(): String = when {
+        lastFailure == null -> "Stremio: الإضافة مردّتش"
+        lastFailure == "dns" -> "Stremio: عنوان الإضافة مش بيتفتح (فشل DNS) — محجوب على الشبكة دي"
+        lastFailure == "timeout" -> "Stremio: الإضافة ماردّتش في الوقت"
+        lastFailure == "tls" -> "Stremio: اتصال مشفّر مرفوض من الشبكة"
+        lastFailure?.startsWith("blocked") == true ->
+            "Stremio: الإضافة رفضت الطلب (${lastFailure?.removePrefix("blocked:")})"
+        lastFailure?.startsWith("http") == true ->
+            "Stremio: الإضافة ردت بخطأ ${lastFailure?.removePrefix("http:")}"
+        else -> "Stremio: تعذر الاتصال بالإضافة"
+    }
+
     private fun get(url: String): String? = runCatching {
         val request = Request.Builder()
             .url(url)
@@ -249,9 +272,27 @@ class StremioAddon(
             .header("Accept", "application/json")
             .build()
         client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) null else response.body?.string()
+            if (!response.isSuccessful) {
+                lastFailure = if (
+                    response.code == 403 || response.code == 451 || response.code == 503
+                ) "blocked:${response.code}" else "http:${response.code}"
+                null
+            } else {
+                lastFailure = null
+                response.body?.string()
+            }
         }
-    }.getOrNull()
+    }.getOrElse { error ->
+        lastFailure = when (error) {
+            is java.net.UnknownHostException -> "dns"
+            is java.net.SocketTimeoutException -> "timeout"
+            is java.io.InterruptedIOException -> "timeout"
+            is javax.net.ssl.SSLException -> "tls"
+            is java.io.IOException -> "io"
+            else -> "unknown"
+        }
+        null
+    }
 }
 
 /**
