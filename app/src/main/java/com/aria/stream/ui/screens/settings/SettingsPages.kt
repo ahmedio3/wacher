@@ -1,6 +1,17 @@
 package com.aria.stream.ui.screens.settings
 
 import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -242,6 +253,78 @@ fun GeneralSettingsPage(
         subtitle = "سلوك التطبيق وحسابك",
         onBack = onBack
     ) {
+        // Source choice: the same three values the player's source pill offers,
+        // stored app-wide so the pick survives a restart. The labels are the
+        // owner's own: Auto / 4Up / MB, in the bundled monospace face.
+        var sourceKey by remember {
+            mutableStateOf(com.aria.stream.data.SourcePreference.get(context))
+        }
+        SettingsGroup {
+            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Icon(
+                        imageVector = IosIcons.Refresh,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "مصدر البث",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = when (sourceKey) {
+                                com.aria.stream.data.SourcePreference.ANIME4UP -> "Anime4up دائمًا"
+                                com.aria.stream.data.SourcePreference.MOVIEBOX -> "MovieBox دائمًا"
+                                else -> "Anime4up أولًا، ثم MovieBox"
+                            },
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    com.aria.stream.data.SourcePreference.options.forEach { key ->
+                        val selected = sourceKey == key
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = if (selected) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable {
+                                    sourceKey = key
+                                    com.aria.stream.data.SourcePreference.set(context, key)
+                                }
+                        ) {
+                            Text(
+                                text = com.aria.stream.data.SourcePreference.label(key),
+                                fontFamily = com.aria.stream.ui.theme.JetBrainsMonoFontFamily,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                textAlign = TextAlign.Center,
+                                color = if (selected) MaterialTheme.colorScheme.onPrimary
+                                else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(vertical = 10.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
         SettingsGroup {
             SettingsRow(
                 icon = IosIcons.Download,

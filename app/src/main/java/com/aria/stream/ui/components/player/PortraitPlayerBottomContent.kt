@@ -31,6 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aria.stream.ui.theme.JetBrainsMonoFontFamily
 import com.aria.stream.ui.theme.AppIcons
 import com.aria.stream.ui.viewmodel.SubtitleLine
 import kotlinx.coroutines.delay
@@ -342,11 +343,17 @@ fun PortraitPlayerBottomContent(
                         expanded = sourceMenuExpanded,
                         onDismissRequest = { sourceMenuExpanded = false }
                     ) {
-                        listOf("moviebox" to "MovieBox", "anime4up" to "Anime4up").forEach { (key, label) ->
+                        // The owner's labels, in the bundled monospace face: Auto / 4Up / MB.
+                        listOf(
+                            "auto" to "Auto",
+                            "anime4up" to "4Up",
+                            "moviebox" to "MB"
+                        ).forEach { (key, label) ->
                             DropdownMenuItem(
                                 text = {
                                     Text(
                                         text = label,
+                                        fontFamily = JetBrainsMonoFontFamily,
                                         fontWeight = if (label == sourceLabel) FontWeight.Bold else FontWeight.Normal,
                                         color = if (label == sourceLabel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                                     )

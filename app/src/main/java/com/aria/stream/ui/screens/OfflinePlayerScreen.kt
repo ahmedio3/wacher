@@ -599,9 +599,12 @@ fun OfflinePlayerScreen(
             )
         )
     var showDownloadSheet by remember { mutableStateOf(false) }
-    // "auto" keeps the old behaviour (MovieBox first, Anime4up as the fallback);
-    // the viewer can force either source for this episode.
-    var sourceOverride by remember(activeId) { mutableStateOf("auto") }
+    // The source choice belongs to the app, not to one episode: it is read from
+    // SourcePreference and written back whenever it changes, so it survives a
+    // restart. "auto" is Anime4up first, MovieBox second.
+    var sourceOverride by remember {
+        mutableStateOf(com.aria.stream.data.SourcePreference.get(context))
+    }
 
 
     // Setup ExoPlayer
@@ -817,35 +820,20 @@ fun OfflinePlayerScreen(
                 val mbSeason = if (isTv) (manualMatch?.seasonOverride ?: startSeason) else 0
                 val mbEpisode = if (isTv) (startEpisode + (manualMatch?.episodeOffset ?: 0)) else 0
 
-                // MovieBox stays the first source. A miss there is no longer the end
-                // of the road: Anime4up, the Arabic site, is tried before the manual
-                // match sheet, and only when both have nothing does it open.
+                // Order comes from SourcePreference: "auto" is Anime4up first and
+                // MovieBox second. The manual match sheet only opens when neither
+                // source has the episode.
                 val cleanQuery = activeTitle.split("-").first().trim()
                     .replace("\\s*\\([^)]*\\)\\s*".toRegex(), "")
                 val searchTypeFallback = if (isTv) "series" else "movie"
-                val movieBoxSubjectId: String? = if (isTmdb && sourceOverride != "anime4up") {
-                    manualMatch?.subjectId ?: run {
-                        val searchRes = viewModel.movieBoxRepository.search(query = cleanQuery)
-                        val results = searchRes.getOrNull() ?: emptyList()
-                        (results.firstOrNull { it.type == searchTypeFallback } ?: results.firstOrNull())
-                            ?.subjectId
-                    }
-                } else {
-                    parentTmdbId
-                }
 
                 var videoList: List<com.aria.stream.data.remote.moviebox.models.VideoFile> =
-                    movieBoxSubjectId?.let { id ->
-                        viewModel.movieBoxRepository.getDownloadLinks(
-                            subjectId = id,
-                            season = if (isTv) mbSeason else null,
-                            episode = if (isTv) mbEpisode else null
-                        ).getOrNull().orEmpty()
-                    }.orEmpty()
+                    emptyList()
 
-                // Second source: Anime4up. Its Arabic WebVTT rides along inside the
-                // VideoFile, and the HLS url is rewritten so the player needs no change.
-                if (videoList.isEmpty() && sourceOverride != "moviebox") {
+                // Anime4up first unless MovieBox was forced. Its Arabic WebVTT rides
+                // along inside the VideoFile, and the HLS url is rewritten so the
+                // player needs no change.
+                if (sourceOverride != "moviebox") {
                     val anime4up = com.aria.stream.data.remote.anime4up.Anime4upSource()
                     val wantedEpisode = (if (isTv) mbEpisode else 1).coerceAtLeast(1)
                     // The catalogue is indexed by romaji name only: "Demon Slayer"
@@ -873,6 +861,27 @@ fun OfflinePlayerScreen(
                             )
                         }
                         .orEmpty()
+                }
+
+                // MovieBox second: a manual match still wins over the name search.
+                if (videoList.isEmpty() && sourceOverride != "anime4up") {
+                    val movieBoxSubjectId: String? = if (isTmdb) {
+                        manualMatch?.subjectId ?: run {
+                            val searchRes = viewModel.movieBoxRepository.search(query = cleanQuery)
+                            val results = searchRes.getOrNull() ?: emptyList()
+                            (results.firstOrNull { it.type == searchTypeFallback } ?: results.firstOrNull())
+                                ?.subjectId
+                        }
+                    } else {
+                        parentTmdbId
+                    }
+                    videoList = movieBoxSubjectId?.let { id ->
+                        viewModel.movieBoxRepository.getDownloadLinks(
+                            subjectId = id,
+                            season = if (isTv) mbSeason else null,
+                            episode = if (isTv) mbEpisode else null
+                        ).getOrNull().orEmpty()
+                    }.orEmpty()
                 }
 
                 if (videoList.isEmpty()) {
@@ -2298,13 +2307,10 @@ fun OfflinePlayerScreen(
                 // Anime4up streams are HLS with no mp4 behind them, and the existing
                 // downloader takes mp4 only. Hiding the button beats a download that
                 // always fails; HLS offline downloads are their own piece of work.
-                sourceLabel = when (sourceOverride) {
-                    "moviebox" -> "MovieBox"
-                    "anime4up" -> "Anime4up"
-                    else -> "تلقائي"
-                },
+                sourceLabel = com.aria.stream.data.SourcePreference.label(sourceOverride),
                 onSourceSelected = { picked ->
                     sourceOverride = picked
+                    com.aria.stream.data.SourcePreference.set(context, picked)
                     availableVideoFiles = emptyList()
                     selectedVideoFile = null
                 },
