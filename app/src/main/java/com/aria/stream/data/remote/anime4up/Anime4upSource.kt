@@ -87,8 +87,20 @@ class Anime4upSource(
         private const val OWN_PLAYER = "/Anime4up-"
     }
 
-    /** One entry of the site's own catalogue. */
-    data class Show(val name: String, val url: String, val episodeCount: Int)
+    /**
+     * One entry of the site's own catalogue. [poster] is the 225x225 cover the
+     * site puts in its own listing (og:image), [episodeCount] is the number of
+     * episodes the catalogue says it has.
+     */
+    data class Show(
+        val name: String,
+        val url: String,
+        val episodeCount: Int,
+        val poster: String? = null
+    )
+
+    /** One page of a show's episode list, plus whether another page exists. */
+    data class EpisodePage(val episodes: List<Episode>, val hasNext: Boolean)
 
     /** One episode row of a show page. [number] comes from the Arabic slug. */
     data class Episode(val number: Int, val title: String, val url: String)
@@ -113,20 +125,82 @@ class Anime4upSource(
                 ?.addQueryParameter("per_page", limit.toString())
                 ?.build() ?: continue
             val body = get(url.toString()) ?: continue
-            val shows = runCatching {
-                val array = JSONArray(body)
-                (0 until array.length()).mapNotNull { i ->
-                    val item = array.optJSONObject(i) ?: return@mapNotNull null
-                    val name = item.optString("name").ifBlank { return@mapNotNull null }
-                    val link = item.optString("link").ifBlank { return@mapNotNull null }
-                    Show(name = name, url = link, episodeCount = item.optInt("count", 0))
-                }
-            }.getOrNull() ?: continue
+            val shows = parseShows(body)
+            // An empty answer can be a dead domain as easily as a missing title,
+            // so the next domain still gets its turn.
+            if (shows.isEmpty()) continue
             activeBase = candidate
             return@withContext shows
         }
         emptyList()
     }
+
+    /**
+     * The catalogue's own newest-first listing, one page at a time. This is what
+     * the browse grid walks: page 1 is the same order the site's home page shows,
+     * and the WordPress endpoint answers an empty array past the last page, so
+     * [browse] returns an empty list there and the grid stops.
+     */
+    suspend fun browse(page: Int = 1, perPage: Int = 24): List<Show> = withContext(Dispatchers.IO) {
+        for (candidate in listOf(activeBase) + bases.filter { it != activeBase }) {
+            val url = "$candidate/wp-json/wp/v2/anime".toHttpUrlOrNull()?.newBuilder()
+                ?.addQueryParameter("page", page.toString())
+                ?.addQueryParameter("per_page", perPage.toString())
+                ?.addQueryParameter("orderby", "date")
+                ?.addQueryParameter("order", "desc")
+                ?.build() ?: continue
+            val body = get(url.toString()) ?: continue
+            activeBase = candidate
+            return@withContext parseShows(body)
+        }
+        emptyList()
+    }
+
+    /**
+     * One page of a show's episode list, for a lazily loaded detail screen. Page 1
+     * is the show url itself, later pages are `/page/N/`. [hasNext] comes from the
+     * page's own pagination links, so a 500-episode show never has to be walked
+     * in full before the first screenful is shown.
+     */
+    suspend fun episodesPage(showUrl: String, page: Int): EpisodePage =
+        withContext(Dispatchers.IO) {
+            val pageUrl = if (page <= 1) showUrl else showUrl.trimEnd('/') + "/page/$page/"
+            val html = get(pageUrl) ?: return@withContext EpisodePage(emptyList(), false)
+            val out = LinkedHashMap<String, Episode>()
+            for (match in EPISODE_LINK.findAll(html)) {
+                val href = absolute(match.groupValues[1])
+                if (out.containsKey(href)) continue
+                val decoded = decodeArabic(href)
+                val number = EPISODE_NUMBER.find(decoded)?.groupValues?.get(1)
+                    ?.toDoubleOrNull() ?: continue
+                out[href] = Episode(
+                    number = number.toInt(),
+                    title = decoded.substringAfterLast("/episode/").trim('/'),
+                    url = href
+                )
+            }
+            val hasNext = PAGE_LINK.findAll(html).any { m ->
+                val next = absolute(m.groupValues[1])
+                next != pageUrl && next.contains("/page/")
+            }
+            EpisodePage(out.values.sortedByDescending { it.number }, hasNext)
+        }
+
+    /** Catalogue JSON -> [Show] rows, skipping anything without a name and link. */
+    private fun parseShows(body: String): List<Show> = runCatching {
+        val array = JSONArray(body)
+        (0 until array.length()).mapNotNull { i ->
+            val item = array.optJSONObject(i) ?: return@mapNotNull null
+            val name = item.optString("name").ifBlank { return@mapNotNull null }
+            val link = item.optString("link").ifBlank { return@mapNotNull null }
+            val poster = item.optJSONObject("yoast_head_json")
+                ?.optJSONArray("og_image")
+                ?.optJSONObject(0)
+                ?.optString("url")
+                ?.ifBlank { null }
+            Show(name = name, url = link, episodeCount = item.optInt("count", 0), poster = poster)
+        }
+    }.getOrDefault(emptyList())
 
     /**
      * Episodes of a show page, newest first, walking `/page/N/` up to [maxPages].
