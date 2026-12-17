@@ -331,12 +331,12 @@ fun PortraitPlayerBottomContent(
             // same way it always did; choosing the other source re-resolves here.
             if (isStream) {
                 var sourceMenuExpanded by remember { mutableStateOf(false) }
-                Box {
+                Box(modifier = Modifier.weight(1f)) {
                     ActionPillButton(
                         icon = IosIcons.Refresh,
                         label = sourceLabel,
                         onClick = { sourceMenuExpanded = true },
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.fillMaxWidth()
                     )
                     DropdownMenu(
                         expanded = sourceMenuExpanded,
