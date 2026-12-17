@@ -902,8 +902,19 @@ fun OfflinePlayerScreen(
                             // Subbed original first: dubbed streams are only offered
                             // when the addon has nothing else, and then they sit at the
                             // end of the quality row with their label.
-                            val subbed = sourced.streams.filter { !it.isDub }
-                            val offered = if (subbed.isNotEmpty()) subbed else sourced.streams
+                            // The addon's label can hide a real 480p, so a stream it
+                            // cannot label is probed once (cached per url) instead of
+                            // being ranked last or dropped.
+                            val probedStreams = sourced.streams.map { stream ->
+                                if (stream.resolution > 0) return@map stream
+                                val real = withTimeoutOrNull(6_000) {
+                                    com.aria.stream.data.remote.stremio.StremioAddon
+                                        .probeResolution(stream.url, stream.isHls, stream.headers)
+                                } ?: 0
+                                if (real > 0) stream.copy(resolution = real) else stream
+                            }
+                            val subbed = probedStreams.filter { !it.isDub }
+                            val offered = if (subbed.isNotEmpty()) probedStreams else probedStreams
                             videoList = offered
                                 .sortedBy { if (it.isDub) 1 else 0 }
                                 .map { stream ->
