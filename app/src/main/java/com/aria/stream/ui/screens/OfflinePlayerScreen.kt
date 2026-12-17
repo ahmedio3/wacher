@@ -814,33 +814,56 @@ fun OfflinePlayerScreen(
                 val mbSeason = if (isTv) (manualMatch?.seasonOverride ?: startSeason) else 0
                 val mbEpisode = if (isTv) (startEpisode + (manualMatch?.episodeOffset ?: 0)) else 0
 
-                val subjectId: String = if (isTmdb) {
-                    if (manualMatch != null) {
-                        manualMatch.subjectId
-                    } else {
-                        val searchTypeFallback = if (isTv) "series" else "movie"
-                        val cleanQuery = activeTitle.split("-").first().trim().replace("\\s*\\([^)]*\\)\\s*".toRegex(), "")
+                // MovieBox stays the first source. A miss there is no longer the end
+                // of the road: Anime4up, the Arabic site, is tried before the manual
+                // match sheet, and only when both have nothing does it open.
+                val cleanQuery = activeTitle.split("-").first().trim()
+                    .replace("\\s*\\([^)]*\\)\\s*".toRegex(), "")
+                val searchTypeFallback = if (isTv) "series" else "movie"
+                val movieBoxSubjectId: String? = if (isTmdb) {
+                    manualMatch?.subjectId ?: run {
                         val searchRes = viewModel.movieBoxRepository.search(query = cleanQuery)
                         val results = searchRes.getOrNull() ?: emptyList()
-                        val match = results.firstOrNull { it.type == searchTypeFallback } ?: results.firstOrNull()
-                        if (match == null) {
-                            overrideOriginalTitle = cleanQuery
-                            overrideSheetMessage = "لم يتم العثور على العرض على سيرفرات البث. اختَر النتيجة الصحيحة من MovieBox."
-                            showOverrideSheet = true
-                            throw Exception("لم يتم العثور على العرض على سيرفرات البث")
-                        }
-                        match.subjectId
+                        (results.firstOrNull { it.type == searchTypeFallback } ?: results.firstOrNull())
+                            ?.subjectId
                     }
                 } else {
                     parentTmdbId
                 }
 
-                val linksRes = viewModel.movieBoxRepository.getDownloadLinks(
-                    subjectId = subjectId,
-                    season = if (isTv) mbSeason else null,
-                    episode = if (isTv) mbEpisode else null
-                )
-                var videoList = linksRes.getOrNull() ?: emptyList()
+                var videoList: List<com.aria.stream.data.remote.moviebox.models.VideoFile> =
+                    movieBoxSubjectId?.let { id ->
+                        viewModel.movieBoxRepository.getDownloadLinks(
+                            subjectId = id,
+                            season = if (isTv) mbSeason else null,
+                            episode = if (isTv) mbEpisode else null
+                        ).getOrNull().orEmpty()
+                    }.orEmpty()
+
+                // Second source: Anime4up. Its Arabic WebVTT rides along inside the
+                // VideoFile, and the HLS url is rewritten so the player needs no change.
+                if (videoList.isEmpty()) {
+                    val anime4up = com.aria.stream.data.remote.anime4up.Anime4upSource()
+                    val wantedEpisode = (if (isTv) mbEpisode else 1).coerceAtLeast(1)
+                    videoList = anime4up.streamFor(cleanQuery, wantedEpisode).getOrNull()
+                        ?.let { stream ->
+                            listOf(
+                                anime4up.toVideoFile(
+                                    stream = stream,
+                                    season = if (isTv) mbSeason else 0,
+                                    episode = wantedEpisode
+                                )
+                            )
+                        }
+                        .orEmpty()
+                }
+
+                if (videoList.isEmpty()) {
+                    overrideOriginalTitle = cleanQuery
+                    overrideSheetMessage = "لم يتم العثور على العرض على سيرفرات البث. اختَر النتيجة الصحيحة من MovieBox."
+                    showOverrideSheet = true
+                    throw Exception("لم يتم العثور على العرض على سيرفرات البث")
+                }
 
                 availableVideoFiles = videoList.sortedBy { it.resolution }
 
@@ -883,8 +906,8 @@ fun OfflinePlayerScreen(
                                 if (ar != null) {
                                     downloadedSubFile = SubtitleDownloader.downloadAndExtractSubtitle(context, ar.url, activeId)
                                 }
-                            } else if (chosenQuality.resourceId.isNotEmpty()) {
-                                val subRes = viewModel.movieBoxRepository.getSubtitles(subjectId, chosenQuality.resourceId).getOrNull()
+                            } else if (chosenQuality.resourceId.isNotEmpty() && movieBoxSubjectId != null) {
+                                val subRes = viewModel.movieBoxRepository.getSubtitles(movieBoxSubjectId, chosenQuality.resourceId).getOrNull()
                                 if (subRes != null && subRes.hasArabic && subRes.arabicSubtitle != null) {
                                     downloadedSubFile = SubtitleDownloader.downloadAndExtractSubtitle(context, subRes.arabicSubtitle.url, activeId)
                                 }

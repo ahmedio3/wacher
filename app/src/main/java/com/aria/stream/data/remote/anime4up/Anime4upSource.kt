@@ -1,224 +1,342 @@
 package com.aria.stream.data.remote.anime4up
 
-import android.util.Log
+import com.aria.stream.data.remote.HttpClients
+import com.aria.stream.data.remote.moviebox.models.Subtitle
+import com.aria.stream.data.remote.moviebox.models.VideoFile
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.FormBody
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import org.json.JSONArray
-import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
-import java.net.URLEncoder
+import org.json.JSONTokener
 
 /**
- * Anime4up, a second anime source next to MovieBox.
+ * Second stream source next to MovieBox: the Arabic site Anime4up.
  *
- * The whole site speaks plain HTTP: a JSON catalogue, an HTML page per episode
- * that carries the episode id and one watch token per server, a form POST that
- * answers with a player URL, and a player page with the stream and its Arabic
- * subtitle file. No cookies, no JavaScript, no signed client.
+ * Everything here is plain HTTP through OkHttp: no WebView, no JavaScript, no
+ * cookies, no signed headers, no per-device secrets. The whole chain was run
+ * live against the real site on 2026-12-17:
  *
- * The domain moves every so often, so every URL is built from [bases] and
- * nothing else in the app hard-codes one.
+ *  1. catalogue  GET  {BASE}/wp-json/wp/v2/anime?search=<title>&per_page=8
+ *                     -> [{"name":"Sousou no Frieren","link":"...","count":28}]
+ *  2. episodes   GET  {BASE}/anime/<slug>/          (more pages at /page/N/)
+ *                     -> <div class="ep_num"><a href="/episode/<arabic slug>/">
+ *  3. servers    GET  {BASE}/episode/<slug>/        -> `episodeId = 104312`
+ *                POST {BASE}/episode/<slug>/?a4sl_media=1
+ *                     form ep=<episodeId>&kind=watch&id=<li data-watch value>
+ *                     -> {"play":"https://4q.tjucnpr.shop/Anime4up-S1/mal/52991/1/sub/"}
+ *  4. player     GET  that play url
+ *                     -> let streamUrl = "https://cdn1.../?token=...m3u8"
+ *                        const tracks = [{"file":"...vtt","label":"العربية"}]
+ *
+ * What the stream actually is: an HLS master playlist with 1920x1080,
+ * 1280x720 and 640x360 variants whose segments are MPEG-TS (h264 + aac). The
+ * CDN answers a bare GET with no Referer and no special User-Agent. Arabic
+ * subtitles are a separate WebVTT file served from the site, one per episode.
+ *
+ * Two things the caller must not get wrong:
+ *  - The stream URL carries a short-lived token, so [resolve] has to run for
+ *    every playback. Cache the episode URL, never the stream URL.
+ *  - The playlist URL the API hands back has no `.m3u8` in its path (it is
+ *    `https://cdnN.xxxx.shop/?token=...`), and Media3 picks its source from
+ *    the URI's extension. The CDN routes on the token alone, so [hlsUrl]
+ *    rewrites the path to `.../stream.m3u8?token=...`, which was verified to
+ *    return the same master playlist, the same variants and the same
+ *    segments. With that, the existing player needs no change at all.
+ *    [toVideoFile] still sets `streamType = "hls"` for the UI.
+ *
+ * The site rotates its domain (anime4up.bond -> 4q.tjucnpr.shop ->
+ * animee4up.com). [base] is a constructor parameter so a move is a one-line
+ * change; the `play` URL the API hands back always lives on the current one.
  */
-object Anime4upSource {
+class Anime4upSource(
+    private val client: OkHttpClient = HttpClients.base,
+    private val base: String = DEFAULT_BASE
+) {
 
-    private const val TAG = "Anime4upSource"
-    private const val TIMEOUT_MS = 20_000
+    companion object {
+        /** Canonical domain as of 2026-12-17. */
+        const val DEFAULT_BASE = "https://animee4up.com"
 
-    /** Tried in order: the current domain first, then the ones it moved from. */
-    private val bases = listOf(
-        "https://animee4up.com",
-        "https://anime4up.bond"
-    )
+        private const val USER_AGENT =
+            "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) " +
+                "Chrome/120.0.0.0 Mobile Safari/537.36"
 
-    @Volatile
-    private var workingBase: String? = null
+        private val EPISODE_LINK = Regex("""href="([^"]*/episode/[^"]+)"""")
+        private val EPISODE_NUMBER = Regex("""الحلقة-(\d+(?:\.\d+)?)""")
+        private val PAGE_LINK = Regex("""<a[^>]+class="page-numbers"[^>]+href="([^"]+)"""")
+        private val EPISODE_ID = Regex("""episodeId\s*=\s*(\d+)""")
+        private val SERVER_ITEM = Regex("""<li data-watch="([0-9a-fA-F]+)"[\s\S]*?watch-server-name">([^<]+)<""")
+        private val STREAM_URL = Regex("""let streamUrl = ("(?:[^"\\]|\\.)*")""")
+        private val TRACKS = Regex("""const tracks = (\[[\s\S]*?\]);""")
+        private val RESOLUTION = Regex("""RESOLUTION=(\d+)x(\d+)""")
 
-    private val base: String
-        get() = workingBase ?: bases.first()
+        /** The site's own player path, e.g. `/Anime4up-S1/mal/52991/1/sub/`. */
+        private const val OWN_PLAYER = "/Anime4up-"
+    }
 
-    data class Show(
-        val id: String,
-        val title: String,
-        val episodeCount: Int,
-        val link: String,
-        /** The source's own cover, a small square PNG. Empty when it has none. */
-        val imageUrl: String
-    )
+    /** One entry of the site's own catalogue. */
+    data class Show(val name: String, val url: String, val episodeCount: Int)
 
-    data class Episode(
-        val number: Int,
-        val slug: String,
-        val url: String
-    )
+    /** One episode row of a show page. [number] comes from the Arabic slug. */
+    data class Episode(val number: Int, val title: String, val url: String)
 
-    /** A playable episode: the master playlist plus its Arabic subtitle file. */
+    /** A resolved, playable stream plus its Arabic subtitle file. */
     data class Stream(
-        val masterUrl: String,
+        val url: String,
         val subtitleUrl: String?,
-        val referer: String
+        val subtitleLabel: String?,
+        val quality: String,
+        val serverName: String,
+        val episodeUrl: String
     )
 
-    // ---------------------------------------------------------------- catalogue
+    // ------------------------------------------------------------------ public
 
-    /** Searches the site's own catalogue. Empty on any failure, never throws. */
-    fun search(query: String, limit: Int = 20): List<Show> {
-        val encoded = URLEncoder.encode(query, "UTF-8")
-        val body = get("$base/wp-json/wp/v2/anime?search=$encoded&per_page=$limit") ?: return emptyList()
-        return try {
+    /** Catalogue search. Returns the site's own entries, best match is not sorted. */
+    suspend fun search(title: String, limit: Int = 8): List<Show> = withContext(Dispatchers.IO) {
+        val url = "$base/wp-json/wp/v2/anime".toHttpUrlOrNull()?.newBuilder()
+            ?.addQueryParameter("search", title)
+            ?.addQueryParameter("per_page", limit.toString())
+            ?.build() ?: return@withContext emptyList()
+        val body = get(url.toString()) ?: return@withContext emptyList()
+        runCatching {
             val array = JSONArray(body)
-            (0 until array.length()).mapNotNull { index ->
-                val item = array.optJSONObject(index) ?: return@mapNotNull null
-                val link = item.optString("link")
-                if (link.isBlank()) return@mapNotNull null
-                Show(
-                    id = item.optInt("id").toString(),
-                    title = item.optJSONObject("title")?.optString("rendered")
-                        ?: item.optString("name"),
-                    episodeCount = item.optInt("count"),
-                    link = link,
-                    imageUrl = item.optJSONObject("yoast_head_json")
-                        ?.optJSONArray("og_image")
-                        ?.optJSONObject(0)
-                        ?.optString("url")
-                        .orEmpty()
-                )
+            (0 until array.length()).mapNotNull { i ->
+                val item = array.optJSONObject(i) ?: return@mapNotNull null
+                val name = item.optString("name").ifBlank { return@mapNotNull null }
+                val link = item.optString("link").ifBlank { return@mapNotNull null }
+                Show(name = name, url = link, episodeCount = item.optInt("count", 0))
             }
-        } catch (t: Throwable) {
-            Log.w(TAG, "search failed", t)
-            emptyList()
-        }
+        }.getOrDefault(emptyList())
     }
-
-    /** The episodes listed on an anime page, oldest first. */
-    fun episodes(animeLink: String): List<Episode> {
-        val html = get(animeLink) ?: return emptyList()
-        val pattern = Regex("""/episode/([^"'/]+)/""")
-        val seen = LinkedHashSet<String>()
-        val slugs = pattern.findAll(html).mapNotNull { match ->
-            val slug = match.groupValues[1]
-            if (slug.isBlank() || !seen.add(slug)) null else slug
-        }.toList()
-        // The last number in the slug is the episode number, and the site uses
-        // Arabic words around it ("الحلقة-12").
-        return slugs.mapIndexedNotNull { index, slug ->
-            val number = Regex("""(\d+)(?!.*\d)""").find(slug)?.groupValues?.get(1)?.toIntOrNull()
-                ?: (index + 1)
-            Episode(number = number, slug = slug, url = "$base/episode/$slug/")
-        }.sortedBy { it.number }
-    }
-
-    // ------------------------------------------------------------------- stream
 
     /**
-     * Walks the servers of one episode until one of them answers with a page
-     * that actually holds a stream. Servers that only offer an embed (megamax,
-     * uqload, mp4upload) are skipped: their pages cannot be read as HTML.
+     * Episodes of a show page, newest first, walking `/page/N/` up to [maxPages].
+     * One page holds ~44 rows, so a long runner needs several.
      */
-    fun stream(episodeUrl: String): Stream? {
-        val html = get(episodeUrl) ?: return null
-        val episodeId = Regex("""episodeId\s*=\s*(\d+)""").find(html)?.groupValues?.get(1)
-            ?: return null
-        val watchTokens = Regex("data-watch=\"([0-9a-fA-F]+)\"").findAll(html)
-            .map { it.groupValues[1] }
+    suspend fun episodes(showUrl: String, maxPages: Int = 8): List<Episode> =
+        withContext(Dispatchers.IO) {
+            val out = LinkedHashMap<String, Episode>()
+            val queue = ArrayDeque(listOf(showUrl))
+            val seenPages = HashSet<String>()
+            var pages = 0
+            while (queue.isNotEmpty() && pages < maxPages) {
+                val pageUrl = queue.removeFirst()
+                if (!seenPages.add(pageUrl)) continue
+                pages++
+                val html = get(pageUrl) ?: continue
+                for (match in EPISODE_LINK.findAll(html)) {
+                    val href = absolute(match.groupValues[1])
+                    if (out.containsKey(href)) continue
+                    val number = EPISODE_NUMBER.find(decodeArabic(href))?.groupValues?.get(1)
+                        ?.toDoubleOrNull() ?: continue
+                    out[href] = Episode(
+                        number = number.toInt(),
+                        title = decodeArabic(href).substringAfterLast("/episode/").trim('/'),
+                        url = href
+                    )
+                }
+                if (pages == 1) {
+                    for (match in PAGE_LINK.findAll(html)) {
+                        val next = absolute(match.groupValues[1])
+                        if (next != pageUrl) queue.addLast(next)
+                    }
+                }
+            }
+            out.values.sortedByDescending { it.number }
+        }
+
+    /**
+     * Turns one episode page into a playable stream. Returns null when the site
+     * has no own-player server for this episode (then MovieBox should be used).
+     */
+    suspend fun resolve(episodeUrl: String): Stream? = withContext(Dispatchers.IO) {
+        val page = get(episodeUrl) ?: return@withContext null
+        val episodeId = EPISODE_ID.find(page)?.groupValues?.get(1) ?: return@withContext null
+
+        val servers = SERVER_ITEM.findAll(page)
+            .map { it.groupValues[1] to it.groupValues[2].trim() }
             .toList()
-        if (watchTokens.isEmpty()) return null
+        if (servers.isEmpty()) return@withContext null
 
-        val referer = episodeUrl
-        val form = "ep=$episodeId&kind=watch&id="
-        for (token in watchTokens) {
-            val playUrl = resolvePlayUrl(episodeUrl, form + token, referer) ?: continue
-            val player = get(playUrl, referer = referer) ?: continue
-            val master = Regex("let streamUrl = \"([^\"]+)\"")
-                .find(player)?.groupValues?.get(1)?.takeIf { it.isNotBlank() }
+        // The site's own player is the only one that yields a direct HLS URL.
+        val ordered = servers.sortedByDescending { (_, name) -> name.contains("anime4up", true) }
+        for ((watchId, serverName) in ordered) {
+            val play = resolveServer(episodeUrl, episodeId, watchId) ?: continue
+            if (!play.contains(OWN_PLAYER)) continue
+            // The player page answers 403 without a Referer (verified 2026-12-17).
+            val playerHtml = get(play, referer = "$base/") ?: continue
+            val rawUrl = STREAM_URL.find(playerHtml)?.groupValues?.get(1) ?: continue
+            val streamUrl = runCatching { JSONTokener(rawUrl).nextValue() as String }.getOrNull()
                 ?: continue
-            val subtitle = arabicSubtitle(player)
-            return Stream(masterUrl = master, subtitleUrl = subtitle, referer = playUrl)
-        }
-        return null
-    }
+            if (streamUrl.isBlank()) continue
 
-    /** The form POST that answers with a player URL. It refuses a foreign Origin. */
-    private fun resolvePlayUrl(episodeUrl: String, form: String, referer: String): String? {
-        val body = postForm("$episodeUrl?a4sl_media=1", form, referer) ?: return null
-        return try {
-            JSONObject(body).optString("play").takeIf { it.isNotBlank() }
-        } catch (t: Throwable) {
-            null
+            val playableUrl = hlsUrl(streamUrl)
+            val track = arabicTrack(playerHtml)
+            return@withContext Stream(
+                url = playableUrl,
+                subtitleUrl = track?.first,
+                subtitleLabel = track?.second,
+                quality = masterQuality(playableUrl, play),
+                serverName = serverName,
+                episodeUrl = episodeUrl
+            )
         }
-    }
-
-    /** The Arabic track, wherever it sits in the page's track list. */
-    private fun arabicSubtitle(playerHtml: String): String? {
-        val tracksJson = Regex("""const tracks = (\[[^;]*?\]);""")
-            .find(playerHtml)?.groupValues?.get(1) ?: return null
-        return try {
-            val array = JSONArray(tracksJson)
-            (0 until array.length()).mapNotNull { index ->
-                val track = array.optJSONObject(index) ?: return@mapNotNull null
-                val file = track.optString("file")
-                val label = track.optString("label")
-                if (file.isBlank()) null else label to file
-            }.firstOrNull { it.first.contains("عرب") }?.second
-                ?: (0 until array.length()).mapNotNull { index ->
-                    array.optJSONObject(index)?.optString("file")?.takeIf { it.isNotBlank() }
-                }.firstOrNull()
-        } catch (t: Throwable) {
-            null
-        }
-    }
-
-    // --------------------------------------------------------------------- http
-
-    private fun get(url: String, referer: String? = null): String? = try {
-        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = TIMEOUT_MS
-            readTimeout = TIMEOUT_MS
-            instanceFollowRedirects = true
-            setRequestProperty("Origin", base)
-            setRequestProperty("Referer", referer ?: "$base/")
-            setRequestProperty("User-Agent", USER_AGENT)
-        }
-        try {
-            if (connection.responseCode in 200..299) {
-                connection.inputStream.bufferedReader().use { it.readText() }
-            } else {
-                null
-            }
-        } finally {
-            connection.disconnect()
-        }
-    } catch (t: Throwable) {
-        Log.w(TAG, "GET failed: $url", t)
         null
     }
 
-    private fun postForm(url: String, form: String, referer: String): String? = try {
-        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
-            requestMethod = "POST"
-            connectTimeout = TIMEOUT_MS
-            readTimeout = TIMEOUT_MS
-            doOutput = true
-            instanceFollowRedirects = true
-            setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
-            setRequestProperty("Origin", base)
-            setRequestProperty("Referer", referer)
-            setRequestProperty("User-Agent", USER_AGENT)
-        }
-        try {
-            connection.outputStream.use { it.write(form.toByteArray()) }
-            if (connection.responseCode in 200..299) {
-                connection.inputStream.bufferedReader().use { it.readText() }
-            } else {
-                null
+    /**
+     * The convenience entry point: find the show by title, pick the episode by
+     * number, resolve it. The caller decides what to do when this fails.
+     */
+    suspend fun streamFor(title: String, episodeNumber: Int): Result<Stream> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val show = search(title).bestMatch(title)
+                    ?: throw IllegalStateException("Anime4up: لا يوجد عمل بهذا الاسم")
+                val episode = episodes(show.url).firstOrNull { it.number == episodeNumber }
+                    ?: throw IllegalStateException("Anime4up: الحلقة $episodeNumber غير متاحة")
+                resolve(episode.url)
+                    ?: throw IllegalStateException("Anime4up: مفيش سيرفر مباشر للحلقة دي")
             }
-        } finally {
-            connection.disconnect()
         }
-    } catch (t: Throwable) {
-        Log.w(TAG, "POST failed: $url", t)
-        null
+
+    /**
+     * Shapes a [Stream] as the app's existing [VideoFile], so it travels the
+     * same path a MovieBox link does. `streamType = "hls"` is the signal the
+     * player needs (the URL has no `.m3u8` extension).
+     */
+    fun toVideoFile(stream: Stream, season: Int, episode: Int): VideoFile {
+        val subtitles = if (stream.subtitleUrl != null) {
+            listOf(
+                Subtitle(
+                    languageCode = "ar",
+                    languageName = stream.subtitleLabel ?: "العربية",
+                    url = stream.subtitleUrl
+                )
+            )
+        } else {
+            emptyList()
+        }
+        return VideoFile(
+            url = stream.url,
+            resolution = stream.quality.filter { it.isDigit() }.toIntOrNull() ?: 0,
+            size = 0L,
+            sizeString = "",
+            season = season,
+            episode = episode,
+            resourceId = "anime4up:${stream.episodeUrl}",
+            subtitlesAvailable = subtitles.isNotEmpty(),
+            hasArabicSubtitle = subtitles.isNotEmpty(),
+            arabicSubtitleUrl = stream.subtitleUrl,
+            allSubtitles = subtitles,
+            codec = "h264",
+            duration = 0,
+            sourceUrl = stream.episodeUrl,
+            streamType = "hls",
+            cookie = null,
+            headers = null
+        )
     }
 
-    private const val USER_AGENT =
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36"
+    // ------------------------------------------------------------------ internals
+
+    /** Best catalogue row for a title: exact name, then starts-with, then contains. */
+    private fun List<Show>.bestMatch(title: String): Show? {
+        val wanted = normalize(title)
+        if (wanted.isEmpty()) return null
+        return firstOrNull { normalize(it.name) == wanted }
+            ?: firstOrNull { normalize(it.name).startsWith(wanted) }
+            ?: firstOrNull { normalize(it.name).contains(wanted) }
+            ?: firstOrNull { wanted.contains(normalize(it.name)) && normalize(it.name).length > 3 }
+    }
+
+    private fun normalize(value: String): String = value.lowercase()
+        .replace(Regex("""\(tv\)|\(dub\)|\(sub\)|the |anime|انمي"""), " ")
+        .replace(Regex("""[^a-z0-9\u0600-\u06FF]+"""), " ")
+        .trim()
+
+    private fun resolveServer(episodeUrl: String, episodeId: String, watchId: String): String? {
+        val url = "$episodeUrl?a4sl_media=1"
+        val body = FormBody.Builder()
+            .add("ep", episodeId)
+            .add("kind", "watch")
+            .add("id", watchId)
+            .build()
+        val request = Request.Builder()
+            .url(url)
+            .post(body)
+            .header("User-Agent", USER_AGENT)
+            .header("Referer", episodeUrl)
+            .header("Accept", "application/json")
+            .header("X-Requested-With", "XMLHttpRequest")
+            .build()
+        return runCatching {
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return null
+                val text = response.body?.string().orEmpty()
+                if (text.isBlank()) return null
+                org.json.JSONObject(text).optString("play").ifBlank { null }
+            }
+        }.getOrNull()
+    }
+
+    /** `{file, label}` pairs the player page exposes; Arabic first. */
+    private fun arabicTrack(playerHtml: String): Pair<String, String>? {
+        val raw = TRACKS.find(playerHtml)?.groupValues?.get(1) ?: return null
+        val array = runCatching { JSONArray(raw) }.getOrNull() ?: return null
+        val tracks = (0 until array.length()).mapNotNull { i ->
+            val item = array.optJSONObject(i) ?: return@mapNotNull null
+            val file = item.optString("file")
+            val label = item.optString("label")
+            if (file.isBlank()) null else file to label
+        }
+        return tracks.firstOrNull { it.second.contains("عرب") } ?: tracks.firstOrNull()
+    }
+
+    /**
+     * Gives the playlist a `.m3u8` path so Media3 infers HLS, keeping the token
+     * query intact. The CDN ignores the path (verified 2026-12-17: same master
+     * playlist, same variants, same segments).
+     */
+    private fun hlsUrl(raw: String): String {
+        val queryStart = raw.indexOf('?')
+        val path = if (queryStart >= 0) raw.substring(0, queryStart) else raw
+        val query = if (queryStart >= 0) raw.substring(queryStart) else ""
+        if (path.endsWith(".m3u8")) return raw
+        val withFile = if (path.endsWith("/")) path + "stream.m3u8" else "$path/stream.m3u8"
+        return withFile + query
+    }
+
+    /** Highest height in the master playlist, e.g. "1080p"; empty when unknown. */
+    private fun masterQuality(masterUrl: String, referer: String): String {
+        val body = get(masterUrl, referer = referer) ?: return ""
+        val heights = RESOLUTION.findAll(body)
+            .mapNotNull { it.groupValues.getOrNull(2)?.toIntOrNull() }
+            .toList()
+        val best = heights.maxOrNull() ?: return ""
+        return "${best}p"
+    }
+
+    private fun get(url: String, referer: String? = null): String? = runCatching {
+        val builder = Request.Builder()
+            .url(url)
+            .header("User-Agent", USER_AGENT)
+            .header("Accept-Language", "ar,en;q=0.9")
+        if (referer != null) builder.header("Referer", referer)
+        val request = builder.build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) null else response.body?.string()
+        }
+    }.getOrNull()
+
+    private fun absolute(href: String): String =
+        if (href.startsWith("http")) href else base.trimEnd('/') + "/" + href.trimStart('/')
+
+    /** The slugs are percent-encoded Arabic; episode numbers are easier to read decoded. */
+    private fun decodeArabic(value: String): String =
+        runCatching { java.net.URLDecoder.decode(value, "UTF-8") }.getOrDefault(value)
 }
