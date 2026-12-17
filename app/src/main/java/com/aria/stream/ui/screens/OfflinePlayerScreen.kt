@@ -599,6 +599,9 @@ fun OfflinePlayerScreen(
             )
         )
     var showDownloadSheet by remember { mutableStateOf(false) }
+    // "auto" keeps the old behaviour (MovieBox first, Anime4up as the fallback);
+    // the viewer can force either source for this episode.
+    var sourceOverride by remember(activeId) { mutableStateOf("auto") }
 
 
     // Setup ExoPlayer
@@ -719,7 +722,7 @@ fun OfflinePlayerScreen(
     }
 
     // Load Media (Offline file or Online stream)
-    LaunchedEffect(activeId, activeLocalFilePath) {
+    LaunchedEffect(activeId, activeLocalFilePath, sourceOverride) {
         var pathToPlay = activeLocalFilePath
 
         // Drop the outgoing media immediately. Without this, its position can be
@@ -820,7 +823,7 @@ fun OfflinePlayerScreen(
                 val cleanQuery = activeTitle.split("-").first().trim()
                     .replace("\\s*\\([^)]*\\)\\s*".toRegex(), "")
                 val searchTypeFallback = if (isTv) "series" else "movie"
-                val movieBoxSubjectId: String? = if (isTmdb) {
+                val movieBoxSubjectId: String? = if (isTmdb && sourceOverride != "anime4up") {
                     manualMatch?.subjectId ?: run {
                         val searchRes = viewModel.movieBoxRepository.search(query = cleanQuery)
                         val results = searchRes.getOrNull() ?: emptyList()
@@ -842,7 +845,7 @@ fun OfflinePlayerScreen(
 
                 // Second source: Anime4up. Its Arabic WebVTT rides along inside the
                 // VideoFile, and the HLS url is rewritten so the player needs no change.
-                if (videoList.isEmpty()) {
+                if (videoList.isEmpty() && sourceOverride != "moviebox") {
                     val anime4up = com.aria.stream.data.remote.anime4up.Anime4upSource()
                     val wantedEpisode = (if (isTv) mbEpisode else 1).coerceAtLeast(1)
                     // The catalogue is indexed by romaji name only: "Demon Slayer"
@@ -2295,6 +2298,16 @@ fun OfflinePlayerScreen(
                 // Anime4up streams are HLS with no mp4 behind them, and the existing
                 // downloader takes mp4 only. Hiding the button beats a download that
                 // always fails; HLS offline downloads are their own piece of work.
+                sourceLabel = when (sourceOverride) {
+                    "moviebox" -> "MovieBox"
+                    "anime4up" -> "Anime4up"
+                    else -> "تلقائي"
+                },
+                onSourceSelected = { picked ->
+                    sourceOverride = picked
+                    availableVideoFiles = emptyList()
+                    selectedVideoFile = null
+                },
                 onDownloadClick = if (
                     downloadsList.any { it.id == activeId && it.status == "completed" } ||
                     selectedVideoFile?.streamType == "hls"

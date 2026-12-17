@@ -104,6 +104,9 @@ fun PortraitPlayerBottomContent(
     // Action callbacks
     playbackSpeed: Float,
     onCycleSpeed: () -> Unit,
+    /** Which source is in use, and the choice the viewer made. */
+    sourceLabel: String = "تلقائي",
+    onSourceSelected: (String) -> Unit = {},
     onDownloadClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -317,6 +320,40 @@ fun PortraitPlayerBottomContent(
                                 onClick = {
                                     qualityMenuExpanded = false
                                     onSelectQuality?.invoke(q)
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Source pill: the default is preselected, so a normal tap plays the
+            // same way it always did; choosing the other source re-resolves here.
+            if (isStream) {
+                var sourceMenuExpanded by remember { mutableStateOf(false) }
+                Box {
+                    ActionPillButton(
+                        icon = IosIcons.Refresh,
+                        label = sourceLabel,
+                        onClick = { sourceMenuExpanded = true },
+                        modifier = Modifier.weight(1f)
+                    )
+                    DropdownMenu(
+                        expanded = sourceMenuExpanded,
+                        onDismissRequest = { sourceMenuExpanded = false }
+                    ) {
+                        listOf("moviebox" to "MovieBox", "anime4up" to "Anime4up").forEach { (key, label) ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = label,
+                                        fontWeight = if (label == sourceLabel) FontWeight.Bold else FontWeight.Normal,
+                                        color = if (label == sourceLabel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                    )
+                                },
+                                onClick = {
+                                    sourceMenuExpanded = false
+                                    onSourceSelected(key)
                                 }
                             )
                         }
