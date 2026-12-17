@@ -39,7 +39,9 @@ object Anime4upSource {
         val id: String,
         val title: String,
         val episodeCount: Int,
-        val link: String
+        val link: String,
+        /** The source's own cover, a small square PNG. Empty when it has none. */
+        val imageUrl: String
     )
 
     data class Episode(
@@ -72,7 +74,12 @@ object Anime4upSource {
                     title = item.optJSONObject("title")?.optString("rendered")
                         ?: item.optString("name"),
                     episodeCount = item.optInt("count"),
-                    link = link
+                    link = link,
+                    imageUrl = item.optJSONObject("yoast_head_json")
+                        ?.optJSONArray("og_image")
+                        ?.optJSONObject(0)
+                        ?.optString("url")
+                        .orEmpty()
                 )
             }
         } catch (t: Throwable) {
