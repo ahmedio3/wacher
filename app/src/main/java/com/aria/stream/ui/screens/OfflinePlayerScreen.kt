@@ -908,19 +908,8 @@ fun OfflinePlayerScreen(
                             // Subbed original first: dubbed streams are only offered
                             // when the addon has nothing else, and then they sit at the
                             // end of the quality row with their label.
-                            // The addon's label can hide a real 480p, so a stream it
-                            // cannot label is probed once (cached per url) instead of
-                            // being ranked last or dropped.
-                            val probedStreams = sourced.streams.map { stream ->
-                                if (stream.resolution > 0) return@map stream
-                                val real = withTimeoutOrNull(6_000) {
-                                    com.aria.stream.data.remote.stremio.StremioAddon
-                                        .probeResolution(stream.url, stream.isHls, stream.headers)
-                                } ?: 0
-                                if (real > 0) stream.copy(resolution = real) else stream
-                            }
-                            val subbed = probedStreams.filter { !it.isDub }
-                            val offered = if (subbed.isNotEmpty()) probedStreams else probedStreams
+                            val subbed = sourced.streams.filter { !it.isDub }
+                            val offered = if (subbed.isNotEmpty()) subbed else sourced.streams
                             // The slow addon (AKO) is asked separately: whatever it
                             // returns is added to the list when it arrives, and a slow
                             // or empty answer can never delay what is playing now.
@@ -978,13 +967,54 @@ fun OfflinePlayerScreen(
                     }
                 }
 
+                // AKO on its own: a separate entry in the picker, asked alone and
+                // given the time it needs because it is the slow one.
+                if (sourceOverride == "ako" && videoList.isEmpty()) {
+                    val akoTmdbId = parentTmdbId.toIntOrNull()
+                    if (akoTmdbId == null) {
+                        stremioNote = "AKO: مفيش معرّف TMDB للعنصر ده"
+                    } else {
+                        val akoId = if (isTv) "tmdb:$akoTmdbId:$mbSeason:$mbEpisode"
+                        else "tmdb:$akoTmdbId"
+                        val akoType = if (isTv) "series" else "movie"
+                        val sourced = withTimeoutOrNull(35_000) {
+                            runCatching {
+                                com.aria.stream.data.remote.stremio.StremioSources
+                                    .resolve(
+                                        akoType,
+                                        akoId,
+                                        com.aria.stream.data.remote.stremio.StremioSources.SLOW
+                                    ).getOrNull()
+                            }.getOrNull()
+                        }
+                        if (sourced != null && sourced.streams.isNotEmpty()) {
+                            streamOrigin = "stremio"
+                            val subbed = sourced.streams.filter { !it.isDub }
+                            val offered = if (subbed.isNotEmpty()) subbed else sourced.streams
+                            videoList = offered.map { stream ->
+                                val file = com.aria.stream.data.remote.stremio.StremioAddon
+                                    .toVideoFile(
+                                        stream = stream,
+                                        season = if (isTv) mbSeason else 0,
+                                        episode = if (isTv) mbEpisode else 0
+                                    )
+                                file.copy(
+                                    sizeString = if (stream.isDub) "مدبلج" else stream.addonName
+                                )
+                            }
+                        } else {
+                            stremioNote = "AKO: مفيش رد في ٣٥ ثانية أو مفيش ستروات"
+                        }
+                    }
+                }
+
                 // A source that just failed at the network level is skipped unless
                 // the viewer forced it, so playback does not pay the wait again.
                 val a4uAllowed = sourceOverride == "anime4up" ||
                     (sourceOverride == "auto" &&
                         !com.aria.stream.data.remote.anime4up.Anime4upSource.isCoolingDown())
                 if (sourceOverride != "moviebox" && sourceOverride != "stremio" &&
-                    a4uAllowed && videoList.isEmpty()
+                    sourceOverride != "ako" && a4uAllowed && videoList.isEmpty()
                 ) {
                     val anime4up = com.aria.stream.data.remote.anime4up.Anime4upSource()
                     // Bounded: a blocked host must not hold the player hostage. When
@@ -1065,7 +1095,7 @@ fun OfflinePlayerScreen(
 
                 // MovieBox second: a manual match still wins over the name search.
                 if (videoList.isEmpty() && sourceOverride != "anime4up" &&
-                    sourceOverride != "stremio"
+                    sourceOverride != "stremio" && sourceOverride != "ako"
                 ) {
                     movieBoxSubjectId = if (isTmdb) {
                         manualMatch?.subjectId ?: run {
@@ -1106,6 +1136,19 @@ fun OfflinePlayerScreen(
                     throw Exception("لم يتم العثور على العرض على سيرفرات البث")
                 }
 
+                // A stream whose label says nothing is probed once (cached per url)
+                // so a real 480p is not ranked as unknown.
+                videoList = videoList.map { file ->
+                    if (file.resolution > 0) return@map file
+                    val real = withTimeoutOrNull(6_000) {
+                        com.aria.stream.data.remote.stremio.StremioAddon.probeResolution(
+                            file.url,
+                            file.streamType == "hls",
+                            file.headers ?: emptyMap()
+                        )
+                    } ?: 0
+                    if (real > 0) file.copy(resolution = real) else file
+                }
                 // Highest first, and a stream with no usable label goes last instead
                 // of pretending to be 0p.
                 availableVideoFiles = videoList.sortedByDescending { it.resolution }

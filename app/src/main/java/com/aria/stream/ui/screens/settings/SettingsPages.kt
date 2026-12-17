@@ -281,9 +281,10 @@ fun GeneralSettingsPage(
                         Text(
                             text = when (sourceKey) {
                                 com.aria.stream.data.SourcePreference.STREMIO -> "Stremio دائمًا"
+                                com.aria.stream.data.SourcePreference.AKO -> "AKO دائمًا"
                                 com.aria.stream.data.SourcePreference.ANIME4UP -> "Anime4up دائمًا"
                                 com.aria.stream.data.SourcePreference.MOVIEBOX -> "MovieBox دائمًا"
-                                else -> "Stremio، ثم Anime4up، ثم MovieBox"
+                                else -> "Stremio، ثم AKO، ثم Anime4up، ثم MovieBox"
                             },
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
