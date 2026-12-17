@@ -64,7 +64,7 @@ class Anime4upSource(
         readSeconds = 12,
         callSeconds = 20
     ),
-    private val bases: List<String> = listOf("https://animee4up.com", "https://4q.tjucnpr.shop"),
+    private val bases: List<String> = Anime4upConfig.SITE_BASES,
     /** Where the site's own player lives; the `play` URLs it hands back use this host. */
     private val playBases: List<String> = listOf("https://4q.tjucnpr.shop")
 ) {
@@ -427,11 +427,13 @@ class Anime4upSource(
     }
 
     private fun resolveServer(episodeUrl: String, episodeId: String, watchId: String): String? {
-        val url = "$episodeUrl?a4sl_media=1"
+        val url = if (proxyBase.isEmpty()) "$episodeUrl?a4sl_media=1"
+        else "$proxyBase/api/a4u/servers"
         val body = FormBody.Builder()
             .add("ep", episodeId)
             .add("kind", "watch")
             .add("id", watchId)
+            .apply { if (proxyBase.isNotEmpty()) add("url", episodeUrl) }
             .build()
         val request = Request.Builder()
             .url(url)
@@ -488,9 +490,31 @@ class Anime4upSource(
         return "${best}p"
     }
 
+    /** Our own origin when one is configured; empty means the site directly. */
+    private val proxyBase: String = Anime4upConfig.PROXY_BASE.trimEnd('/')
+
+    /**
+     * Where a request actually goes. With a proxy configured, the catalogue and
+     * every HTML page are fetched through it; media stays direct (see
+     * [Anime4upConfig]). With no proxy this is the url unchanged.
+     */
+    private fun routed(url: String): String {
+        if (proxyBase.isEmpty()) return url
+        return when {
+            url.contains("/wp-json/wp/v2/anime") -> {
+                val query = if (url.contains('?')) url.substringAfter('?') else ""
+                if (query.isEmpty()) "$proxyBase/api/a4u/catalog"
+                else "$proxyBase/api/a4u/catalog?$query"
+            }
+            url.contains("/wp-content/") || url.contains(".m3u8") || url.contains(".vtt") -> url
+            else -> "$proxyBase/api/a4u/page?url=" +
+                java.net.URLEncoder.encode(url, "UTF-8")
+        }
+    }
+
     private fun get(url: String, referer: String? = null): String? = runCatching {
         val builder = Request.Builder()
-            .url(url)
+            .url(routed(url))
             .header("User-Agent", USER_AGENT)
             .header("Accept-Language", "ar,en;q=0.9")
         if (referer != null) builder.header("Referer", referer)
