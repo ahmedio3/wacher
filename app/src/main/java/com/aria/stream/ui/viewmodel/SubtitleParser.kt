@@ -103,7 +103,16 @@ object SubtitleParser {
             val decoder = StandardCharsets.UTF_8.newDecoder()
                 .onMalformedInput(CodingErrorAction.REPORT)
                 .onUnmappableCharacter(CodingErrorAction.REPORT)
-            return decoder.decode(ByteBuffer.wrap(bytes)).toString()
+            val decoded = decoder.decode(ByteBuffer.wrap(bytes)).toString()
+            // cp1256 Arabic that happens to be valid UTF-8 decodes as mojibake with
+            // no error at all: almost no Arabic letters, and the tell-tale Ø/Ù/Ã.
+            // Re-decode the same bytes as windows-1256 when that is what it is.
+            if (looksLikeMojibake(decoded)) {
+                val legacy = runCatching { String(bytes, Charset.forName("windows-1256")) }
+                    .getOrNull()
+                if (legacy != null && arabicCount(legacy) > arabicCount(decoded)) return legacy
+            }
+            return decoded
         } catch (_: CharacterCodingException) {
             // Fall through to legacy Arabic.
         }
@@ -113,6 +122,20 @@ object SubtitleParser {
         } catch (_: Exception) {
             String(bytes, StandardCharsets.UTF_8)
         }
+    }
+
+    /** Arabic letters in [text]. */
+    private fun arabicCount(text: String): Int =
+        text.count { it in '\u0600'..'\u06FF' }
+
+    /** A UTF-8 decode of cp1256 bytes: scarce Arabic, plenty of Ø/Ù/Ã. */
+    private fun looksLikeMojibake(text: String): Boolean {
+        if (text.isEmpty()) return false
+        val arabic = arabicCount(text)
+        val markers = text.count { it == 'Ø' || it == 'Ù' || it == 'Ã' || it == 'Â' }
+        val letters = text.count { it.isLetter() }
+        if (letters == 0) return false
+        return markers > 0 && arabic.toDouble() / letters < 0.2
     }
 
     private fun normalize(raw: String): String =

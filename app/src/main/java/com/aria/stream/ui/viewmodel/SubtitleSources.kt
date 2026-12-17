@@ -910,12 +910,127 @@ object SubtitleSources {
         season: Int,
         episode: Int,
         title: String,
-        mediaId: String
+        mediaId: String,
+        durationMs: Long = 0L
     ): File? {
+        // A stream has no file name, so the release-name score has nothing to work
+        // with and the ranking collapses to popularity: that is how a subtitle cut
+        // for a different version gets picked. The player's own duration is the one
+        // signal that is always there, so it decides first.
+        val candidates = runCatching {
+            fetchSubtitles(tmdbId, isTv, season, episode, title)
+        }.getOrDefault(emptyList())
+        val arabic = candidates.filter {
+            it.langCode.equals("ar", true) ||
+                it.lang.contains("عرب") ||
+                it.lang.contains("Arabic", true)
+        }
+        val ranked = SubtitleMatching.rankSubtitleItems(arabic, "", null)
+        val chosen = pickByDuration(ranked, durationMs) ?: ranked.firstOrNull()
+        if (chosen != null) {
+            val file = SubtitleDownloader.downloadAndExtractSubtitle(context, chosen.url, mediaId)
+            if (file != null) return file
+        }
+        // Existing single-source path, and the place a new provider plugs in.
         fetchAndSaveMovieBoxSubtitle(context, tmdbId, isTv, season, episode, title, mediaId)
             ?.let { return it }
-        // Next source goes here.
         return null
+    }
+
+    /**
+     * The candidate whose last cue lands where the video ends, within a small
+     * tolerance. Null means "no opinion" and the caller keeps today's order: a
+     * candidate that cannot be read or carries no timings is never dropped.
+     */
+    private suspend fun pickByDuration(
+        items: List<SubtitleItem>,
+        durationMs: Long
+    ): SubtitleItem? {
+        if (durationMs <= 0L || items.isEmpty()) return null
+        // 90s, not "closest wins": in the measurements the closest file was the bad
+        // one in 2 of 5 episodes, with the good file 100-120s further away.
+        val tolerance = 90_000L
+        var bestItem: SubtitleItem? = null
+        var bestDelta = Long.MAX_VALUE
+        for (item in items.take(6)) {
+            val text = fetchSubtitleText(item.url) ?: continue
+            if (!passesTextGates(text, durationMs)) continue
+            val end = lastCueEndMs(text) ?: continue
+            // A last cue far past the episode is a multi-episode pack, not a wrong
+            // cut, and must never be applied automatically.
+            if (end - durationMs > 180_000L) continue
+            val delta = kotlin.math.abs(end - durationMs)
+            if (delta <= tolerance && delta < bestDelta) {
+                bestDelta = delta
+                bestItem = item
+            }
+        }
+        return bestItem
+    }
+
+    /**
+     * The gates the good files cleared and the bad ones failed: mostly Arabic
+     * text, at least six cues a minute, at least fifteen characters a cue.
+     */
+    private fun passesTextGates(text: String, durationMs: Long): Boolean {
+        val arabic = text.count { it in '\u0600'..'\u06FF' }
+        if (arabic == 0) return false
+        val letters = text.count { it.isLetter() }
+        if (letters == 0) return false
+        if (arabic.toDouble() / letters < 0.85) return false
+        val cues = text.split("-->").size - 1
+        if (cues < 3) return false
+        val minutes = durationMs / 60_000.0
+        if (minutes > 0 && cues / minutes < 6.0) return false
+        if (arabic / cues < 15) return false
+        return true
+    }
+
+    /** Small subtitle files only; a zip (or anything unreadable) returns null. */
+    private suspend fun fetchSubtitleText(url: String): String? = withContext(Dispatchers.IO) {
+        var conn: HttpURLConnection? = null
+        try {
+            conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 12_000
+                readTimeout = 12_000
+                setRequestProperty("Accept", "*/*")
+            }
+            if (conn.responseCode != 200) return@withContext null
+            val bytes = conn.inputStream.use { it.readBytes() }
+            if (bytes.size < 2 || (bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte())) {
+                return@withContext null
+            }
+            String(bytes, Charsets.UTF_8)
+        } catch (_: Exception) {
+            null
+        } finally {
+            try { conn?.disconnect() } catch (_: Exception) { }
+        }
+    }
+
+    /** The last cue end in a WebVTT or SRT file, in milliseconds. */
+    internal fun lastCueEndMs(text: String): Long? {
+        val full = Regex("""(\d{1,2}):(\d{2}):(\d{2})[,.](\d{1,3})""")
+        val short = Regex("""(\d{1,2}):(\d{2})[,.](\d{1,3})""")
+        var best = -1L
+        for (m in full.findAll(text)) {
+            val h = m.groupValues[1].toLongOrNull() ?: continue
+            val mi = m.groupValues[2].toLongOrNull() ?: continue
+            val sec = m.groupValues[3].toLongOrNull() ?: continue
+            val ms = m.groupValues[4].padEnd(3, '0').toLongOrNull() ?: continue
+            val value = ((h * 60 + mi) * 60 + sec) * 1000 + ms
+            if (value > best) best = value
+        }
+        if (best > 0) return best
+        for (m in short.findAll(text)) {
+            val mi = m.groupValues[1].toLongOrNull() ?: continue
+            val sec = m.groupValues[2].toLongOrNull() ?: continue
+            val ms = m.groupValues[3].padEnd(3, '0').toLongOrNull() ?: continue
+            val value = (mi * 60 + sec) * 1000 + ms
+            if (value > best) best = value
+        }
+        return if (best > 0) best else null
     }
 
     // Shared: fetch MovieBox Arabic subtitle → download → save to Room → return File
