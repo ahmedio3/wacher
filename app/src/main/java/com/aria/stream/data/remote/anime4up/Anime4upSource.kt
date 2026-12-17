@@ -53,7 +53,17 @@ import org.json.JSONTokener
  * hands back is absolute and always lives on the domain that is current then.
  */
 class Anime4upSource(
-    private val client: OkHttpClient = HttpClients.base,
+    /**
+     * Bounded on purpose. The site sits behind Cloudflare and can be blocked by
+     * a mobile carrier, and an unbounded call on a blocked address spends one
+     * connect timeout per resolved IP before it gives up: the screen would spin
+     * for minutes and never say why.
+     */
+    private val client: OkHttpClient = HttpClients.withTimeouts(
+        connectSeconds = 6,
+        readSeconds = 12,
+        callSeconds = 20
+    ),
     private val bases: List<String> = listOf("https://animee4up.com", "https://4q.tjucnpr.shop"),
     /** Where the site's own player lives; the `play` URLs it hands back use this host. */
     private val playBases: List<String> = listOf("https://4q.tjucnpr.shop")
@@ -65,6 +75,31 @@ class Anime4upSource(
      */
     @Volatile
     private var activeBase: String = bases.firstOrNull() ?: "https://animee4up.com"
+
+    /**
+     * Why the last request failed, as a short machine token ("dns", "timeout",
+     * "blocked:403", "http:500", "io", "tls"). Null after a success. Every public
+     * call leaves it set, so the UI can say what actually happened instead of an
+     * empty list that looks like "no results".
+     */
+    @Volatile
+    var lastFailure: String? = null
+        private set
+
+    /** A short Arabic sentence for [lastFailure], for the screen. */
+    fun failureMessage(): String = when {
+        lastFailure == null -> "Anime4up: مفيش رد من الموقع"
+        lastFailure == "dns" ->
+            "Anime4up: الموقع مش بيتفتح من الشبكة دي (فشل DNS) — غالبًا محجوب عند مزود الخدمة"
+        lastFailure == "timeout" ->
+            "Anime4up: السيرفر ماردّش في الوقت (مهلة الشبكة)"
+        lastFailure == "tls" -> "Anime4up: اتصال مشفّر مرفوض من الشبكة"
+        lastFailure?.startsWith("blocked") == true ->
+            "Anime4up: الموقع رفض الطلب (${lastFailure?.removePrefix("blocked:")}) — حجب أو حماية"
+        lastFailure?.startsWith("http") == true ->
+            "Anime4up: السيرفر رد بخطأ ${lastFailure?.removePrefix("http:")}"
+        else -> "Anime4up: تعذر الاتصال بالموقع"
+    }
 
     private val base: String get() = activeBase
 
@@ -132,6 +167,7 @@ class Anime4upSource(
             activeBase = candidate
             return@withContext shows
         }
+        if (lastFailure == null) lastFailure = "empty"
         emptyList()
     }
 
@@ -460,9 +496,27 @@ class Anime4upSource(
         if (referer != null) builder.header("Referer", referer)
         val request = builder.build()
         client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) null else response.body?.string()
+            if (!response.isSuccessful) {
+                lastFailure = if (
+                    response.code == 403 || response.code == 451 || response.code == 503
+                ) "blocked:${response.code}" else "http:${response.code}"
+                null
+            } else {
+                lastFailure = null
+                response.body?.string()
+            }
         }
-    }.getOrNull()
+    }.getOrElse { error ->
+        lastFailure = when (error) {
+            is java.net.UnknownHostException -> "dns"
+            is java.net.SocketTimeoutException -> "timeout"
+            is java.io.InterruptedIOException -> "timeout"
+            is javax.net.ssl.SSLException -> "tls"
+            is java.io.IOException -> "io"
+            else -> "unknown"
+        }
+        null
+    }
 
     private fun absolute(href: String): String =
         if (href.startsWith("http")) href else base.trimEnd('/') + "/" + href.trimStart('/')

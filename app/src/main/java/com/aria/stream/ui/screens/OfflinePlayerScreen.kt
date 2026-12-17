@@ -837,12 +837,19 @@ fun OfflinePlayerScreen(
                 // Kept outside the block: the subtitle step below asks MovieBox for
                 // subtitles by this id when the chosen stream carries none.
                 var movieBoxSubjectId: String? = null
+                // Why Anime4up had nothing, so the screen can say it instead of
+                // showing an unexplained sheet or an endless spinner.
+                var a4uFailure: String? = null
 
                 // Anime4up first unless MovieBox was forced. Its Arabic WebVTT rides
                 // along inside the VideoFile, and the HLS url is rewritten so the
                 // player needs no change.
                 if (sourceOverride != "moviebox") {
                     val anime4up = com.aria.stream.data.remote.anime4up.Anime4upSource()
+                    // Bounded: a blocked host must not hold the player hostage. When
+                    // the choice was forced the viewer gets a longer wait, otherwise
+                    // MovieBox takes over quickly.
+                    val a4uBudgetMs = if (sourceOverride == "anime4up") 25_000L else 10_000L
                     val wantedEpisode = (if (isTv) mbEpisode else 1).coerceAtLeast(1)
                     if (activeId.startsWith("a4u|")) {
                         // Straight from the Anime4up detail screen: the id carries the
@@ -867,10 +874,12 @@ fun OfflinePlayerScreen(
                             if (!page.hasNext) break
                             pageIndex++
                         }
-                        videoList = target
-                            ?.let { anime4up.resolve(it.url) }
-                            ?.let { listOf(anime4up.toVideoFile(it, 0, directEpisode)) }
-                            .orEmpty()
+                        videoList = withTimeoutOrNull(a4uBudgetMs) {
+                            target
+                                ?.let { anime4up.resolve(it.url) }
+                                ?.let { listOf(anime4up.toVideoFile(it, 0, directEpisode)) }
+                                .orEmpty()
+                        } ?: emptyList()
                     } else {
                     // The catalogue is indexed by romaji name only: "Demon Slayer"
                     // and the Arabic titles return nothing, "Kimetsu no Yaiba" hits.
@@ -882,21 +891,26 @@ fun OfflinePlayerScreen(
                         else if (isTv) (viewModel.tvDetails.value[tmdbId] as? RequestState.Success)?.data?.originalName
                         else (viewModel.movieDetails.value[tmdbId] as? RequestState.Success)?.data?.originalTitle
                     }.getOrNull()
-                    videoList = anime4up.streamFor(
-                        title = romajiTitle ?: cleanQuery,
-                        episodeNumber = wantedEpisode,
-                        altTitle = cleanQuery
-                    ).getOrNull()
-                        ?.let { stream ->
-                            listOf(
-                                anime4up.toVideoFile(
-                                    stream = stream,
-                                    season = if (isTv) mbSeason else 0,
-                                    episode = wantedEpisode
+                    videoList = withTimeoutOrNull(a4uBudgetMs) {
+                        anime4up.streamFor(
+                            title = romajiTitle ?: cleanQuery,
+                            episodeNumber = wantedEpisode,
+                            altTitle = cleanQuery
+                        ).getOrNull()
+                            ?.let { stream ->
+                                listOf(
+                                    anime4up.toVideoFile(
+                                        stream = stream,
+                                        season = if (isTv) mbSeason else 0,
+                                        episode = wantedEpisode
+                                    )
                                 )
-                            )
-                        }
-                        .orEmpty()
+                            }
+                            .orEmpty()
+                    } ?: emptyList()
+                    }
+                    if (videoList.isEmpty()) {
+                        a4uFailure = anime4up.failureMessage()
                     }
                 }
 
@@ -923,7 +937,14 @@ fun OfflinePlayerScreen(
 
                 if (videoList.isEmpty()) {
                     overrideOriginalTitle = cleanQuery
-                    overrideSheetMessage = "لم يتم العثور على العرض على سيرفرات البث. اختَر النتيجة الصحيحة من MovieBox."
+                    overrideSheetMessage = buildString {
+                        append("لم يتم العثور على العرض على سيرفرات البث.")
+                        if (a4uFailure != null) {
+                            append("\n")
+                            append(a4uFailure)
+                        }
+                        append("\nاختَر النتيجة الصحيحة من MovieBox.")
+                    }
                     showOverrideSheet = true
                     throw Exception("لم يتم العثور على العرض على سيرفرات البث")
                 }

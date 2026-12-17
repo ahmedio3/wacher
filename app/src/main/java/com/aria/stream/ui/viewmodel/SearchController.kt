@@ -220,9 +220,19 @@ class SearchController(
                 try {
                     // The site's own catalogue: romaji names only, so a search in
                     // Arabic or in a localized title legitimately returns nothing.
-                    val shows = com.aria.stream.data.remote.anime4up.Anime4upSource()
-                        .search(q, limit = 24)
-                    _anime4upSearchResults.value = RequestState.Success(shows)
+                    val source = com.aria.stream.data.remote.anime4up.Anime4upSource()
+                    val shows = source.search(q, limit = 24)
+                    // An empty list is not the same answer as a failed request: the
+                    // screen has to say which one happened.
+                    _anime4upSearchResults.value = if (shows.isEmpty()) {
+                        RequestState.Error(
+                            if (source.lastFailure == "empty" || source.lastFailure == null)
+                                "مفيش نتايج في Anime4up للبحث: $q"
+                            else source.failureMessage()
+                        )
+                    } else {
+                        RequestState.Success(shows)
+                    }
                 } catch (e: Exception) {
                     if (e !is kotlinx.coroutines.CancellationException) {
                         _anime4upSearchResults.value =
