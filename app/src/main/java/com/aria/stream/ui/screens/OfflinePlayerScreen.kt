@@ -244,6 +244,7 @@ fun OfflinePlayerScreen(
     // Temporary: what the automatic Arabic subtitle picker actually saw, shown at
     // the top of the subtitle menu so one screenshot answers it.
     var subtitleDiag by remember { mutableStateOf<String?>(null) }
+    var playbackError by remember { mutableStateOf<String?>(null) }
 
     // Opened automatically when this title has no MovieBox match or no links.
     var showOverrideSheet by remember { mutableStateOf(false) }
@@ -622,13 +623,29 @@ fun OfflinePlayerScreen(
     val exoPlayer = remember {
         val extractorsFactory = androidx.media3.extractor.DefaultExtractorsFactory()
         val mediaSourceFactory = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(context, extractorsFactory)
-        ExoPlayer.Builder(context).setMediaSourceFactory(mediaSourceFactory).build().apply {
-            playWhenReady = true
-        }
+        ExoPlayer.Builder(context)
+            .setMediaSourceFactory(mediaSourceFactory)
+            // Time-to-first-frame matters more than a deep buffer here: start on the
+            // first segment that arrives and fill the rest in behind playback.
+            .setLoadControl(
+                androidx.media3.exoplayer.DefaultLoadControl.Builder()
+                    .setBufferDurationsMs(
+                        15_000, // min buffer
+                        60_000, // max buffer
+                        500,    // buffer needed to start
+                        1_000   // buffer needed after a rebuffer
+                    )
+                    .build()
+            )
+            .build()
+            .apply {
+                playWhenReady = true
+            }
     }
 
 
     fun playStreamFile(videoFile: VideoFile, seekPos: Long = -1L) {
+        playbackError = null
         selectedVideoFile = videoFile
         streamResolutionText = "${videoFile.resolution}p"
         val resolvedUrl = videoFile.url
@@ -642,6 +659,10 @@ fun OfflinePlayerScreen(
         val httpDataSourceFactory = androidx.media3.datasource.DefaultHttpDataSource.Factory()
             .setUserAgent(sourceUa ?: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
             .setAllowCrossProtocolRedirects(true)
+            // Arabic hosts answer slower than MovieBox but still answer: give the
+            // connection room, and fail with a visible error instead of hanging.
+            .setConnectTimeoutMs(15_000)
+            .setReadTimeoutMs(20_000)
         resolvedHeaders?.let { headers ->
             httpDataSourceFactory.setDefaultRequestProperties(headers)
         }
@@ -732,6 +753,16 @@ fun OfflinePlayerScreen(
             }
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
+            }
+
+            // A dead host has to say so, with the source that owns the line, instead
+            // of leaving the viewer on a spinner.
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                val source = selectedVideoFile?.sizeString
+                    ?.takeIf { it.isNotBlank() && it != "مدبلج" }
+                    ?: streamOrigin.ifBlank { "المصدر" }
+                playbackError = "تعذر التشغيل من $source — ${error.errorCodeName}"
+                Toast.makeText(context, playbackError, Toast.LENGTH_LONG).show()
             }
         }
         exoPlayer.addListener(listener)
