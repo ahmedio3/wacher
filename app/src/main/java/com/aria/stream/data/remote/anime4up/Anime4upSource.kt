@@ -529,37 +529,51 @@ class Anime4upSource(
         }
     }
 
-    private fun get(url: String, referer: String? = null): String? = runCatching {
-        val builder = Request.Builder()
-            .url(routed(url))
-            .header("User-Agent", USER_AGENT)
-            .header("Accept-Language", "ar,en;q=0.9")
-        if (referer != null) builder.header("Referer", referer)
-        val request = builder.build()
-        client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) {
-                lastFailure = if (
-                    response.code == 403 || response.code == 451 || response.code == 503
-                ) "blocked:${response.code}" else "http:${response.code}"
+    private fun get(url: String, referer: String? = null): String? {
+        val target = routed(url)
+        var attempt = 0
+        while (true) {
+            attempt++
+            var retry = false
+            val body = runCatching {
+                val builder = Request.Builder()
+                    .url(target)
+                    .header("User-Agent", USER_AGENT)
+                    .header("Accept-Language", "ar,en;q=0.9")
+                if (referer != null) builder.header("Referer", referer)
+                client.newCall(builder.build()).execute().use { response ->
+                    if (!response.isSuccessful) {
+                        lastFailure = if (
+                            response.code == 403 || response.code == 451 || response.code == 503
+                        ) "blocked:${response.code}" else "http:${response.code}"
+                        markHardFailure(lastFailure)
+                        // The site's own database throws intermittent 500s even to a
+                        // direct request, so one quick retry turns most of them into
+                        // a normal answer instead of a failure the viewer sees.
+                        retry = response.code >= 500
+                        null
+                    } else {
+                        lastFailure = null
+                        quietUntilMs = 0L
+                        response.body?.string()
+                    }
+                }
+            }.getOrElse { error ->
+                lastFailure = when (error) {
+                    is java.net.UnknownHostException -> "dns"
+                    is java.net.SocketTimeoutException -> "timeout"
+                    is java.io.InterruptedIOException -> "timeout"
+                    is javax.net.ssl.SSLException -> "tls"
+                    is java.io.IOException -> "io"
+                    else -> "unknown"
+                }
                 markHardFailure(lastFailure)
+                retry = lastFailure == "timeout" || lastFailure == "io"
                 null
-            } else {
-                lastFailure = null
-                quietUntilMs = 0L
-                response.body?.string()
             }
+            if (body != null || !retry || attempt >= 3) return body
+            runCatching { Thread.sleep(500) }
         }
-    }.getOrElse { error ->
-        lastFailure = when (error) {
-            is java.net.UnknownHostException -> "dns"
-            is java.net.SocketTimeoutException -> "timeout"
-            is java.io.InterruptedIOException -> "timeout"
-            is javax.net.ssl.SSLException -> "tls"
-            is java.io.IOException -> "io"
-            else -> "unknown"
-        }
-        markHardFailure(lastFailure)
-        null
     }
 
     private fun absolute(href: String): String =

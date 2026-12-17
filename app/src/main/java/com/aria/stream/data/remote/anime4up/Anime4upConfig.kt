@@ -27,7 +27,7 @@ package com.aria.stream.data.remote.anime4up
 object Anime4upConfig {
 
     /** Empty = direct. Example: "https://aria-a4u.vercel.app". */
-    const val PROXY_BASE: String = ""
+    const val PROXY_BASE: String = "https://wacher-app.vercel.app"
 
     /** The site rotates domains; these are the ones that answered last. */
     val SITE_BASES: List<String> = listOf("https://animee4up.com", "https://4q.tjucnpr.shop")
