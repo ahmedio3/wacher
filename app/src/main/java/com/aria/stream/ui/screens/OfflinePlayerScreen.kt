@@ -810,9 +810,7 @@ fun OfflinePlayerScreen(
                         val subFile = SubtitleSources.fetchAndSaveArabicSubtitle(
                             context, tmdbIdStr, isTv, seasonSub, episodeSub,
                             activeTitle, activeId, knownDuration,
-                            onDiagnostics = { line ->
-                                withContext(Dispatchers.Main) { subtitleDiag = line }
-                            }
+                            onDiagnostics = { line -> subtitleDiag = line }
                         )
                         if (subFile != null) {
                             parsedSubtitles = SubtitleParser.parseBlock(subFile)
