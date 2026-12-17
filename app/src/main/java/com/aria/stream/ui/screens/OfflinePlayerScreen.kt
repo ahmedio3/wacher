@@ -845,7 +845,21 @@ fun OfflinePlayerScreen(
                 if (videoList.isEmpty()) {
                     val anime4up = com.aria.stream.data.remote.anime4up.Anime4upSource()
                     val wantedEpisode = (if (isTv) mbEpisode else 1).coerceAtLeast(1)
-                    videoList = anime4up.streamFor(cleanQuery, wantedEpisode).getOrNull()
+                    // The catalogue is indexed by romaji name only: "Demon Slayer"
+                    // and the Arabic titles return nothing, "Kimetsu no Yaiba" hits.
+                    // TMDB's original title is that romaji name, so it goes first and
+                    // the localized title rides along as the fallback.
+                    val tmdbId = parentTmdbId.toIntOrNull()
+                    val romajiTitle: String? = runCatching {
+                        if (tmdbId == null) null
+                        else if (isTv) (viewModel.tvDetails.value[tmdbId] as? RequestState.Success)?.data?.originalName
+                        else (viewModel.movieDetails.value[tmdbId] as? RequestState.Success)?.data?.originalTitle
+                    }.getOrNull()
+                    videoList = anime4up.streamFor(
+                        title = romajiTitle ?: cleanQuery,
+                        episodeNumber = wantedEpisode,
+                        altTitle = cleanQuery
+                    ).getOrNull()
                         ?.let { stream ->
                             listOf(
                                 anime4up.toVideoFile(

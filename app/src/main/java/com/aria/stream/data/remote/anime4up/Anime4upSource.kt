@@ -19,7 +19,7 @@ import org.json.JSONTokener
  * cookies, no signed headers, no per-device secrets. The whole chain was run
  * live against the real site on 2026-12-17:
  *
- *  1. catalogue  GET  {BASE}/wp-json/wp/v2/anime?search=<title>&per_page=8
+ *  1. catalogue  GET  {BASE}/wp-json/wp/v2/anime?search=<romaji title>&per_page=8
  *                     -> [{"name":"Sousou no Frieren","link":"...","count":28}]
  *  2. episodes   GET  {BASE}/anime/<slug>/          (more pages at /page/N/)
  *                     -> <div class="ep_num"><a href="/episode/<arabic slug>/">
@@ -210,14 +210,24 @@ class Anime4upSource(
      * sidesteps the site's own episode numbering. The caller decides what to do
      * when this fails.
      */
-    suspend fun streamFor(title: String, episodeNumber: Int, malId: Int? = null): Result<Stream> =
+    suspend fun streamFor(
+        title: String,
+        episodeNumber: Int,
+        malId: Int? = null,
+        altTitle: String? = null
+    ): Result<Stream> =
         withContext(Dispatchers.IO) {
             runCatching {
                 if (malId != null) {
                     resolveByMalId(malId, episodeNumber)?.let { return@runCatching it }
                 }
-                val show = search(title).bestMatch(title)
-                    ?: throw IllegalStateException("Anime4up: لا يوجد عمل بهذا الاسم")
+                // The catalogue is indexed by romaji name only: "Kimetsu no Yaiba"
+                // hits, "Demon Slayer" and the Arabic titles return nothing
+                // (verified 2026-12-17), so the caller passes TMDB's original
+                // title first and the localized one as [altTitle].
+                val show = listOfNotNull(title, altTitle).firstNotNullOfOrNull { candidate ->
+                    search(candidate).bestMatch(candidate)
+                } ?: throw IllegalStateException("Anime4up: لا يوجد عمل بهذا الاسم")
                 val episode = episodes(show.url).firstOrNull { it.number == episodeNumber }
                     ?: throw IllegalStateException("Anime4up: الحلقة $episodeNumber غير متاحة")
                 resolve(episode.url)
