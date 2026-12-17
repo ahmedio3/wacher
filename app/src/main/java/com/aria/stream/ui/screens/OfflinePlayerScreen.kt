@@ -856,6 +856,9 @@ fun OfflinePlayerScreen(
                 var a4uFailure: String? = null
                 // Why Stremio had nothing, shown with the rest of the reasons.
                 var stremioNote: String? = null
+                // Which source the streams on screen came from: the download button
+                // and the subtitle path both depend on it.
+                var streamOrigin = ""
                 var stremioWhy: String? = null
 
                 // Anime4up first unless MovieBox was forced. Its Arabic WebVTT rides
@@ -894,6 +897,7 @@ fun OfflinePlayerScreen(
                             stremioNote = stremioWhy ?: "Stremio: مفيش ستروات"
                         }
                         if (sourced != null && sourced.streams.isNotEmpty()) {
+                            streamOrigin = "stremio"
                             // Subbed original first: dubbed streams are only offered
                             // when the addon has nothing else, and then they sit at the
                             // end of the quality row with their label.
@@ -995,6 +999,7 @@ fun OfflinePlayerScreen(
                             .orEmpty()
                     } ?: emptyList()
                     }
+                    if (videoList.isNotEmpty()) streamOrigin = "anime4up"
                     if (videoList.isEmpty()) {
                         a4uFailure = anime4up.failureMessage()
                     }
@@ -1023,6 +1028,8 @@ fun OfflinePlayerScreen(
                     }.orEmpty()
                 }
 
+                if (videoList.isNotEmpty() && streamOrigin.isEmpty()) streamOrigin = "moviebox"
+
                 if (videoList.isEmpty()) {
                     overrideOriginalTitle = cleanQuery
                     overrideSheetMessage = buildString {
@@ -1041,11 +1048,13 @@ fun OfflinePlayerScreen(
                     throw Exception("لم يتم العثور على العرض على سيرفرات البث")
                 }
 
-                availableVideoFiles = videoList.sortedBy { it.resolution }
+                // Highest first, and a stream with no usable label goes last instead
+                // of pretending to be 0p.
+                availableVideoFiles = videoList.sortedByDescending { it.resolution }
 
                 // Default to 480p as requested (fallback to lowest available or first)
-                val chosenQuality = videoList.find { it.resolution == 480 }
-                    ?: videoList.minByOrNull { it.resolution }
+                val chosenQuality = videoList.firstOrNull { it.resolution == 480 }
+                    ?: videoList.filter { it.resolution > 0 }.maxByOrNull { it.resolution }
                     ?: videoList.firstOrNull()
 
                 if (chosenQuality != null) {
@@ -1076,9 +1085,16 @@ fun OfflinePlayerScreen(
                             var downloadedSubFile: File? = null
                             var registeredByHelper = false
                             if (chosenQuality.hasArabicSubtitle && chosenQuality.arabicSubtitleUrl != null) {
+                                // The stream carries its own Arabic track: it wins over
+                                // every external source and over the duration picker.
+                                subtitleDiag = "ترجمة من الستريم نفسه"
                                 downloadedSubFile = SubtitleDownloader.downloadAndExtractSubtitle(context, chosenQuality.arabicSubtitleUrl, activeId)
                             } else if (chosenQuality.allSubtitles.isNotEmpty()) {
-                                val ar = chosenQuality.allSubtitles.find { it.languageCode.equals("ar", true) || it.languageName.contains("Arabic", true) }
+                                val ar = chosenQuality.allSubtitles.find {
+                                    it.languageCode.equals("ar", true) ||
+                                        it.languageName.contains("Arabic", true) ||
+                                        it.languageName.contains("عرب")
+                                }
                                 if (ar != null) {
                                     downloadedSubFile = SubtitleDownloader.downloadAndExtractSubtitle(context, ar.url, activeId)
                                 }
@@ -2429,6 +2445,18 @@ fun OfflinePlayerScreen(
                 onOpenSubtitleSourceSheet = {
                     showSubtitleDrawer = true
                 },
+                qualityLabels = availableVideoFiles.map { file ->
+                    val base = if (file.resolution > 0) "${file.resolution}p" else "جودة غير محددة"
+                    if (file.sizeString == "مدبلج") "$base · مدبلج" else base
+                },
+                selectedQualityIndex = availableVideoFiles.indexOf(selectedVideoFile)
+                    .takeIf { it >= 0 },
+                onSelectQualityIndex = { index ->
+                    val target = availableVideoFiles.getOrNull(index)
+                    if (target != null && target != selectedVideoFile) {
+                        playStreamFile(target, seekPos = exoPlayer.currentPosition)
+                    }
+                },
                 availableQualities = availableVideoFiles.map { it.resolution }.distinct().sorted(),
                 dubQualities = availableVideoFiles
                     .filter { it.sizeString == "مدبلج" }
@@ -2468,7 +2496,10 @@ fun OfflinePlayerScreen(
                     availableVideoFiles = emptyList()
                     selectedVideoFile = null
                 },
+                // The sheet behind this button is MovieBox's, so it only exists for
+                // streams that came from MovieBox.
                 onDownloadClick = if (
+                    streamOrigin != "moviebox" ||
                     downloadsList.any { it.id == activeId && it.status == "completed" } ||
                     selectedVideoFile?.streamType == "hls"
                 ) {

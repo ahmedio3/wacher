@@ -1,6 +1,7 @@
 package com.aria.stream.data.remote.stremio
 
 import com.aria.stream.data.remote.HttpClients
+import com.aria.stream.data.remote.moviebox.models.Subtitle
 import com.aria.stream.data.remote.moviebox.models.VideoFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -77,10 +78,14 @@ class StremioAddon(
             season = season,
             episode = episode,
             resourceId = "stremio:${stream.bingeGroup ?: stream.label}",
-            subtitlesAvailable = false,
-            hasArabicSubtitle = false,
-            arabicSubtitleUrl = null,
-            allSubtitles = emptyList(),
+            subtitlesAvailable = stream.subtitles.isNotEmpty(),
+            hasArabicSubtitle = stream.subtitles.any {
+                it.languageCode.startsWith("ar") || it.languageName.contains("عرب")
+            },
+            arabicSubtitleUrl = stream.subtitles.firstOrNull {
+                it.languageCode.startsWith("ar") || it.languageName.contains("عرب")
+            }?.url,
+            allSubtitles = stream.subtitles,
             codec = null,
             duration = 0,
             sourceUrl = stream.url,
@@ -115,7 +120,9 @@ class StremioAddon(
         val bingeGroup: String?,
         val isDub: Boolean,
         val isHls: Boolean,
-        val resolution: Int
+        val resolution: Int,
+        /** Subtitles the addon attaches to this stream, best first. */
+        val subtitles: List<Subtitle> = emptyList()
     )
 
     /** Typed failure so the UI can say something useful in Arabic. */
@@ -222,9 +229,7 @@ class StremioAddon(
             }
         }
         val label = optString("name").ifBlank { description.lineSequence().firstOrNull().orEmpty() }
-        val resolution = Regex("""(\d{3,4})\s*[pP]""").find(label)?.groupValues?.get(1)?.toIntOrNull()
-            ?: Regex("""RESOLUTION=\d+x(\d{3,4})""").find(description)?.groupValues?.get(1)?.toIntOrNull()
-            ?: 0
+        val resolution = parseResolution(label) ?: parseResolution(description) ?: 0
         val isHls = url.contains(".m3u8", ignoreCase = true) ||
             description.contains("HLS", ignoreCase = true)
         val isDub = bingeGroup?.contains("dub", ignoreCase = true) == true ||
@@ -238,8 +243,54 @@ class StremioAddon(
             bingeGroup = bingeGroup,
             isDub = isDub,
             isHls = isHls,
-            resolution = resolution
+            resolution = resolution,
+            subtitles = parseSubtitles(this)
         )
+    }
+
+    /** `subtitles: [{url, lang, name}]` as the app's own [Subtitle] rows. */
+    private fun parseSubtitles(stream: JSONObject): List<Subtitle> {
+        val array = stream.optJSONArray("subtitles") ?: return emptyList()
+        val out = mutableListOf<Subtitle>()
+        for (i in 0 until array.length()) {
+            val item = array.optJSONObject(i) ?: continue
+            val url = item.optString("url").ifBlank { continue }
+            val lang = item.optString("lang").ifBlank { item.optString("language") }
+            val name = item.optString("name").ifBlank { lang }
+            if (lang.isBlank()) continue
+            out.add(
+                Subtitle(
+                    languageCode = lang.lowercase(),
+                    languageName = name,
+                    url = url
+                )
+            )
+        }
+        // Arabic first, then whatever the addon listed.
+        return out.sortedByDescending { it.languageCode.startsWith("ar") || it.languageName.contains("عرب") }
+    }
+
+    /**
+     * A resolution from any of the shapes the addons actually use: "480p",
+     * "1080P", "RESOLUTION=1920x1080", "4K", "FHD", "HD", "SD". Zero means the
+     * stream carries no usable label and the UI says so instead of printing 0p.
+     */
+    private fun parseResolution(text: String): Int? {
+        if (text.isBlank()) return null
+        Regex("""(\d{3,4})\s*[pP]\b""").find(text)?.groupValues?.get(1)?.toIntOrNull()
+            ?.let { return it }
+        Regex("""RESOLUTION=\d+x(\d{3,4})""").find(text)?.groupValues?.get(1)?.toIntOrNull()
+            ?.let { return it }
+        Regex("""\b(2160|1440|1080|720|576|480|360|240)\b""").find(text)?.groupValues?.get(1)
+            ?.toIntOrNull()?.let { return it }
+        val upper = text.uppercase()
+        return when {
+            upper.contains("4K") || upper.contains("UHD") -> 2160
+            upper.contains("FHD") -> 1080
+            upper.contains("HD") -> 720
+            upper.contains("SD") -> 480
+            else -> null
+        }
     }
 
     /**

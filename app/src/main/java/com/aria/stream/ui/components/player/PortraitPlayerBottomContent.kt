@@ -103,6 +103,10 @@ fun PortraitPlayerBottomContent(
     selectedQuality: Int? = null,
     /** Resolutions whose stream is an Arabic dub, labelled in the quality row. */
     dubQualities: Set<Int> = emptySet(),
+    /** Every stream the source returned, in display order, one entry each. */
+    qualityLabels: List<String> = emptyList(),
+    selectedQualityIndex: Int? = null,
+    onSelectQualityIndex: (Int) -> Unit = {},
     onSelectQuality: ((Int) -> Unit)? = null,
     // Action callbacks
     playbackSpeed: Float,
@@ -267,7 +271,10 @@ fun PortraitPlayerBottomContent(
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = if (selectedQuality != null && selectedQuality > 0) "${selectedQuality}p"
+                            text = if (selectedQualityIndex != null &&
+                                qualityLabels.getOrNull(selectedQualityIndex) != null
+                            ) qualityLabels[selectedQualityIndex]!!
+                            else if (selectedQuality != null && selectedQuality > 0) "${selectedQuality}p"
                             else if (isStream) (if (streamResolution.isNotEmpty()) streamResolution else "الجودة")
                             else "محلي",
                             fontSize = 12.sp,
@@ -296,6 +303,38 @@ fun PortraitPlayerBottomContent(
                         shadowElevation = 8.dp,
                         tonalElevation = 0.dp
                     ) {
+                        if (qualityLabels.isNotEmpty()) {
+                            qualityLabels.forEachIndexed { index, label ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Text(
+                                                text = label,
+                                                fontWeight = if (index == selectedQualityIndex) FontWeight.Bold else FontWeight.Normal,
+                                                color = if (index == selectedQualityIndex) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                            )
+                                            if (index == selectedQualityIndex) {
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                Icon(
+                                                    imageVector = IosIcons.Checkmark,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        }
+                                    },
+                                    onClick = {
+                                        qualityMenuExpanded = false
+                                        onSelectQualityIndex(index)
+                                    }
+                                )
+                            }
+                        }
                         availableQualities.forEach { q ->
                             DropdownMenuItem(
                                 text = {
