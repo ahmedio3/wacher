@@ -871,19 +871,26 @@ fun OfflinePlayerScreen(
                             )
                         }.getOrDefault("")
                         val directEpisode = parts.getOrNull(2)?.toIntOrNull() ?: wantedEpisode
-                        var target: com.aria.stream.data.remote.anime4up.Anime4upSource.Episode? = null
-                        var pageIndex = 1
-                        while (target == null && pageIndex <= 3) {
-                            val page = anime4up.episodesPage(showUrl, pageIndex)
-                            target = page.episodes.firstOrNull { it.number == directEpisode }
-                            if (!page.hasNext) break
-                            pageIndex++
-                        }
                         videoList = withTimeoutOrNull(a4uBudgetMs) {
-                            target
-                                ?.let { anime4up.resolve(it.url) }
-                                ?.let { listOf(anime4up.toVideoFile(it, 0, directEpisode)) }
-                                .orEmpty()
+                            // MAL route first: one GET on the player page, no POST.
+                            val viaMal = anime4up.malIdForShow(showUrl)
+                                ?.let { anime4up.resolveByMalId(it, directEpisode) }
+                            if (viaMal != null) {
+                                listOf(anime4up.toVideoFile(viaMal, 0, directEpisode))
+                            } else {
+                                var target: com.aria.stream.data.remote.anime4up.Anime4upSource.Episode? = null
+                                var pageIndex = 1
+                                while (target == null && pageIndex <= 3) {
+                                    val page = anime4up.episodesPage(showUrl, pageIndex)
+                                    target = page.episodes.firstOrNull { it.number == directEpisode }
+                                    if (!page.hasNext) break
+                                    pageIndex++
+                                }
+                                target
+                                    ?.let { anime4up.resolve(it.url) }
+                                    ?.let { listOf(anime4up.toVideoFile(it, 0, directEpisode)) }
+                                    .orEmpty()
+                            }
                         } ?: emptyList()
                     } else {
                     // The catalogue is indexed by romaji name only: "Demon Slayer"

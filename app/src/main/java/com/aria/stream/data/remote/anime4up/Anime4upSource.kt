@@ -112,6 +112,8 @@ class Anime4upSource(
         private val EPISODE_LINK = Regex("""href="([^"]*/episode/[^"]+)"""")
         private val EPISODE_NUMBER = Regex("""الحلقة-(\d+(?:\.\d+)?)""")
         private val PAGE_LINK = Regex("""<a[^>]+class="page-numbers"[^>]+href="([^"]+)"""")
+        /** The show page links to MyAnimeList; that number is the id the player uses. */
+        private val MAL_LINK = Regex("""myanimelist\.net/anime/(\d+)""")
         private val EPISODE_ID = Regex("""episodeId\s*=\s*(\d+)""")
         private val SERVER_ITEM = Regex("""<li data-watch="([0-9a-fA-F]+)"[\s\S]*?watch-server-name">([^<]+)<""")
         private val STREAM_URL = Regex("""let streamUrl = ("(?:[^"\\]|\\.)*")""")
@@ -315,6 +317,21 @@ class Anime4upSource(
     }
 
     /**
+     * The MAL id of a show, read from the site's own show page, which links to
+     * MyAnimeList. Cached per show url: it never changes, and one GET per show is
+     * the whole mapping (TMDB carries no MAL id).
+     */
+    private val malIdCache = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
+    suspend fun malIdForShow(showUrl: String): Int? = withContext(Dispatchers.IO) {
+        malIdCache[showUrl]?.let { return@withContext it }
+        val html = get(showUrl) ?: return@withContext null
+        val id = MAL_LINK.find(html)?.groupValues?.getOrNull(1)?.toIntOrNull()
+        if (id != null) malIdCache[showUrl] = id
+        id
+    }
+
+    /**
      * Shortest route: the site addresses its own player by MAL id and episode
      * number, so with a MAL id nothing has to be searched or scraped — one GET
      * to the player page and the stream plus its Arabic subtitle are there.
@@ -355,6 +372,13 @@ class Anime4upSource(
                 val show = listOfNotNull(title, altTitle).firstNotNullOfOrNull { candidate ->
                     search(candidate).bestMatch(candidate)
                 } ?: throw IllegalStateException("Anime4up: لا يوجد عمل بهذا الاسم")
+                // Preferred path: the MAL id turns the whole resolve into one GET on
+                // the player page. The POST route below only runs when the show has
+                // no MAL link or that page has no stream.
+                val mal = malIdForShow(show.url)
+                if (mal != null) {
+                    resolveByMalId(mal, episodeNumber)?.let { return@runCatching it }
+                }
                 val episode = episodes(show.url).firstOrNull { it.number == episodeNumber }
                     ?: throw IllegalStateException("Anime4up: الحلقة $episodeNumber غير متاحة")
                 resolve(episode.url)
