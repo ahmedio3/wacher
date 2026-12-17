@@ -245,6 +245,8 @@ fun OfflinePlayerScreen(
     // the top of the subtitle menu so one screenshot answers it.
     var subtitleDiag by remember { mutableStateOf<String?>(null) }
     var playbackError by remember { mutableStateOf<String?>(null) }
+    // Streams that already failed this session, so a dead host is not retried.
+    var failedStreamUrls by remember { mutableStateOf<Set<String>>(emptySet()) }
 
     // Opened automatically when this title has no MovieBox match or no links.
     var showOverrideSheet by remember { mutableStateOf(false) }
@@ -780,9 +782,15 @@ fun OfflinePlayerScreen(
             // A dead host has to say so, with the source that owns the line, instead
             // of leaving the viewer on a spinner.
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                val source = selectedVideoFile?.sizeString
-                    ?.takeIf { it.isNotBlank() && it != "مدبلج" }
-                    ?: streamOrigin.ifBlank { "المصدر" }
+                val failedFile = selectedVideoFile
+                // The addon's own name can be its config URL, so the site is taken
+                // from the stream's host, never from the addon.
+                val failedHost = failedFile?.url?.let { url ->
+                    runCatching { java.net.URI(url).host }.getOrNull()
+                }.orEmpty()
+                val source = failedHost.ifBlank {
+                    streamOrigin.ifBlank { "المصدر" }
+                }
                 val cause = error.cause
                 val status = (cause as? androidx.media3.datasource.HttpDataSource
                     .InvalidResponseCodeException)?.responseCode
@@ -796,6 +804,23 @@ fun OfflinePlayerScreen(
                     error.errorCode == androidx.media3.common.PlaybackException
                         .ERROR_CODE_IO_NETWORK_CONNECTION_FAILED -> "اتصال الشبكة فشل"
                     else -> error.errorCodeName
+                }
+                // One bad line is not the end: try the next candidate of the same
+                // source before saying anything on screen.
+                val next = failedFile?.let { failed ->
+                    availableVideoFiles.firstOrNull {
+                        it.url != failed.url && it.url !in failedStreamUrls
+                    }
+                }
+                if (failedFile != null) {
+                    failedStreamUrls = failedStreamUrls + failedFile.url
+                    com.aria.stream.data.local.WatchStatsStore(
+                        com.aria.stream.utils.AriaPrefs.get(context)
+                    ).notePlaybackFailure(failedFile.url, source, reason)
+                }
+                if (next != null) {
+                    playStreamFile(next, seekPos = exoPlayer.currentPosition)
+                    return
                 }
                 playbackError = "تعذر التشغيل من $source: $reason"
                 Toast.makeText(context, playbackError, Toast.LENGTH_LONG).show()

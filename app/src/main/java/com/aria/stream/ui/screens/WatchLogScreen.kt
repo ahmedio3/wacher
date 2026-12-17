@@ -269,6 +269,10 @@ internal fun WatchSessionRow(session: WatchSession, showTitle: Boolean = true) {
                         append(" · ")
                         append(session.quality)
                     }
+                    if (session.failedReason.isNotBlank()) {
+                        append(" · فشل: ")
+                        append(session.failedReason)
+                    }
                     if (session.ttffMs > 0L) {
                         append(" · أول فريم ")
                         append(String.format("%.1f", session.ttffMs / 1000.0))

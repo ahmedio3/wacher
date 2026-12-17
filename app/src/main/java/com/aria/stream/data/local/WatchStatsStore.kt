@@ -47,7 +47,10 @@ data class WatchSession(
      *  to reach the first frame. Recorded quietly, shown only in the watch log. */
     val source: String = "",
     val quality: String = "",
-    val ttffMs: Long = 0L
+    val ttffMs: Long = 0L,
+    /** The last stream that failed for this stretch, with its host and reason. */
+    val failedUrl: String = "",
+    val failedReason: String = ""
 ) {
     val episodeLabel: String
         get() = when {
@@ -135,6 +138,8 @@ class WatchStatsStore(private val prefs: SharedPreferences) {
     private var pendingSource: String = ""
     private var pendingQuality: String = ""
     private var pendingTtffMs: Long = 0L
+    private var pendingFailedUrl: String = ""
+    private var pendingFailedReason: String = ""
 
     /**
      * Notes how this playback started: which source, which quality label, and the
@@ -145,6 +150,12 @@ class WatchStatsStore(private val prefs: SharedPreferences) {
         pendingSource = source
         pendingQuality = quality
         pendingTtffMs = ttffMs
+    }
+
+    /** Records the stream that failed, so the log shows the host without a repro. */
+    fun notePlaybackFailure(url: String, host: String, reason: String) {
+        pendingFailedUrl = url
+        pendingFailedReason = if (host.isBlank()) reason else "$host — $reason"
     }
 
     /**
@@ -253,6 +264,8 @@ class WatchStatsStore(private val prefs: SharedPreferences) {
             if (pendingSource.isNotBlank()) fresh.put("src", pendingSource)
             if (pendingQuality.isNotBlank()) fresh.put("q", pendingQuality)
             if (pendingTtffMs > 0L) fresh.put("tf", pendingTtffMs)
+            if (pendingFailedUrl.isNotBlank()) fresh.put("fu", pendingFailedUrl)
+            if (pendingFailedReason.isNotBlank()) fresh.put("fr", pendingFailedReason)
             sessions.put(fresh)
             // Oldest first, so the front is what goes when the log is full.
             while (sessions.length() > MAX_SESSIONS) sessions.remove(0)
@@ -380,7 +393,9 @@ class WatchStatsStore(private val prefs: SharedPreferences) {
                 completed = o.optBoolean("c"),
                 source = o.optString("src"),
                 quality = o.optString("q"),
-                ttffMs = o.optLong("tf")
+                ttffMs = o.optLong("tf"),
+                failedUrl = o.optString("fu"),
+                failedReason = o.optString("fr")
             )
         }.asReversed()
 
