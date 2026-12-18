@@ -247,6 +247,9 @@ fun OfflinePlayerScreen(
     var playbackError by remember { mutableStateOf<String?>(null) }
     // Streams that already failed this session, so a dead host is not retried.
     var failedStreamUrls by remember { mutableStateOf<Set<String>>(emptySet()) }
+    // Short trail of what the player did for this stream, attached to a failure
+    // report so the issue carries the steps without a reproduction.
+    val playbackSteps = remember { mutableStateListOf<String>() }
 
     // Opened automatically when this title has no MovieBox match or no links.
     var showOverrideSheet by remember { mutableStateOf(false) }
@@ -652,6 +655,8 @@ fun OfflinePlayerScreen(
 
     fun playStreamFile(videoFile: VideoFile, seekPos: Long = -1L) {
         playbackError = null
+        playbackSteps.clear()
+        playbackSteps.add("tap ${videoFile.resolution}p ${videoFile.streamType}")
         playRequestedAt = System.currentTimeMillis()
         selectedVideoFile = videoFile
         streamResolutionText = "${videoFile.resolution}p"
@@ -693,6 +698,7 @@ fun OfflinePlayerScreen(
         }
 
         exoPlayer.setMediaSource(mediaSource)
+        playbackSteps.add("prepare")
         exoPlayer.seekTo(if (seekPos >= 0L) seekPos else 0L)
         exoPlayer.prepare()
         loadedMediaId = activeId
@@ -794,15 +800,15 @@ fun OfflinePlayerScreen(
                 val cause = error.cause
                 val status = (cause as? androidx.media3.datasource.HttpDataSource
                     .InvalidResponseCodeException)?.responseCode
+                // One line, the site and the reason. No theory, no comforting.
                 val reason = when {
-                    status != null && status == 403 ->
-                        "الموقع رافض الطلب (403) — زي ما بيحصل لما التوكن يبقى مربوط بجهاز تاني"
-                    status != null -> "الموقع رد بـHTTP $status"
+                    status == 403 -> "الموقع رفض الطلب (403)"
+                    status != null -> "الموقع رد بخطأ HTTP $status"
                     error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_TIMEOUT ->
-                        "مهلة الشبكة — مفيش رد في الوقت"
-                    cause is java.net.UnknownHostException -> "الهوست مش بيتفتح من الشبكة دي"
+                        "مفيش رد في الوقت المحدد"
+                    cause is java.net.UnknownHostException -> "الهوست مش بيتفتح"
                     error.errorCode == androidx.media3.common.PlaybackException
-                        .ERROR_CODE_IO_NETWORK_CONNECTION_FAILED -> "اتصال الشبكة فشل"
+                        .ERROR_CODE_IO_NETWORK_CONNECTION_FAILED -> "تعذر الاتصال بالهوست"
                     else -> error.errorCodeName
                 }
                 // One bad line is not the end: try the next candidate of the same
@@ -818,6 +824,17 @@ fun OfflinePlayerScreen(
                         com.aria.stream.utils.AriaPrefs.get(context)
                     ).notePlaybackFailure(failedFile.url, source, reason)
                 }
+                // The detail goes to the issue route the downloads already use;
+                // the screen only says which site failed and why.
+                com.aria.stream.utils.CrashReporter.nonFatal(
+                    IllegalStateException(
+                        "playback failed: $reason (host=$source code=${error.errorCode})"
+                    ),
+                    "playback failure | url=${failedFile?.url.orEmpty()} | host=$source | " +
+                        "source=${streamOrigin.ifBlank { "-" }} | http=${status ?: "-"} | " +
+                        "quality=${failedFile?.resolution ?: 0}p | " +
+                        "steps=${playbackSteps.joinToString(" > ")}"
+                )
                 if (next != null) {
                     playStreamFile(next, seekPos = exoPlayer.currentPosition)
                     return
