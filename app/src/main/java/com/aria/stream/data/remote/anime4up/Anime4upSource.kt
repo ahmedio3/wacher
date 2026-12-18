@@ -90,12 +90,12 @@ class Anime4upSource(
     fun failureMessage(): String = when {
         lastFailure == null -> "Anime4up: مفيش رد من الموقع"
         lastFailure == "dns" ->
-            "Anime4up: الموقع مش بيتفتح من الشبكة دي (فشل DNS) — غالبًا محجوب عند مزود الخدمة"
+            "Anime4up: فشل DNS"
         lastFailure == "timeout" ->
-            "Anime4up: السيرفر ماردّش في الوقت (مهلة الشبكة)"
+            "Anime4up: مفيش رد في الوقت"
         lastFailure == "tls" -> "Anime4up: اتصال مشفّر مرفوض من الشبكة"
         lastFailure?.startsWith("blocked") == true ->
-            "Anime4up: الموقع رفض الطلب (${lastFailure?.removePrefix("blocked:")}) — حجب أو حماية"
+            "Anime4up: رفض الطلب (${lastFailure?.removePrefix("blocked:")})"
         lastFailure?.startsWith("http") == true ->
             "Anime4up: السيرفر رد بخطأ ${lastFailure?.removePrefix("http:")}"
         else -> "Anime4up: تعذر الاتصال بالموقع"

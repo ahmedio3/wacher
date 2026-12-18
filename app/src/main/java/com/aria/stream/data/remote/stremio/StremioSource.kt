@@ -329,8 +329,8 @@ class StremioAddon(
 
     fun failureMessage(): String = when {
         lastFailure == null -> "Stremio: الإضافة مردّتش"
-        lastFailure == "dns" -> "Stremio: عنوان الإضافة مش بيتفتح (فشل DNS) — محجوب على الشبكة دي"
-        lastFailure == "timeout" -> "Stremio: الإضافة ماردّتش في الوقت"
+        lastFailure == "dns" -> "Stremio: فشل DNS"
+        lastFailure == "timeout" -> "Stremio: مفيش رد في الوقت"
         lastFailure == "tls" -> "Stremio: اتصال مشفّر مرفوض من الشبكة"
         lastFailure?.startsWith("blocked") == true ->
             "Stremio: الإضافة رفضت الطلب (${lastFailure?.removePrefix("blocked:")})"
