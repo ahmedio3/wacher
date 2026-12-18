@@ -248,6 +248,7 @@ fun OfflinePlayerScreen(
     // Streams that already failed this session, so a dead host is not retried.
     var failedStreamUrls by remember { mutableStateOf<Set<String>>(emptySet()) }
     var akoRetries by remember { mutableStateOf(0) }
+    var akoRetryRequest by remember { mutableStateOf(0) }
     // Short trail of what the player did for this stream, attached to a failure
     // report so the issue carries the steps without a reproduction.
     val playbackSteps = remember { mutableStateListOf<String>() }
@@ -701,6 +702,38 @@ fun OfflinePlayerScreen(
         exoPlayer.play()
     }
 
+    // One fresh AKO lookup after a 403: the link expired, the new one is valid.
+    LaunchedEffect(akoRetryRequest) {
+        if (akoRetryRequest == 0) return@LaunchedEffect
+        val failedSeason = selectedVideoFile?.season ?: 0
+        val failedEpisode = selectedVideoFile?.episode ?: 0
+        val tmdbId = parentTmdbId.toIntOrNull() ?: return@LaunchedEffect
+        val freshId = if (failedSeason > 0) "tmdb:$tmdbId:$failedSeason:$failedEpisode"
+        else "tmdb:$tmdbId"
+        val freshType = if (failedSeason > 0) "series" else "movie"
+        val fresh = withTimeoutOrNull(35_000) {
+            runCatching {
+                com.aria.stream.data.remote.stremio.StremioSources
+                    .resolve(
+                        freshType,
+                        freshId,
+                        com.aria.stream.data.remote.stremio.StremioSources.SLOW,
+                        title = activeTitle
+                    ).getOrNull()
+            }.getOrNull()
+        }
+        val freshFile = fresh?.streams?.firstOrNull()?.let { stream ->
+            com.aria.stream.data.remote.stremio.StremioAddon.toVideoFile(
+                stream = stream,
+                season = failedSeason,
+                episode = failedEpisode
+            )
+        }
+        if (freshFile != null && freshFile.url != selectedVideoFile?.url) {
+            playStreamFile(freshFile, seekPos = 0L)
+        }
+    }
+
     fun persistCurrentProgress() {
         val position = exoPlayer.currentPosition.coerceAtLeast(0L)
         // The duration is stored beside the position: a DASH download is an
@@ -830,42 +863,13 @@ fun OfflinePlayerScreen(
                         "quality=${failedFile?.resolution ?: 0}p | " +
                         "steps=${playbackSteps.joinToString(" > ")}"
                 )
-                // A signed AKO link expires at s+e: one fresh lookup, then retry
-                // with the new url before calling the line failed.
+                // A signed AKO link expires at s+e. The retry itself needs a
+                // coroutine, so the listener only raises the request.
                 if (status == 403 && streamOrigin == "stremio" && akoRetries < 1) {
                     akoRetries++
                     playbackSteps.add("403 -> fresh ako lookup")
-                    val tmdbId = parentTmdbId.toIntOrNull()
-                    val failedSeason = failedFile?.season ?: 0
-                    val failedEpisode = failedFile?.episode ?: 0
-                    val freshId = if (failedSeason > 0) {
-                        "tmdb:$tmdbId:$failedSeason:$failedEpisode"
-                    } else {
-                        "tmdb:$tmdbId"
-                    }
-                    val freshType = if (failedSeason > 0) "series" else "movie"
-                    val fresh = withTimeoutOrNull(35_000) {
-                        runCatching {
-                            com.aria.stream.data.remote.stremio.StremioSources
-                                .resolve(
-                                    freshType,
-                                    freshId,
-                                    com.aria.stream.data.remote.stremio.StremioSources.SLOW,
-                                    title = activeTitle
-                                ).getOrNull()
-                        }.getOrNull()
-                    }
-                    val freshFile = fresh?.streams?.firstOrNull()?.let { stream ->
-                        com.aria.stream.data.remote.stremio.StremioAddon.toVideoFile(
-                            stream = stream,
-                            season = failedSeason,
-                            episode = failedEpisode
-                        )
-                    }
-                    if (freshFile != null && freshFile.url != failedFile?.url) {
-                        playStreamFile(freshFile, seekPos = 0L)
-                        return
-                    }
+                    akoRetryRequest++
+                    return
                 }
                 if (next != null) {
                     playStreamFile(next, seekPos = exoPlayer.currentPosition)
