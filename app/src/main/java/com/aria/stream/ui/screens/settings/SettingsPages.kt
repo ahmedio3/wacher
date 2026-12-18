@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -233,6 +235,7 @@ fun AppearanceSettingsPage(
 }
 
 /** عام: سلوك التطبيق والحساب. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun GeneralSettingsPage(
     viewModel: MovieViewModel,
@@ -280,11 +283,14 @@ fun GeneralSettingsPage(
                         )
                         Text(
                             text = when (sourceKey) {
+                                com.aria.stream.data.SourcePreference.ANIMEIFY -> "Animeify دائمًا — أنمي بترجمة عربية"
+                                com.aria.stream.data.SourcePreference.SLAYER -> "Anime Slayer دائمًا — أنمي بترجمة عربية"
+                                com.aria.stream.data.SourcePreference.HIANIME -> "HiAnime دائمًا — أنمي بترجمة إنجليزية"
                                 com.aria.stream.data.SourcePreference.STREMIO -> "Stremio دائمًا"
                                 com.aria.stream.data.SourcePreference.NUVIO -> "Nuvio دائمًا"
                                 com.aria.stream.data.SourcePreference.AKO -> "AKO دائمًا"
                                 com.aria.stream.data.SourcePreference.MOVIEBOX -> "MovieBox دائمًا"
-                                else -> "Stremio، ثم Nuvio، ثم MovieBox"
+                                else -> "للأنمي: Animeify ثم Slayer ثم HiAnime، وبعده Stremio وMovieBox"
                             },
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -292,9 +298,11 @@ fun GeneralSettingsPage(
                     }
                 }
                 Spacer(modifier = Modifier.height(12.dp))
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    maxItemsInEachRow = 4
                 ) {
                     com.aria.stream.data.SourcePreference.options.forEach { key ->
                         val selected = sourceKey == key

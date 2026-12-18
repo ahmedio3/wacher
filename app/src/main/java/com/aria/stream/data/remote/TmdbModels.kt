@@ -67,6 +67,8 @@ data class TmdbMovieDetails(
     val runtime: Int?,
     val genres: List<TmdbGenre>?,
     val credits: TmdbCredits?,
+    @Json(name = "original_language") val originalLanguage: String? = null,
+    @Json(name = "origin_country") val originCountry: List<String>? = null,
     // Arrives with the details call through append_to_response=recommendations.
     val recommendations: TmdbSearchResponse? = null
 )
@@ -84,6 +86,8 @@ data class TmdbTvDetails(
     val genres: List<TmdbGenre>?,
     val seasons: List<TmdbSeason>?,
     val credits: TmdbCredits?,
+    @Json(name = "original_language") val originalLanguage: String? = null,
+    @Json(name = "origin_country") val originCountry: List<String>? = null,
     // Arrives with the details call through append_to_response=recommendations.
     val recommendations: TmdbSearchResponse? = null
 )

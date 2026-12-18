@@ -1,0 +1,378 @@
+package com.aria.stream.data.remote.aniapi
+
+import android.content.Context
+import com.aria.stream.data.remote.HttpClients
+import com.aria.stream.data.remote.moviebox.models.VideoFile
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.Request
+import org.json.JSONObject
+import java.net.URLEncoder
+import java.text.Normalizer
+
+/**
+ * Client for ani-api (ahmedio3/ani-api), the JSON wrapper around the
+ * ani-cli-arabic providers. It returns direct CDN links only; the video
+ * never passes through the API.
+ *
+ * Providers wired here, by Ahmed's choice (Arabic subtitles, no dub):
+ *  - animeify: Arabic hardsub, served from Vercel with Wispbyte behind it.
+ *  - anime_slayer: Arabic hardsub, Wispbyte only (403 from Vercel). Its CDN
+ *    tokens may be bound to the server IP, so a failure here is soft and
+ *    the caller falls through to the next source.
+ *  - hianime: English HLS, backup only.
+ *
+ * There is no TMDB or usable MAL id in the API answers, so matching is by
+ * title + season, anime titles only, with the confirmed match cached.
+ */
+object AniApiSource {
+
+    const val ANIMEIFY = "animeify"
+    const val SLAYER = "anime_slayer"
+    const val HIANIME = "hianime"
+
+    private const val VERCEL = "https://ani-api-beige.vercel.app"
+    private const val WISPBYTE = "http://78.154.103.33:14192"
+
+    /** Base URLs per provider, best first. */
+    private fun bases(provider: String): List<String> = when (provider) {
+        SLAYER -> listOf(WISPBYTE)
+        else -> listOf(VERCEL, WISPBYTE)
+    }
+
+    /** Arabic hardsub providers: no external subtitle track on top. */
+    fun hasHardsub(provider: String): Boolean = provider == ANIMEIFY || provider == SLAYER
+
+    fun displayName(provider: String): String = when (provider) {
+        ANIMEIFY -> "Animeify"
+        SLAYER -> "Anime Slayer"
+        HIANIME -> "HiAnime"
+        else -> provider
+    }
+
+    /** One search hit the user may have to pick between. */
+    data class Candidate(
+        val id: String,
+        val title: String,
+        val episodes: String,
+        val type: String
+    )
+
+    sealed class Outcome {
+        data class Files(val files: List<VideoFile>) : Outcome()
+        data class Ambiguous(val candidates: List<Candidate>) : Outcome()
+        data class Failed(val reason: String) : Outcome()
+    }
+
+    private data class Hit(
+        val id: String,
+        val titles: List<String>,
+        val type: String,
+        val episodes: Int?,
+        val score: Int
+    )
+
+    /**
+     * Resolve one episode (or a movie, season 0) from [provider].
+     *
+     * [titles] are the TMDB names to try, best first (original, English,
+     * displayed). [episodeCount] is TMDB's count for the season when known.
+     * A confirmed match is cached under tmdbId+season+provider; stream URLs
+     * are never cached.
+     */
+    suspend fun resolve(
+        context: Context,
+        provider: String,
+        tmdbId: Int?,
+        titles: List<String>,
+        season: Int,
+        episode: Int,
+        isTv: Boolean,
+        episodeCount: Int? = null,
+        forcedAnimeId: String? = null
+    ): Outcome = withContext(Dispatchers.IO) {
+        val prefs = context.getSharedPreferences("aniapi_matches", Context.MODE_PRIVATE)
+        val cacheKey = if (tmdbId != null) "$tmdbId:$season:$provider" else null
+
+        val animeId = forcedAnimeId
+            ?: cacheKey?.let { prefs.getString(it, null) }
+            ?: run {
+                val hits = searchAll(provider, titles)
+                if (hits.isEmpty()) {
+                    return@withContext Outcome.Failed(
+                        "${displayName(provider)}: مفيش نتيجة مطابقة"
+                    )
+                }
+                val ranked = hits
+                    .map { it.copy(score = score(it, titles, season, isTv, episodeCount)) }
+                    .filter { it.score > 0 }
+                    .sortedByDescending { it.score }
+                if (ranked.isEmpty()) {
+                    return@withContext Outcome.Failed(
+                        "${displayName(provider)}: مفيش نتيجة مطابقة للموسم ده"
+                    )
+                }
+                val best = ranked.first()
+                val second = ranked.getOrNull(1)
+                // Close scores mean a real choice (arc names, split parts):
+                // ask once, remember the answer, never guess a wrong season.
+                if (second != null && best.score - second.score < 15) {
+                    return@withContext Outcome.Ambiguous(
+                        ranked.take(6).map {
+                            Candidate(
+                                id = it.id,
+                                title = it.titles.firstOrNull().orEmpty(),
+                                episodes = it.episodes?.toString().orEmpty(),
+                                type = it.type
+                            )
+                        }
+                    )
+                }
+                best.id
+            }
+
+        val files = streams(provider, animeId, if (isTv) episode else 1, season, episode)
+        if (files.isEmpty()) {
+            // A cached match that stopped answering is dropped, not trusted.
+            if (forcedAnimeId == null && cacheKey != null) {
+                prefs.edit().remove(cacheKey).apply()
+            }
+            return@withContext Outcome.Failed(
+                "${displayName(provider)}: مفيش روابط للحلقة دي"
+            )
+        }
+        if (cacheKey != null) prefs.edit().putString(cacheKey, animeId).apply()
+        Outcome.Files(files)
+    }
+
+    /** Remember a manual pick so the same title never asks twice. */
+    fun rememberMatch(context: Context, tmdbId: Int?, season: Int, provider: String, animeId: String) {
+        if (tmdbId == null) return
+        context.getSharedPreferences("aniapi_matches", Context.MODE_PRIVATE)
+            .edit().putString("$tmdbId:$season:$provider", animeId).apply()
+    }
+
+    // ------------------------------------------------------------------ http
+
+    private fun getJson(provider: String, path: String): JSONObject? {
+        for (base in bases(provider)) {
+            // One retry per base: Animeify search times out, then answers.
+            repeat(2) {
+                val body = runCatching {
+                    val request = Request.Builder()
+                        .url(base + path)
+                        .header("Accept", "application/json")
+                        .build()
+                    HttpClients.withTimeouts(10, 30, 40)
+                        .newCall(request).execute().use { response ->
+                            if (!response.isSuccessful) null else response.body?.string()
+                        }
+                }.getOrNull() ?: return@repeat
+                val json = runCatching { JSONObject(body) }.getOrNull() ?: return@repeat
+                if (json.optBoolean("ok")) return json.optJSONObject("data")
+                // ok:false is the provider answering, not the host dying:
+                // the other base would say the same, so stop here.
+                return null
+            }
+        }
+        return null
+    }
+
+    private fun enc(value: String): String = URLEncoder.encode(value, "UTF-8")
+
+    // ---------------------------------------------------------------- search
+
+    private fun searchAll(provider: String, titles: List<String>): List<Hit> {
+        val byId = LinkedHashMap<String, Hit>()
+        for (title in titles.map { it.trim() }.filter { it.length >= 2 }.distinct()) {
+            val data = getJson(provider, "/api/search?q=${enc(title)}&provider=$provider")
+                ?: continue
+            val results = data.optJSONArray("results") ?: continue
+            for (i in 0 until results.length()) {
+                val item = results.optJSONObject(i) ?: continue
+                val id = item.optString("id")
+                if (id.isBlank() || byId.containsKey(id)) continue
+                val names = listOf(
+                    item.optString("title_en"),
+                    item.optString("title_romaji"),
+                    item.optString("title_ar"),
+                    item.optString("title_jp")
+                ).filter { it.isNotBlank() }.distinct()
+                val other = item.optJSONArray("other_names")
+                val allNames = if (other == null) names else names +
+                    (0 until other.length()).map { other.optString(it) }
+                        .filter { it.isNotBlank() }
+                byId[id] = Hit(
+                    id = id,
+                    titles = allNames.distinct(),
+                    type = item.optString("type"),
+                    episodes = item.optString("episodes").toIntOrNull(),
+                    score = 0
+                )
+            }
+            if (byId.isNotEmpty()) break
+        }
+        return byId.values.toList()
+    }
+
+    // -------------------------------------------------------------- matching
+
+    private fun normalize(value: String): String {
+        val stripped = Normalizer.normalize(value, Normalizer.Form.NFD)
+            .replace(Regex("\\p{Mn}+"), "")
+            .lowercase()
+            .replace("&", " and ")
+            .replace(Regex("[^a-z0-9]+"), " ")
+            .trim()
+            .replace(Regex("\\s+"), " ")
+        return stripped
+            .replace("shippuuden", "shippuden")
+            .replace("yuukaku", "yukaku")
+    }
+
+    /** Season number a provider title claims, or null when it claims none. */
+    private fun titleSeason(normalized: String): Int? {
+        Regex("\\bseason (\\d+)\\b").find(normalized)?.let {
+            return it.groupValues[1].toIntOrNull()
+        }
+        Regex("\\bs(\\d+)\\b").find(normalized)?.let {
+            return it.groupValues[1].toIntOrNull()
+        }
+        Regex("\\b(\\d+)(?:st|nd|rd|th) season\\b").find(normalized)?.let {
+            return it.groupValues[1].toIntOrNull()
+        }
+        return when {
+            normalized.contains("final season") -> -1
+            else -> null
+        }
+    }
+
+    private fun isSpecial(hit: Hit): Boolean {
+        val type = hit.type.uppercase()
+        if (type.contains("MOVIE") || type.contains("OVA") ||
+            type.contains("SPECIAL") || type.contains("ONA")
+        ) return true
+        val joined = hit.titles.joinToString(" ") { normalize(it) }
+        return Regex("\\b(movie|ova|special|recap)\\b").containsMatchIn(joined)
+    }
+
+    private fun score(
+        hit: Hit,
+        titles: List<String>,
+        season: Int,
+        isTv: Boolean,
+        episodeCount: Int?
+    ): Int {
+        if (isTv && isSpecial(hit)) return 0
+        if (!isTv && !isSpecial(hit) && hit.type.uppercase().contains("SERIES")) return 0
+
+        val wanted = titles.map { normalize(it) }.filter { it.isNotBlank() }
+        if (wanted.isEmpty()) return 0
+        var best = 0
+        for (name in hit.titles) {
+            val candidate = normalize(name)
+            if (candidate.isBlank()) continue
+            for (want in wanted) {
+                var value = when {
+                    candidate == want -> 100
+                    candidate.startsWith("$want ") -> 85
+                    want.startsWith("$candidate ") -> 70
+                    candidate.contains(want) || want.contains(candidate) -> 55
+                    else -> {
+                        val wantWords = want.split(" ").toSet()
+                        val candWords = candidate.split(" ").toSet()
+                        val common = wantWords.intersect(candWords).size
+                        if (common == 0) 0
+                        else (40.0 * common / maxOf(wantWords.size, candWords.size)).toInt()
+                    }
+                }
+                if (value == 0) continue
+                if (isTv && season > 0) {
+                    when (val claimed = titleSeason(candidate)) {
+                        season -> value += 25
+                        null -> value += if (season == 1) 15 else -10
+                        -1 -> value += 5
+                        else -> value -= 60
+                    }
+                }
+                if (value > best) best = value
+            }
+        }
+        if (best <= 0) return 0
+        if (episodeCount != null && hit.episodes != null) {
+            best += when {
+                hit.episodes == episodeCount -> 10
+                kotlin.math.abs(hit.episodes - episodeCount) <= 2 -> 4
+                else -> -8
+            }
+        }
+        return best
+    }
+
+    // --------------------------------------------------------------- streams
+
+    private fun streams(
+        provider: String,
+        animeId: String,
+        episodeForApi: Int,
+        season: Int,
+        episode: Int
+    ): List<VideoFile> {
+        val data = getJson(
+            provider,
+            "/api/streams?id=${enc(animeId)}&episode=$episodeForApi&provider=$provider"
+        ) ?: return emptyList()
+        val qualities = data.optJSONObject("streams")?.optJSONArray("Qualities")
+            ?: return emptyList()
+        val files = mutableListOf<VideoFile>()
+        for (i in 0 until qualities.length()) {
+            val item = qualities.optJSONObject(i) ?: continue
+            val url = item.optString("direct_url")
+            // Only direct files: page/host links (Fembed, Mixdrop) are not
+            // playable here and are dropped, like externalUrl in Stremio.
+            if (!url.startsWith("http")) continue
+            val ext = item.optString("ext").lowercase()
+            val isHls = ext == "m3u8" || url.contains(".m3u8")
+            if (!isHls && ext != "mp4" && ext != "mkv" &&
+                !url.substringBefore("?").endsWith(".mp4") &&
+                !url.substringBefore("?").endsWith(".mkv")
+            ) continue
+            val headers = mutableMapOf<String, String>()
+            item.optJSONObject("headers")?.let { obj ->
+                obj.keys().forEach { key -> headers[key] = obj.optString(key) }
+            }
+            val resolution = item.optString("res")
+                .filter { it.isDigit() }.toIntOrNull()
+                ?: Regex("(\\d{3,4})p").find(item.optString("name"))
+                    ?.groupValues?.getOrNull(1)?.toIntOrNull()
+                ?: 0
+            files.add(
+                VideoFile(
+                    url = url,
+                    resolution = resolution,
+                    size = 0L,
+                    sizeString = displayName(provider),
+                    season = season,
+                    episode = episode,
+                    resourceId = "aniapi:$provider:$animeId:$episodeForApi",
+                    subtitlesAvailable = hasHardsub(provider),
+                    hasArabicSubtitle = hasHardsub(provider),
+                    arabicSubtitleUrl = null,
+                    allSubtitles = emptyList(),
+                    codec = null,
+                    duration = 0,
+                    sourceUrl = url,
+                    streamType = if (isHls) "hls" else "mp4",
+                    cookie = null,
+                    headers = headers.ifEmpty { null }
+                )
+            )
+        }
+        // mp4 before mkv at the same height: the Redmi 9C decodes mp4
+        // reliably, an mkv may carry HEVC/10-bit it cannot.
+        return files.distinctBy { it.url }.sortedWith(
+            compareByDescending<VideoFile> { it.resolution }
+                .thenBy { if (it.url.substringBefore("?").endsWith(".mkv")) 1 else 0 }
+        )
+    }
+}

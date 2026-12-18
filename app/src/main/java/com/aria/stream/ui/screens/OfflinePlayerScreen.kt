@@ -256,6 +256,15 @@ fun OfflinePlayerScreen(
     // Every url that came out of AKO's own stream list. An AKO link is signed and
     // expires, so its 404 means "ask again", not "the file is gone".
     var akoStreamUrls by remember { mutableStateOf<Set<String>>(emptySet()) }
+    // ani-api (Animeify / Anime Slayer / HiAnime): a close title match asks
+    // once and is remembered; an expired link re-resolves once, like AKO.
+    var aniAmbiguous by remember {
+        mutableStateOf<Pair<String, List<com.aria.stream.data.remote.aniapi.AniApiSource.Candidate>>?>(null)
+    }
+    var aniForced by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var aniRetries by remember { mutableStateOf(0) }
+    var aniRetryRequest by remember { mutableStateOf(0) }
+    var aniTitles by remember { mutableStateOf<List<String>>(emptyList()) }
     // Short trail of what the player did for this stream, attached to a failure
     // report so the issue carries the steps without a reproduction.
     val playbackSteps = remember { mutableStateListOf<String>() }
@@ -750,6 +759,37 @@ fun OfflinePlayerScreen(
         }
     }
 
+    // One fresh ani-api lookup after a 403/404: Mediafire and Slayer links
+    // expire, and a fresh resolve is the fix before falling to another source.
+    LaunchedEffect(aniRetryRequest) {
+        if (aniRetryRequest == 0) return@LaunchedEffect
+        val provider = streamOrigin
+        if (provider !in listOf("animeify", "anime_slayer", "hianime")) return@LaunchedEffect
+        val failedSeason = selectedVideoFile?.season ?: 0
+        val failedEpisode = selectedVideoFile?.episode ?: 0
+        val outcome = withTimeoutOrNull(60_000) {
+            runCatching {
+                com.aria.stream.data.remote.aniapi.AniApiSource.resolve(
+                    context = context,
+                    provider = provider,
+                    tmdbId = parentTmdbId.toIntOrNull(),
+                    titles = aniTitles.ifEmpty { listOf(activeTitle) },
+                    season = failedSeason,
+                    episode = failedEpisode,
+                    isTv = failedSeason > 0
+                )
+            }.getOrNull()
+        }
+        val freshFiles = (outcome as? com.aria.stream.data.remote.aniapi.AniApiSource.Outcome.Files)
+            ?.files.orEmpty()
+        val failedUrl = selectedVideoFile?.url.orEmpty()
+        val freshFile = freshFiles.firstOrNull { it.url != failedUrl } ?: freshFiles.firstOrNull()
+        if (freshFile != null) {
+            availableVideoFiles = freshFiles
+            playStreamFile(freshFile, seekPos = exoPlayer.currentPosition)
+        }
+    }
+
     fun persistCurrentProgress() {
         val position = exoPlayer.currentPosition.coerceAtLeast(0L)
         // The duration is stored beside the position: a DASH download is an
@@ -905,6 +945,14 @@ fun OfflinePlayerScreen(
                     akoRetryRequest++
                     return
                 }
+                if (streamOrigin in listOf("animeify", "anime_slayer", "hianime") &&
+                    aniRetries < 1 && (status == 403 || status == 404)
+                ) {
+                    aniRetries++
+                    playbackSteps.add("$status -> fresh ani-api lookup")
+                    aniRetryRequest++
+                    return
+                }
                 if (next != null) {
                     playStreamFile(next, seekPos = exoPlayer.currentPosition)
                     return
@@ -920,7 +968,7 @@ fun OfflinePlayerScreen(
     }
 
     // Load Media (Offline file or Online stream)
-    LaunchedEffect(activeId, activeLocalFilePath, sourceOverride) {
+    LaunchedEffect(activeId, activeLocalFilePath, sourceOverride, aniForced) {
         var pathToPlay = activeLocalFilePath
 
         // Drop the outgoing media immediately. Without this, its position can be
@@ -1038,11 +1086,108 @@ fun OfflinePlayerScreen(
 
                 var stremioWhy: String? = null
 
+                // ani-api Arabic anime sources lead Auto for anime only:
+                // Animeify, then Anime Slayer, then HiAnime. An explicit pick
+                // queries that provider alone, like ST/AKO/NUV. Non-anime
+                // titles keep the old chain untouched.
+                var aniNote: String? = null
+                val aniProviders = when (sourceOverride) {
+                    "animeify", "anime_slayer", "hianime" -> listOf(sourceOverride)
+                    "auto" -> listOf("animeify", "anime_slayer", "hianime")
+                    else -> emptyList()
+                }
+                if (aniProviders.isNotEmpty()) {
+                    val tmdbInt = parentTmdbId.toIntOrNull()
+                    if (tmdbInt != null) {
+                        if (isTv) viewModel.fetchTvDetails(tmdbInt)
+                        else viewModel.fetchMovieDetails(tmdbInt)
+                    }
+                    // Details are usually already cached from the detail
+                    // screen; give them a short moment before deciding.
+                    var waitedMs = 0
+                    fun tvData() = tmdbInt?.let {
+                        (viewModel.tvDetails.value[it] as? RequestState.Success)?.data
+                    }
+                    fun movieData() = tmdbInt?.let {
+                        (viewModel.movieDetails.value[it] as? RequestState.Success)?.data
+                    }
+                    while (tmdbInt != null && waitedMs < 3_000 &&
+                        (if (isTv) tvData() == null else movieData() == null)
+                    ) {
+                        delay(250)
+                        waitedMs += 250
+                    }
+                    val genres = if (isTv) tvData()?.genres else movieData()?.genres
+                    val originalLanguage =
+                        if (isTv) tvData()?.originalLanguage else movieData()?.originalLanguage
+                    val originCountry =
+                        if (isTv) tvData()?.originCountry else movieData()?.originCountry
+                    val detailsKnown = genres != null
+                    val isAnime = detailsKnown &&
+                        genres.orEmpty().any { it.id == 16 } &&
+                        (originalLanguage == "ja" || originCountry.orEmpty().contains("JP"))
+                    // An explicit pick is the user saying "this is anime";
+                    // Auto only spends requests on a confirmed anime title.
+                    if (isAnime || (sourceOverride != "auto" && !detailsKnown) ||
+                        (sourceOverride != "auto" && isAnime)
+                    ) {
+                        val titles = listOfNotNull(
+                            if (isTv) tvData()?.originalName else movieData()?.originalTitle,
+                            if (isTv) tvData()?.name else movieData()?.title,
+                            cleanQuery
+                        ).map { it.trim() }.filter { it.isNotBlank() }.distinct()
+                        aniTitles = titles
+                        val seasonEpisodeCount = if (isTv) {
+                            tvData()?.seasons
+                                ?.firstOrNull { it.seasonNumber == mbSeason }?.episodeCount
+                        } else null
+                        for (provider in aniProviders) {
+                            if (videoList.isNotEmpty()) break
+                            val outcome = withTimeoutOrNull(70_000) {
+                                runCatching {
+                                    com.aria.stream.data.remote.aniapi.AniApiSource.resolve(
+                                        context = context,
+                                        provider = provider,
+                                        tmdbId = tmdbInt,
+                                        titles = titles,
+                                        season = if (isTv) mbSeason else 0,
+                                        episode = if (isTv) mbEpisode else 0,
+                                        isTv = isTv,
+                                        episodeCount = seasonEpisodeCount,
+                                        forcedAnimeId = aniForced
+                                            ?.takeIf { it.first == provider }?.second
+                                    )
+                                }.getOrNull()
+                            }
+                            when (outcome) {
+                                is com.aria.stream.data.remote.aniapi.AniApiSource.Outcome.Files -> {
+                                    streamOrigin = provider
+                                    videoList = outcome.files
+                                }
+                                is com.aria.stream.data.remote.aniapi.AniApiSource.Outcome.Ambiguous -> {
+                                    // Ask once; fallback playback continues
+                                    // meanwhile, and the pick re-resolves.
+                                    aniAmbiguous = provider to outcome.candidates
+                                    aniNote = "${com.aria.stream.data.remote.aniapi.AniApiSource.displayName(provider)}: اختار النتيجة الصحيحة"
+                                }
+                                is com.aria.stream.data.remote.aniapi.AniApiSource.Outcome.Failed ->
+                                    aniNote = outcome.reason
+                                null -> aniNote =
+                                    "${com.aria.stream.data.remote.aniapi.AniApiSource.displayName(provider)}: مفيش رد"
+                            }
+                        }
+                    } else if (sourceOverride != "auto") {
+                        aniNote = "المصدر ده للأنمي بس"
+                    }
+                }
+
                 // Stremio addons lead in Auto: the id comes straight from TMDB, so
                 // there is no title matching and no episode numbering to get wrong,
                 // and one GET returns every candidate stream. The other two sources
                 // stay exactly as they are behind it.
-                if (sourceOverride == "auto" || sourceOverride == "stremio") {
+                if (videoList.isEmpty() &&
+                    (sourceOverride == "auto" || sourceOverride == "stremio")
+                ) {
                     val stremioTmdbId = parentTmdbId.toIntOrNull()
                     if (stremioTmdbId == null) {
                         stremioNote = "Stremio: مفيش معرّف TMDB للعنصر ده"
@@ -1283,7 +1428,8 @@ fun OfflinePlayerScreen(
 
                 // MovieBox second: a manual match still wins over the name search.
                 if (videoList.isEmpty() && sourceOverride != "stremio" &&
-                    sourceOverride != "ako" && sourceOverride != "nuvio"
+                    sourceOverride != "ako" && sourceOverride != "nuvio" &&
+                    sourceOverride !in listOf("animeify", "anime_slayer", "hianime")
                 ) {
                     movieBoxSubjectId = if (isTmdb) {
                         manualMatch?.subjectId ?: run {
@@ -1310,6 +1456,10 @@ fun OfflinePlayerScreen(
                     overrideOriginalTitle = cleanQuery
                     overrideSheetMessage = buildString {
                         append("لم يتم العثور على العرض على سيرفرات البث.")
+                        if (aniNote != null) {
+                            append("\n")
+                            append(aniNote)
+                        }
                         if (stremioNote != null) {
                             append("\n")
                             append(stremioNote)
@@ -1351,7 +1501,9 @@ fun OfflinePlayerScreen(
                     playStreamFile(chosenQuality, seekPos = if (lastPos > 0) lastPos else -1L)
 
                     // Auto-fetch Arabic subtitle for online stream
-                    val resolvedStreamSubtitle = resolveActiveSubtitleFile()
+                    val hardsubOrigin = streamOrigin in listOf("animeify", "anime_slayer")
+                    val resolvedStreamSubtitle =
+                        if (hardsubOrigin) null else resolveActiveSubtitleFile()
                     parsedSubtitles = if (resolvedStreamSubtitle != null) {
                         SubtitleParser.parseBlock(resolvedStreamSubtitle)
                     } else {
@@ -3659,6 +3811,57 @@ fun OfflinePlayerScreen(
                     }
                 }
             }
+        }
+
+        // Manual ani-api match: close title scores ask once, then remember.
+        aniAmbiguous?.let { (provider, candidates) ->
+            AlertDialog(
+                onDismissRequest = { aniAmbiguous = null },
+                title = {
+                    Text(
+                        "اختار النتيجة الصحيحة — " +
+                            com.aria.stream.data.remote.aniapi.AniApiSource.displayName(provider)
+                    )
+                },
+                text = {
+                    Column {
+                        candidates.forEach { candidate ->
+                            TextButton(
+                                onClick = {
+                                    com.aria.stream.data.remote.aniapi.AniApiSource
+                                        .rememberMatch(
+                                            context,
+                                            parentTmdbId.toIntOrNull(),
+                                            if (isTv) currentSeason else 0,
+                                            provider,
+                                            candidate.id
+                                        )
+                                    aniAmbiguous = null
+                                    aniForced = provider to candidate.id
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    buildString {
+                                        append(candidate.title)
+                                        if (candidate.episodes.isNotBlank()) {
+                                            append(" · ${candidate.episodes} حلقة")
+                                        }
+                                        if (candidate.type.isNotBlank()) {
+                                            append(" · ${candidate.type}")
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+                    }
+                },
+                confirmButton = {},
+                dismissButton = {
+                    TextButton(onClick = { aniAmbiguous = null }) { Text("إلغاء") }
+                }
+            )
         }
 
         // Manual MovieBox match: opened from the failure path so the user can pick

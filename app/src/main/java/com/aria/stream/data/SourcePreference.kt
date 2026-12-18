@@ -7,12 +7,16 @@ import android.content.Context
  * choice made in the player's source pill or in Settings is stored here and is
  * still there after a restart.
  *
- * "auto" means Stremio first and MovieBox second: the Stremio addon is the
- * Arabic source, and MovieBox is the fallback.
+ * "auto" means: for anime, the ani-api Arabic sources first (Animeify, then
+ * Anime Slayer, then HiAnime), then Stremio, then MovieBox. For everything
+ * else the chain is unchanged: Stremio first, MovieBox second.
  */
 object SourcePreference {
 
     const val AUTO = "auto"
+    const val ANIMEIFY = "animeify"
+    const val SLAYER = "anime_slayer"
+    const val HIANIME = "hianime"
     const val STREMIO = "stremio"
     const val AKO = "ako"
     const val NUVIO = "nuvio"
@@ -21,29 +25,30 @@ object SourcePreference {
     private const val FILE = "player_prefs"
     private const val KEY = "stream_source"
 
-    /** The three values in display order: Auto, 4Up, MB. */
-    val options: List<String> = listOf(AUTO, STREMIO, MOVIEBOX)
+    /** Every pickable source, in display order. */
+    val options: List<String> = listOf(
+        AUTO, ANIMEIFY, SLAYER, HIANIME, STREMIO, NUVIO, AKO, MOVIEBOX
+    )
 
-    fun get(context: Context): String {
-        val stored = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
-            .getString(KEY, AUTO)
-        return if (stored == STREMIO || stored == NUVIO || stored == AKO ||
-            stored == MOVIEBOX
-        ) stored else AUTO
-    }
+    private fun safe(value: String?): String =
+        if (value != null && value in options) value else AUTO
+
+    fun get(context: Context): String = safe(
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString(KEY, AUTO)
+    )
 
     fun set(context: Context, value: String) {
-        val safe = if (value == STREMIO || value == NUVIO || value == AKO ||
-            value == MOVIEBOX
-        ) value else AUTO
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
             .edit()
-            .putString(KEY, safe)
+            .putString(KEY, safe(value))
             .apply()
     }
 
-    /** The short label the owner asked for: Auto / 4Up / MB. */
+    /** Short label for the source pill and the settings row. */
     fun label(value: String): String = when (value) {
+        ANIMEIFY -> "AFY"
+        SLAYER -> "SLR"
+        HIANIME -> "HI"
         STREMIO -> "ST"
         NUVIO -> "NUV"
         AKO -> "AKO"
