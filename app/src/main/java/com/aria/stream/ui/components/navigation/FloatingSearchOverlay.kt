@@ -53,7 +53,6 @@ fun FloatingSearchOverlay(
     viewModel: MovieViewModel,
     onNavigateToDetails: (Int, String) -> Unit,
     onNavigateToMovieBoxDetails: (String, String, String, String) -> Unit,
-    onNavigateToAnime4upDetails: (String, String, String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
@@ -66,8 +65,6 @@ fun FloatingSearchOverlay(
     val searchQuery by viewModel.searchQuery.collectAsState()
     val searchMode by viewModel.searchMode.collectAsState()
     val isMovieBoxSearch = searchMode == "moviebox"
-    val isAnime4upSearch = searchMode == "anime4up"
-    val anime4upSearchResults by viewModel.anime4upSearchResults.collectAsState()
     val recentSearches by viewModel.recentSearches.collectAsState()
     val recentViewedShows by viewModel.recentViewedShows.collectAsState()
     val watchlistItems by viewModel.watchlist.collectAsState()
@@ -135,7 +132,6 @@ fun FloatingSearchOverlay(
                     Text(
                         text = when (searchMode) {
                             "moviebox" -> "البحث في سيرفرات MB"
-                            "anime4up" -> "البحث في Anime4up"
                             else -> "البحث في سيرفرات TMDB"
                         },
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
@@ -143,14 +139,14 @@ fun FloatingSearchOverlay(
                     )
                 }
 
-                // Source picker for the search itself: TMDB, MB, 4Up. The labels
+                // Source picker for the search itself: TMDB or MB. The labels
                 // are the owner's own and ride in the bundled monospace face.
                 Box {
                     var modeMenuExpanded by remember { mutableStateOf(false) }
                     Surface(
                         shape = CircleShape,
-                        color = if (isMovieBoxSearch || isAnime4upSearch) MaterialTheme.colorScheme.primary else chipBg,
-                        border = BorderStroke(1.dp, if (isMovieBoxSearch || isAnime4upSearch) Color.Transparent else chipBorder),
+                        color = if (isMovieBoxSearch) MaterialTheme.colorScheme.primary else chipBg,
+                        border = BorderStroke(1.dp, if (isMovieBoxSearch) Color.Transparent else chipBorder),
                         modifier = Modifier.clickable { modeMenuExpanded = true }
                     ) {
                         Row(
@@ -159,21 +155,20 @@ fun FloatingSearchOverlay(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Icon(
-                                imageVector = if (isAnime4upSearch) IosIcons.Play else AppIcons.MovieBox,
+                                imageVector = AppIcons.MovieBox,
                                 contentDescription = null,
-                                tint = if (isMovieBoxSearch || isAnime4upSearch) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+                                tint = if (isMovieBoxSearch) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(14.dp)
                             )
                             Text(
                                 text = when (searchMode) {
                                     "moviebox" -> "MB"
-                                    "anime4up" -> "4Up"
                                     else -> "TMDB"
                                 },
                                 fontFamily = com.aria.stream.ui.theme.JetBrainsMonoFontFamily,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (isMovieBoxSearch || isAnime4upSearch) MaterialTheme.colorScheme.onPrimary else textColor
+                                color = if (isMovieBoxSearch) MaterialTheme.colorScheme.onPrimary else textColor
                             )
                         }
                     }
@@ -183,8 +178,7 @@ fun FloatingSearchOverlay(
                     ) {
                         listOf(
                             "tmdb" to "TMDB",
-                            "moviebox" to "MB",
-                            "anime4up" to "4Up"
+                            "moviebox" to "MB"
                         ).forEach { (key, label) ->
                             DropdownMenuItem(
                                 text = {
@@ -492,56 +486,7 @@ fun FloatingSearchOverlay(
                 }
             } else {
                 // ACTIVE SEARCH RESULTS
-                if (isAnime4upSearch) {
-                    Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
-                        when (val a4uState = anime4upSearchResults) {
-                            is RequestState.Success -> {
-                                val shows = a4uState.data
-                                if (shows.isEmpty()) {
-                                    EmptySearchState(
-                                        message = "لم نجد نتائج في Anime4up للبحث: $searchQuery",
-                                        textColor = textColor
-                                    )
-                                } else {
-                                    LazyVerticalGrid(
-                                        columns = GridCells.Fixed(3),
-                                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                                        modifier = Modifier.fillMaxSize()
-                                    ) {
-                                        itemsByKey(shows, id = { it.url }) { show ->
-                                            Anime4upShowCard(
-                                                show = show,
-                                                textColor = textColor,
-                                                onClick = {
-                                                    onNavigateToAnime4upDetails(
-                                                        show.url,
-                                                        show.name,
-                                                        show.poster.orEmpty()
-                                                    )
-                                                }
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                            is RequestState.Error -> EmptySearchState(
-                                message = a4uState.message,
-                                textColor = textColor
-                            )
-                            else -> Box(
-                                modifier = Modifier.fillMaxSize(),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(26.dp),
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                        }
-                    }
-                } else if (isMovieBoxSearch) {
+                if (isMovieBoxSearch) {
                     Column(modifier = Modifier.fillMaxSize()) {
                         if (searchV2Tabs.isNotEmpty()) {
                             SearchV2TabRow(
@@ -944,58 +889,6 @@ private fun SearchV2TabRow(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
                 )
             }
-        }
-    }
-}
-
-/**
- * One Anime4up catalogue row: the site's own square cover, its name, and how many
- * episodes it says it has. No rating or year, because the site does not publish
- * them and inventing them would be worse than leaving them out.
- */
-@Composable
-private fun Anime4upShowCard(
-    show: com.aria.stream.data.remote.anime4up.Anime4upSource.Show,
-    textColor: Color,
-    onClick: () -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(1f)
-                .clip(RoundedCornerShape(14.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
-        ) {
-            if (!show.poster.isNullOrBlank()) {
-                AsyncImage(
-                    model = show.poster,
-                    contentDescription = show.name,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-        }
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = show.name,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = textColor,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
-        if (show.episodeCount > 0) {
-            Text(
-                text = "${show.episodeCount} حلقة",
-                fontSize = 11.sp,
-                color = textColor.copy(alpha = 0.6f)
-            )
         }
     }
 }

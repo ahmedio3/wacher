@@ -613,14 +613,9 @@ fun OfflinePlayerScreen(
     var showDownloadSheet by remember { mutableStateOf(false) }
     // The source choice belongs to the app, not to one episode: it is read from
     // SourcePreference and written back whenever it changes, so it survives a
-    // restart. "auto" is Anime4up first, MovieBox second.
-    // An episode opened from the Anime4up detail screen has no MovieBox id, so it
-    // is pinned to Anime4up for that screen instead of following the saved choice.
+    // restart. "auto" is Stremio first, then MovieBox.
     var sourceOverride by remember {
-        mutableStateOf(
-            if (activeId.startsWith("a4u|")) com.aria.stream.data.SourcePreference.ANIME4UP
-            else com.aria.stream.data.SourcePreference.get(context)
-        )
+        mutableStateOf(com.aria.stream.data.SourcePreference.get(context))
     }
 
 
@@ -771,7 +766,6 @@ fun OfflinePlayerScreen(
                     val file = selectedVideoFile ?: return
                     val sourceName = when (streamOrigin) {
                         "stremio" -> file.sizeString.ifBlank { "Stremio" }
-                        "anime4up" -> "Anime4up"
                         "moviebox" -> "MovieBox"
                         else -> streamOrigin.ifBlank { "غير معروف" }
                     }
@@ -951,7 +945,7 @@ fun OfflinePlayerScreen(
                 val mbSeason = if (isTv) (manualMatch?.seasonOverride ?: startSeason) else 0
                 val mbEpisode = if (isTv) (startEpisode + (manualMatch?.episodeOffset ?: 0)) else 0
 
-                // Order comes from SourcePreference: "auto" is Anime4up first and
+                // Order comes from SourcePreference: "auto" is Stremio first and
                 // MovieBox second. The manual match sheet only opens when neither
                 // source has the episode.
                 val cleanQuery = activeTitle.split("-").first().trim()
@@ -963,17 +957,11 @@ fun OfflinePlayerScreen(
                 // Kept outside the block: the subtitle step below asks MovieBox for
                 // subtitles by this id when the chosen stream carries none.
                 var movieBoxSubjectId: String? = null
-                // Why Anime4up had nothing, so the screen can say it instead of
-                // showing an unexplained sheet or an endless spinner.
-                var a4uFailure: String? = null
                 // Why Stremio had nothing, shown with the rest of the reasons.
                 var stremioNote: String? = null
 
                 var stremioWhy: String? = null
 
-                // Anime4up first unless MovieBox was forced. Its Arabic WebVTT rides
-                // along inside the VideoFile, and the HLS url is rewritten so the
-                // player needs no change.
                 // Stremio addons lead in Auto: the id comes straight from TMDB, so
                 // there is no title matching and no episode numbering to get wrong,
                 // and one GET returns every candidate stream. The other two sources
@@ -1119,94 +1107,9 @@ fun OfflinePlayerScreen(
                     }
                 }
 
-                // A source that just failed at the network level is skipped unless
-                // the viewer forced it, so playback does not pay the wait again.
-                val a4uAllowed = sourceOverride == "anime4up" ||
-                    (sourceOverride == "auto" &&
-                        !com.aria.stream.data.remote.anime4up.Anime4upSource.isCoolingDown())
-                if (sourceOverride != "moviebox" && sourceOverride != "stremio" &&
-                    sourceOverride != "ako" && a4uAllowed && videoList.isEmpty()
-                ) {
-                    val anime4up = com.aria.stream.data.remote.anime4up.Anime4upSource()
-                    // Bounded: a blocked host must not hold the player hostage. When
-                    // the choice was forced the viewer gets a longer wait, otherwise
-                    // MovieBox takes over quickly.
-                    val a4uBudgetMs = if (sourceOverride == "anime4up") 25_000L else 10_000L
-                    val wantedEpisode = (if (isTv) mbEpisode else 1).coerceAtLeast(1)
-                    if (activeId.startsWith("a4u|")) {
-                        // Straight from the Anime4up detail screen: the id carries the
-                        // show page and the episode number, so nothing is searched.
-                        val parts = activeId.split("|")
-                        val showUrl = runCatching {
-                            String(
-                                android.util.Base64.decode(
-                                    parts.getOrElse(1) { "" },
-                                    android.util.Base64.URL_SAFE or
-                                        android.util.Base64.NO_WRAP or
-                                        android.util.Base64.NO_PADDING
-                                )
-                            )
-                        }.getOrDefault("")
-                        val directEpisode = parts.getOrNull(2)?.toIntOrNull() ?: wantedEpisode
-                        videoList = withTimeoutOrNull(a4uBudgetMs) {
-                            // MAL route first: one GET on the player page, no POST.
-                            val viaMal = anime4up.malIdForShow(showUrl)
-                                ?.let { anime4up.resolveByMalId(it, directEpisode) }
-                            if (viaMal != null) {
-                                listOf(anime4up.toVideoFile(viaMal, 0, directEpisode))
-                            } else {
-                                var target: com.aria.stream.data.remote.anime4up.Anime4upSource.Episode? = null
-                                var pageIndex = 1
-                                while (target == null && pageIndex <= 3) {
-                                    val page = anime4up.episodesPage(showUrl, pageIndex)
-                                    target = page.episodes.firstOrNull { it.number == directEpisode }
-                                    if (!page.hasNext) break
-                                    pageIndex++
-                                }
-                                target
-                                    ?.let { anime4up.resolve(it.url) }
-                                    ?.let { listOf(anime4up.toVideoFile(it, 0, directEpisode)) }
-                                    .orEmpty()
-                            }
-                        } ?: emptyList()
-                    } else {
-                    // The catalogue is indexed by romaji name only: "Demon Slayer"
-                    // and the Arabic titles return nothing, "Kimetsu no Yaiba" hits.
-                    // TMDB's original title is that romaji name, so it goes first and
-                    // the localized title rides along as the fallback.
-                    val tmdbId = parentTmdbId.toIntOrNull()
-                    val romajiTitle: String? = runCatching {
-                        if (tmdbId == null) null
-                        else if (isTv) (viewModel.tvDetails.value[tmdbId] as? RequestState.Success)?.data?.originalName
-                        else (viewModel.movieDetails.value[tmdbId] as? RequestState.Success)?.data?.originalTitle
-                    }.getOrNull()
-                    videoList = withTimeoutOrNull(a4uBudgetMs) {
-                        anime4up.streamFor(
-                            title = romajiTitle ?: cleanQuery,
-                            episodeNumber = wantedEpisode,
-                            altTitle = cleanQuery
-                        ).getOrNull()
-                            ?.let { stream ->
-                                listOf(
-                                    anime4up.toVideoFile(
-                                        stream = stream,
-                                        season = if (isTv) mbSeason else 0,
-                                        episode = wantedEpisode
-                                    )
-                                )
-                            }
-                            .orEmpty()
-                    } ?: emptyList()
-                    }
-                    if (videoList.isNotEmpty()) streamOrigin = "anime4up"
-                    if (videoList.isEmpty()) {
-                        a4uFailure = anime4up.failureMessage()
-                    }
-                }
-
                 // MovieBox second: a manual match still wins over the name search.
-                if (videoList.isEmpty() && sourceOverride != "anime4up" &&
-                    sourceOverride != "stremio" && sourceOverride != "ako"
+                if (videoList.isEmpty() && sourceOverride != "stremio" &&
+                    sourceOverride != "ako"
                 ) {
                     movieBoxSubjectId = if (isTmdb) {
                         manualMatch?.subjectId ?: run {
@@ -1236,10 +1139,6 @@ fun OfflinePlayerScreen(
                         if (stremioNote != null) {
                             append("\n")
                             append(stremioNote)
-                        }
-                        if (a4uFailure != null) {
-                            append("\n")
-                            append(a4uFailure)
                         }
                         append("\nاختَر النتيجة الصحيحة من MovieBox.")
                     }
@@ -2706,9 +2605,6 @@ fun OfflinePlayerScreen(
                 // and the download then shows up in the downloads list like any other.
                 // Opens the very same sheet as the download button on an episode
                 // row, quality choices included; hidden once the episode is here.
-                // Anime4up streams are HLS with no mp4 behind them, and the existing
-                // downloader takes mp4 only. Hiding the button beats a download that
-                // always fails; HLS offline downloads are their own piece of work.
                 sourceLabel = com.aria.stream.data.SourcePreference.label(sourceOverride),
                 onSourceSelected = { picked ->
                     sourceOverride = picked

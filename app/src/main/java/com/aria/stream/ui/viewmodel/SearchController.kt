@@ -34,15 +34,9 @@ class SearchController(
     private val _isMovieBoxSearchMode = MutableStateFlow(false)
     val isMovieBoxSearchMode: StateFlow<Boolean> = _isMovieBoxSearchMode.asStateFlow()
 
-    /** "tmdb" | "moviebox" | "anime4up": the three entries of the search picker. */
+    /** "tmdb" | "moviebox": the two entries of the search picker. */
     private val _searchMode = MutableStateFlow("tmdb")
     val searchMode: StateFlow<String> = _searchMode.asStateFlow()
-
-    private val _anime4upSearchResults = MutableStateFlow<
-        RequestState<List<com.aria.stream.data.remote.anime4up.Anime4upSource.Show>>>(RequestState.Idle)
-    val anime4upSearchResults: StateFlow<
-        RequestState<List<com.aria.stream.data.remote.anime4up.Anime4upSource.Show>>> =
-        _anime4upSearchResults.asStateFlow()
 
     private val _movieBoxSearchResults = MutableStateFlow<RequestState<List<com.aria.stream.data.remote.moviebox.models.SearchResult>>>(RequestState.Idle)
     val movieBoxSearchResults: StateFlow<RequestState<List<com.aria.stream.data.remote.moviebox.models.SearchResult>>> = _movieBoxSearchResults.asStateFlow()
@@ -89,17 +83,16 @@ class SearchController(
     fun updateSearchMode(isMovieBox: Boolean) =
         updateSearchMode(if (isMovieBox) "moviebox" else "tmdb")
 
-    /** Switches the search entry: "tmdb", "moviebox" or "anime4up". */
+    /** Switches the search entry: "tmdb" or "moviebox". */
     fun updateSearchMode(mode: String) {
         val safe = when (mode) {
-            "moviebox", "anime4up" -> mode
+            "moviebox" -> mode
             else -> "tmdb"
         }
         _searchMode.value = safe
         _isMovieBoxSearchMode.value = safe == "moviebox"
         _searchV2Tabs.value = emptyList()
         _searchV2Groups.value = emptyList()
-        _anime4upSearchResults.value = RequestState.Idle
         _selectedSearchTab.value = "all"
         val q = _searchQuery.value.trim()
         if (safe == "moviebox" && q.length >= 2) {
@@ -122,7 +115,6 @@ class SearchController(
             suggestionsJob?.cancel()
             _searchResults.value = RequestState.Idle
             _movieBoxSearchResults.value = RequestState.Idle
-            _anime4upSearchResults.value = RequestState.Idle
             _searchSuggestions.value = emptyList()
             _searchV2Tabs.value = emptyList()
             _searchV2Groups.value = emptyList()
@@ -199,7 +191,6 @@ class SearchController(
             activeSearchJob?.cancel()
             _searchResults.value = RequestState.Idle
             _movieBoxSearchResults.value = RequestState.Idle
-            _anime4upSearchResults.value = RequestState.Idle
             _searchSuggestions.value = emptyList()
             _searchV2Groups.value = emptyList()
             return
@@ -214,42 +205,7 @@ class SearchController(
         activeSearchJob = scope.launch {
             _searchResults.value = RequestState.Loading
             _movieBoxSearchResults.value = RequestState.Loading
-            _anime4upSearchResults.value = RequestState.Loading
             _searchV2Groups.value = emptyList()
-            if (_searchMode.value == "anime4up") {
-                try {
-                    // The site's own catalogue: romaji names only, so a search in
-                    // Arabic or in a localized title legitimately returns nothing.
-                    val source = com.aria.stream.data.remote.anime4up.Anime4upSource()
-                    // Never leave the grid spinning: the whole lookup is bounded.
-                    val shows = kotlinx.coroutines.withTimeoutOrNull(15_000) {
-                        source.search(q, limit = 24)
-                    }
-                    if (shows == null) {
-                        _anime4upSearchResults.value = RequestState.Error(
-                            "Anime4up: مفيش رد في ١٥ ثانية — الموقع غالبًا محجوب على الشبكة دي"
-                        )
-                        return@launch
-                    }
-                    // An empty list is not the same answer as a failed request: the
-                    // screen has to say which one happened.
-                    _anime4upSearchResults.value = if (shows.isEmpty()) {
-                        RequestState.Error(
-                            if (source.lastFailure == "empty" || source.lastFailure == null)
-                                "مفيش نتايج في Anime4up للبحث: $q"
-                            else source.failureMessage()
-                        )
-                    } else {
-                        RequestState.Success(shows)
-                    }
-                } catch (e: Exception) {
-                    if (e !is kotlinx.coroutines.CancellationException) {
-                        _anime4upSearchResults.value =
-                            RequestState.Error(userMessageFor(e, "تعذر البحث في Anime4up"))
-                    }
-                }
-                return@launch
-            }
             if (_isMovieBoxSearchMode.value) {
                 try {
                     if (_selectedSearchTab.value == "all") {
