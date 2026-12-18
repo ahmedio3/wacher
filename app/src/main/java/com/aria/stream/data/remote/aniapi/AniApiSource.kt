@@ -69,7 +69,14 @@ object AniApiSource {
         val titles: List<String>,
         val type: String,
         val episodes: Int?,
-        val score: Int
+        val score: Int,
+        // Position in the provider's own search answer. Animeify and
+        // Anime Slayer index by romaji name, so their top hit for an
+        // English TMDB title ("Attack on Titan" -> "Shingeki no Kyojin")
+        // shares no words with the query and title similarity alone
+        // scores it zero. The provider already ranked it first for that
+        // exact query, and that ranking is the match signal.
+        val rank: Int = 99
     )
 
     /**
@@ -207,7 +214,8 @@ object AniApiSource {
                     titles = allNames.distinct(),
                     type = item.optString("type"),
                     episodes = item.optString("episodes").toIntOrNull(),
-                    score = 0
+                    score = 0,
+                    rank = i
                 )
             }
             if (byId.isNotEmpty()) break
@@ -298,6 +306,33 @@ object AniApiSource {
                 if (value > best) best = value
             }
         }
+        // Provider ranking: the first hits for the exact TMDB title are
+        // the match even when the names share no words (romaji vs English).
+        // Season claims still apply on top, so "Shingeki no Kyojin S2"
+        // does not win season 1 just for ranking second.
+        val rankBase = when (hit.rank) {
+            0 -> 90
+            1 -> 78
+            2 -> 68
+            3 -> 58
+            4 -> 50
+            else -> 0
+        }
+        if (rankBase > 0) {
+            var ranked = rankBase
+            if (isTv && season > 0) {
+                val claimed = hit.titles
+                    .mapNotNull { titleSeason(normalize(it)) }
+                    .firstOrNull()
+                ranked += when (claimed) {
+                    season -> 25
+                    null -> if (season == 1) 15 else -10
+                    -1 -> 5
+                    else -> -60
+                }
+            }
+            if (ranked > best) best = ranked
+        }
         if (best <= 0) return 0
         if (episodeCount != null && hit.episodes != null) {
             best += when {
@@ -346,9 +381,16 @@ object AniApiSource {
                 ?: Regex("(\\d{3,4})p").find(item.optString("name"))
                     ?.groupValues?.getOrNull(1)?.toIntOrNull()
                 ?: 0
+            // Slayer CDN tokens are bound to the resolving server's IP:
+            // the phone gets 403 direct, so relay through Wispbyte itself.
+            val playUrl = if (provider == SLAYER &&
+                url.contains("ab-hunter.com")
+            ) {
+                "$WISPBYTE/api/proxy?url=${enc(url)}"
+            } else url
             files.add(
                 VideoFile(
-                    url = url,
+                    url = playUrl,
                     resolution = resolution,
                     size = 0L,
                     sizeString = displayName(provider),

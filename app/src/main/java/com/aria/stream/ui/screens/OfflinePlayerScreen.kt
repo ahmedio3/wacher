@@ -1490,9 +1490,19 @@ fun OfflinePlayerScreen(
                 // Default to 480p as requested (fallback to lowest available or first)
                 // 480p is the one he asks for, then 720p, then 1080p. A 4K entry is
                 // never the automatic pick on a phone: it is a multi-gigabyte file.
-                val chosenQuality = videoList.firstOrNull { it.resolution == 480 }
-                    ?: videoList.firstOrNull { it.resolution == 720 }
-                    ?: videoList.firstOrNull { it.resolution == 1080 }
+                // ani-api qualities are not equal: Animeify's 480p link is
+                // often dead and its 1080p is an HEVC mkv this phone may
+                // not decode, while 720p is plain h264 mp4. Start there.
+                val aniOrigin = streamOrigin in listOf("animeify", "anime_slayer")
+                val chosenQuality = if (aniOrigin) {
+                    videoList.firstOrNull { it.resolution == 720 }
+                        ?: videoList.firstOrNull { it.resolution == 480 }
+                        ?: videoList.firstOrNull { it.resolution == 1080 }
+                } else {
+                    videoList.firstOrNull { it.resolution == 480 }
+                        ?: videoList.firstOrNull { it.resolution == 720 }
+                        ?: videoList.firstOrNull { it.resolution == 1080 }
+                }
                     ?: videoList.filter { it.resolution in 1..1440 }.maxByOrNull { it.resolution }
                     ?: videoList.firstOrNull()
 
