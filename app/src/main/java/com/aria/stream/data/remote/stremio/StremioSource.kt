@@ -245,21 +245,39 @@ class StremioAddon(
      * back byte-exact: it contains percent-encoded Arabic.
      */
     suspend fun searchCatalogId(type: String, catalogId: String, title: String): String? =
-        withContext(Dispatchers.IO) {
+        searchCatalogIds(type, catalogId, title).firstOrNull()
+
+    /**
+     * Candidate ids for a title, best first. Some sources answer nothing for the
+     * same episode that another answers with nine streams, so the caller walks
+     * these until one returns streams. Ids with a real source prefix (akwam_ and
+     * friends) come before bare tt ids, which were the ones that came back empty.
+     */
+    suspend fun searchCatalogIds(
+        type: String,
+        catalogId: String,
+        title: String
+    ): List<String> = withContext(Dispatchers.IO) {
+            // Stremio's search catalog is a path segment, not a query parameter.
             val query = java.net.URLEncoder.encode(title, "UTF-8")
-            val body = get("$base/catalog/$type/$catalogId.json?search=$query") ?: return@withContext null
+            val body = get("$base/catalog/$type/$catalogId/search=$query.json")
+                ?: return@withContext emptyList<String>()
             val metas = runCatching { JSONObject(body).optJSONArray("metas") }.getOrNull()
-                ?: return@withContext null
+                ?: return@withContext emptyList()
             val rows = (0 until metas.length()).mapNotNull { i ->
                 val meta = metas.optJSONObject(i) ?: return@mapNotNull null
                 val id = meta.optString("id").ifBlank { return@mapNotNull null }
                 id to meta.optString("name")
             }
-            if (rows.isEmpty()) return@withContext null
+            if (rows.isEmpty()) return@withContext emptyList()
             val wanted = title.trim().lowercase()
-            (rows.firstOrNull { it.second.trim().lowercase() == wanted }
-                ?: rows.firstOrNull { it.second.lowercase().contains(wanted) }
-                ?: rows.firstOrNull())?.first
+            val exact = rows.filter { it.second.trim().lowercase() == wanted }
+            val loose = rows.filter { it.second.lowercase().contains(wanted) }
+            (exact + loose + rows)
+                .map { it.first }
+                .distinct()
+                .sortedBy { if (it.startsWith("tt")) 1 else 0 }
+                .take(3)
         }
 
     /** The addon's own catalogue, for addons that do not take TMDB ids. */
@@ -470,19 +488,36 @@ object StremioSources {
             if (manifest != null && !manifest.serves(type, id)) {
                 // The addon wants its own id: search its catalog once per title.
                 val key = "$type|${title.orEmpty()}"
-                val found = title?.takeIf { it.isNotBlank() }?.let { t ->
-                    idCache[key] ?: addon
-                        .searchCatalogId(type, if (type == "series") "arabic_search_series"
-                        else "arabic_search_movies", t)
-                        ?.also { idCache[key] = it }
+                val catalog = if (type == "series") "arabic_search_series"
+                else "arabic_search_movies"
+                val cached = idCache[key]
+                val candidates = if (cached != null) listOf(cached)
+                else title?.takeIf { it.isNotBlank() }?.let { t ->
+                    addon.searchCatalogIds(type, catalog, t)
+                }.orEmpty()
+                if (candidates.isEmpty()) continue
+                val parts = id.split(":")
+                var best: List<StremioAddon.AddonStream> = emptyList()
+                for (candidate in candidates) {
+                    val candidateId = if (type == "series") {
+                        "$candidate:${parts.getOrNull(2) ?: 1}:${parts.getOrNull(3) ?: 1}"
+                    } else {
+                        candidate
+                    }
+                    val got = addon.candidates(type, candidateId).getOrNull().orEmpty()
+                    if (got.isNotEmpty()) {
+                        idCache[key] = candidate
+                        best = got
+                        break
+                    }
                 }
-                if (found == null) continue
-                addonId = if (type == "series") {
-                    val parts = id.split(":")
-                    "$found:${parts.getOrNull(2) ?: 1}:${parts.getOrNull(3) ?: 1}"
-                } else {
-                    found
+                if (best.isEmpty()) continue
+                if (firstManifest == null) {
+                    firstManifest = manifestUrl
+                    firstAddonName = manifest?.name ?: manifestUrl
                 }
+                merged += best
+                continue
             }
             val candidates = addon.candidates(type, addonId)
             val streams = candidates.getOrNull()
