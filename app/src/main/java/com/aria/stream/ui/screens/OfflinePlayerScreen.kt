@@ -1111,6 +1111,47 @@ fun OfflinePlayerScreen(
                     }
                 }
 
+                // NUV on its own: only Nuvio is queried, nothing else.
+                if (sourceOverride == "nuvio" && videoList.isEmpty()) {
+                    val nuvioTmdbId = parentTmdbId.toIntOrNull()
+                    if (nuvioTmdbId != null) {
+                        val nuvioId = if (isTv) "tmdb:$nuvioTmdbId:$mbSeason:$mbEpisode"
+                        else "tmdb:$nuvioTmdbId"
+                        val nuvioType = if (isTv) "series" else "movie"
+                        val sourced = withTimeoutOrNull(30_000) {
+                            runCatching {
+                                com.aria.stream.data.remote.stremio.StremioSources
+                                    .resolve(
+                                        nuvioType,
+                                        nuvioId,
+                                        com.aria.stream.data.remote.stremio.StremioSources.NUVIO_ONLY,
+                                        title = cleanQuery
+                                    ).getOrNull()
+                            }.getOrNull()
+                        }
+                        if (sourced != null && sourced.streams.isNotEmpty()) {
+                            streamOrigin = "stremio"
+                            videoList = sourced.streams
+                                .filter { !it.isDub }
+                                .ifEmpty { sourced.streams }
+                                .map { stream ->
+                                    val file = com.aria.stream.data.remote.stremio.StremioAddon
+                                        .toVideoFile(
+                                            stream = stream,
+                                            season = if (isTv) mbSeason else 0,
+                                            episode = if (isTv) mbEpisode else 0
+                                        )
+                                    file.copy(
+                                        sizeString = if (stream.isDub) "مدبلج"
+                                        else stream.addonName
+                                    )
+                                }
+                        } else {
+                            stremioNote = "Nuvio: مفيش ستروات"
+                        }
+                    }
+                }
+
                 // AKO on its own: a separate entry in the picker, asked alone and
                 // given the time it needs because it is the slow one.
                 if (sourceOverride == "ako" && videoList.isEmpty()) {
@@ -1153,9 +1194,52 @@ fun OfflinePlayerScreen(
                     }
                 }
 
+                // Auto only: when the fast addons had nothing, give Nuvio and AKO
+                // their own turn before the screen says there are no streams. Each
+                // has its own cap, and a cap only ever ends that one source.
+                if (videoList.isEmpty() && sourceOverride == "auto") {
+                    val autoTmdbId = parentTmdbId.toIntOrNull()
+                    if (autoTmdbId != null) {
+                        val autoId = if (isTv) "tmdb:$autoTmdbId:$mbSeason:$mbEpisode"
+                        else "tmdb:$autoTmdbId"
+                        val autoType = if (isTv) "series" else "movie"
+                        for (slow in listOf(
+                            com.aria.stream.data.remote.stremio.StremioSources.NUVIO_ONLY,
+                            com.aria.stream.data.remote.stremio.StremioSources.SLOW
+                        )) {
+                            if (videoList.isNotEmpty()) break
+                            val sourced = withTimeoutOrNull(30_000) {
+                                runCatching {
+                                    com.aria.stream.data.remote.stremio.StremioSources
+                                        .resolve(autoType, autoId, slow, title = cleanQuery)
+                                        .getOrNull()
+                                }.getOrNull()
+                            }
+                            if (sourced != null && sourced.streams.isNotEmpty()) {
+                                streamOrigin = "stremio"
+                                videoList = sourced.streams
+                                    .filter { !it.isDub }
+                                    .ifEmpty { sourced.streams }
+                                    .map { stream ->
+                                        val file = com.aria.stream.data.remote.stremio.StremioAddon
+                                            .toVideoFile(
+                                                stream = stream,
+                                                season = if (isTv) mbSeason else 0,
+                                                episode = if (isTv) mbEpisode else 0
+                                            )
+                                        file.copy(
+                                            sizeString = if (stream.isDub) "مدبلج"
+                                            else stream.addonName
+                                        )
+                                    }
+                            }
+                        }
+                    }
+                }
+
                 // MovieBox second: a manual match still wins over the name search.
                 if (videoList.isEmpty() && sourceOverride != "stremio" &&
-                    sourceOverride != "ako"
+                    sourceOverride != "ako" && sourceOverride != "nuvio"
                 ) {
                     movieBoxSubjectId = if (isTmdb) {
                         manualMatch?.subjectId ?: run {

@@ -388,6 +388,7 @@ fun PortraitPlayerBottomContent(
                         listOf(
                             "auto" to "Auto",
                             "stremio" to "ST",
+                            "nuvio" to "NUV",
                             "ako" to "AKO",
                             "moviebox" to "MB"
                         ).forEach { (key, label) ->

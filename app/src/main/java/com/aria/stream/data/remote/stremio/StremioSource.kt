@@ -143,7 +143,9 @@ class StremioAddon(
         val id: String,
         val name: String,
         val types: List<String>,
-        val streamIdPrefixes: List<String>
+        val streamIdPrefixes: List<String>,
+        /** Catalog ids this addon publishes, so a search catalog can be found. */
+        val catalogIds: List<String> = emptyList()
     ) {
         fun serves(type: String, id: String): Boolean =
             (types.isEmpty() || types.contains(type)) &&
@@ -193,7 +195,10 @@ class StremioAddon(
                 types = json.optJSONArray("types")?.let { arr ->
                     (0 until arr.length()).map { arr.optString(it) }
                 }.orEmpty(),
-                streamIdPrefixes = streamPrefixes
+                streamIdPrefixes = streamPrefixes,
+                catalogIds = json.optJSONArray("catalogs")?.let { arr ->
+                    (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.optString("id") }
+                }.orEmpty()
             )
         }
     }
@@ -463,7 +468,10 @@ object StremioSources {
      * duplicate url is shown twice.
      */
     /** Fast addons: they answer in a second or two and start playback. */
-    val FAST: List<String> = listOf(TARBOOSH, NUVIO, ARMATION)
+    val FAST: List<String> = listOf(TARBOOSH, ARMATION)
+
+    /** Nuvio answers by catalog id, which costs a search first: never on the fast path. */
+    val NUVIO_ONLY: List<String> = listOf(NUVIO)
 
     /** Slow addon: queried on its own so it can never delay the fast ones. */
     val SLOW: List<String> = listOf(AKO)
@@ -490,6 +498,7 @@ object StremioSources {
                 val key = "$type|${title.orEmpty()}"
                 val catalog = if (type == "series") "arabic_search_series"
                 else "arabic_search_movies"
+                if (catalog !in (manifest?.catalogIds ?: emptyList())) continue
                 val cached = idCache[key]
                 val candidates = if (cached != null) listOf(cached)
                 else title?.takeIf { it.isNotBlank() }?.let { t ->

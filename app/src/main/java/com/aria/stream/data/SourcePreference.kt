@@ -15,6 +15,7 @@ object SourcePreference {
     const val AUTO = "auto"
     const val STREMIO = "stremio"
     const val AKO = "ako"
+    const val NUVIO = "nuvio"
     const val MOVIEBOX = "moviebox"
 
     private const val FILE = "player_prefs"
@@ -26,11 +27,15 @@ object SourcePreference {
     fun get(context: Context): String {
         val stored = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
             .getString(KEY, AUTO)
-        return if (stored == STREMIO || stored == AKO || stored == MOVIEBOX) stored else AUTO
+        return if (stored == STREMIO || stored == NUVIO || stored == AKO ||
+            stored == MOVIEBOX
+        ) stored else AUTO
     }
 
     fun set(context: Context, value: String) {
-        val safe = if (value == STREMIO || value == AKO || value == MOVIEBOX) value else AUTO
+        val safe = if (value == STREMIO || value == NUVIO || value == AKO ||
+            value == MOVIEBOX
+        ) value else AUTO
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY, safe)
@@ -40,6 +45,7 @@ object SourcePreference {
     /** The short label the owner asked for: Auto / 4Up / MB. */
     fun label(value: String): String = when (value) {
         STREMIO -> "ST"
+        NUVIO -> "NUV"
         AKO -> "AKO"
         MOVIEBOX -> "MB"
         else -> "Auto"
