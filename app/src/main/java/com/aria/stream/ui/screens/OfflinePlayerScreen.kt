@@ -127,6 +127,10 @@ private enum class AdjustMode { VOLUME, BRIGHTNESS }
 /** Subtitle containers the parser can read from the canonical downloads directory. */
 private val SUBTITLE_EXTENSIONS = listOf(".srt", ".vtt", ".ass", ".ssa")
 
+/** The host of a media url, or "" when it cannot be read. */
+private fun mediaHost(url: String): String =
+    runCatching { java.net.URI(url).host }.getOrNull().orEmpty()
+
 @OptIn(ExperimentalMaterial3Api::class)
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
@@ -249,6 +253,9 @@ fun OfflinePlayerScreen(
     var failedStreamUrls by remember { mutableStateOf<Set<String>>(emptySet()) }
     var akoRetries by remember { mutableStateOf(0) }
     var akoRetryRequest by remember { mutableStateOf(0) }
+    // Every url that came out of AKO's own stream list. An AKO link is signed and
+    // expires, so its 404 means "ask again", not "the file is gone".
+    var akoStreamUrls by remember { mutableStateOf<Set<String>>(emptySet()) }
     // Short trail of what the player did for this stream, attached to a failure
     // report so the issue carries the steps without a reproduction.
     val playbackSteps = remember { mutableStateListOf<String>() }
@@ -702,7 +709,7 @@ fun OfflinePlayerScreen(
         exoPlayer.play()
     }
 
-    // One fresh AKO lookup after a 403: the link expired, the new one is valid.
+    // One fresh AKO lookup after a 403 or 404: the link expired, the new one is valid.
     LaunchedEffect(akoRetryRequest) {
         if (akoRetryRequest == 0) return@LaunchedEffect
         val failedSeason = selectedVideoFile?.season ?: 0
@@ -722,14 +729,23 @@ fun OfflinePlayerScreen(
                     ).getOrNull()
             }.getOrNull()
         }
-        val freshFile = fresh?.streams?.firstOrNull()?.let { stream ->
+        val failedUrl = selectedVideoFile?.url.orEmpty()
+        val failedHost = mediaHost(failedUrl)
+        val freshFiles = fresh?.streams.orEmpty().map { stream ->
             com.aria.stream.data.remote.stremio.StremioAddon.toVideoFile(
                 stream = stream,
                 season = failedSeason,
                 episode = failedEpisode
             )
         }
-        if (freshFile != null && freshFile.url != selectedVideoFile?.url) {
+        if (freshFiles.isNotEmpty()) {
+            akoStreamUrls = akoStreamUrls + freshFiles.map { it.url }
+        }
+        // The expired link is replaced, and a host that already refused this phone
+        // is left alone while another one in the same answer is available.
+        val freshFile = freshFiles.firstOrNull { mediaHost(it.url) != failedHost }
+            ?: freshFiles.firstOrNull { it.url != failedUrl }
+        if (freshFile != null) {
             playStreamFile(freshFile, seekPos = 0L)
         }
     }
@@ -819,9 +835,7 @@ fun OfflinePlayerScreen(
                 val failedFile = selectedVideoFile
                 // The addon's own name can be its config URL, so the site is taken
                 // from the stream's host, never from the addon.
-                val failedHost = failedFile?.url?.let { url ->
-                    runCatching { java.net.URI(url).host }.getOrNull()
-                }.orEmpty()
+                val failedHost = failedFile?.url?.let { mediaHost(it) }.orEmpty()
                 val source = failedHost.ifBlank {
                     streamOrigin.ifBlank { "المصدر" }
                 }
@@ -840,14 +854,22 @@ fun OfflinePlayerScreen(
                     else -> error.errorCodeName
                 }
                 // One bad line is not the end: try the next candidate of the same
-                // source before saying anything on screen.
-                val next = failedFile?.let { failed ->
-                    availableVideoFiles.firstOrNull {
-                        it.url != failed.url && it.url !in failedStreamUrls
-                    }
+                // source before saying anything on screen. Another host first: the
+                // hosts behave differently, and one that refuses this phone says
+                // nothing about the one next to it in the same list.
+                val unused = availableVideoFiles.filter {
+                    it.url != failedFile?.url && it.url !in failedStreamUrls
                 }
+                val otherHost = failedFile?.let { failed ->
+                    val failedHostName = mediaHost(failed.url)
+                    unused.firstOrNull { mediaHost(it.url) != failedHostName }
+                }
+                val next = unused.firstOrNull()
                 if (failedFile != null) {
                     failedStreamUrls = failedStreamUrls + failedFile.url
+                    // The host is in the trail on every failure, so a report says
+                    // which one refused instead of just "the source failed".
+                    playbackSteps.add("fail $source http=${status ?: "-"}")
                     com.aria.stream.data.local.WatchStatsStore(
                         com.aria.stream.utils.AriaPrefs.get(context)
                     ).notePlaybackFailure(failedFile.url, source, reason)
@@ -863,11 +885,23 @@ fun OfflinePlayerScreen(
                         "quality=${failedFile?.resolution ?: 0}p | " +
                         "steps=${playbackSteps.joinToString(" > ")}"
                 )
-                // A signed AKO link expires at s+e. The retry itself needs a
-                // coroutine, so the listener only raises the request.
-                if (status == 403 && streamOrigin == "stremio" && akoRetries < 1) {
+                // A different host from the list already in hand costs no request,
+                // so it is taken before asking the addon again.
+                if (otherHost != null) {
+                    playbackSteps.add("host switch ${mediaHost(otherHost.url)}")
+                    playStreamFile(otherHost, seekPos = exoPlayer.currentPosition)
+                    return
+                }
+                // A signed AKO link expires at s+e, and an expired link answers 404
+                // as often as 403: both mean fetch the list again, never that the
+                // file is missing. The retry itself needs a coroutine, so the
+                // listener only raises the request.
+                val fromAko = failedFile?.url?.let { it in akoStreamUrls } == true
+                if (streamOrigin == "stremio" && akoRetries < 1 &&
+                    (status == 403 || (status == 404 && fromAko))
+                ) {
                     akoRetries++
-                    playbackSteps.add("403 -> fresh ako lookup")
+                    playbackSteps.add("$status -> fresh ako lookup")
                     akoRetryRequest++
                     return
                 }
@@ -1085,6 +1119,9 @@ fun OfflinePlayerScreen(
                                                 )
                                         }
                                     if (extra.isNotEmpty()) {
+                                        // These came from AKO: a 404 on one of them
+                                        // is an expired link, not a missing file.
+                                        akoStreamUrls = akoStreamUrls + extra.map { it.url }
                                         availableVideoFiles = (availableVideoFiles + extra)
                                             .distinctBy { it.url }
                                             .sortedByDescending { it.resolution }
@@ -1188,6 +1225,7 @@ fun OfflinePlayerScreen(
                                     sizeString = if (stream.isDub) "مدبلج" else stream.addonName
                                 )
                             }
+                            akoStreamUrls = akoStreamUrls + videoList.map { it.url }
                         } else {
                             stremioNote = "AKO: مفيش رد في ٣٥ ثانية أو مفيش ستروات"
                         }
@@ -1217,7 +1255,7 @@ fun OfflinePlayerScreen(
                             }
                             if (sourced != null && sourced.streams.isNotEmpty()) {
                                 streamOrigin = "stremio"
-                                videoList = sourced.streams
+                                val files = sourced.streams
                                     .filter { !it.isDub }
                                     .ifEmpty { sourced.streams }
                                     .map { stream ->
@@ -1232,6 +1270,12 @@ fun OfflinePlayerScreen(
                                             else stream.addonName
                                         )
                                     }
+                                if (slow == com.aria.stream.data.remote.stremio
+                                        .StremioSources.SLOW
+                                ) {
+                                    akoStreamUrls = akoStreamUrls + files.map { it.url }
+                                }
+                                videoList = files
                             }
                         }
                     }
