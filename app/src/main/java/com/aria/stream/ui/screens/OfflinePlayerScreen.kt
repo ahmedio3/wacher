@@ -830,14 +830,20 @@ fun OfflinePlayerScreen(
                         "quality=${failedFile?.resolution ?: 0}p | " +
                         "steps=${playbackSteps.joinToString(" > ")}"
                 )
-                // A signed AKO link can expire between the lookup and the request:
-                // one fresh lookup is worth trying before calling it failed.
+                // A signed AKO link expires at s+e: one fresh lookup, then retry
+                // with the new url before calling the line failed.
                 if (status == 403 && streamOrigin == "stremio" && akoRetries < 1) {
                     akoRetries++
                     playbackSteps.add("403 -> fresh ako lookup")
                     val tmdbId = parentTmdbId.toIntOrNull()
-                    val freshId = if (isTv) "tmdb:$tmdbId:$mbSeason:$mbEpisode" else "tmdb:$tmdbId"
-                    val freshType = if (isTv) "series" else "movie"
+                    val failedSeason = failedFile?.season ?: 0
+                    val failedEpisode = failedFile?.episode ?: 0
+                    val freshId = if (failedSeason > 0) {
+                        "tmdb:$tmdbId:$failedSeason:$failedEpisode"
+                    } else {
+                        "tmdb:$tmdbId"
+                    }
+                    val freshType = if (failedSeason > 0) "series" else "movie"
                     val fresh = withTimeoutOrNull(35_000) {
                         runCatching {
                             com.aria.stream.data.remote.stremio.StremioSources
@@ -845,15 +851,15 @@ fun OfflinePlayerScreen(
                                     freshType,
                                     freshId,
                                     com.aria.stream.data.remote.stremio.StremioSources.SLOW,
-                                    title = cleanQuery
+                                    title = activeTitle
                                 ).getOrNull()
                         }.getOrNull()
                     }
                     val freshFile = fresh?.streams?.firstOrNull()?.let { stream ->
                         com.aria.stream.data.remote.stremio.StremioAddon.toVideoFile(
                             stream = stream,
-                            season = if (isTv) mbSeason else 0,
-                            episode = if (isTv) mbEpisode else 0
+                            season = failedSeason,
+                            episode = failedEpisode
                         )
                     }
                     if (freshFile != null && freshFile.url != failedFile?.url) {
