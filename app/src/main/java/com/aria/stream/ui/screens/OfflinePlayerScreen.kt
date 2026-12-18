@@ -247,6 +247,7 @@ fun OfflinePlayerScreen(
     var playbackError by remember { mutableStateOf<String?>(null) }
     // Streams that already failed this session, so a dead host is not retried.
     var failedStreamUrls by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var akoRetries by remember { mutableStateOf(0) }
     // Short trail of what the player did for this stream, attached to a failure
     // report so the issue carries the steps without a reproduction.
     val playbackSteps = remember { mutableStateListOf<String>() }
@@ -829,6 +830,37 @@ fun OfflinePlayerScreen(
                         "quality=${failedFile?.resolution ?: 0}p | " +
                         "steps=${playbackSteps.joinToString(" > ")}"
                 )
+                // A signed AKO link can expire between the lookup and the request:
+                // one fresh lookup is worth trying before calling it failed.
+                if (status == 403 && streamOrigin == "stremio" && akoRetries < 1) {
+                    akoRetries++
+                    playbackSteps.add("403 -> fresh ako lookup")
+                    val tmdbId = parentTmdbId.toIntOrNull()
+                    val freshId = if (isTv) "tmdb:$tmdbId:$mbSeason:$mbEpisode" else "tmdb:$tmdbId"
+                    val freshType = if (isTv) "series" else "movie"
+                    val fresh = withTimeoutOrNull(35_000) {
+                        runCatching {
+                            com.aria.stream.data.remote.stremio.StremioSources
+                                .resolve(
+                                    freshType,
+                                    freshId,
+                                    com.aria.stream.data.remote.stremio.StremioSources.SLOW,
+                                    title = cleanQuery
+                                ).getOrNull()
+                        }.getOrNull()
+                    }
+                    val freshFile = fresh?.streams?.firstOrNull()?.let { stream ->
+                        com.aria.stream.data.remote.stremio.StremioAddon.toVideoFile(
+                            stream = stream,
+                            season = if (isTv) mbSeason else 0,
+                            episode = if (isTv) mbEpisode else 0
+                        )
+                    }
+                    if (freshFile != null && freshFile.url != failedFile?.url) {
+                        playStreamFile(freshFile, seekPos = 0L)
+                        return
+                    }
+                }
                 if (next != null) {
                     playStreamFile(next, seekPos = exoPlayer.currentPosition)
                     return
@@ -978,13 +1010,15 @@ fun OfflinePlayerScreen(
                                     .resolve(
                                         "series",
                                         "tmdb:$stremioTmdbId:$mbSeason:$mbEpisode",
-                                        com.aria.stream.data.remote.stremio.StremioSources.FAST
+                                        com.aria.stream.data.remote.stremio.StremioSources.FAST,
+                                        title = cleanQuery
                                     ).getOrNull()
                                 else com.aria.stream.data.remote.stremio.StremioSources
                                     .resolve(
                                         "movie",
                                         "tmdb:$stremioTmdbId",
-                                        com.aria.stream.data.remote.stremio.StremioSources.FAST
+                                        com.aria.stream.data.remote.stremio.StremioSources.FAST,
+                                        title = cleanQuery
                                     ).getOrNull()
                             }.onFailure { error ->
                                 stremioWhy = (error as? com.aria.stream.data.remote.stremio.StremioAddon.Failure)
@@ -1024,7 +1058,8 @@ fun OfflinePlayerScreen(
                                         .resolve(
                                             slowType,
                                             slowId,
-                                            com.aria.stream.data.remote.stremio.StremioSources.SLOW
+                                            com.aria.stream.data.remote.stremio.StremioSources.SLOW,
+                                            title = cleanQuery
                                         ).getOrNull()
                                 }
                                 if (slow != null && slow.streams.isNotEmpty()) {
@@ -1082,7 +1117,8 @@ fun OfflinePlayerScreen(
                                     .resolve(
                                         akoType,
                                         akoId,
-                                        com.aria.stream.data.remote.stremio.StremioSources.SLOW
+                                        com.aria.stream.data.remote.stremio.StremioSources.SLOW,
+                                        title = cleanQuery
                                     ).getOrNull()
                             }.getOrNull()
                         }

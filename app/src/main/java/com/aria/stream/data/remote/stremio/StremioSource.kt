@@ -238,6 +238,30 @@ class StremioAddon(
     suspend fun episodeCandidates(tmdbId: Int, season: Int, episode: Int): Result<List<AddonStream>> =
         candidates("series", "tmdb:$tmdbId:$season:$episode")
 
+    /**
+     * The addon's own id for a title, from its search catalogue. Some addons
+     * (Arabic Nuvio) do not accept tmdb ids at all and only answer their own
+     * escaped ids, so this is the step before their stream call. The id is passed
+     * back byte-exact: it contains percent-encoded Arabic.
+     */
+    suspend fun searchCatalogId(type: String, catalogId: String, title: String): String? =
+        withContext(Dispatchers.IO) {
+            val query = java.net.URLEncoder.encode(title, "UTF-8")
+            val body = get("$base/catalog/$type/$catalogId.json?search=$query") ?: return@withContext null
+            val metas = runCatching { JSONObject(body).optJSONArray("metas") }.getOrNull()
+                ?: return@withContext null
+            val rows = (0 until metas.length()).mapNotNull { i ->
+                val meta = metas.optJSONObject(i) ?: return@mapNotNull null
+                val id = meta.optString("id").ifBlank { return@mapNotNull null }
+                id to meta.optString("name")
+            }
+            if (rows.isEmpty()) return@withContext null
+            val wanted = title.trim().lowercase()
+            (rows.firstOrNull { it.second.trim().lowercase() == wanted }
+                ?: rows.firstOrNull { it.second.lowercase().contains(wanted) }
+                ?: rows.firstOrNull())?.first
+        }
+
     /** The addon's own catalogue, for addons that do not take TMDB ids. */
     suspend fun catalog(type: String, catalogId: String, search: String? = null): Result<List<CatalogItem>> =
         withContext(Dispatchers.IO) {
@@ -378,6 +402,12 @@ object StremioSources {
     /** Arabic addon with direct HTTP streams from Arabic sites. Takes tmdb:/tt/kitsu:/mal:. */
     const val TARBOOSH = "https://tarboosh.wixct.cc/manifest.json"
 
+    /**
+     * Arabic Nuvio: aggregates 48+ Arabic sources. It does not accept tmdb ids, so
+     * a catalog search resolves its own id first (see StremioAddon.searchCatalogId).
+     */
+    const val NUVIO = "https://arabic-nuvio-addon.arabic-nuvio.workers.dev/manifest.json"
+
     /** Arabic-dubbed animation index. Small catalogue, direct MKV files, tt ids only. */
     const val ARMATION = "https://armation.vercel.app/manifest.json"
 
@@ -402,7 +432,7 @@ object StremioSources {
      */
     // FenixFlix is deliberately not in the list: it carries no Arabic at all and
     // its selling point is 4K, which is not what this app is for.
-    val ALL: List<String> = listOf(TARBOOSH, AKO, ARMATION)
+    val ALL: List<String> = listOf(TARBOOSH, NUVIO, AKO, ARMATION)
 
     /** Result of asking every addon in turn. [manifestUrl] says who answered. */
     data class Sourced(val manifestUrl: String, val addonName: String, val streams: List<StremioAddon.AddonStream>)
@@ -415,15 +445,19 @@ object StremioSources {
      * duplicate url is shown twice.
      */
     /** Fast addons: they answer in a second or two and start playback. */
-    val FAST: List<String> = listOf(TARBOOSH, ARMATION)
+    val FAST: List<String> = listOf(TARBOOSH, NUVIO, ARMATION)
 
     /** Slow addon: queried on its own so it can never delay the fast ones. */
     val SLOW: List<String> = listOf(AKO)
 
+    /** Id per (type, title) for addons that only answer their own ids. Never media urls. */
+    private val idCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+
     suspend fun resolve(
         type: String,
         id: String,
-        manifests: List<String> = ALL
+        manifests: List<String> = ALL,
+        title: String? = null
     ): Result<Sourced> = withContext(Dispatchers.IO) {
         val merged = mutableListOf<StremioAddon.AddonStream>()
         var firstManifest: String? = null
@@ -432,8 +466,25 @@ object StremioSources {
         for (manifestUrl in manifests) {
             val addon = StremioAddon(manifestUrl)
             val manifest = addon.manifest().getOrNull()
-            if (manifest != null && !manifest.serves(type, id)) continue
-            val candidates = addon.candidates(type, id)
+            var addonId = id
+            if (manifest != null && !manifest.serves(type, id)) {
+                // The addon wants its own id: search its catalog once per title.
+                val key = "$type|${title.orEmpty()}"
+                val found = title?.takeIf { it.isNotBlank() }?.let { t ->
+                    idCache[key] ?: addon
+                        .searchCatalogId(type, if (type == "series") "arabic_search_series"
+                        else "arabic_search_movies", t)
+                        ?.also { idCache[key] = it }
+                }
+                if (found == null) continue
+                addonId = if (type == "series") {
+                    val parts = id.split(":")
+                    "$found:${parts.getOrNull(2) ?: 1}:${parts.getOrNull(3) ?: 1}"
+                } else {
+                    found
+                }
+            }
+            val candidates = addon.candidates(type, addonId)
             val streams = candidates.getOrNull()
             if (streams.isNullOrEmpty()) {
                 lastFailure = candidates.exceptionOrNull() ?: lastFailure
