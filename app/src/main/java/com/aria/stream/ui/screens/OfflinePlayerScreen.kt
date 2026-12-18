@@ -926,8 +926,13 @@ fun OfflinePlayerScreen(
                         "steps=${playbackSteps.joinToString(" > ")}"
                 )
                 // A different host from the list already in hand costs no request,
-                // so it is taken before asking the addon again.
-                if (otherHost != null) {
+                // so it is taken before asking the addon again. ani-api files
+                // are already in preference order (720, 1080, 480 last) and
+                // their hosts differ per quality, so a host jump there is
+                // exactly the walk down to the broken 480p: skip it.
+                val aniOriginNow = streamOrigin in
+                    listOf("animeify", "anime_slayer", "hianime")
+                if (otherHost != null && !aniOriginNow) {
                     playbackSteps.add("host switch ${mediaHost(otherHost.url)}")
                     playStreamFile(otherHost, seekPos = exoPlayer.currentPosition)
                     return
@@ -945,11 +950,17 @@ fun OfflinePlayerScreen(
                     akoRetryRequest++
                     return
                 }
-                if (streamOrigin in listOf("animeify", "anime_slayer", "hianime") &&
-                    aniRetries < 1 && (status == 403 || status == 404)
-                ) {
+                if (next != null && aniOriginNow) {
+                    // Next in preference order, never a quality walk-down.
+                    playStreamFile(next, seekPos = exoPlayer.currentPosition)
+                    return
+                }
+                // Every ani-api file failed (expired/IP-bound links answer
+                // 403, 404, an HTML repair page the parser rejects, or a
+                // dead connection): one fresh resolve before giving up.
+                if (aniOriginNow && aniRetries < 1) {
                     aniRetries++
-                    playbackSteps.add("$status -> fresh ani-api lookup")
+                    playbackSteps.add("ani failure -> fresh ani-api lookup")
                     aniRetryRequest++
                     return
                 }
@@ -1484,8 +1495,12 @@ fun OfflinePlayerScreen(
                     if (real > 0) file.copy(resolution = real) else file
                 }
                 // Highest first, and a stream with no usable label goes last instead
-                // of pretending to be 0p.
-                availableVideoFiles = videoList.sortedByDescending { it.resolution }
+                // of pretending to be 0p. ani-api lists arrive in playback
+                // preference order (720, 1080, 480 last) and keep it, so a
+                // failure chain never walks down to the broken 480p.
+                availableVideoFiles = if (streamOrigin in
+                    listOf("animeify", "anime_slayer", "hianime")
+                ) videoList else videoList.sortedByDescending { it.resolution }
 
                 // Default to 480p as requested (fallback to lowest available or first)
                 // 480p is the one he asks for, then 720p, then 1080p. A 4K entry is
@@ -1496,8 +1511,8 @@ fun OfflinePlayerScreen(
                 val aniOrigin = streamOrigin in listOf("animeify", "anime_slayer")
                 val chosenQuality = if (aniOrigin) {
                     videoList.firstOrNull { it.resolution == 720 }
-                        ?: videoList.firstOrNull { it.resolution == 480 }
                         ?: videoList.firstOrNull { it.resolution == 1080 }
+                        ?: videoList.firstOrNull { it.resolution == 480 }
                 } else {
                     videoList.firstOrNull { it.resolution == 480 }
                         ?: videoList.firstOrNull { it.resolution == 720 }

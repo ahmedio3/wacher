@@ -37,6 +37,11 @@ object AniApiSource {
     /** Base URLs per provider, best first. */
     private fun bases(provider: String): List<String> = when (provider) {
         SLAYER -> listOf(WISPBYTE)
+        // Animeify's Mediafire links are bound to the resolving IP: from
+        // the phone they 302 to an HTML repair page, which the player
+        // reports as PARSING_CONTAINER_UNSUPPORTED. Resolve on Wispbyte
+        // and relay through its proxy, same IP end to end.
+        ANIMEIFY -> listOf(WISPBYTE, VERCEL)
         else -> listOf(VERCEL, WISPBYTE)
     }
 
@@ -381,10 +386,12 @@ object AniApiSource {
                 ?: Regex("(\\d{3,4})p").find(item.optString("name"))
                     ?.groupValues?.getOrNull(1)?.toIntOrNull()
                 ?: 0
-            // Slayer CDN tokens are bound to the resolving server's IP:
-            // the phone gets 403 direct, so relay through Wispbyte itself.
-            val playUrl = if (provider == SLAYER &&
-                url.contains("ab-hunter.com")
+            // Slayer CDN tokens and Animeify Mediafire links are bound to
+            // the resolving server's IP: direct from the phone they answer
+            // 403 or an HTML repair page. Relay through Wispbyte itself.
+            val playUrl = if ((provider == SLAYER &&
+                    url.contains("ab-hunter.com")) ||
+                (provider == ANIMEIFY && url.contains("mediafire.com"))
             ) {
                 "$WISPBYTE/api/proxy?url=${enc(url)}"
             } else url
@@ -410,11 +417,21 @@ object AniApiSource {
                 )
             )
         }
-        // mp4 before mkv at the same height: the Redmi 9C decodes mp4
-        // reliably, an mkv may carry HEVC/10-bit it cannot.
+        // Playback preference, not height order: 720p h264 first (the
+        // Redmi 9C handles it), then 1080p, and 480p last — Animeify's
+        // 480p file is the broken-container one, so a failure chain must
+        // never walk down and park on it. mp4 before mkv at a height.
+        fun rank(resolution: Int): Int = when (resolution) {
+            720 -> 0
+            1080 -> 1
+            480 -> 3
+            else -> 2
+        }
         return files.distinctBy { it.url }.sortedWith(
-            compareByDescending<VideoFile> { it.resolution }
-                .thenBy { if (it.url.substringBefore("?").endsWith(".mkv")) 1 else 0 }
+            compareBy<VideoFile> { rank(it.resolution) }
+                .thenByDescending { it.resolution }
+                .thenBy { if (it.sourceUrl.orEmpty().substringBefore("?")
+                        .endsWith(".mkv")) 1 else 0 }
         )
     }
 }
