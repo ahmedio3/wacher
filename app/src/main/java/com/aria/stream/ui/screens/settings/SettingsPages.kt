@@ -256,11 +256,13 @@ fun GeneralSettingsPage(
         subtitle = "سلوك التطبيق وحسابك",
         onBack = onBack
     ) {
-        // Source choice: the same three values the player's source pill offers,
-        // stored app-wide so the pick survives a restart. The labels are the
-        // owner's own: Auto / 4Up / MB, in the bundled monospace face.
-        var sourceKey by remember {
-            mutableStateOf(com.aria.stream.data.SourcePreference.get(context))
+        // Default source per kind of title: anime AFY, everything else MB,
+        // each changeable here. A pick in the player is for that playback.
+        var animeSourceKey by remember {
+            mutableStateOf(com.aria.stream.data.SourcePreference.getAnime(context))
+        }
+        var otherSourceKey by remember {
+            mutableStateOf(com.aria.stream.data.SourcePreference.getOther(context))
         }
         SettingsGroup {
             Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp)) {
@@ -276,36 +278,34 @@ fun GeneralSettingsPage(
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "مصدر البث",
+                            text = "مصدر البث الافتراضي",
                             fontSize = 15.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = when (sourceKey) {
-                                com.aria.stream.data.SourcePreference.ANIMEIFY -> "Animeify دائمًا — أنمي بترجمة عربية"
-                                com.aria.stream.data.SourcePreference.SLAYER -> "Anime Slayer دائمًا — أنمي بترجمة عربية"
-                                com.aria.stream.data.SourcePreference.HIANIME -> "HiAnime دائمًا — أنمي بترجمة إنجليزية"
-                                com.aria.stream.data.SourcePreference.STREMIO -> "Stremio دائمًا"
-                                com.aria.stream.data.SourcePreference.NUVIO -> "Nuvio دائمًا"
-                                com.aria.stream.data.SourcePreference.AKO -> "AKO دائمًا"
-                                com.aria.stream.data.SourcePreference.MOVIEBOX -> "MovieBox دائمًا"
-                                else -> "للأنمي: Animeify ثم Slayer ثم HiAnime، وبعده Stremio وMovieBox"
-                            },
+                            text = "الأنمي على ${com.aria.stream.data.SourcePreference.label(animeSourceKey)}، وباقي العروض على ${com.aria.stream.data.SourcePreference.label(otherSourceKey)}",
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
                 Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = "للأنمي",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(modifier = Modifier.height(8.dp))
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     maxItemsInEachRow = 4
                 ) {
-                    com.aria.stream.data.SourcePreference.options.forEach { key ->
-                        val selected = sourceKey == key
+                    com.aria.stream.data.SourcePreference.animeOptions.forEach { key ->
+                        val selected = animeSourceKey == key
                         Surface(
                             shape = RoundedCornerShape(50),
                             color = if (selected) MaterialTheme.colorScheme.primary
@@ -313,8 +313,48 @@ fun GeneralSettingsPage(
                             modifier = Modifier
                                 .weight(1f)
                                 .clickable {
-                                    sourceKey = key
-                                    com.aria.stream.data.SourcePreference.set(context, key)
+                                    animeSourceKey = key
+                                    com.aria.stream.data.SourcePreference.setAnime(context, key)
+                                }
+                        ) {
+                            Text(
+                                text = com.aria.stream.data.SourcePreference.label(key),
+                                fontFamily = com.aria.stream.ui.theme.JetBrainsMonoFontFamily,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                textAlign = TextAlign.Center,
+                                color = if (selected) MaterialTheme.colorScheme.onPrimary
+                                else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(vertical = 10.dp)
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = "للمسلسلات والأفلام",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    maxItemsInEachRow = 4
+                ) {
+                    com.aria.stream.data.SourcePreference.otherOptions.forEach { key ->
+                        val selected = otherSourceKey == key
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = if (selected) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable {
+                                    otherSourceKey = key
+                                    com.aria.stream.data.SourcePreference.setOther(context, key)
                                 }
                         ) {
                             Text(

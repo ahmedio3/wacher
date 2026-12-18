@@ -245,7 +245,7 @@ class StremioAddon(
 
     /**
      * The addon's own id for a title, from its search catalogue. Some addons
-     * (Arabic Nuvio) do not accept tmdb ids at all and only answer their own
+     * do not accept tmdb ids at all and only answer their own
      * escaped ids, so this is the step before their stream call. The id is passed
      * back byte-exact: it contains percent-encoded Arabic.
      */
@@ -425,21 +425,10 @@ object StremioSources {
     /** Arabic addon with direct HTTP streams from Arabic sites. Takes tmdb:/tt/kitsu:/mal:. */
     const val TARBOOSH = "https://tarboosh.wixct.cc/manifest.json"
 
-    /**
-     * Arabic Nuvio: aggregates 48+ Arabic sources. It does not accept tmdb ids, so
-     * a catalog search resolves its own id first (see StremioAddon.searchCatalogId).
-     */
-    const val NUVIO = "https://arabic-nuvio-addon.arabic-nuvio.workers.dev/manifest.json"
 
     /** Arabic-dubbed animation index. Small catalogue, direct MKV files, tt ids only. */
     const val ARMATION = "https://armation.vercel.app/manifest.json"
 
-    /**
-     * AKO Arabic sources. The addon's whole config is base64 inside the path, so
-     * this is the constant to use as-is. Honest resolution labels (360/480/720/
-     * 1080) where Tarboosh often says unknown, and Arabic verified in the picture.
-     */
-    const val AKO = "https://akotv.sweenyxq.me/c_eyJjIjpbImFyYWJpYy1tb3ZpZXMiLCJhcmFiaWMtc2VyaWVzIiwicmFtYWRhbiIsInR1cmtpc2giLCJmb3JlaWduIiwiY2xhc3NpYy1jYXJ0b29ucyJdLCJxIjpbIjIxNjBwIiwiMTA4MHAiLCI3MjBwIiwiNDgwcCJdLCJzIjpbInNob29mbGl2ZSIsImVzaGVlZXEiLCJzaG9vZnZvZCIsInZpbmlwbGF5Iiwia3JtenkiLCJzdGFyZGltYSIsInR4Y2ltYSIsImFyYWJmbGV4IiwidG9wY2luZW1hIiwiZGltYXRvb24iLCJhcmFic2VlZCJdLCJvIjoiZGVzYyIsIm1xIjowLCJtcCI6MH0/manifest.json"
 
     /**
      * Best free quality of the addons tested: 2160p HEVC for a movie, 1080p for
@@ -455,7 +444,7 @@ object StremioSources {
      */
     // FenixFlix is deliberately not in the list: it carries no Arabic at all and
     // its selling point is 4K, which is not what this app is for.
-    val ALL: List<String> = listOf(TARBOOSH, NUVIO, AKO, ARMATION)
+    val ALL: List<String> = listOf(TARBOOSH, ARMATION)
 
     /** Result of asking every addon in turn. [manifestUrl] says who answered. */
     data class Sourced(val manifestUrl: String, val addonName: String, val streams: List<StremioAddon.AddonStream>)
@@ -470,11 +459,7 @@ object StremioSources {
     /** Fast addons: they answer in a second or two and start playback. */
     val FAST: List<String> = listOf(TARBOOSH, ARMATION)
 
-    /** Nuvio answers by catalog id, which costs a search first: never on the fast path. */
-    val NUVIO_ONLY: List<String> = listOf(NUVIO)
 
-    /** Slow addon: queried on its own so it can never delay the fast ones. */
-    val SLOW: List<String> = listOf(AKO)
 
     /** Id per (type, title) for addons that only answer their own ids. Never media urls. */
     private val idCache = java.util.concurrent.ConcurrentHashMap<String, String>()

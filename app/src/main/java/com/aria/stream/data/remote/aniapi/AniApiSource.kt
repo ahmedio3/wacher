@@ -17,9 +17,6 @@ import java.text.Normalizer
  *
  * Providers wired here, by Ahmed's choice (Arabic subtitles, no dub):
  *  - animeify: Arabic hardsub, served from Vercel with Wispbyte behind it.
- *  - anime_slayer: Arabic hardsub, Wispbyte only (403 from Vercel). Its CDN
- *    tokens may be bound to the server IP, so a failure here is soft and
- *    the caller falls through to the next source.
  *  - hianime: English HLS, backup only.
  *
  * There is no TMDB or usable MAL id in the API answers, so matching is by
@@ -28,7 +25,6 @@ import java.text.Normalizer
 object AniApiSource {
 
     const val ANIMEIFY = "animeify"
-    const val SLAYER = "anime_slayer"
     const val HIANIME = "hianime"
 
     private const val VERCEL = "https://ani-api-beige.vercel.app"
@@ -36,7 +32,6 @@ object AniApiSource {
 
     /** Base URLs per provider, best first. */
     private fun bases(provider: String): List<String> = when (provider) {
-        SLAYER -> listOf(WISPBYTE)
         // Animeify's Mediafire links are bound to the resolving IP: from
         // the phone they 302 to an HTML repair page, which the player
         // reports as PARSING_CONTAINER_UNSUPPORTED. Resolve on Wispbyte
@@ -46,11 +41,10 @@ object AniApiSource {
     }
 
     /** Arabic hardsub providers: no external subtitle track on top. */
-    fun hasHardsub(provider: String): Boolean = provider == ANIMEIFY || provider == SLAYER
+    fun hasHardsub(provider: String): Boolean = provider == ANIMEIFY
 
     fun displayName(provider: String): String = when (provider) {
         ANIMEIFY -> "Animeify"
-        SLAYER -> "Anime Slayer"
         HIANIME -> "HiAnime"
         else -> provider
     }
@@ -75,8 +69,8 @@ object AniApiSource {
         val type: String,
         val episodes: Int?,
         val score: Int,
-        // Position in the provider's own search answer. Animeify and
-        // Anime Slayer index by romaji name, so their top hit for an
+        // Position in the provider's own search answer. Animeify indexes
+        // by romaji name, so its top hit for an
         // English TMDB title ("Attack on Titan" -> "Shingeki no Kyojin")
         // shares no words with the query and title similarity alone
         // scores it zero. The provider already ranked it first for that
@@ -386,13 +380,10 @@ object AniApiSource {
                 ?: Regex("(\\d{3,4})p").find(item.optString("name"))
                     ?.groupValues?.getOrNull(1)?.toIntOrNull()
                 ?: 0
-            // Slayer CDN tokens and Animeify Mediafire links are bound to
-            // the resolving server's IP: direct from the phone they answer
-            // 403 or an HTML repair page. Relay through Wispbyte itself.
-            val playUrl = if ((provider == SLAYER &&
-                    url.contains("ab-hunter.com")) ||
-                (provider == ANIMEIFY && url.contains("mediafire.com"))
-            ) {
+            // Animeify Mediafire links are bound to the resolving
+            // server's IP: direct from the phone they answer 403 or an
+            // HTML repair page. Relay through Wispbyte itself.
+            val playUrl = if (provider == ANIMEIFY && url.contains("mediafire.com")) {
                 "$WISPBYTE/api/proxy?url=${enc(url)}"
             } else url
             files.add(

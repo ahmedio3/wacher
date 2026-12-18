@@ -335,7 +335,7 @@ fun PortraitPlayerBottomContent(
                                 )
                             }
                         }
-                        availableQualities.forEach { q ->
+                        if (qualityLabels.isEmpty()) availableQualities.forEach { q ->
                             DropdownMenuItem(
                                 text = {
                                     Row(
@@ -386,13 +386,9 @@ fun PortraitPlayerBottomContent(
                     ) {
                         // The owner's labels, in the bundled monospace face: Auto / 4Up / MB.
                         listOf(
-                            "auto" to "Auto",
                             "animeify" to "AFY",
-                            "anime_slayer" to "SLR",
                             "hianime" to "HI",
                             "stremio" to "ST",
-                            "nuvio" to "NUV",
-                            "ako" to "AKO",
                             "moviebox" to "MB"
                         ).forEach { (key, label) ->
                             DropdownMenuItem(

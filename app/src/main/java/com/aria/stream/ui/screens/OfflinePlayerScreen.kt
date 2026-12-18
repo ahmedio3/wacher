@@ -251,13 +251,8 @@ fun OfflinePlayerScreen(
     var playbackError by remember { mutableStateOf<String?>(null) }
     // Streams that already failed this session, so a dead host is not retried.
     var failedStreamUrls by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var akoRetries by remember { mutableStateOf(0) }
-    var akoRetryRequest by remember { mutableStateOf(0) }
-    // Every url that came out of AKO's own stream list. An AKO link is signed and
-    // expires, so its 404 means "ask again", not "the file is gone".
-    var akoStreamUrls by remember { mutableStateOf<Set<String>>(emptySet()) }
-    // ani-api (Animeify / Anime Slayer / HiAnime): a close title match asks
-    // once and is remembered; an expired link re-resolves once, like AKO.
+    // ani-api (Animeify / HiAnime): a close title match asks once and
+    // is remembered; an expired link re-resolves once.
     var aniAmbiguous by remember {
         mutableStateOf<Pair<String, List<com.aria.stream.data.remote.aniapi.AniApiSource.Candidate>>?>(null)
     }
@@ -629,12 +624,11 @@ fun OfflinePlayerScreen(
             )
         )
     var showDownloadSheet by remember { mutableStateOf(false) }
-    // The source choice belongs to the app, not to one episode: it is read from
-    // SourcePreference and written back whenever it changes, so it survives a
-    // restart. "auto" is Stremio first, then MovieBox.
-    var sourceOverride by remember {
-        mutableStateOf(com.aria.stream.data.SourcePreference.get(context))
-    }
+    // Defaults live in Settings (anime AFY, everything else MB). A pick in
+    // the player's source pill overrides for this playback only.
+    var sourceOverride by remember { mutableStateOf<String?>(null) }
+    // The source actually in use, for the pill label before a pick is made.
+    var resolvedSource by remember { mutableStateOf("") }
 
 
     // Setup ExoPlayer
@@ -718,53 +712,12 @@ fun OfflinePlayerScreen(
         exoPlayer.play()
     }
 
-    // One fresh AKO lookup after a 403 or 404: the link expired, the new one is valid.
-    LaunchedEffect(akoRetryRequest) {
-        if (akoRetryRequest == 0) return@LaunchedEffect
-        val failedSeason = selectedVideoFile?.season ?: 0
-        val failedEpisode = selectedVideoFile?.episode ?: 0
-        val tmdbId = parentTmdbId.toIntOrNull() ?: return@LaunchedEffect
-        val freshId = if (failedSeason > 0) "tmdb:$tmdbId:$failedSeason:$failedEpisode"
-        else "tmdb:$tmdbId"
-        val freshType = if (failedSeason > 0) "series" else "movie"
-        val fresh = withTimeoutOrNull(35_000) {
-            runCatching {
-                com.aria.stream.data.remote.stremio.StremioSources
-                    .resolve(
-                        freshType,
-                        freshId,
-                        com.aria.stream.data.remote.stremio.StremioSources.SLOW,
-                        title = activeTitle
-                    ).getOrNull()
-            }.getOrNull()
-        }
-        val failedUrl = selectedVideoFile?.url.orEmpty()
-        val failedHost = mediaHost(failedUrl)
-        val freshFiles = fresh?.streams.orEmpty().map { stream ->
-            com.aria.stream.data.remote.stremio.StremioAddon.toVideoFile(
-                stream = stream,
-                season = failedSeason,
-                episode = failedEpisode
-            )
-        }
-        if (freshFiles.isNotEmpty()) {
-            akoStreamUrls = akoStreamUrls + freshFiles.map { it.url }
-        }
-        // The expired link is replaced, and a host that already refused this phone
-        // is left alone while another one in the same answer is available.
-        val freshFile = freshFiles.firstOrNull { mediaHost(it.url) != failedHost }
-            ?: freshFiles.firstOrNull { it.url != failedUrl }
-        if (freshFile != null) {
-            playStreamFile(freshFile, seekPos = 0L)
-        }
-    }
-
-    // One fresh ani-api lookup after a 403/404: Mediafire and Slayer links
-    // expire, and a fresh resolve is the fix before falling to another source.
+    // One fresh ani-api lookup after a 403/404: Mediafire links expire,
+    // and a fresh resolve is the fix before giving up on the source.
     LaunchedEffect(aniRetryRequest) {
         if (aniRetryRequest == 0) return@LaunchedEffect
         val provider = streamOrigin
-        if (provider !in listOf("animeify", "anime_slayer", "hianime")) return@LaunchedEffect
+        if (provider !in listOf("animeify", "hianime")) return@LaunchedEffect
         val failedSeason = selectedVideoFile?.season ?: 0
         val failedEpisode = selectedVideoFile?.episode ?: 0
         val outcome = withTimeoutOrNull(60_000) {
@@ -931,23 +884,10 @@ fun OfflinePlayerScreen(
                 // their hosts differ per quality, so a host jump there is
                 // exactly the walk down to the broken 480p: skip it.
                 val aniOriginNow = streamOrigin in
-                    listOf("animeify", "anime_slayer", "hianime")
+                    listOf("animeify", "hianime")
                 if (otherHost != null && !aniOriginNow) {
                     playbackSteps.add("host switch ${mediaHost(otherHost.url)}")
                     playStreamFile(otherHost, seekPos = exoPlayer.currentPosition)
-                    return
-                }
-                // A signed AKO link expires at s+e, and an expired link answers 404
-                // as often as 403: both mean fetch the list again, never that the
-                // file is missing. The retry itself needs a coroutine, so the
-                // listener only raises the request.
-                val fromAko = failedFile?.url?.let { it in akoStreamUrls } == true
-                if (streamOrigin == "stremio" && akoRetries < 1 &&
-                    (status == 403 || (status == 404 && fromAko))
-                ) {
-                    akoRetries++
-                    playbackSteps.add("$status -> fresh ako lookup")
-                    akoRetryRequest++
                     return
                 }
                 if (next != null && aniOriginNow) {
@@ -1080,9 +1020,9 @@ fun OfflinePlayerScreen(
                 val mbSeason = if (isTv) (manualMatch?.seasonOverride ?: startSeason) else 0
                 val mbEpisode = if (isTv) (startEpisode + (manualMatch?.episodeOffset ?: 0)) else 0
 
-                // Order comes from SourcePreference: "auto" is Stremio first and
-                // MovieBox second. The manual match sheet only opens when neither
-                // source has the episode.
+                // The source is the Settings default for this kind of title
+                // (anime AFY, everything else MB) unless the player pill
+                // picked another one for this playback.
                 val cleanQuery = activeTitle.split("-").first().trim()
                     .replace("\\s*\\([^)]*\\)\\s*".toRegex(), "")
                 val searchTypeFallback = if (isTv) "series" else "movie"
@@ -1097,51 +1037,51 @@ fun OfflinePlayerScreen(
 
                 var stremioWhy: String? = null
 
-                // ani-api Arabic anime sources lead Auto for anime only:
-                // Animeify, then Anime Slayer, then HiAnime. An explicit pick
-                // queries that provider alone, like ST/AKO/NUV. Non-anime
-                // titles keep the old chain untouched.
+                // Decide anime vs everything else first: it picks which
+                // Settings default applies. Details are usually already
+                // cached from the detail screen; give them a short moment.
                 var aniNote: String? = null
-                val aniProviders = when (sourceOverride) {
-                    "animeify", "anime_slayer", "hianime" -> listOf(sourceOverride)
-                    "auto" -> listOf("animeify", "anime_slayer", "hianime")
-                    else -> emptyList()
+                val tmdbInt = parentTmdbId.toIntOrNull()
+                if (tmdbInt != null) {
+                    if (isTv) viewModel.fetchTvDetails(tmdbInt)
+                    else viewModel.fetchMovieDetails(tmdbInt)
+                }
+                var waitedMs = 0
+                fun tvData() = tmdbInt?.let {
+                    (viewModel.tvDetails.value[it] as? RequestState.Success)?.data
+                }
+                fun movieData() = tmdbInt?.let {
+                    (viewModel.movieDetails.value[it] as? RequestState.Success)?.data
+                }
+                while (tmdbInt != null && waitedMs < 3_000 &&
+                    (if (isTv) tvData() == null else movieData() == null)
+                ) {
+                    delay(250)
+                    waitedMs += 250
+                }
+                val genres = if (isTv) tvData()?.genres else movieData()?.genres
+                val originalLanguage =
+                    if (isTv) tvData()?.originalLanguage else movieData()?.originalLanguage
+                val originCountry =
+                    if (isTv) tvData()?.originCountry else movieData()?.originCountry
+                val detailsKnown = genres != null
+                val isAnime = detailsKnown &&
+                    genres.orEmpty().any { it.id == 16 } &&
+                    (originalLanguage == "ja" || originCountry.orEmpty().contains("JP"))
+                val effectiveSource = sourceOverride
+                    ?: com.aria.stream.data.SourcePreference.get(context, isAnime)
+                resolvedSource = effectiveSource
+                // ani-api providers serve anime only, one at a time: the
+                // chosen source alone, no silent chain behind it.
+                val aniProviders = if (effectiveSource in listOf("animeify", "hianime")) {
+                    listOf(effectiveSource)
+                } else {
+                    emptyList()
                 }
                 if (aniProviders.isNotEmpty()) {
-                    val tmdbInt = parentTmdbId.toIntOrNull()
-                    if (tmdbInt != null) {
-                        if (isTv) viewModel.fetchTvDetails(tmdbInt)
-                        else viewModel.fetchMovieDetails(tmdbInt)
-                    }
-                    // Details are usually already cached from the detail
-                    // screen; give them a short moment before deciding.
-                    var waitedMs = 0
-                    fun tvData() = tmdbInt?.let {
-                        (viewModel.tvDetails.value[it] as? RequestState.Success)?.data
-                    }
-                    fun movieData() = tmdbInt?.let {
-                        (viewModel.movieDetails.value[it] as? RequestState.Success)?.data
-                    }
-                    while (tmdbInt != null && waitedMs < 3_000 &&
-                        (if (isTv) tvData() == null else movieData() == null)
-                    ) {
-                        delay(250)
-                        waitedMs += 250
-                    }
-                    val genres = if (isTv) tvData()?.genres else movieData()?.genres
-                    val originalLanguage =
-                        if (isTv) tvData()?.originalLanguage else movieData()?.originalLanguage
-                    val originCountry =
-                        if (isTv) tvData()?.originCountry else movieData()?.originCountry
-                    val detailsKnown = genres != null
-                    val isAnime = detailsKnown &&
-                        genres.orEmpty().any { it.id == 16 } &&
-                        (originalLanguage == "ja" || originCountry.orEmpty().contains("JP"))
                     // An explicit pick is the user saying "this is anime";
-                    // Auto only spends requests on a confirmed anime title.
-                    if (isAnime || (sourceOverride != "auto" && !detailsKnown) ||
-                        (sourceOverride != "auto" && isAnime)
-                    ) {
+                    // the default only spends requests on a confirmed anime.
+                    if (isAnime || !detailsKnown) {
                         val titles = listOfNotNull(
                             if (isTv) tvData()?.originalName else movieData()?.originalTitle,
                             if (isTv) tvData()?.name else movieData()?.title,
@@ -1176,8 +1116,7 @@ fun OfflinePlayerScreen(
                                     videoList = outcome.files
                                 }
                                 is com.aria.stream.data.remote.aniapi.AniApiSource.Outcome.Ambiguous -> {
-                                    // Ask once; fallback playback continues
-                                    // meanwhile, and the pick re-resolves.
+                                    // Ask once; the pick re-resolves.
                                     aniAmbiguous = provider to outcome.candidates
                                     aniNote = "${com.aria.stream.data.remote.aniapi.AniApiSource.displayName(provider)}: اختار النتيجة الصحيحة"
                                 }
@@ -1187,18 +1126,14 @@ fun OfflinePlayerScreen(
                                     "${com.aria.stream.data.remote.aniapi.AniApiSource.displayName(provider)}: مفيش رد"
                             }
                         }
-                    } else if (sourceOverride != "auto") {
+                    } else {
                         aniNote = "المصدر ده للأنمي بس"
                     }
                 }
 
-                // Stremio addons lead in Auto: the id comes straight from TMDB, so
-                // there is no title matching and no episode numbering to get wrong,
-                // and one GET returns every candidate stream. The other two sources
-                // stay exactly as they are behind it.
-                if (videoList.isEmpty() &&
-                    (sourceOverride == "auto" || sourceOverride == "stremio")
-                ) {
+                // Stremio, when it is the chosen source: the id comes straight
+                // from TMDB, so there is no title matching to get wrong.
+                if (videoList.isEmpty() && effectiveSource == "stremio") {
                     val stremioTmdbId = parentTmdbId.toIntOrNull()
                     if (stremioTmdbId == null) {
                         stremioNote = "Stremio: مفيش معرّف TMDB للعنصر ده"
@@ -1241,49 +1176,6 @@ fun OfflinePlayerScreen(
                             // end of the quality row with their label.
                             val subbed = sourced.streams.filter { !it.isDub }
                             val offered = if (subbed.isNotEmpty()) subbed else sourced.streams
-                            // The slow addon (AKO) is asked separately: whatever it
-                            // returns is added to the list when it arrives, and a slow
-                            // or empty answer can never delay what is playing now.
-                            val slowId = if (isTv) {
-                                "tmdb:$stremioTmdbId:$mbSeason:$mbEpisode"
-                            } else {
-                                "tmdb:$stremioTmdbId"
-                            }
-                            val slowType = if (isTv) "series" else "movie"
-                            // Only Auto fans out. With ST or AKO chosen, that source
-                            // and nothing else is queried.
-                            if (sourceOverride == "auto") launch {
-                                val slow = withTimeoutOrNull(35_000) {
-                                    com.aria.stream.data.remote.stremio.StremioSources
-                                        .resolve(
-                                            slowType,
-                                            slowId,
-                                            com.aria.stream.data.remote.stremio.StremioSources.SLOW,
-                                            title = cleanQuery
-                                        ).getOrNull()
-                                }
-                                if (slow != null && slow.streams.isNotEmpty()) {
-                                    val known = availableVideoFiles.map { it.url }.toSet()
-                                    val extra = slow.streams
-                                        .filter { it.url !in known && !it.isDub }
-                                        .map { stream ->
-                                            com.aria.stream.data.remote.stremio.StremioAddon
-                                                .toVideoFile(
-                                                    stream = stream,
-                                                    season = if (isTv) mbSeason else 0,
-                                                    episode = if (isTv) mbEpisode else 0
-                                                )
-                                        }
-                                    if (extra.isNotEmpty()) {
-                                        // These came from AKO: a 404 on one of them
-                                        // is an expired link, not a missing file.
-                                        akoStreamUrls = akoStreamUrls + extra.map { it.url }
-                                        availableVideoFiles = (availableVideoFiles + extra)
-                                            .distinctBy { it.url }
-                                            .sortedByDescending { it.resolution }
-                                    }
-                                }
-                            }
                             videoList = offered
                                 .sortedBy { if (it.isDub) 1 else 0 }
                                 .map { stream ->
@@ -1304,144 +1196,9 @@ fun OfflinePlayerScreen(
                     }
                 }
 
-                // NUV on its own: only Nuvio is queried, nothing else.
-                if (sourceOverride == "nuvio" && videoList.isEmpty()) {
-                    val nuvioTmdbId = parentTmdbId.toIntOrNull()
-                    if (nuvioTmdbId != null) {
-                        val nuvioId = if (isTv) "tmdb:$nuvioTmdbId:$mbSeason:$mbEpisode"
-                        else "tmdb:$nuvioTmdbId"
-                        val nuvioType = if (isTv) "series" else "movie"
-                        val sourced = withTimeoutOrNull(30_000) {
-                            runCatching {
-                                com.aria.stream.data.remote.stremio.StremioSources
-                                    .resolve(
-                                        nuvioType,
-                                        nuvioId,
-                                        com.aria.stream.data.remote.stremio.StremioSources.NUVIO_ONLY,
-                                        title = cleanQuery
-                                    ).getOrNull()
-                            }.getOrNull()
-                        }
-                        if (sourced != null && sourced.streams.isNotEmpty()) {
-                            streamOrigin = "stremio"
-                            videoList = sourced.streams
-                                .filter { !it.isDub }
-                                .ifEmpty { sourced.streams }
-                                .map { stream ->
-                                    val file = com.aria.stream.data.remote.stremio.StremioAddon
-                                        .toVideoFile(
-                                            stream = stream,
-                                            season = if (isTv) mbSeason else 0,
-                                            episode = if (isTv) mbEpisode else 0
-                                        )
-                                    file.copy(
-                                        sizeString = if (stream.isDub) "مدبلج"
-                                        else stream.addonName
-                                    )
-                                }
-                        } else {
-                            stremioNote = "Nuvio: مفيش ستروات"
-                        }
-                    }
-                }
-
-                // AKO on its own: a separate entry in the picker, asked alone and
-                // given the time it needs because it is the slow one.
-                if (sourceOverride == "ako" && videoList.isEmpty()) {
-                    val akoTmdbId = parentTmdbId.toIntOrNull()
-                    if (akoTmdbId == null) {
-                        stremioNote = "AKO: مفيش معرّف TMDB للعنصر ده"
-                    } else {
-                        val akoId = if (isTv) "tmdb:$akoTmdbId:$mbSeason:$mbEpisode"
-                        else "tmdb:$akoTmdbId"
-                        val akoType = if (isTv) "series" else "movie"
-                        val sourced = withTimeoutOrNull(35_000) {
-                            runCatching {
-                                com.aria.stream.data.remote.stremio.StremioSources
-                                    .resolve(
-                                        akoType,
-                                        akoId,
-                                        com.aria.stream.data.remote.stremio.StremioSources.SLOW,
-                                        title = cleanQuery
-                                    ).getOrNull()
-                            }.getOrNull()
-                        }
-                        if (sourced != null && sourced.streams.isNotEmpty()) {
-                            streamOrigin = "stremio"
-                            val subbed = sourced.streams.filter { !it.isDub }
-                            val offered = if (subbed.isNotEmpty()) subbed else sourced.streams
-                            videoList = offered.map { stream ->
-                                val file = com.aria.stream.data.remote.stremio.StremioAddon
-                                    .toVideoFile(
-                                        stream = stream,
-                                        season = if (isTv) mbSeason else 0,
-                                        episode = if (isTv) mbEpisode else 0
-                                    )
-                                file.copy(
-                                    sizeString = if (stream.isDub) "مدبلج" else stream.addonName
-                                )
-                            }
-                            akoStreamUrls = akoStreamUrls + videoList.map { it.url }
-                        } else {
-                            stremioNote = "AKO: مفيش رد في ٣٥ ثانية أو مفيش ستروات"
-                        }
-                    }
-                }
-
-                // Auto only: when the fast addons had nothing, give Nuvio and AKO
-                // their own turn before the screen says there are no streams. Each
-                // has its own cap, and a cap only ever ends that one source.
-                if (videoList.isEmpty() && sourceOverride == "auto") {
-                    val autoTmdbId = parentTmdbId.toIntOrNull()
-                    if (autoTmdbId != null) {
-                        val autoId = if (isTv) "tmdb:$autoTmdbId:$mbSeason:$mbEpisode"
-                        else "tmdb:$autoTmdbId"
-                        val autoType = if (isTv) "series" else "movie"
-                        for (slow in listOf(
-                            com.aria.stream.data.remote.stremio.StremioSources.NUVIO_ONLY,
-                            com.aria.stream.data.remote.stremio.StremioSources.SLOW
-                        )) {
-                            if (videoList.isNotEmpty()) break
-                            val sourced = withTimeoutOrNull(30_000) {
-                                runCatching {
-                                    com.aria.stream.data.remote.stremio.StremioSources
-                                        .resolve(autoType, autoId, slow, title = cleanQuery)
-                                        .getOrNull()
-                                }.getOrNull()
-                            }
-                            if (sourced != null && sourced.streams.isNotEmpty()) {
-                                streamOrigin = "stremio"
-                                val files = sourced.streams
-                                    .filter { !it.isDub }
-                                    .ifEmpty { sourced.streams }
-                                    .map { stream ->
-                                        val file = com.aria.stream.data.remote.stremio.StremioAddon
-                                            .toVideoFile(
-                                                stream = stream,
-                                                season = if (isTv) mbSeason else 0,
-                                                episode = if (isTv) mbEpisode else 0
-                                            )
-                                        file.copy(
-                                            sizeString = if (stream.isDub) "مدبلج"
-                                            else stream.addonName
-                                        )
-                                    }
-                                if (slow == com.aria.stream.data.remote.stremio
-                                        .StremioSources.SLOW
-                                ) {
-                                    akoStreamUrls = akoStreamUrls + files.map { it.url }
-                                }
-                                videoList = files
-                            }
-                        }
-                    }
-                }
-
-                // MovieBox second: a manual match still wins over the name search.
-                if (videoList.isEmpty() && sourceOverride != "stremio" &&
-                    sourceOverride != "ako" && sourceOverride != "nuvio" &&
-                    sourceOverride !in listOf("animeify", "anime_slayer", "hianime")
-                ) {
+                // MovieBox, when it is the chosen source: a manual match
+                // still wins over the name search.
+                if (videoList.isEmpty() && effectiveSource == "moviebox") {
                     movieBoxSubjectId = if (isTmdb) {
                         manualMatch?.subjectId ?: run {
                             val searchRes = viewModel.movieBoxRepository.search(query = cleanQuery)
@@ -1464,21 +1221,18 @@ fun OfflinePlayerScreen(
                 if (videoList.isNotEmpty() && streamOrigin.isEmpty()) streamOrigin = "moviebox"
 
                 if (videoList.isEmpty()) {
-                    overrideOriginalTitle = cleanQuery
-                    overrideSheetMessage = buildString {
-                        append("لم يتم العثور على العرض على سيرفرات البث.")
-                        if (aniNote != null) {
-                            append("\n")
-                            append(aniNote)
-                        }
-                        if (stremioNote != null) {
-                            append("\n")
-                            append(stremioNote)
-                        }
-                        append("\nاختَر النتيجة الصحيحة من MovieBox.")
+                    // The manual-match sheet is MovieBox's own: it opens only
+                    // when MovieBox itself failed, never for other sources.
+                    if (effectiveSource == "moviebox") {
+                        overrideOriginalTitle = cleanQuery
+                        overrideSheetMessage =
+                            "لم يتم العثور على العرض على MovieBox.\nاختَر النتيجة الصحيحة من MovieBox."
+                        showOverrideSheet = true
                     }
-                    showOverrideSheet = true
-                    throw Exception("لم يتم العثور على العرض على سيرفرات البث")
+                    throw Exception(
+                        aniNote ?: stremioNote
+                            ?: "لم يتم العثور على العرض على سيرفرات البث"
+                    )
                 }
 
                 // A stream whose label says nothing is probed once (cached per url)
@@ -1499,7 +1253,7 @@ fun OfflinePlayerScreen(
                 // preference order (720, 1080, 480 last) and keep it, so a
                 // failure chain never walks down to the broken 480p.
                 availableVideoFiles = if (streamOrigin in
-                    listOf("animeify", "anime_slayer", "hianime")
+                    listOf("animeify", "hianime")
                 ) videoList else videoList.sortedByDescending { it.resolution }
 
                 // Default to 480p as requested (fallback to lowest available or first)
@@ -1508,7 +1262,7 @@ fun OfflinePlayerScreen(
                 // ani-api qualities are not equal: Animeify's 480p link is
                 // often dead and its 1080p is an HEVC mkv this phone may
                 // not decode, while 720p is plain h264 mp4. Start there.
-                val aniOrigin = streamOrigin in listOf("animeify", "anime_slayer")
+                val aniOrigin = streamOrigin in listOf("animeify")
                 val chosenQuality = if (aniOrigin) {
                     videoList.firstOrNull { it.resolution == 720 }
                         ?: videoList.firstOrNull { it.resolution == 1080 }
@@ -1526,7 +1280,7 @@ fun OfflinePlayerScreen(
                     playStreamFile(chosenQuality, seekPos = if (lastPos > 0) lastPos else -1L)
 
                     // Auto-fetch Arabic subtitle for online stream
-                    val hardsubOrigin = streamOrigin in listOf("animeify", "anime_slayer")
+                    val hardsubOrigin = streamOrigin in listOf("animeify")
                     val resolvedStreamSubtitle =
                         if (hardsubOrigin) null else resolveActiveSubtitleFile()
                     parsedSubtitles = if (resolvedStreamSubtitle != null) {
@@ -1615,8 +1369,8 @@ fun OfflinePlayerScreen(
                         }
                     }
                 } else {
-                    // Only TMDB titles can be re-matched by hand.
-                    if (isTmdb) {
+                    // Only a MovieBox failure opens its manual-match sheet.
+                    if (isTmdb && streamOrigin == "moviebox") {
                         overrideOriginalTitle = if (overrideOriginalTitle.isBlank()) {
                             activeTitle.split("-").first().trim()
                         } else {
@@ -2915,14 +2669,18 @@ fun OfflinePlayerScreen(
                 onOpenSubtitleSourceSheet = {
                     showSubtitleDrawer = true
                 },
-                qualityLabels = availableVideoFiles.map { file ->
+                // One row per quality: several files can share a height
+                // (different hosts), and listing each one repeats the row.
+                qualityLabels = availableVideoFiles.distinctBy { it.resolution }.map { file ->
                     val base = if (file.resolution > 0) "${file.resolution}p" else "جودة غير محددة"
                     if (file.sizeString.isBlank()) base else "$base · ${file.sizeString}"
                 },
-                selectedQualityIndex = availableVideoFiles.indexOf(selectedVideoFile)
+                selectedQualityIndex = availableVideoFiles.distinctBy { it.resolution }
+                    .indexOfFirst { it.resolution == selectedVideoFile?.resolution }
                     .takeIf { it >= 0 },
                 onSelectQualityIndex = { index ->
-                    val target = availableVideoFiles.getOrNull(index)
+                    val target = availableVideoFiles.distinctBy { it.resolution }
+                        .getOrNull(index)
                     if (target != null && target != selectedVideoFile) {
                         playStreamFile(target, seekPos = exoPlayer.currentPosition)
                     }
@@ -2956,10 +2714,12 @@ fun OfflinePlayerScreen(
                 // and the download then shows up in the downloads list like any other.
                 // Opens the very same sheet as the download button on an episode
                 // row, quality choices included; hidden once the episode is here.
-                sourceLabel = com.aria.stream.data.SourcePreference.label(sourceOverride),
+                sourceLabel = com.aria.stream.data.SourcePreference.label(
+                    sourceOverride ?: resolvedSource
+                ),
                 onSourceSelected = { picked ->
+                    // For this playback only; defaults change in Settings.
                     sourceOverride = picked
-                    com.aria.stream.data.SourcePreference.set(context, picked)
                     availableVideoFiles = emptyList()
                     selectedVideoFile = null
                 },
