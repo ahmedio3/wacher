@@ -50,13 +50,13 @@ import com.aria.stream.ui.theme.JetBrainsMonoFontFamily
 import com.aria.stream.ui.theme.PaletteSuccess
 import com.aria.stream.utils.itemsByKey
 
-@OptIn(ExperimentalMaterial3Api::class)
 /**
  * One ticked episode. The season is part of the key because episode numbers
  * repeat in every season: a tick for episode 3 means nothing on its own.
  */
 private data class EpisodeKey(val season: Int, val episode: Int)
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MovieBoxDownloadSheet(
     movieTitle: String,
