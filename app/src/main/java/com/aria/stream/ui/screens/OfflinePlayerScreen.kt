@@ -2726,16 +2726,34 @@ fun OfflinePlayerScreen(
                     availableVideoFiles = emptyList()
                     selectedVideoFile = null
                 },
-                // The sheet behind this button is MovieBox's, so it only exists for
-                // streams that came from MovieBox.
+                // MovieBox opens its download sheet. AFY downloads the file
+                // playing now directly: its url already relays through the
+                // ani-api proxy (Mediafire links are IP-bound), and the
+                // existing download queue shows progress and cancel.
                 onDownloadClick = if (
-                    streamOrigin != "moviebox" ||
                     downloadsList.any { it.id == activeId && it.status == "completed" } ||
                     selectedVideoFile?.streamType == "hls"
                 ) {
                     null
-                } else {
+                } else if (streamOrigin == "moviebox") {
                     { showDownloadSheet = true }
+                } else if (streamOrigin == "animeify" && selectedVideoFile != null) {
+                    {
+                        val file = selectedVideoFile!!
+                        viewModel.requestDownload(
+                            mediaId = activeId,
+                            title = activeTitle.split(" - ").firstOrNull()?.trim() ?: activeTitle,
+                            posterPath = downloadsList.firstOrNull { it.id == activeId }?.posterPath ?: "",
+                            mediaType = if (activeTvInfo != null) "tv" else "movie",
+                            season = if (file.season > 0) file.season else currentSeason,
+                            episode = if (file.episode > 0) file.episode else currentEpisode,
+                            quality = "${file.resolution}p",
+                            customUrl = file.url,
+                            customHeaders = file.headers
+                        )
+                    }
+                } else {
+                    null
                 },
                 modifier = Modifier
                     .fillMaxWidth()

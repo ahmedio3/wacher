@@ -709,7 +709,12 @@ object MultiThreadDownloader {
         }
         randomAccessFile.close()
 
-        val numThreads = 8
+        // ani-api proxy downloads (AFY) relay through a serverless
+        // function with a time ceiling: fewer threads, and each request
+        // below is capped at 4 MiB like playback, so no single request
+        // runs long enough to be cut.
+        val isProxy = url.contains("/api/proxy")
+        val numThreads = if (isProxy) 4 else 8
         val chunkSize = fileSize / numThreads
 
         var totalDownloaded = 0L
@@ -762,7 +767,10 @@ object MultiThreadDownloader {
                                 chunkConnection.readTimeout = 15000
                                 chunkConnection.setRequestProperty("User-Agent", "okhttp/4.10.0")
                                 headers?.forEach { (k, v) -> chunkConnection.setRequestProperty(k, v) }
-                                chunkConnection.setRequestProperty("Range", "bytes=$startByte-$endByte")
+                                val requestEnd = if (isProxy) {
+                                    minOf(endByte, startByte + 4L * 1024 * 1024 - 1)
+                                } else endByte
+                                chunkConnection.setRequestProperty("Range", "bytes=$startByte-$requestEnd")
                                 chunkConnection.connect()
 
                                 val responseCode = chunkConnection.responseCode
@@ -794,6 +802,9 @@ object MultiThreadDownloader {
                                     output.write(buffer, 0, bytesRead)
                                     currentOffset += bytesRead
                                     startOffsets[i] = currentOffset
+                                    // A retry resumes here, never re-reads
+                                    // bytes already counted and written.
+                                    startByte = currentOffset
 
                                     synchronized(this@MultiThreadDownloader) {
                                         totalDownloaded += bytesRead
@@ -833,14 +844,19 @@ object MultiThreadDownloader {
                                 input.close()
                                 output.close()
                                 chunkConnection.disconnect()
-                                if (currentOffset < endByte + 1) {
+                                if (currentOffset < requestEnd + 1) {
                                     // The connection ended before the chunk did. Keep the
                                     // bytes we have and ask for the rest instead of calling
                                     // a short file complete.
                                     startByte = currentOffset
                                     throw Exception("Short read, resuming at $startByte")
                                 }
-                                success = true
+                                if (requestEnd >= endByte) {
+                                    success = true
+                                } else {
+                                    // Next capped segment of this chunk.
+                                    startByte = requestEnd + 1
+                                }
                             } catch (e: Exception) {
                                 CrashReporter.nonFatal(e, "multi-thread downloader")
                                 retryCount++
