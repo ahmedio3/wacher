@@ -202,7 +202,7 @@ fun DownloadItemRow(
                     Text(
                         text = "الفيلم السينمائي",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.4f),
+                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
                         fontSize = 11.sp
                     )
                     Box(

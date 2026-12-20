@@ -202,7 +202,7 @@ internal fun SettingsHeader() {
         Text(
             text = "خصّص تجربتك كما تحب",
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.45f)
+            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
         )
     }
 }
@@ -371,7 +371,7 @@ internal fun SettingsRow(
                 Text(
                     text = subtitle,
                     fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.48f),
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )

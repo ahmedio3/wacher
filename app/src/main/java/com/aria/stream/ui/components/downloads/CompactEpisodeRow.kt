@@ -369,7 +369,7 @@ fun CompactEpisodeRow(
                                     Text(
                                         text = "—",
                                         fontSize = 10.sp,
-                                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.3f)
+                                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                                     )
                                 }
                             }

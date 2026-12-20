@@ -156,7 +156,7 @@ fun TopLikedScreen(
                     Icon(
                         imageVector = Icons.Filled.Favorite,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
                         modifier = Modifier.size(28.dp)
                     )
                     Spacer(modifier = Modifier.height(10.dp))

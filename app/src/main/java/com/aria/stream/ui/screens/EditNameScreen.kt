@@ -191,7 +191,7 @@ fun EditNameScreen(
                             Text(
                                 text = "من حرفين على الأقل. الاسم ده بيظهر في الإعدادات وفي أي مكان فيه حسابك.",
                                 fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.45f)
+                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                             )
                         }
                     }

@@ -189,7 +189,7 @@ private fun TotalCard(stats: WatchStats) {
         Text(
             text = "وقت المشاهدة الكلي",
             fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f)
+            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
         )
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.Bottom) {
@@ -204,7 +204,7 @@ private fun TotalCard(stats: WatchStats) {
                     text = " ساعة",
                     modifier = Modifier.padding(bottom = 7.dp),
                     fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f)
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                 )
                 Spacer(Modifier.width(14.dp))
             }
@@ -218,7 +218,7 @@ private fun TotalCard(stats: WatchStats) {
                 text = " دقيقة",
                 modifier = Modifier.padding(bottom = 7.dp),
                 fontSize = 13.sp,
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f)
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
             )
         }
         Spacer(Modifier.height(14.dp))
@@ -286,7 +286,7 @@ private fun WeekCard(days: List<DayWatch>) {
         Text(
             text = "آخر ٧ أيام",
             fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f)
+            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
         )
         Spacer(Modifier.height(12.dp))
         val maxMs = (days.maxOfOrNull { it.watchedMs } ?: 0L).coerceAtLeast(1L)

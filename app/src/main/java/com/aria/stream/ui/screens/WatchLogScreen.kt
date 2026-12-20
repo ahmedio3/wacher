@@ -166,7 +166,7 @@ internal fun DayHeader(label: String, episodes: Int, watchedMs: Long) {
                 append(formatSessionLength(watchedMs))
             },
             fontSize = 11.sp,
-            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.4f)
+            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
         )
     }
 }
@@ -219,7 +219,7 @@ private fun TitleHeader(title: String, posterPath: String, sessions: Int, watche
                     append(formatSessionLength(watchedMs))
                 },
                 fontSize = 10.sp,
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.4f)
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
             )
         }
     }

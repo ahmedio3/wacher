@@ -225,7 +225,7 @@ fun DownloadsScreen(
                     Text(
                         text = "مسار الحفظ: $exactPath",
                         fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.35f),
+                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
                         textAlign = TextAlign.Center,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
