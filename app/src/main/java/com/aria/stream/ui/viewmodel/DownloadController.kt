@@ -99,12 +99,17 @@ class DownloadController private constructor(
         val downloadId = if (mediaType == "tv") "$mediaId-s$season-e$episode" else mediaId
         scope.launch {
             val existing = repository.getDownload(downloadId)
+            // This scope runs on IO; a Toast needs the main thread (issue #71).
             if (existing != null && existing.status == "completed") {
-                Toast.makeText(application, "هذا المحتوى تم تنزيله مسبقاً", Toast.LENGTH_SHORT).show()
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(application, "هذا المحتوى تم تنزيله مسبقاً", Toast.LENGTH_SHORT).show()
+                }
                 return@launch
             }
             if (existing != null && (existing.status == "queued" || existing.status == "downloading")) {
-                Toast.makeText(application, "هذا المحتوى موجود بالفعل في قائمة التحميل", Toast.LENGTH_SHORT).show()
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(application, "هذا المحتوى موجود بالفعل في قائمة التحميل", Toast.LENGTH_SHORT).show()
+                }
                 return@launch
             }
 

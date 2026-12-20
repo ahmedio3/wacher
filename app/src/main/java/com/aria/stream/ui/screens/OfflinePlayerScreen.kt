@@ -992,15 +992,18 @@ fun OfflinePlayerScreen(
 
                 // Auto-download Arabic subtitle if not already present
                 if (parsedSubtitles.isEmpty()) {
+                    // The player's own duration is what tells a subtitle cut for
+                    // this version from one timed for another. Read it here, on
+                    // the main thread: touching the player from the IO coroutine
+                    // below crashed downloaded playback after about a second
+                    // (issues #72/#73).
+                    val knownDuration = exoPlayer.duration.takeIf { it > 0L }
+                        ?: totalDuration.takeIf { it > 0L }
+                        ?: 0L
                     launch(Dispatchers.IO) {
                         val tmdbIdStr = parentTmdbId
                         val seasonSub = if (isTv) currentSeason else 0
                         val episodeSub = if (isTv) currentEpisode else 0
-                        // The player's own duration is what tells a subtitle cut for
-                        // this version from one timed for another.
-                        val knownDuration = exoPlayer.duration.takeIf { it > 0L }
-                            ?: totalDuration.takeIf { it > 0L }
-                            ?: 0L
                         val subFile = SubtitleSources.fetchAndSaveArabicSubtitle(
                             context, tmdbIdStr, isTv, seasonSub, episodeSub,
                             activeTitle, activeId, knownDuration,
