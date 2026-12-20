@@ -51,6 +51,12 @@ import com.aria.stream.ui.theme.PaletteSuccess
 import com.aria.stream.utils.itemsByKey
 
 @OptIn(ExperimentalMaterial3Api::class)
+/**
+ * One ticked episode. The season is part of the key because episode numbers
+ * repeat in every season: a tick for episode 3 means nothing on its own.
+ */
+private data class EpisodeKey(val season: Int, val episode: Int)
+
 @Composable
 fun MovieBoxDownloadSheet(
     movieTitle: String,
@@ -106,16 +112,46 @@ fun MovieBoxDownloadSheet(
     val savedQuality = qualityPrefs.getInt("q_${movieTitle.replace(" ", "_")}", 1080)
     var selectedQuality by remember { mutableIntStateOf(if (savedQuality in standardQualities) savedQuality else 1080) }
     var qualityMenuExpanded by remember { mutableStateOf(false) }
-    // The ticked episodes come back after the process is killed: saved as a plain
-    // list of ints, which the saved-state bundle can carry.
-    var selectedEpisodeIds by rememberSaveable(
-        stateSaver = listSaver<Set<Int>, Int>(
-            save = { it.toList() },
-            restore = { it.toSet() }
+    // A tick belongs to a season: episode numbers repeat in every season, so the
+    // selection is stored as season/episode pairs. Saved as "season:episode"
+    // strings, which the saved-state bundle can carry, and only ever read back
+    // for the season it was made in.
+    var selectedEpisodes by rememberSaveable(
+        stateSaver = listSaver<Set<EpisodeKey>, String>(
+            save = { keys -> keys.map { "${it.season}:${it.episode}" } },
+            restore = { saved ->
+                saved.mapNotNull { text ->
+                    val parts = text.split(":")
+                    val season = parts.getOrNull(0)?.toIntOrNull()
+                    val episode = parts.getOrNull(1)?.toIntOrNull()
+                    if (season != null && episode != null) EpisodeKey(season, episode) else null
+                }.toSet()
+            }
         )
     ) {
-        mutableStateOf(if (episodeInfo != null && episodeInfo > 0) setOf(episodeInfo) else setOf<Int>())
+        mutableStateOf(
+            if (episodeInfo != null && episodeInfo > 0 && seasonInfo != null && seasonInfo > 0) {
+                setOf(EpisodeKey(seasonInfo, episodeInfo))
+            } else {
+                emptySet()
+            }
+        )
     }
+    // True once he has ticked or cleared something: from then on the auto-select
+    // below stops putting the opened episode back, because an empty selection is
+    // then a choice, not an untouched sheet.
+    var selectionTouched by rememberSaveable { mutableStateOf(false) }
+
+    fun selectedInSeason(season: Int): Set<Int> =
+        selectedEpisodes.filter { it.season == season }.map { it.episode }.toSet()
+
+    fun setSelectedInSeason(season: Int, episodes: Set<Int>) {
+        selectedEpisodes = selectedEpisodes.filter { it.season != season }.toSet() +
+            episodes.map { EpisodeKey(season, it) }
+    }
+
+    // The ticks that count right now: the ones made in the season on screen.
+    val selectedEpisodeIds: Set<Int> = selectedInSeason(selectedSeason)
     LaunchedEffect(selectedQuality) {
         qualityPrefs.edit().putInt("q_${movieTitle.replace(" ", "_")}", selectedQuality).apply()
     }
@@ -128,7 +164,10 @@ fun MovieBoxDownloadSheet(
     // Season state lives outside the state-driven branches: a Loading state while a season
     // loads used to rebuild those branches and silently reset the choice back to season 1.
     var seasonNumbers by remember { mutableStateOf<List<Int>>(emptyList()) }
-    var selectedSeason by remember { mutableIntStateOf(seasonInfo?.takeIf { it > 0 } ?: 1) }
+    // Saved too: the ticks belong to this season, so it has to come back with them.
+    var selectedSeason by rememberSaveable {
+        mutableStateOf(seasonInfo?.takeIf { it > 0 } ?: 1)
+    }
     LaunchedEffect(allSeasons) {
         val fromApi = allSeasons.map { it.number }.sorted()
         if (fromApi.isNotEmpty()) seasonNumbers = fromApi
@@ -326,7 +365,8 @@ fun MovieBoxDownloadSheet(
                                     onClick = {
                                         selectedQuality = q
                                         qualityMenuExpanded = false
-                                        selectedEpisodeIds = emptySet()
+                                        selectedEpisodes = emptySet()
+                                        selectionTouched = true
                                     }
                                 )
                             }
@@ -398,7 +438,7 @@ fun MovieBoxDownloadSheet(
                                                     .clickable {
                                                         if (selectedSeason != s) {
                                                             selectedSeason = s
-                                                            selectedEpisodeIds = emptySet()
+                                                            setSelectedInSeason(s, emptySet())
                                                             minLoadedPage = 1
                                                             maxLoadedPage = 1
                                                             hasMorePages = true
@@ -439,19 +479,30 @@ fun MovieBoxDownloadSheet(
 
                                 // Toggle helpers reuse the hoisted selection set
                                 fun toggleEpisode(id: Int) {
-                                    selectedEpisodeIds = if (id in selectedEpisodeIds) selectedEpisodeIds - id else selectedEpisodeIds + id
+                                    selectionTouched = true
+                                    setSelectedInSeason(
+                                        selectedSeason,
+                                        if (id in selectedEpisodeIds) selectedEpisodeIds - id
+                                        else selectedEpisodeIds + id
+                                    )
                                 }
 
                                 // Select All / Deselect All — only eligible (not already downloaded, exact quality)
                                 val allSelected = eligibleIds.isNotEmpty() && selectedEpisodeIds.size == eligibleIds.size
                                 fun toggleSelectAll() {
-                                    selectedEpisodeIds = if (allSelected) emptySet() else eligibleIds.toSet()
+                                    selectionTouched = true
+                                    setSelectedInSeason(
+                                        selectedSeason,
+                                        if (allSelected) emptySet() else eligibleIds.toSet()
+                                    )
                                 }
                                 
                                 // Auto-select requested episode if present in eligibleIds
-                                LaunchedEffect(eligibleIds, episodeInfo) {
-                                    if (episodeInfo != null && episodeInfo > 0 && episodeInfo in eligibleIds && selectedEpisodeIds.isEmpty()) {
-                                        selectedEpisodeIds = setOf(episodeInfo)
+                                LaunchedEffect(eligibleIds, episodeInfo, selectionTouched) {
+                                    if (!selectionTouched && episodeInfo != null && episodeInfo > 0 &&
+                                        episodeInfo in eligibleIds && selectedEpisodeIds.isEmpty()
+                                    ) {
+                                        setSelectedInSeason(selectedSeason, setOf(episodeInfo))
                                     }
                                 }
 
