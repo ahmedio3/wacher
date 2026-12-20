@@ -19,6 +19,12 @@ private const val TAG = "ErrorMessages"
  * mapped to plain Arabic; the raw exception text only goes to Log, never to
  * the UI, so a failed call cannot print "Unable to resolve host" on screen.
  */
+/**
+ * An exception that already carries the line the user should read, for the
+ * places where the code knows exactly what happened and has written it.
+ */
+class UserMessageException(message: String) : Exception(message)
+
 fun userMessageFor(
     error: Throwable?,
     fallback: String = "تعذر إكمال العملية، حاول مرة أخرى"
@@ -26,6 +32,7 @@ fun userMessageFor(
     Log.w(TAG, "request failed: ${error?.javaClass?.simpleName}", error)
     return when (error) {
         null -> fallback
+        is UserMessageException -> error.message ?: fallback
         is NoNetworkException -> NetworkMonitor.OFFLINE_MESSAGE
         is UnknownHostException -> NetworkMonitor.OFFLINE_MESSAGE
         is SocketTimeoutException -> "الاتصال بطيء، حاول مرة أخرى"

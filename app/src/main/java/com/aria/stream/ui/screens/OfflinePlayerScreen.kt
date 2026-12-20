@@ -1050,6 +1050,10 @@ fun OfflinePlayerScreen(
                 var movieBoxSubjectId: String? = null
                 // Why Stremio had nothing, shown with the rest of the reasons.
                 var stremioNote: String? = null
+                // Why MovieBox's own links could not be read at all. A failed
+                // request is not an empty catalogue, and the screen must not say
+                // "no streams" when what happened is that the call failed.
+                var movieBoxNote: String? = null
 
                 var stremioWhy: String? = null
 
@@ -1225,27 +1229,39 @@ fun OfflinePlayerScreen(
                     } else {
                         parentTmdbId
                     }
-                    videoList = movieBoxSubjectId?.let { id ->
+                    val linksResult = movieBoxSubjectId?.let { id ->
                         viewModel.movieBoxRepository.getDownloadLinks(
                             subjectId = id,
                             season = if (isTv) mbSeason else null,
                             episode = if (isTv) mbEpisode else null
-                        ).getOrNull().orEmpty()
-                    }.orEmpty()
+                        )
+                    }
+                    if (linksResult != null && linksResult.isFailure) {
+                        movieBoxNote = userMessageFor(
+                            linksResult.exceptionOrNull(),
+                            "تعذر تحميل روابط MovieBox"
+                        )
+                    }
+                    videoList = linksResult?.getOrNull().orEmpty()
                 }
 
                 if (videoList.isNotEmpty() && streamOrigin.isEmpty()) streamOrigin = "moviebox"
 
                 if (videoList.isEmpty()) {
+                    // The call itself failed: that is the answer, and the manual
+                    // match sheet would only hide it behind "no streams".
+                    if (movieBoxNote != null) {
+                        throw com.aria.stream.utils.UserMessageException(movieBoxNote!!)
+                    }
                     // The manual-match sheet is MovieBox's own: it opens only
-                    // when MovieBox itself failed, never for other sources.
+                    // when MovieBox answered with nothing, never for other sources.
                     if (effectiveSource == "moviebox") {
                         overrideOriginalTitle = cleanQuery
                         overrideSheetMessage =
                             "لم يتم العثور على العرض على MovieBox.\nاختَر النتيجة الصحيحة من MovieBox."
                         showOverrideSheet = true
                     }
-                    throw Exception(
+                    throw com.aria.stream.utils.UserMessageException(
                         aniNote ?: stremioNote
                             ?: "لم يتم العثور على العرض على سيرفرات البث"
                     )
