@@ -150,8 +150,6 @@ fun MovieBoxDownloadSheet(
             episodes.map { EpisodeKey(season, it) }
     }
 
-    // The ticks that count right now: the ones made in the season on screen.
-    val selectedEpisodeIds: Set<Int> = selectedInSeason(selectedSeason)
     LaunchedEffect(selectedQuality) {
         qualityPrefs.edit().putInt("q_${movieTitle.replace(" ", "_")}", selectedQuality).apply()
     }
@@ -168,6 +166,8 @@ fun MovieBoxDownloadSheet(
     var selectedSeason by rememberSaveable {
         mutableStateOf(seasonInfo?.takeIf { it > 0 } ?: 1)
     }
+    // The ticks that count right now: the ones made in the season on screen.
+    val selectedEpisodeIds: Set<Int> = selectedInSeason(selectedSeason)
     LaunchedEffect(allSeasons) {
         val fromApi = allSeasons.map { it.number }.sorted()
         if (fromApi.isNotEmpty()) seasonNumbers = fromApi
