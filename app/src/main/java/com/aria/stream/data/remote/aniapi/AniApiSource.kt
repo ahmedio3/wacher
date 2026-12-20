@@ -469,14 +469,13 @@ object AniApiSource {
                 )
             )
         }
-        // Playback preference, not height order: 720p h264 first (the
-        // Redmi 9C handles it), then 1080p, and 480p last — Animeify's
-        // 480p file is the broken-container one, so a failure chain must
-        // never walk down and park on it. mp4 before mkv at a height.
+        // Playback preference, not height order: 480p first (Ahmed's
+        // default), then 720p, then 1080p, so a failed 480p falls
+        // forward to a working higher quality. mp4 before mkv at a height.
         fun rank(resolution: Int): Int = when (resolution) {
-            720 -> 0
-            1080 -> 1
-            480 -> 3
+            480 -> 0
+            720 -> 1
+            1080 -> 3
             else -> 2
         }
         return files.distinctBy { it.url }.sortedWith(

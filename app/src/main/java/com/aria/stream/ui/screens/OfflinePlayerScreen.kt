@@ -893,9 +893,9 @@ fun OfflinePlayerScreen(
                 )
                 // A different host from the list already in hand costs no request,
                 // so it is taken before asking the addon again. ani-api files
-                // are already in preference order (720, 1080, 480 last) and
-                // their hosts differ per quality, so a host jump there is
-                // exactly the walk down to the broken 480p: skip it.
+                // are already in preference order (480, 720, 1080) and their
+                // hosts differ per quality, so a host jump there would skip
+                // the ordered quality fallback: skip it.
                 val aniOriginNow = streamOrigin in
                     listOf("animeify", "hianime")
                 if (otherHost != null && !aniOriginNow) {
@@ -1263,28 +1263,18 @@ fun OfflinePlayerScreen(
                 }
                 // Highest first, and a stream with no usable label goes last instead
                 // of pretending to be 0p. ani-api lists arrive in playback
-                // preference order (720, 1080, 480 last) and keep it, so a
-                // failure chain never walks down to the broken 480p.
+                // preference order (480, 720, 1080) and keep it, so a failed
+                // default quality falls forward in that order.
                 availableVideoFiles = if (streamOrigin in
                     listOf("animeify", "hianime")
                 ) videoList else videoList.sortedByDescending { it.resolution }
 
-                // Default to 480p as requested (fallback to lowest available or first)
-                // 480p is the one he asks for, then 720p, then 1080p. A 4K entry is
-                // never the automatic pick on a phone: it is a multi-gigabyte file.
-                // ani-api qualities are not equal: Animeify's 480p link is
-                // often dead and its 1080p is an HEVC mkv this phone may
-                // not decode, while 720p is plain h264 mp4. Start there.
-                val aniOrigin = streamOrigin in listOf("animeify")
-                val chosenQuality = if (aniOrigin) {
-                    videoList.firstOrNull { it.resolution == 720 }
-                        ?: videoList.firstOrNull { it.resolution == 1080 }
-                        ?: videoList.firstOrNull { it.resolution == 480 }
-                } else {
-                    videoList.firstOrNull { it.resolution == 480 }
-                        ?: videoList.firstOrNull { it.resolution == 720 }
-                        ?: videoList.firstOrNull { it.resolution == 1080 }
-                }
+                // Default to 480p as requested, then 720p, then 1080p if a
+                // quality is missing or fails. A 4K entry is never the
+                // automatic pick on a phone: it is a multi-gigabyte file.
+                val chosenQuality = videoList.firstOrNull { it.resolution == 480 }
+                    ?: videoList.firstOrNull { it.resolution == 720 }
+                    ?: videoList.firstOrNull { it.resolution == 1080 }
                     ?: videoList.filter { it.resolution in 1..1440 }.maxByOrNull { it.resolution }
                     ?: videoList.firstOrNull()
 
