@@ -157,7 +157,7 @@ fun MovieDetailContent(
                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                 )
                 Text(
-                    text = "${movie.runtime ?: 120} دقيقة",
+                    text = com.aria.stream.utils.ArabicPlural.minutes(movie.runtime ?: 120),
                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
                     style = MaterialTheme.typography.bodyMedium
                 )

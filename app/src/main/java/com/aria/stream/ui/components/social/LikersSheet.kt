@@ -57,9 +57,9 @@ fun relativeLikeTime(millis: Long): String {
     val days = diff / 86_400_000L
     return when {
         minutes < 1 -> "الآن"
-        minutes < 60 -> "منذ $minutes دقيقة"
-        hours < 24 -> "منذ $hours ساعة"
-        days < 30 -> "منذ $days يوم"
+        minutes < 60 -> "منذ ${com.aria.stream.utils.ArabicPlural.minutes(minutes.toInt())}"
+        hours < 24 -> "منذ ${com.aria.stream.utils.ArabicPlural.hours(hours.toInt())}"
+        days < 30 -> "منذ ${com.aria.stream.utils.ArabicPlural.days(days.toInt())}"
         else -> "منذ أكثر من شهر"
     }
 }

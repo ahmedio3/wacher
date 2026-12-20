@@ -614,7 +614,7 @@ fun SeriesDetailPage(
             AlertDialog(
                 onDismissRequest = { showSeasonDeleteConfirm = null },
                 title = { Text("حذف جميع حلقات الموسم $seasonNo؟") },
-                text = { Text("سيتم حذف $count حلقة بشكل دائم من التخزين.") },
+                text = { Text("سيتم حذف ${com.aria.stream.utils.ArabicPlural.episodes(count)} بشكل دائم من التخزين.") },
                 confirmButton = {
                     TextButton(
                         onClick = {

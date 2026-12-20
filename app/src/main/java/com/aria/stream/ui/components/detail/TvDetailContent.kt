@@ -189,7 +189,7 @@ fun TvDetailContent(
                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                 )
                 Text(
-                    text = "${tv.seasons?.size ?: 1} مواسم",
+                    text = com.aria.stream.utils.ArabicPlural.seasons(tv.seasons?.size ?: 1),
                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
                     style = MaterialTheme.typography.bodyMedium
                 )

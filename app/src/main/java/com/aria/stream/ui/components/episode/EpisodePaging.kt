@@ -187,7 +187,7 @@ fun EpisodeLoadingRow(
             color = MaterialTheme.colorScheme.primary
         )
         Text(
-            text = "جارٍ تحميل $remaining حلقة…",
+            text = "جارٍ تحميل ${com.aria.stream.utils.ArabicPlural.episodes(remaining)}…",
             fontSize = 12.sp,
             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
             modifier = Modifier.padding(start = 8.dp)

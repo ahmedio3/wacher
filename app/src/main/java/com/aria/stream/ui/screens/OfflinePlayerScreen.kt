@@ -3631,7 +3631,14 @@ fun OfflinePlayerScreen(
                                     buildString {
                                         append(candidate.title)
                                         if (candidate.episodes.isNotBlank()) {
-                                            append(" · ${candidate.episodes} حلقة")
+                                            val count = candidate.episodes.toIntOrNull()
+                                            append(" · ")
+                                            append(
+                                                if (count != null) {
+                                                    com.aria.stream.utils.ArabicPlural
+                                                        .episodes(count)
+                                                } else candidate.episodes
+                                            )
                                         }
                                         if (candidate.type.isNotBlank()) {
                                             append(" · ${candidate.type}")

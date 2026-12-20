@@ -1,0 +1,62 @@
+package com.aria.stream.utils
+
+/**
+ * Arabic counts, in one place.
+ *
+ * Arabic does not just add a suffix after a number: the noun changes shape with
+ * the count. Building those strings by hand put «2 حلقات», «11 حلقات» and «5
+ * حلقة» on the same screen, so every count the app shows goes through here.
+ *
+ *   1        حلقة واحدة
+ *   2        حلقتان
+ *   3 - 10   3 حلقات
+ *   11 +     11 حلقة
+ *
+ * Numbers are written in Latin digits, the same as the rest of the interface
+ * («الموسم 1 • الحلقة 7»، «1080p»)، so a count never looks like it came from a
+ * different app.
+ */
+object ArabicPlural {
+
+    private fun form(count: Int, one: String, two: String, few: String, many: String): String {
+        val n = if (count < 0) 0 else count
+        return when {
+            n == 1 -> one
+            n == 2 -> two
+            n in 3..10 -> "$n $few"
+            else -> "$n $many"
+        }
+    }
+
+    fun episodes(count: Int): String =
+        form(count, "حلقة واحدة", "حلقتان", "حلقات", "حلقة")
+
+    fun seasons(count: Int): String =
+        form(count, "موسم واحد", "موسمان", "مواسم", "موسم")
+
+    fun minutes(count: Int): String =
+        form(count, "دقيقة واحدة", "دقيقتان", "دقائق", "دقيقة")
+
+    fun hours(count: Int): String =
+        form(count, "ساعة واحدة", "ساعتان", "ساعات", "ساعة")
+
+    fun days(count: Int): String =
+        form(count, "يوم واحد", "يومان", "أيام", "يوم")
+
+    fun downloads(count: Int): String =
+        form(count, "تحميل واحد", "تحميلان", "تحميلات", "تحميل")
+
+    /**
+     * "3 أيام متواصلة" needs the adjective to agree with the noun, so the whole
+     * phrase is built here rather than by gluing a count onto a fixed word.
+     */
+    fun streakDays(count: Int): String {
+        val n = if (count < 0) 0 else count
+        return when {
+            n == 1 -> "يوم واحد متواصل"
+            n == 2 -> "يومان متواصلان"
+            n in 3..10 -> "$n أيام متواصلة"
+            else -> "$n يوم متواصل"
+        }
+    }
+}

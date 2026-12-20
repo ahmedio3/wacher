@@ -264,7 +264,7 @@ private fun TodayCard(stats: WatchStats) {
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text(
-                    text = if (stats.todayEpisodes == 1) "حلقة واحدة" else "${stats.todayEpisodes} حلقات",
+                    text = com.aria.stream.utils.ArabicPlural.episodes(stats.todayEpisodes),
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground
@@ -349,7 +349,7 @@ private fun StreakCard(streakDays: Int) {
             Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "$streakDays يوم متواصل",
+                    text = com.aria.stream.utils.ArabicPlural.streakDays(streakDays),
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onBackground
@@ -417,7 +417,7 @@ private fun TitleStatRow(title: TitleWatchStat, onClick: () -> Unit) {
                     append(if (title.mediaType == "tv") "مسلسل" else "فيلم")
                     if (title.episodes > 0) {
                         append(" · ")
-                        append(if (title.episodes == 1) "حلقة واحدة" else "${title.episodes} حلقة")
+                        append(com.aria.stream.utils.ArabicPlural.episodes(title.episodes))
                     }
                 },
                 fontSize = 11.sp,

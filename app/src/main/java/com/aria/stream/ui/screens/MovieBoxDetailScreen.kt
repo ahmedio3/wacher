@@ -447,14 +447,14 @@ fun MovieBoxDetailScreen(
                                 if (isTv) {
                                     val s = itemDetail?.seasonsCount?.takeIf { it > 0 } ?: videoLinks.map { it.season }.distinct().size
                                     Text(
-                                        text = "$s مواسم",
+                                        text = com.aria.stream.utils.ArabicPlural.seasons(s),
                                         color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
                                         style = MaterialTheme.typography.bodyMedium
                                     )
                                 } else {
                                     val seconds = itemDetail?.durationSeconds ?: 0
                                     Text(
-                                        text = "${seconds / 60} دقيقة",
+                                        text = com.aria.stream.utils.ArabicPlural.minutes(seconds / 60),
                                         color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
                                         style = MaterialTheme.typography.bodyMedium
                                     )
