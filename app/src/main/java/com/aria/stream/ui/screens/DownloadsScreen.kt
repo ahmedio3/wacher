@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,7 +58,9 @@ fun DownloadsScreen(
     }
 
     // Active segment tab: 0 for Series, 1 for Movies, 2 for Local
-    var activeSegmentTab by remember { mutableIntStateOf(0) }
+    // Survives the system killing the process: the screen comes back on the same
+    // tab instead of jumping to the first one.
+    var activeSegmentTab by rememberSaveable { mutableStateOf(0) }
     // Grouping series downloads by family name/id
     val tvShowDownloads = downloads.filter { it.mediaType == "tv" }
     val playlistGroups = tvShowDownloads.groupBy { it.mediaId }

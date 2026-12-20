@@ -68,9 +68,19 @@ fun DownloadItemRow(
 
     // File size is read off the main thread (File.length() is still I/O) and shown once available
     var fileSizeText by remember(item.id) { mutableStateOf("...") }
+    // The DASH index check rides with the size read, on the same IO pass: exists()
+    // is a disk hit too, and it used to run inside composition for every row.
+    // The plain .mp4 path needs no disk hit, so the row has a usable path from
+    // the first frame; the IO pass above replaces it when a DASH index exists.
+    var partialFilePath by remember(item.id) {
+        mutableStateOf(File(context.filesDir, "downloads/${item.id}.mp4").absolutePath)
+    }
     LaunchedEffect(item.id) {
-        fileSizeText = withContext(Dispatchers.IO) {
-            runCatching {
+        withContext(Dispatchers.IO) {
+            val dashIndex = File(context.filesDir, "downloads/${item.id}/index.mpd")
+            partialFilePath = if (dashIndex.exists()) dashIndex.absolutePath
+            else File(context.filesDir, "downloads/${item.id}.mp4").absolutePath
+            fileSizeText = runCatching {
                 val f = File(item.localFilePath)
                 if (f.name == "index.mpd") {
                     val total = f.parentFile?.walkTopDown()?.filter { it.isFile }?.sumOf { it.length() } ?: 0L
@@ -81,12 +91,6 @@ fun DownloadItemRow(
             }.getOrDefault("...")
         }
     }
-
-    val partialFile = remember(item.id) {
-        val dashIndex = java.io.File(context.filesDir, "downloads/${item.id}/index.mpd")
-        if (dashIndex.exists()) dashIndex else java.io.File(context.filesDir, "downloads/${item.id}.mp4")
-    }
-    val partialFilePath = partialFile.absolutePath
 
     var isDownloadingSubtitle by remember { mutableStateOf(false) }
     // The list owner passes one index for every row; a lone row still works alone.

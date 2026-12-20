@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -62,7 +63,9 @@ fun HistoryScreen(
     onResume: (ContinueWatchingItem) -> Unit,
     onOpenLiked: (LikedShow) -> Unit
 ) {
-    var tab by remember { mutableIntStateOf(0) }
+    // Same as the downloads tabs: the chosen list comes back after the process
+    // is killed, instead of resetting to the first one.
+    var tab by rememberSaveable { mutableStateOf(0) }
     val watching by viewModel.continueWatching.collectAsState()
     val liked by viewModel.likedShows.collectAsState()
 

@@ -41,6 +41,26 @@ class AriaApplication : Application(), ImageLoaderFactory {
         // One listener for the whole app, so a screen can say "no network" the
         // moment it is true instead of waiting for a socket to die.
         com.aria.stream.utils.NetworkMonitor.start(this)
+        // The first getSharedPreferences for a file parses its whole XML on the
+        // calling thread, and a few screens ask for one inside composition. Warm
+        // the files this app reads once, off the main thread, so those calls find
+        // a loaded file instead of doing disk work while a list is drawn.
+        Thread {
+            runCatching {
+                for (name in PREFS_READ_BY_SCREENS) getSharedPreferences(name, MODE_PRIVATE)
+            }
+        }.start()
+    }
+
+    companion object {
+        /** Preference files the screens open; warmed once at startup on IO. */
+        private val PREFS_READ_BY_SCREENS = listOf(
+            com.aria.stream.utils.AriaPrefs.NAME,
+            "series_season_prefs",
+            "local_videos",
+            "player_prefs",
+            "quality_prefs"
+        )
     }
 
     override fun newImageLoader(): ImageLoader {

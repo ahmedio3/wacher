@@ -19,11 +19,16 @@ class SearchController(
     private val movieBoxRepository: MovieBoxRepository,
     private val scope: CoroutineScope,
     private val currentLang: () -> String,
-    private val onSaveHistory: (String) -> Unit
+    private val onSaveHistory: (String) -> Unit,
+    /** What was in the box when the app last closed, so a killed process does
+     *  not put the empty search screen back. */
+    initialQuery: String = "",
+    /** "tmdb" or "moviebox": the entry that was chosen. */
+    initialMode: String = "tmdb"
 ) {
 
     // Search query and results State
-    private val _searchQuery = MutableStateFlow("")
+    private val _searchQuery = MutableStateFlow(initialQuery)
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
 
     private val _searchResults = MutableStateFlow<RequestState<List<TmdbMediaItem>>>(RequestState.Idle)
@@ -31,11 +36,11 @@ class SearchController(
 
     // MovieBox feature state. Declared before `init` so the coroutines started
     // from the init block always observe fully-initialized backing fields.
-    private val _isMovieBoxSearchMode = MutableStateFlow(false)
+    private val _isMovieBoxSearchMode = MutableStateFlow(initialMode == "moviebox")
     val isMovieBoxSearchMode: StateFlow<Boolean> = _isMovieBoxSearchMode.asStateFlow()
 
     /** "tmdb" | "moviebox": the two entries of the search picker. */
-    private val _searchMode = MutableStateFlow("tmdb")
+    private val _searchMode = MutableStateFlow(if (initialMode == "moviebox") "moviebox" else "tmdb")
     val searchMode: StateFlow<String> = _searchMode.asStateFlow()
 
     private val _movieBoxSearchResults = MutableStateFlow<RequestState<List<com.aria.stream.data.remote.moviebox.models.SearchResult>>>(RequestState.Idle)

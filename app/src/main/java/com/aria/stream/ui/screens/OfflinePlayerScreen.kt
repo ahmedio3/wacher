@@ -554,15 +554,16 @@ fun OfflinePlayerScreen(
         activeSubtitleText = currentSub?.text ?: ""
     }
 
-    // Save subtitle position & size when changed
-    LaunchedEffect(subtitleYOffset) {
-        prefs.edit().putFloat("sub_y", subtitleYOffset).apply()
-    }
-    LaunchedEffect(subtitleWeight) {
-        prefs.edit().putInt("sub_weight", subtitleWeight).apply()
-    }
-    LaunchedEffect(subtitleSize) {
-        prefs.edit().putFloat("sub_size", subtitleSize).apply()
+    // Subtitle look is written once the drag settles, not on every frame of it:
+    // a swipe used to rewrite the preference dozens of times on slow storage. A
+    // new value cancels the pending write and starts the wait again.
+    LaunchedEffect(subtitleYOffset, subtitleWeight, subtitleSize) {
+        delay(300)
+        prefs.edit()
+            .putFloat("sub_y", subtitleYOffset)
+            .putInt("sub_weight", subtitleWeight)
+            .putFloat("sub_size", subtitleSize)
+            .apply()
     }
 
     // Auto-hide controls

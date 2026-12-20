@@ -27,6 +27,8 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -104,7 +106,14 @@ fun MovieBoxDownloadSheet(
     val savedQuality = qualityPrefs.getInt("q_${movieTitle.replace(" ", "_")}", 1080)
     var selectedQuality by remember { mutableIntStateOf(if (savedQuality in standardQualities) savedQuality else 1080) }
     var qualityMenuExpanded by remember { mutableStateOf(false) }
-    var selectedEpisodeIds by remember {
+    // The ticked episodes come back after the process is killed: saved as a plain
+    // list of ints, which the saved-state bundle can carry.
+    var selectedEpisodeIds by rememberSaveable(
+        stateSaver = listSaver<Set<Int>, Int>(
+            save = { it.toList() },
+            restore = { it.toSet() }
+        )
+    ) {
         mutableStateOf(if (episodeInfo != null && episodeInfo > 0) setOf(episodeInfo) else setOf<Int>())
     }
     LaunchedEffect(selectedQuality) {

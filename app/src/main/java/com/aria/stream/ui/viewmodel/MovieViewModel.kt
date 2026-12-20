@@ -148,7 +148,15 @@ class MovieViewModel(
 
     // Search state and logic (owned by SearchController, created before init so init can start it)
     private val search: SearchController by lazy {
-        SearchController(repository, movieBoxRepository, viewModelScope, { currentLang }, { addRecentSearch(it) })
+        SearchController(
+            repository,
+            movieBoxRepository,
+            viewModelScope,
+            { currentLang },
+            { addRecentSearch(it) },
+            initialQuery = sharedPrefs.getString("search_query", "") ?: "",
+            initialMode = sharedPrefs.getString("search_mode", "tmdb") ?: "tmdb"
+        )
     }
 
     val searchQuery: StateFlow<String>
@@ -376,6 +384,19 @@ class MovieViewModel(
     // Runs after the stores above are built, so it can read the local cache.
     init {
         startLikesSync()
+        // The search word and its mode are kept on disk, so the system killing
+        // the process does not put an empty box back. Typing waits 400 ms before
+        // it becomes a write.
+        viewModelScope.launch {
+            search.searchQuery.debounce(400).collect { query ->
+                sharedPrefs.edit().putString("search_query", query).apply()
+            }
+        }
+        viewModelScope.launch {
+            search.searchMode.collect { mode ->
+                sharedPrefs.edit().putString("search_mode", mode).apply()
+            }
+        }
     }
 
     fun recordLike(mediaKey: String, tmdbId: String, mediaType: String, title: String, posterPath: String?) {
