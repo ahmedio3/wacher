@@ -2,7 +2,6 @@ package com.aria.stream.ui.screens
 
 import com.aria.stream.utils.userMessageFor
 import com.aria.stream.ui.components.IosIcons
-import com.aria.stream.ui.theme.FloatingMenuStyle
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,6 +15,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -42,27 +43,64 @@ import com.aria.stream.auth.SignInOutcome
 import com.aria.stream.ui.components.profile.ProfileAvatar
 import com.aria.stream.ui.theme.AppIcons
 import com.aria.stream.ui.theme.PaletteMutedRed
+import com.aria.stream.ui.theme.PaletteAppleBlue
+import com.aria.stream.ui.theme.PalettePrimary
+import com.aria.stream.ui.theme.PaletteSecondary
+import com.aria.stream.ui.theme.PaletteSuccess
+import com.aria.stream.ui.theme.PaletteTertiary
+import com.aria.stream.ui.theme.FloatingMenuStyle
+import com.aria.stream.ui.theme.readFloatingMenuStyle
+import com.aria.stream.ui.theme.writeFloatingMenuStyle
+import androidx.compose.ui.graphics.luminance
 import com.aria.stream.ui.viewmodel.MovieViewModel
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import kotlinx.coroutines.launch
 import com.aria.stream.ui.components.AppVersionLabel
 
+/**
+ * Settings, iOS/Telegram style: one page, logical groups as separate cards
+ * on a contrasting grouped background. Simple choices and toggles are done
+ * right here; only real content pages (watchlist, history, ...) navigate.
+ */
 @Composable
 fun SettingsScreen(
     viewModel: MovieViewModel,
     onNavigateToEditName: () -> Unit = {},
-    onNavigateToLibrary: () -> Unit = {},
-    onNavigateToExploreSettings: () -> Unit = {},
-    onNavigateToHomeSettings: () -> Unit = {},
-    onNavigateToAppearance: () -> Unit = {},
-    onNavigateToGeneral: () -> Unit = {},
+    onNavigateToWatchlist: () -> Unit = {},
+    onNavigateToSubtitleDownloads: () -> Unit = {},
+    onNavigateToSavedImages: () -> Unit = {},
+    onNavigateToTopLiked: () -> Unit = {},
     onNavigateToHistory: () -> Unit = {},
     onNavigateToStats: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     var user by remember { mutableStateOf(FirebaseAuth.getInstance().currentUser) }
     var showAuthSheet by remember { mutableStateOf(false) }
+    var showLogoutDialog by remember { mutableStateOf(false) }
+    var showLanguageSheet by remember { mutableStateOf(false) }
+    var showMenuStyleSheet by remember { mutableStateOf(false) }
+    var showAnimeSourceSheet by remember { mutableStateOf(false) }
+    var showOtherSourceSheet by remember { mutableStateOf(false) }
+
+    val isDarkMode by viewModel.isDarkMode.collectAsState()
+    val isArabicPosters by viewModel.isArabicPosters.collectAsState()
+    val showContinueWatching by viewModel.showContinueWatching.collectAsState()
+    val showMyList by viewModel.showMyList.collectAsState()
+    val downloadList by viewModel.downloads.collectAsState()
+    val runningDownloads = downloadList.count { it.status == "downloading" || it.status == "queued" }
+    val pausedDownloads = downloadList.count { it.status == "paused" }
+
+    val prefs = remember { com.aria.stream.utils.AriaPrefs.get(context) }
+    var showDownloadFab by remember { mutableStateOf(prefs.getBoolean("show_dl_fab", true)) }
+    var floatingMenuStyle by remember { mutableStateOf(readFloatingMenuStyle(context)) }
+    var animeSourceKey by remember {
+        mutableStateOf(com.aria.stream.data.SourcePreference.getAnime(context))
+    }
+    var otherSourceKey by remember {
+        mutableStateOf(com.aria.stream.data.SourcePreference.getOther(context))
+    }
 
     DisposableEffect(Unit) {
         val auth = FirebaseAuth.getInstance()
@@ -97,10 +135,10 @@ fun SettingsScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(settingsGroupedBackground())
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp)
+            .padding(horizontal = 16.dp)
             .padding(top = 8.dp, bottom = 118.dp)
     ) {
         SettingsHeader()
@@ -114,63 +152,185 @@ fun SettingsScreen(
             }
         )
 
-        Spacer(modifier = Modifier.height(22.dp))
-
-        SectionLabel(text = "الأقسام")
+        Spacer(modifier = Modifier.height(24.dp))
+        SectionLabel(text = "مكتبتي")
         Spacer(modifier = Modifier.height(8.dp))
         SettingsGroup {
             SettingsRow(
                 icon = IosIcons.BookmarkFilled,
-                title = "المكتبة",
-                subtitle = "قائمة المشاهدة والترجمات والصور المحفوظة",
-                onClick = onNavigateToLibrary
+                iconBackground = PaletteAppleBlue,
+                title = "قائمة المشاهدة والمفضلات",
+                onClick = onNavigateToWatchlist
             )
             SettingsDivider()
             SettingsRow(
-                icon = IosIcons.TrendingUp,
-                title = "استكشف",
-                subtitle = "الأكثر إعجابًا من كل الحسابات",
-                onClick = onNavigateToExploreSettings
+                icon = IosIcons.ClosedCaptions,
+                iconBackground = PaletteSecondary,
+                title = "الترجمات المحملة",
+                onClick = onNavigateToSubtitleDownloads
             )
             SettingsDivider()
             SettingsRow(
-                icon = IosIcons.PlayCircle,
+                icon = Icons.Outlined.Image,
+                iconBackground = PaletteTertiary,
+                title = "الصور المحفوظة",
+                onClick = onNavigateToSavedImages
+            )
+            SettingsDivider()
+            SettingsRow(
+                icon = AppIcons.History,
+                iconBackground = PalettePrimary,
                 title = "السجل",
                 subtitle = "ما شاهدته وما أعجبك",
                 onClick = onNavigateToHistory
             )
             SettingsDivider()
             SettingsRow(
-                icon = IosIcons.Sparkles,
+                icon = IosIcons.TrendingUp,
+                iconBackground = PaletteSuccess,
                 title = "إحصائياتي",
                 subtitle = "وقت المشاهدة والحلقات والأعمال",
                 onClick = onNavigateToStats
             )
             SettingsDivider()
             SettingsRow(
-                icon = AppIcons.HomeOutline,
-                title = "الرئيسية",
-                subtitle = "ما يظهر في صفحتك الأولى",
-                onClick = onNavigateToHomeSettings
-            )
-            SettingsDivider()
-            SettingsRow(
-                icon = Icons.Default.DarkMode,
-                title = "المظهر",
-                subtitle = "لغة العناوين والوضع الليلي",
-                onClick = onNavigateToAppearance
-            )
-            SettingsDivider()
-            SettingsRow(
-                icon = AppIcons.SettingsOutline,
-                title = "عام",
-                subtitle = "التحميلات وحسابك",
-                onClick = onNavigateToGeneral
+                icon = AppIcons.Star,
+                iconBackground = PaletteMutedRed,
+                title = "الأكثر إعجابًا",
+                subtitle = "من كل الحسابات",
+                onClick = onNavigateToTopLiked
             )
         }
 
-        Spacer(modifier = Modifier.height(26.dp))
+        Spacer(modifier = Modifier.height(24.dp))
+        SectionLabel(text = "البث والتنزيل")
+        Spacer(modifier = Modifier.height(8.dp))
+        SettingsGroup {
+            SettingsRow(
+                icon = IosIcons.Play,
+                iconBackground = PaletteAppleBlue,
+                title = "مصدر الأنمي الافتراضي",
+                value = com.aria.stream.data.SourcePreference.label(animeSourceKey),
+                onClick = { showAnimeSourceSheet = true }
+            )
+            SettingsDivider()
+            SettingsRow(
+                icon = IosIcons.PlayCircle,
+                iconBackground = PalettePrimary,
+                title = "مصدر المسلسلات والأفلام",
+                value = com.aria.stream.data.SourcePreference.label(otherSourceKey),
+                onClick = { showOtherSourceSheet = true }
+            )
+            SettingsDivider()
+            SettingsRow(
+                icon = IosIcons.Download,
+                iconBackground = PaletteSuccess,
+                title = "أيقونة التحميلات النشطة",
+                subtitle = when {
+                    runningDownloads > 0 && pausedDownloads > 0 ->
+                        "تحميل نشط الآن • $pausedDownloads متوقف مؤقتًا"
+                    runningDownloads > 0 -> "تحميل نشط الآن ($runningDownloads)"
+                    pausedDownloads > 0 -> "تحميل متوقف مؤقتًا ($pausedDownloads)"
+                    else -> "تظهر تلقائيًا عند بدء تحميل"
+                },
+                onClick = {
+                    val next = !showDownloadFab
+                    prefs.edit().putBoolean("show_dl_fab", next).apply()
+                    showDownloadFab = next
+                },
+                trailing = {
+                    Switch(
+                        checked = showDownloadFab,
+                        onCheckedChange = {
+                            prefs.edit().putBoolean("show_dl_fab", it).apply()
+                            showDownloadFab = it
+                        }
+                    )
+                }
+            )
+        }
+        Text(
+            text = "اختيار المصدر من المشغل بيكون للتشغيل الحالي بس، ومبيغيرش الافتراضي هنا.",
+            modifier = Modifier.padding(start = 4.dp, top = 8.dp),
+            fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
+        )
 
+        Spacer(modifier = Modifier.height(24.dp))
+        SectionLabel(text = "المظهر")
+        Spacer(modifier = Modifier.height(8.dp))
+        SettingsGroup {
+            SettingsRow(
+                icon = Icons.Default.DarkMode,
+                iconBackground = PalettePrimary,
+                title = "الوضع الليلي",
+                onClick = { viewModel.setDarkMode(!isDarkMode) },
+                trailing = {
+                    Switch(
+                        checked = isDarkMode,
+                        onCheckedChange = { viewModel.setDarkMode(it) }
+                    )
+                }
+            )
+            SettingsDivider()
+            SettingsRow(
+                icon = Icons.Default.Language,
+                iconBackground = PaletteAppleBlue,
+                title = "لغة العناوين والبوسترات",
+                value = if (isArabicPosters) "العربية" else "English",
+                onClick = { showLanguageSheet = true }
+            )
+            SettingsDivider()
+            SettingsRow(
+                icon = Icons.Outlined.Palette,
+                iconBackground = PaletteTertiary,
+                title = "لون القوائم العائمة",
+                value = floatingMenuStyle.label,
+                onClick = { showMenuStyleSheet = true }
+            )
+        }
+
+        Spacer(modifier = Modifier.height(24.dp))
+        SectionLabel(text = "أقسام الصفحة الأولى")
+        Spacer(modifier = Modifier.height(8.dp))
+        SettingsGroup {
+            SettingsRow(
+                icon = IosIcons.PlayCircle,
+                iconBackground = PaletteSecondary,
+                title = "متابعة المشاهدة",
+                subtitle = "صف يعرض ما توقفت عنده",
+                onClick = { viewModel.setShowContinueWatching(!showContinueWatching) },
+                trailing = {
+                    Switch(
+                        checked = showContinueWatching,
+                        onCheckedChange = { viewModel.setShowContinueWatching(it) }
+                    )
+                }
+            )
+            SettingsDivider()
+            SettingsRow(
+                icon = IosIcons.Bookmark,
+                iconBackground = PaletteAppleBlue,
+                title = "قائمتي",
+                subtitle = "صف يعرض المحفوظات",
+                onClick = { viewModel.setShowMyList(!showMyList) },
+                trailing = {
+                    Switch(
+                        checked = showMyList,
+                        onCheckedChange = { viewModel.setShowMyList(it) }
+                    )
+                }
+            )
+        }
+
+        if (user != null) {
+            Spacer(modifier = Modifier.height(24.dp))
+            SectionLabel(text = "الحساب")
+            Spacer(modifier = Modifier.height(8.dp))
+            SignOutRow(onClick = { showLogoutDialog = true })
+        }
+
+        Spacer(modifier = Modifier.height(26.dp))
         AppVersionLabel()
     }
 
@@ -184,6 +344,133 @@ fun SettingsScreen(
         )
     }
 
+    if (showLanguageSheet) {
+        LanguageSheet(
+            isArabic = isArabicPosters,
+            onSelectArabic = { arabic ->
+                viewModel.setArabicPosters(arabic)
+                showLanguageSheet = false
+            },
+            onDismiss = { showLanguageSheet = false }
+        )
+    }
+
+    if (showMenuStyleSheet) {
+        FloatingMenuStyleSheet(
+            selected = floatingMenuStyle,
+            onSelect = { style ->
+                writeFloatingMenuStyle(context, style)
+                floatingMenuStyle = style
+                showMenuStyleSheet = false
+            },
+            onDismiss = { showMenuStyleSheet = false }
+        )
+    }
+
+    if (showAnimeSourceSheet) {
+        SourceSheet(
+            title = "مصدر الأنمي الافتراضي",
+            options = com.aria.stream.data.SourcePreference.animeOptions,
+            selected = animeSourceKey,
+            onSelect = { key ->
+                animeSourceKey = key
+                com.aria.stream.data.SourcePreference.setAnime(context, key)
+                showAnimeSourceSheet = false
+            },
+            onDismiss = { showAnimeSourceSheet = false }
+        )
+    }
+
+    if (showOtherSourceSheet) {
+        SourceSheet(
+            title = "مصدر المسلسلات والأفلام الافتراضي",
+            options = com.aria.stream.data.SourcePreference.otherOptions,
+            selected = otherSourceKey,
+            onSelect = { key ->
+                otherSourceKey = key
+                com.aria.stream.data.SourcePreference.setOther(context, key)
+                showOtherSourceSheet = false
+            },
+            onDismiss = { showOtherSourceSheet = false }
+        )
+    }
+
+    if (showLogoutDialog) {
+        LogoutConfirmDialog(
+            onDismiss = { showLogoutDialog = false },
+            onConfirm = {
+                FirebaseAuth.getInstance().signOut()
+                showLogoutDialog = false
+            }
+        )
+    }
+}
+
+/** Telegram-style grouped background: clearly different from the cards. */
+@Composable
+internal fun settingsGroupedBackground(): Color {
+    val scheme = MaterialTheme.colorScheme
+    return if (scheme.background.luminance() < 0.5f) {
+        scheme.surfaceContainerLowest
+    } else {
+        scheme.surfaceContainerHighest
+    }
+}
+
+/** Card colour that stands out on [settingsGroupedBackground]. */
+@Composable
+internal fun settingsCardColor(): Color {
+    val scheme = MaterialTheme.colorScheme
+    return if (scheme.background.luminance() < 0.5f) {
+        scheme.surfaceContainerHigh
+    } else {
+        scheme.surfaceContainerLowest
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun SourceSheet(
+    title: String,
+    options: List<String>,
+    selected: String,
+    onSelect: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        dragHandle = { BottomSheetDefaults.DragHandle() }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = title,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            options.forEach { key ->
+                LanguageOption(
+                    label = com.aria.stream.data.SourcePreference.label(key),
+                    subtitle = when (key) {
+                        com.aria.stream.data.SourcePreference.ANIMEIFY -> "Animeify • ترجمة عربية"
+                        com.aria.stream.data.SourcePreference.HIANIME -> "HiAnime • ترجمة إنجليزية"
+                        com.aria.stream.data.SourcePreference.STREMIO -> "Stremio"
+                        else -> "MovieBox"
+                    },
+                    selected = selected == key,
+                    onClick = { onSelect(key) }
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -218,7 +505,7 @@ private fun ProfileCard(
 
     Card(
         shape = shape,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        colors = CardDefaults.cardColors(containerColor = settingsCardColor()),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f)),
         modifier = modifier
@@ -304,10 +591,9 @@ internal fun SettingsGroup(
     content: @Composable ColumnScope.() -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(16.dp),
+        color = settingsCardColor(),
         tonalElevation = 0.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(content = content)
@@ -321,8 +607,8 @@ internal fun SettingsRow(
     subtitle: String? = null,
     value: String? = null,
     valueColor: Color = MaterialTheme.colorScheme.primary,
-    iconTint: Color = MaterialTheme.colorScheme.secondary,
-    iconBackground: Color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.14f),
+    iconTint: Color = Color.White,
+    iconBackground: Color = PaletteSecondary,
     onClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null
 ) {
@@ -336,14 +622,14 @@ internal fun SettingsRow(
         modifier = Modifier
             .fillMaxWidth()
             .then(clickModifier)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(36.dp)
-                .clip(RoundedCornerShape(11.dp))
+                .size(32.dp)
+                .clip(RoundedCornerShape(8.dp))
                 .background(iconBackground),
             contentAlignment = Alignment.Center
         ) {
@@ -351,7 +637,7 @@ internal fun SettingsRow(
                 imageVector = icon,
                 contentDescription = null,
                 tint = iconTint,
-                modifier = Modifier.size(19.dp)
+                modifier = Modifier.size(18.dp)
             )
         }
 
@@ -414,7 +700,7 @@ internal fun SettingsRow(
 @Composable
 internal fun SettingsDivider() {
     HorizontalDivider(
-        modifier = Modifier.padding(start = 62.dp, end = 14.dp),
+        modifier = Modifier.padding(start = 58.dp, end = 14.dp),
         thickness = 1.dp,
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
     )
@@ -423,10 +709,9 @@ internal fun SettingsDivider() {
 @Composable
 internal fun SignOutRow(onClick: () -> Unit) {
     Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(16.dp),
+        color = settingsCardColor(),
         tonalElevation = 0.dp,
-        border = BorderStroke(1.dp, PaletteMutedRed.copy(alpha = 0.18f)),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(

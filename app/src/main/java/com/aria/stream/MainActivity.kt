@@ -66,11 +66,6 @@ import com.aria.stream.ui.navigation.slideOut
 import androidx.activity.compose.BackHandler
 import com.aria.stream.data.local.DownloadEntity
 import com.aria.stream.ui.screens.*
-import com.aria.stream.ui.screens.settings.AppearanceSettingsPage
-import com.aria.stream.ui.screens.settings.ExploreSettingsPage
-import com.aria.stream.ui.screens.settings.GeneralSettingsPage
-import com.aria.stream.ui.screens.settings.HomeSettingsPage
-import com.aria.stream.ui.screens.settings.LibrarySettingsPage
 import com.aria.stream.ui.components.IosIcons
 import com.aria.stream.ui.components.downloads.DownloadItemRow
 import com.aria.stream.ui.components.downloads.SeriesDetailPage
@@ -531,11 +526,10 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                 SettingsScreen(
                     viewModel = movieViewModel,
                     onNavigateToEditName = { navController.navigate("edit-name") },
-                    onNavigateToLibrary = { navController.navigate("settings-library") },
-                    onNavigateToExploreSettings = { navController.navigate("settings-explore") },
-                    onNavigateToHomeSettings = { navController.navigate("settings-home") },
-                    onNavigateToAppearance = { navController.navigate("settings-appearance") },
-                    onNavigateToGeneral = { navController.navigate("settings-general") },
+                    onNavigateToWatchlist = { navController.navigate("watchlist") },
+                    onNavigateToSubtitleDownloads = { navController.navigate("subtitle-downloads") },
+                    onNavigateToSavedImages = { navController.navigate("saved-images") },
+                    onNavigateToTopLiked = { navController.navigate("top-liked") },
                     onNavigateToHistory = { navController.navigate("history") },
                     onNavigateToStats = { navController.navigate("stats") }
                 )
@@ -565,46 +559,10 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                 )
             }
 
-            composable("settings-library") {
-                LibrarySettingsPage(
-                    viewModel = movieViewModel,
-                    onBack = { navController.popBackStack() },
-                    onNavigateToWatchlist = { navController.navigate("watchlist") },
-                    onNavigateToSubtitleDownloads = { navController.navigate("subtitle-downloads") },
-                    onNavigateToSavedImages = { navController.navigate("saved-images") }
-                )
-            }
 
-            composable("settings-explore") {
-                ExploreSettingsPage(
-                    viewModel = movieViewModel,
-                    onBack = { navController.popBackStack() },
-                    onNavigateToTopLiked = { navController.navigate("top-liked") }
-                )
-            }
 
-            composable("settings-home") {
-                HomeSettingsPage(
-                    viewModel = movieViewModel,
-                    onBack = { navController.popBackStack() }
-                )
-            }
 
-            composable("settings-appearance") {
-                AppearanceSettingsPage(
-                    viewModel = movieViewModel,
-                    onBack = { navController.popBackStack() }
-                )
-            }
 
-            composable("settings-general") {
-                GeneralSettingsPage(
-                    viewModel = movieViewModel,
-                    signedIn = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser != null,
-                    onBack = { navController.popBackStack() },
-                    onSignedOut = { navController.popBackStack() }
-                )
-            }
 
             composable("history") {
                 HistoryScreen(
