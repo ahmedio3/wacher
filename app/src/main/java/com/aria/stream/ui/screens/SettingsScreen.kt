@@ -269,7 +269,7 @@ private fun ProfileCard(
                         )
                     }
                     Text(
-                        text = user?.email ?: "سجّل الدخول لمزامنة مكتبتك وترجماتك",
+                        text = user?.email ?: "سجّل الدخول عشان إعجاباتك واسمك يفضلوا معاك",
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
                         maxLines = 1,
@@ -665,7 +665,7 @@ internal fun AuthSheet(
                 color = MaterialTheme.colorScheme.onBackground
             )
             Text(
-                text = "سجّل الدخول لمزامنة قائمتك وترجماتك بين أجهزتك.",
+                text = "سجّل الدخول عشان إعجاباتك واسمك يفضلوا معاك على أي جهاز.",
                 fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
             )
