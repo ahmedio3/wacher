@@ -28,7 +28,20 @@ object HttpClients {
         response
     }
 
+    /**
+     * A socket cannot answer when the phone has no network, so waiting for it is
+     * pure delay: every call fails here at once with the offline line instead of
+     * sitting through a 15 s connect and a 20 s read.
+     */
+    private val offlineGuard = Interceptor { chain ->
+        if (!com.aria.stream.utils.NetworkMonitor.isOnline) {
+            throw com.aria.stream.utils.NoNetworkException()
+        }
+        chain.proceed(chain.request())
+    }
+
     val base: OkHttpClient = OkHttpClient.Builder()
+        .addInterceptor(offlineGuard)
         .addInterceptor(debugLogInterceptor)
         .connectTimeout(CONNECT_SECONDS, TimeUnit.SECONDS)
         .readTimeout(READ_SECONDS, TimeUnit.SECONDS)

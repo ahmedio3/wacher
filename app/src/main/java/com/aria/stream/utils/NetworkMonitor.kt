@@ -27,6 +27,13 @@ object NetworkMonitor {
      *  callback or the startup check corrects it within a moment. */
     val online: StateFlow<Boolean> = _online.asStateFlow()
 
+    /** The same answer, for code that cannot collect a flow. */
+    val isOnline: Boolean get() = _online.value
+
+    /** One line for "there is no network", used by every screen and by the
+     *  HTTP layer, so the app never says it two different ways. */
+    const val OFFLINE_MESSAGE = "لا يوجد اتصال بالإنترنت، تحقق من الشبكة وحاول مرة أخرى"
+
     private var started = false
 
     fun start(context: Context) {
@@ -35,9 +42,9 @@ object NetworkMonitor {
             .getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
         _online.value = hasNetwork(manager)
         val callback = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) {
-                _online.value = true
-            }
+            // A network appearing is not a network that works: a captive portal
+            // answers onAvailable before it has passed validation. Only the
+            // capabilities callback, which reports VALIDATED, counts as online.
 
             override fun onLost(network: Network) {
                 _online.value = hasNetwork(manager)
@@ -62,3 +69,9 @@ object NetworkMonitor {
         return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
     }
 }
+
+/**
+ * Thrown by the HTTP layer when the phone says there is no network at all, so a
+ * call fails in a moment instead of waiting out a connect and a read timeout.
+ */
+class NoNetworkException : java.io.IOException(NetworkMonitor.OFFLINE_MESSAGE)

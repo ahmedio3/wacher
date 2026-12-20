@@ -44,6 +44,8 @@ object SubtitleSources {
         headers: Map<String, String> = emptyMap(),
         timeoutMs: Int = 20000
     ): TextResponse? {
+        // Same reason as fetchSubtitles: a dead link is not worth a 15 s wait.
+        if (!com.aria.stream.utils.NetworkMonitor.isOnline) return null
         var conn: HttpURLConnection? = null
         return try {
             conn = URL(url).openConnection() as HttpURLConnection
@@ -74,6 +76,9 @@ object SubtitleSources {
     }
 
     suspend fun fetchSubtitles(tmdbId: String, isTv: Boolean, season: Int = 0, episode: Int = 0, searchTitle: String? = null): List<SubtitleItem> = withContext(Dispatchers.IO) {
+        // With no network there is nothing to ask: return at once instead of
+        // paying a connect timeout for every subtitle provider in turn.
+        if (!com.aria.stream.utils.NetworkMonitor.isOnline) return@withContext emptyList()
         val list = mutableListOf<SubtitleItem>()
 
         // First try: use tmdbId directly as subject_id (works for MovieBox IDs)

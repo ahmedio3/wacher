@@ -62,6 +62,11 @@ fun FloatingSearchOverlay(
     val chipBg = if (isDark) Color(0xFF1A1D24) else Color(0xFFFFFFFF)
     val chipBorder = if (isDark) Color(0xFF2A2E39) else Color(0xFFDFD9CF)
 
+    // The phone itself says there is no network: search says that, instead of a
+    // generic failure, and it says it before a socket has time to die.
+    val offline by com.aria.stream.utils.NetworkMonitor.online.collectAsState()
+    val offlineLine = com.aria.stream.utils.NetworkMonitor.OFFLINE_MESSAGE
+
     val searchQuery by viewModel.searchQuery.collectAsState()
     val searchMode by viewModel.searchMode.collectAsState()
     val isMovieBoxSearch = searchMode == "moviebox"
@@ -603,7 +608,10 @@ fun FloatingSearchOverlay(
                                     SearchGridSkeleton()
                                 }
                                 is RequestState.Error -> {
-                                    ErrorSearchState(message = "فشل البحث في MB! تأكد من اتصالك بالإنترنت.")
+                                    ErrorSearchState(
+                                        message = if (offline) offlineLine
+                                        else "فشل البحث في MB! تأكد من اتصالك بالإنترنت."
+                                    )
                                 }
                                 else -> {}
                             }
@@ -668,7 +676,10 @@ fun FloatingSearchOverlay(
                             SearchGridSkeleton()
                         }
                         is RequestState.Error -> {
-                            ErrorSearchState(message = "حدث خطأ أثناء البحث، يرجى المحاولة ثانية.")
+                            ErrorSearchState(
+                                message = if (offline) offlineLine
+                                else "حدث خطأ أثناء البحث، يرجى المحاولة ثانية."
+                            )
                         }
                         else -> {}
                     }

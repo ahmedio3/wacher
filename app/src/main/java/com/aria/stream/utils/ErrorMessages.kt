@@ -26,7 +26,8 @@ fun userMessageFor(
     Log.w(TAG, "request failed: ${error?.javaClass?.simpleName}", error)
     return when (error) {
         null -> fallback
-        is UnknownHostException -> "لا يوجد اتصال بالإنترنت، تحقق من الشبكة وحاول مرة أخرى"
+        is NoNetworkException -> NetworkMonitor.OFFLINE_MESSAGE
+        is UnknownHostException -> NetworkMonitor.OFFLINE_MESSAGE
         is SocketTimeoutException -> "الاتصال بطيء، حاول مرة أخرى"
         is InterruptedIOException -> "انتهت مهلة الاتصال، حاول مرة أخرى"
         is ConnectException, is PortUnreachableException -> "تعذر الاتصال بالخادم، حاول مرة أخرى"
