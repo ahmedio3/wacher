@@ -12,7 +12,7 @@ object RetrofitClient {
     val tmdbService: TmdbService by lazy {
         Retrofit.Builder()
             .baseUrl("https://api.themoviedb.org/3/")
-            .client(HttpClients.base)
+            .client(HttpClients.tmdb)
             .addConverterFactory(MoshiConverterFactory.create())
             .build()
             .create(TmdbService::class.java)

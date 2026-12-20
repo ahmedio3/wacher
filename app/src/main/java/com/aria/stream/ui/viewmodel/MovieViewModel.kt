@@ -735,10 +735,21 @@ class MovieViewModel(
         android.util.Log.d("MovieViewModel", "Activity: $action - $title")
     }
 
+    /** True while a home fetch is in flight. Tapped retries used to stack a new
+     *  pair of requests on top of the running ones, which on a slow link made the
+     *  wait longer instead of shorter. Touched from the main thread only. */
+    private var homeFetchRunning = false
+
     fun fetchHomeContent() {
+        if (homeFetchRunning) return
+        homeFetchRunning = true
         viewModelScope.launch {
-            launch { fetchTrendingMovies() }
-            launch { fetchTrendingTv() }
+            try {
+                launch { fetchTrendingMovies() }
+                launch { fetchTrendingTv() }
+            } finally {
+                homeFetchRunning = false
+            }
         }
     }
 

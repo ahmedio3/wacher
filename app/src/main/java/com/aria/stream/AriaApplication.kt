@@ -38,11 +38,18 @@ class AriaApplication : Application(), ImageLoaderFactory {
             0
         }
         com.aria.stream.utils.CrashReporter.install(this, versionName, versionCode)
+        // One listener for the whole app, so a screen can say "no network" the
+        // moment it is true instead of waiting for a socket to die.
+        com.aria.stream.utils.NetworkMonitor.start(this)
     }
 
     override fun newImageLoader(): ImageLoader {
         return ImageLoader.Builder(this)
             .crossfade(200)
+            // Every poster, still and avatar in the app goes through this loader.
+            // Without a fallback a request that fails on a slow link leaves a
+            // blank square that never fills, because Coil 2.7 does not retry.
+            .error(R.drawable.ic_poster_fallback)
             .components { add(com.aria.stream.utils.PosterImageInterceptor()) }
             .memoryCachePolicy(CachePolicy.ENABLED)
             .memoryCache {

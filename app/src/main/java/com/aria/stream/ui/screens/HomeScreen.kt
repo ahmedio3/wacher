@@ -58,7 +58,21 @@ fun HomeScreen(
         (!showMyList || watchlistItems.isEmpty())
     val trendingFailed = trendingMoviesState is RequestState.Error &&
         trendingTvState is RequestState.Error
-    val showOfflineState = trendingFailed && noLocalContent
+    // The phone itself says there is no network: that is worth saying at once,
+    // instead of a shimmer until a socket dies half a minute later.
+    val online by com.aria.stream.utils.NetworkMonitor.online.collectAsState()
+    val showOfflineState = !online || (trendingFailed && noLocalContent)
+
+    // Back on the network with nothing loaded: one quiet retry, so the screen
+    // does not sit on a shimmer until he taps. The view model ignores it while
+    // a fetch is already running.
+    LaunchedEffect(online) {
+        if (online && (trendingMoviesState is RequestState.Error ||
+                trendingTvState is RequestState.Error)
+        ) {
+            viewModel.fetchHomeContent()
+        }
+    }
 
     var user by remember { mutableStateOf(FirebaseAuth.getInstance().currentUser) }
 

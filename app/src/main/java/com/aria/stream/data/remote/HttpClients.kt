@@ -17,6 +17,7 @@ object HttpClients {
 
     private const val CONNECT_SECONDS = 15L
     private const val READ_SECONDS = 20L
+    private const val TMDB_CALL_SECONDS = 20L
 
     private val debugLogInterceptor = Interceptor { chain ->
         val request = chain.request()
@@ -31,6 +32,18 @@ object HttpClients {
         .addInterceptor(debugLogInterceptor)
         .connectTimeout(CONNECT_SECONDS, TimeUnit.SECONDS)
         .readTimeout(READ_SECONDS, TimeUnit.SECONDS)
+        .build()
+
+    /**
+     * TMDB only: the whole call is bounded, connect and read included. A link
+     * that trickles can hold a connect and a read back to back, which is how the
+     * home screen ended up sitting for half a minute.
+     *
+     * Deliberately not on [base]: the Stremio and AniApi clients derive from it,
+     * and a call cut in the middle there would kill stream resolution.
+     */
+    val tmdb: OkHttpClient = base.newBuilder()
+        .callTimeout(TMDB_CALL_SECONDS, TimeUnit.SECONDS)
         .build()
 
     /**

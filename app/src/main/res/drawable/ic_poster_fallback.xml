@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    What a poster or a still shows when its image never arrived. Drawn in
+    translucent grey so it reads on the light and the dark theme, and it keeps
+    the shape of an image instead of leaving a blank square.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="180dp"
+    android:viewportWidth="120"
+    android:viewportHeight="180">
+
+    <path
+        android:fillColor="#1F808080"
+        android:pathData="M0,0h120v180h-120z" />
+
+    <path
+        android:fillColor="#55808080"
+        android:pathData="M18,142l30,-44l18,24l14,-18l22,38z" />
+
+    <path
+        android:fillColor="#55808080"
+        android:pathData="M82,52m-11,0a11,11 0,1 1,22 0a11,11 0,1 1,-22 0" />
+</vector>
