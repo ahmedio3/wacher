@@ -120,7 +120,7 @@ fun TopLikedScreen(
             text = "مرتبين بعدد اللايكات من كل الحسابات",
             modifier = Modifier.padding(horizontal = 24.dp),
             fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.45f)
+            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
         )
         Spacer(modifier = Modifier.height(14.dp))
 
@@ -139,7 +139,7 @@ fun TopLikedScreen(
                 Text(
                     text = errorMessage ?: "",
                     fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                 )
             }
         }
@@ -163,7 +163,7 @@ fun TopLikedScreen(
                     Text(
                         text = "لسه مفيش لايكات. أول ما حد يعمل لايك على عرض هيظهر هنا.",
                         fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f)
+                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                     )
                 }
             }
@@ -271,7 +271,7 @@ private fun TopLikedRow(show: TopLikedShow, onClick: () -> Unit) {
             Text(
                 text = if (show.mediaType == "tv") "مسلسل" else "فيلم",
                 fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.45f)
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
             )
         }
 

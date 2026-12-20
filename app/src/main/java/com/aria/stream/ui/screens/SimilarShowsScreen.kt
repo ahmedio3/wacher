@@ -184,7 +184,7 @@ fun SimilarShowsScreen(
                     text = "مفيش عروض مشابهة متاحة للعمل ده حالياً.",
                     fontSize = 13.sp,
                     textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f)
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                 )
             }
         }
@@ -316,7 +316,7 @@ private fun SimilarShowCard(
                     text = year,
                     fontSize = 10.sp,
                     fontFamily = JetBrainsMonoFontFamily,
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f)
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                 )
             }
             if (vote != null && vote > 0) {

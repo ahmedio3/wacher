@@ -164,7 +164,7 @@ fun TvDetailContent(
                 )
                 Text(
                     text = "•",
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.3f)
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
@@ -186,7 +186,7 @@ fun TvDetailContent(
                 }
                 Text(
                     text = "•",
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.3f)
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                 )
                 Text(
                     text = "${tv.seasons?.size ?: 1} مواسم",
@@ -196,7 +196,7 @@ fun TvDetailContent(
                 if (certification != null) {
                     Text(
                         text = "•",
-                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.3f)
+                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                     )
                     Box(
                         modifier = Modifier

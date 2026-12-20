@@ -25,6 +25,6 @@ fun AppVersionLabel(modifier: Modifier = Modifier) {
         textAlign = TextAlign.Center,
         fontSize = 11.sp,
         fontFamily = JetBrainsMonoFontFamily,
-        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.35f)
+        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
     )
 }

@@ -39,7 +39,7 @@ fun HomeOfflineState(
         Icon(
             imageVector = Icons.Outlined.WifiOff,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.45f),
+            tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
             modifier = Modifier.size(44.dp)
         )
         Spacer(modifier = Modifier.height(16.dp))

@@ -420,7 +420,7 @@ fun MovieBoxDetailScreen(
                                 )
                                 Text(
                                     text = "•",
-                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.3f)
+                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                                 )
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Icon(
@@ -442,7 +442,7 @@ fun MovieBoxDetailScreen(
                                 }
                                 Text(
                                     text = "•",
-                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.3f)
+                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                                 )
                                 if (isTv) {
                                     val s = itemDetail?.seasonsCount?.takeIf { it > 0 } ?: videoLinks.map { it.season }.distinct().size

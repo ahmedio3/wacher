@@ -122,7 +122,7 @@ fun CastCompactCircleCard(cast: TmdbCast) {
                 Icon(
                     imageVector = Icons.Default.Person,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
+                    tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
                     modifier = Modifier
                         .size(24.dp)
                         .align(Alignment.Center)
@@ -251,7 +251,7 @@ fun ShowsHorizontalCard(
                     Icon(
                         imageVector = Icons.Default.Movie,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f),
+                        tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
                         modifier = Modifier.size(32.dp)
                     )
                 }

@@ -53,7 +53,7 @@ import com.aria.stream.utils.itemsByKey
 
 /**
  * "السجل": one page, two lists. A capsule segmented control switches between
- * what he started watching and what he liked. The entry point is not wired yet.
+ * what he started watching and what he liked.
  */
 @Composable
 fun HistoryScreen(

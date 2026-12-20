@@ -77,7 +77,7 @@ fun WatchlistScreen(
                             Icon(
                                 imageVector = Icons.Default.Bookmark,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
+                                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
                                 modifier = Modifier.size(36.dp)
                             )
                         }

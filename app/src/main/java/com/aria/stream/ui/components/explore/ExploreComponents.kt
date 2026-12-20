@@ -167,7 +167,7 @@ fun ExplorePageHeader(
             Text(
                 text = subtitle,
                 fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.45f)
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
             )
         }
     }
@@ -190,7 +190,7 @@ fun ExploreFilterChip(
         targetValue = if (selected) {
             MaterialTheme.colorScheme.onPrimary
         } else {
-            MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f)
+            MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
         },
         label = "explore_chip_content"
     )
@@ -281,7 +281,7 @@ fun ExplorePosterCard(
                     Icon(
                         imageVector = AppIcons.MovieBox,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.25f),
+                        tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
                         modifier = Modifier.size(30.dp)
                     )
                 }
@@ -361,21 +361,21 @@ fun ExplorePosterCard(
             if (item.year.isNotBlank()) {
                 Text(
                     text = item.year,
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.45f),
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
                     fontSize = 10.sp
                 )
             }
             if (item.year.isNotBlank() && item.country.isNotBlank()) {
                 Text(
                     text = "•",
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.3f),
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
                     fontSize = 10.sp
                 )
             }
             if (item.country.isNotBlank()) {
                 Text(
                     text = item.country,
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.45f),
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
                     fontSize = 10.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis

@@ -695,7 +695,7 @@ fun MovieBoxDownloadSheet(
                                                             Text(
                                                                 text = "—",
                                                                 fontSize = 13.sp,
-                                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
                                                             )
                                                         }
                                                     }

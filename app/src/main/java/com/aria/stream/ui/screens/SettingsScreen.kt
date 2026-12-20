@@ -394,7 +394,7 @@ internal fun SettingsRow(
                     Icon(
                         imageVector = IosIcons.ChevronLeft,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.3f),
+                        tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -403,7 +403,7 @@ internal fun SettingsRow(
                 Icon(
                     imageVector = IosIcons.ChevronLeft,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.3f),
+                    tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -603,7 +603,7 @@ private fun LanguageOption(
                 Text(
                     text = subtitle,
                     fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.45f)
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                 )
             }
 
@@ -790,7 +790,7 @@ internal fun AuthSheet(
                 Text(
                     text = "أو",
                     fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.45f),
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
                     modifier = Modifier.padding(horizontal = 12.dp)
                 )
                 HorizontalDivider(
@@ -864,7 +864,7 @@ internal fun LogoutConfirmDialog(
             Text(
                 text = "هل تريد تسجيل الخروج من حسابك؟ بياناتك المحفوظة على الجهاز لن تتأثر.",
                 fontSize = 13.sp,
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
             )
         },
         confirmButton = {
@@ -880,7 +880,7 @@ internal fun LogoutConfirmDialog(
             TextButton(onClick = onDismiss) {
                 Text(
                     text = "إلغاء",
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                 )
             }
         }

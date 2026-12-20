@@ -89,7 +89,7 @@ fun SubtitleBatchCard(
                     Text(
                         text = "${batchGroup.items.size} ترجمة • ${formattedDate(batchGroup.items.first().downloadedAt)}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.48f)
+                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                     )
                 }
 
@@ -120,7 +120,7 @@ fun SubtitleBatchCard(
                         Icon(
                             imageVector = IosIcons.ChevronDown,
                             contentDescription = if (expanded) "طي" else "توسيع",
-                            tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.45f),
+                            tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
                             modifier = Modifier.size(16.dp)
                         )
                     }

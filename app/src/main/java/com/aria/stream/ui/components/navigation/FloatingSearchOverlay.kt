@@ -323,7 +323,7 @@ fun FloatingSearchOverlay(
                                 Icon(
                                     imageVector = AppIcons.History,
                                     contentDescription = null,
-                                    tint = textColor.copy(alpha = 0.5f),
+                                    tint = textColor.copy(alpha = 0.65f),
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text(
@@ -392,7 +392,7 @@ fun FloatingSearchOverlay(
                                             Icon(
                                                 imageVector = AppIcons.Close,
                                                 contentDescription = "حذف",
-                                                tint = textColor.copy(alpha = 0.5f),
+                                                tint = textColor.copy(alpha = 0.65f),
                                                 modifier = Modifier.size(11.dp)
                                             )
                                         }
@@ -471,12 +471,12 @@ fun FloatingSearchOverlay(
                                 Icon(
                                     imageVector = AppIcons.Search,
                                     contentDescription = null,
-                                    tint = textColor.copy(alpha = 0.25f),
+                                    tint = textColor.copy(alpha = 0.65f),
                                     modifier = Modifier.size(44.dp)
                                 )
                                 Text(
                                     text = "اكتب اسم أي فيلم أو مسلسل للبحث المباشر",
-                                    color = textColor.copy(alpha = 0.5f),
+                                    color = textColor.copy(alpha = 0.65f),
                                     fontSize = 14.sp,
                                     textAlign = TextAlign.Center
                                 )
@@ -767,7 +767,7 @@ private fun RecentViewedCard(
             Text(
                 text = item.year,
                 style = MaterialTheme.typography.labelSmall,
-                color = textColor.copy(alpha = 0.55f)
+                color = textColor.copy(alpha = 0.65f)
             )
         }
     }
@@ -787,7 +787,7 @@ private fun EmptySearchState(message: String, textColor: Color) {
             Icon(
                 imageVector = AppIcons.Search,
                 contentDescription = null,
-                tint = textColor.copy(alpha = 0.3f),
+                tint = textColor.copy(alpha = 0.65f),
                 modifier = Modifier.size(48.dp)
             )
             Text(

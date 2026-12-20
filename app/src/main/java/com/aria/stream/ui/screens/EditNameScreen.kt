@@ -140,7 +140,7 @@ fun EditNameScreen(
                 Text(
                     text = "سجّل الدخول الأول عشان تعدّل اسمك.",
                     fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                 )
             } else {
                 Card(
@@ -160,7 +160,7 @@ fun EditNameScreen(
                             text = "الاسم الظاهر",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f)
+                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                         )
 
                         OutlinedTextField(

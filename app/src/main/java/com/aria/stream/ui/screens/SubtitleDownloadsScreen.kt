@@ -154,7 +154,7 @@ fun SubtitleDownloadsScreen(
                         Text(
                             text = "${works.size} عمل • $totalSubtitles ترجمة",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
+                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                         )
                     }
                 }
@@ -194,7 +194,7 @@ private fun EmptySubtitles() {
         Text(
             text = "لا توجد ترجمات محملة بعد.",
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
+            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
         )
     }
 }
@@ -246,7 +246,7 @@ internal fun SubtitleWorkCard(
             Text(
                 text = if (lastDate.isEmpty()) "$count ترجمة" else "$count ترجمة • آخر إضافة $lastDate",
                 fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -374,7 +374,7 @@ private fun SubtitleLine(
         Text(
             text = whenText,
             fontSize = 11.sp,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.End,

@@ -132,7 +132,7 @@ fun MovieDetailContent(
                 )
                 Text(
                     text = "•",
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.3f)
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
@@ -154,7 +154,7 @@ fun MovieDetailContent(
                 }
                 Text(
                     text = "•",
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.3f)
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                 )
                 Text(
                     text = "${movie.runtime ?: 120} دقيقة",
@@ -164,7 +164,7 @@ fun MovieDetailContent(
                 if (certification != null) {
                     Text(
                         text = "•",
-                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.3f)
+                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                     )
                     Box(
                         modifier = Modifier

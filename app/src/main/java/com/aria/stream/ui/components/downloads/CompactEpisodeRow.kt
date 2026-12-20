@@ -360,7 +360,7 @@ fun CompactEpisodeRow(
                                             withStyle(SpanStyle(color = Color(0xFF4CAF50), fontWeight = FontWeight.Bold, fontFamily = JetBrainsMonoFontFamily)) {
                                                 append("${posSecs / 60}:${String.format("%02d", posSecs % 60)}")
                                             }
-                                            withStyle(SpanStyle(color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.4f), fontWeight = FontWeight.Medium, fontFamily = JetBrainsMonoFontFamily)) {
+                                            withStyle(SpanStyle(color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f), fontWeight = FontWeight.Medium, fontFamily = JetBrainsMonoFontFamily)) {
                                                 append("/$durMins:${String.format("%02d", durSecs)}")
                                             }
                                         },
@@ -377,7 +377,7 @@ fun CompactEpisodeRow(
                                 Text(
                                     text = fileSizeText,
                                     fontSize = 10.sp,
-                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.4f),
+                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
                                     fontWeight = FontWeight.Medium,
                                     fontFamily = JetBrainsMonoFontFamily
                                 )

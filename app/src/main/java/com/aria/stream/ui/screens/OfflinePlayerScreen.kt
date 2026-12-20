@@ -3799,13 +3799,13 @@ fun SourceSubtitleCard(
                             imageVector = IosIcons.Download,
                             contentDescription = null,
                             modifier = Modifier.size(11.dp),
-                            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f)
+                            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
                         )
                         Spacer(modifier = Modifier.width(3.dp))
                         Text(
                             "${item.downloadCount}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
                             fontSize = 10.sp
                         )
                     }

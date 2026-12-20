@@ -121,7 +121,7 @@ fun StatsScreen(
                         modifier = Modifier.padding(start = 4.dp, top = 6.dp),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
+                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                     )
                 }
                 items(stats.titles, key = { it.mediaKey }) { title ->
@@ -150,7 +150,7 @@ fun StatsScreen(
                             modifier = Modifier.weight(1f),
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
+                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                         )
                         Text(
                             text = "كل السجل",
@@ -259,7 +259,7 @@ private fun TodayCard(stats: WatchStats) {
                 Text(
                     text = "من ٦ الصبح لـ ٦ الصبح",
                     fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.45f)
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                 )
             }
             Column(horizontalAlignment = Alignment.End) {
@@ -358,7 +358,7 @@ private fun StreakCard(streakDays: Int) {
                 Text(
                     text = "شاهدت فيها كلها حاجة واحدة على الأقل",
                     fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.45f)
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                 )
             }
         }
@@ -421,7 +421,7 @@ private fun TitleStatRow(title: TitleWatchStat, onClick: () -> Unit) {
                     }
                 },
                 fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.45f),
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -449,7 +449,7 @@ private fun MiniStat(value: String, label: String, modifier: Modifier = Modifier
         Text(
             text = label,
             fontSize = 10.sp,
-            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.45f),
+            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -468,7 +468,7 @@ private fun EmptyStats() {
             Icon(
                 imageVector = IosIcons.Sparkles,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
                 modifier = Modifier.size(30.dp)
             )
             Spacer(Modifier.height(12.dp))
@@ -476,7 +476,7 @@ private fun EmptyStats() {
                 text = "لسه مفيش إحصائيات. أول ما تشاهد حاجة، وقتك وحلقاتك هتتجمع هنا.",
                 fontSize = 13.sp,
                 textAlign = TextAlign.Center,
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f)
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
             )
         }
     }

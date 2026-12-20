@@ -269,7 +269,7 @@ fun SubtitleSourceSheet(
                             Text(
                                 text = "اختر مزود الترجمة المفضل للبحث عن ملفات الترجمة المتوافقة:",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f),
+                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
                                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
                             )
 
@@ -376,7 +376,7 @@ fun SubtitleSourceSheet(
                                         text = "بيانات الترجمة من TheSubtitleDB (thesubtitledb.org).\nTSDB لا ترعى هذا التطبيق ولا تتحمل أي مسؤولية عنه.",
                                         style = MaterialTheme.typography.labelSmall,
                                         fontSize = 10.sp,
-                                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.45f),
+                                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
                                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp)
                                     )
                                 }
@@ -1010,7 +1010,7 @@ private fun SourceOptionRow(
         Icon(
             imageVector = IosIcons.ChevronLeft,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.35f),
+            tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
             modifier = Modifier.size(16.dp)
         )
     }

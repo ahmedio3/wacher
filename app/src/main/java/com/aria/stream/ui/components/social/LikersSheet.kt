@@ -249,7 +249,7 @@ private fun LikerRow(liker: LikerProfile) {
                 Text(
                     text = when_,
                     fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.45f)
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                 )
             }
         }

@@ -772,7 +772,7 @@ fun PortraitPlayerBottomContent(
                                 fontSize = 10.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f)
+                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                             )
                         }
                     }

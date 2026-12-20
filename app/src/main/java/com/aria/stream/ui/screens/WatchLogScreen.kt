@@ -105,7 +105,7 @@ fun WatchLogScreen(
                     text = "لسه مفيش مشاهدة مسجّلة.",
                     fontSize = 13.sp,
                     textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f)
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                 )
             }
             return@Column
@@ -155,7 +155,7 @@ internal fun DayHeader(label: String, episodes: Int, watchedMs: Long) {
             modifier = Modifier.weight(1f),
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
+            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
         )
         Text(
             text = buildString {
@@ -280,7 +280,7 @@ internal fun WatchSessionRow(session: WatchSession, showTitle: Boolean = true) {
                     }
                 },
                 fontSize = 10.sp,
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.42f),
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
