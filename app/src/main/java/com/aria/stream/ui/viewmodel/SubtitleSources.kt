@@ -141,6 +141,8 @@ object SubtitleSources {
     }
 
     private suspend fun findResourceId(subjectId: String, isTv: Boolean, season: Int, episode: Int): String? = withContext(Dispatchers.IO) {
+        // No network: no point paying a connect timeout to learn it.
+        if (!com.aria.stream.utils.NetworkMonitor.isOnline) return@withContext null
         try {
             val urlStr = "https://moviebox-fastapi.vercel.app/get_download_links?subject_id=$subjectId"
             val conn = URL(urlStr).openConnection() as HttpURLConnection
@@ -177,6 +179,7 @@ object SubtitleSources {
     }
 
     private suspend fun fetchSubtitlesByResource(subjectId: String, resourceId: String, list: MutableList<SubtitleItem>) = withContext(Dispatchers.IO) {
+        if (!com.aria.stream.utils.NetworkMonitor.isOnline) return@withContext
         try {
             val subUrlStr = "https://moviebox-fastapi.vercel.app/get_subtitles?subject_id=$subjectId&resource_id=$resourceId"
             val subConn = URL(subUrlStr).openConnection() as HttpURLConnection
@@ -873,6 +876,7 @@ object SubtitleSources {
     }
 
     suspend fun getOpenSubtitleDownloadUrl(fileId: String, onError: ((SubtitleError) -> Unit)? = null): String? = withContext(Dispatchers.IO) {
+        if (!com.aria.stream.utils.NetworkMonitor.isOnline) return@withContext null
         var conn: HttpURLConnection? = null
         try {
             if (BuildConfig.OPENSUBTITLES_API_KEY.isBlank()) {
@@ -1028,6 +1032,7 @@ object SubtitleSources {
 
     /** Small subtitle files only; a zip (or anything unreadable) returns null. */
     private suspend fun fetchSubtitleText(url: String): String? = withContext(Dispatchers.IO) {
+        if (!com.aria.stream.utils.NetworkMonitor.isOnline) return@withContext null
         var conn: HttpURLConnection? = null
         try {
             conn = (URL(url).openConnection() as HttpURLConnection).apply {

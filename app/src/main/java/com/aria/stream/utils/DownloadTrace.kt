@@ -38,6 +38,11 @@ object DownloadTrace {
     fun hasException(downloadId: String): Boolean =
         events[downloadId]?.any { it.contains("exception ") } == true
 
+    /** True when this download ended because the phone had no network. */
+    @Synchronized
+    fun hasNoNetwork(downloadId: String): Boolean =
+        events[downloadId]?.any { it.contains("NoNetworkException") } == true
+
     /** Host only: the full URL carries a token and must never leave the device. */
     fun hostOf(url: String): String = try {
         java.net.URL(url).host ?: "?"

@@ -37,6 +37,19 @@ class DownloadController private constructor(
     /** Lives as long as the process, not as long as a ViewModel. */
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    init {
+        // A queue held for lack of a network picks itself up the moment the phone
+        // has one again, without a tap.
+        scope.launch {
+            com.aria.stream.utils.NetworkMonitor.online.collect { online ->
+                if (online && pausedForNetwork) {
+                    pausedForNetwork = false
+                    processQueue()
+                }
+            }
+        }
+    }
+
     // DOWNLOAD OPERATIONS - Single queue (one at a time, FIFO)
     private var currentDownloadId: String? = null
 
@@ -44,6 +57,10 @@ class DownloadController private constructor(
 
     /** What the foreground service draws: the running item, or null when idle. */
     val activeState: StateFlow<ActiveDownloadState?> = _activeState.asStateFlow()
+
+    /** True while the queue is held because the phone has no network. A row
+     *  that stopped for that reason waits; it is not a failure. */
+    private var pausedForNetwork = false
 
     private var queuedCount = 0
     private var lastPublishedAt = 0L
@@ -248,6 +265,13 @@ class DownloadController private constructor(
     // Process the queue: start the oldest queued download if nothing is running
     private fun processQueue() {
         scope.launch {
+            // Nothing can start without a network, and starting it only turns a
+            // wait into a red row: hold the queue until it comes back.
+            if (!com.aria.stream.utils.NetworkMonitor.isOnline) {
+                pausedForNetwork = true
+                return@launch
+            }
+            if (pausedForNetwork) return@launch
             // If something is already downloading, return
             if (currentDownloadId != null) {
                 val cur = currentDownloadId?.let { repository.getDownload(it) }
@@ -445,6 +469,24 @@ class DownloadController private constructor(
                     }
                     rowWriteMutex.withLock {
                     val current = repository.getDownload(downloadId)
+                    // No network is not a failure, and it must not reach the
+                    // notification either: the row waits and the queue stops.
+                    val offlineEnd = !com.aria.stream.utils.NetworkMonitor.isOnline ||
+                        com.aria.stream.utils.DownloadTrace.hasNoNetwork(downloadId)
+                    if (current != null && offlineEnd && current.status != "paused" &&
+                        current.status != "completed"
+                    ) {
+                        com.aria.stream.utils.DownloadTrace.note(
+                            downloadId,
+                            "offline -> waiting for network"
+                        )
+                        pausedForNetwork = true
+                        repository.addDownload(current.copy(
+                            status = "queued",
+                            downloadSpeed = "في انتظار الشبكة"
+                        ))
+                        return@withLock
+                    }
                     if (current != null) {
                           // A finished row has to mean a finished file on disk. A
                           // connection that dropped mid-transfer used to be reported
