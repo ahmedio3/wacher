@@ -686,7 +686,19 @@ fun OfflinePlayerScreen(
         resolvedHeaders?.let { headers ->
             httpDataSourceFactory.setDefaultRequestProperties(headers)
         }
-        val dataSourceFactory = androidx.media3.datasource.DefaultDataSource.Factory(context, httpDataSourceFactory)
+        // The ani-api proxy on Vercel is a serverless function with a
+        // 60-second ceiling, so AFY playback reads it in bounded range
+        // chunks instead of one open-ended request the ceiling kills.
+        val dataSourceFactory: androidx.media3.datasource.DataSource.Factory =
+            if (resolvedUrl.startsWith("https://ani-api-beige.vercel.app/api/proxy")) {
+                com.aria.stream.data.remote.aniapi.ChunkedProxyDataSource.Factory(
+                    httpDataSourceFactory
+                )
+            } else {
+                androidx.media3.datasource.DefaultDataSource.Factory(
+                    context, httpDataSourceFactory
+                )
+            }
 
         val mediaItemBuilder = MediaItem.Builder().setUri(Uri.parse(resolvedUrl))
         val isMpd = resolvedUrl.contains(".mpd") || resolvedUrl.contains("/dash/")

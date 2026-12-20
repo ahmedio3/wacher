@@ -16,7 +16,8 @@ import java.text.Normalizer
  * never passes through the API.
  *
  * Providers wired here, by Ahmed's choice (Arabic subtitles, no dub):
- *  - animeify: Arabic hardsub, served from Vercel with Wispbyte behind it.
+ *  - animeify: Arabic hardsub, served from Vercel with Wispbyte behind it
+ *    only if it comes back.
  *  - hianime: English HLS, backup only.
  *
  * There is no TMDB or usable MAL id in the API answers, so matching is by
@@ -30,15 +31,17 @@ object AniApiSource {
     private const val VERCEL = "https://ani-api-beige.vercel.app"
     private const val WISPBYTE = "http://78.154.103.33:14192"
 
-    /** Base URLs per provider, best first. */
-    private fun bases(provider: String): List<String> = when (provider) {
-        // Animeify's Mediafire links are bound to the resolving IP: from
-        // the phone they 302 to an HTML repair page, which the player
-        // reports as PARSING_CONTAINER_UNSUPPORTED. Resolve on Wispbyte
-        // and relay through its proxy, same IP end to end.
-        ANIMEIFY -> listOf(WISPBYTE, VERCEL)
-        else -> listOf(VERCEL, WISPBYTE)
-    }
+    /**
+     * Base URLs per provider, best first.
+     *
+     * Animeify's Mediafire links are bound to the resolving IP: from the
+     * phone they 302 to an HTML repair page, which the player reports as
+     * PARSING_CONTAINER_UNSUPPORTED. So one attempt resolves AND relays
+     * through the same host, same IP end to end. Vercel is primary since
+     * Wispbyte stopped the server for high CPU on 2026-12-18; Wispbyte
+     * stays as a fallback if it ever returns.
+     */
+    private fun bases(provider: String): List<String> = listOf(VERCEL, WISPBYTE)
 
     /** Arabic hardsub providers: no external subtitle track on top. */
     fun hasHardsub(provider: String): Boolean = provider == ANIMEIFY
@@ -100,55 +103,103 @@ object AniApiSource {
         val prefs = context.getSharedPreferences("aniapi_matches", Context.MODE_PRIVATE)
         val cacheKey = if (tmdbId != null) "$tmdbId:$season:$provider" else null
 
-        val animeId = forcedAnimeId
-            ?: cacheKey?.let { prefs.getString(it, null) }
-            ?: run {
-                val hits = searchAll(provider, titles)
-                if (hits.isEmpty()) {
-                    return@withContext Outcome.Failed(
-                        "${displayName(provider)}: مفيش نتيجة مطابقة"
-                    )
+        var lastFailure = Outcome.Failed(
+            "${displayName(provider)}: مفيش روابط للحلقة دي"
+        )
+        for ((index, base) in bases(provider).withIndex()) {
+            // The fallback is only worth trying when it is actually up:
+            // a dead host must not add its connect timeouts to a failure
+            // the primary already answered.
+            if (index > 0 && !isBaseUp(base)) continue
+            when (val outcome = resolveOnBase(
+                base, provider, titles, season, episode, isTv, episodeCount,
+                forcedAnimeId ?: cacheKey?.let { prefs.getString(it, null) }
+            )) {
+                is BaseOutcome.Files -> {
+                    if (cacheKey != null) {
+                        prefs.edit().putString(cacheKey, outcome.animeId).apply()
+                    }
+                    return@withContext Outcome.Files(outcome.files)
                 }
-                val ranked = hits
-                    .map { it.copy(score = score(it, titles, season, isTv, episodeCount)) }
-                    .filter { it.score > 0 }
-                    .sortedByDescending { it.score }
-                if (ranked.isEmpty()) {
-                    return@withContext Outcome.Failed(
-                        "${displayName(provider)}: مفيش نتيجة مطابقة للموسم ده"
-                    )
-                }
-                val best = ranked.first()
-                val second = ranked.getOrNull(1)
-                // Close scores mean a real choice (arc names, split parts):
-                // ask once, remember the answer, never guess a wrong season.
-                if (second != null && best.score - second.score < 15) {
-                    return@withContext Outcome.Ambiguous(
-                        ranked.take(6).map {
-                            Candidate(
-                                id = it.id,
-                                title = it.titles.firstOrNull().orEmpty(),
-                                episodes = it.episodes?.toString().orEmpty(),
-                                type = it.type
-                            )
-                        }
-                    )
-                }
-                best.id
+                is BaseOutcome.Ambiguous ->
+                    return@withContext Outcome.Ambiguous(outcome.candidates)
+                is BaseOutcome.Failed -> lastFailure = Outcome.Failed(outcome.reason)
             }
+        }
+        // A cached match that stopped answering everywhere is dropped,
+        // not trusted.
+        if (forcedAnimeId == null && cacheKey != null) {
+            prefs.edit().remove(cacheKey).apply()
+        }
+        lastFailure
+    }
 
-        val files = streams(provider, animeId, if (isTv) episode else 1, season, episode)
-        if (files.isEmpty()) {
-            // A cached match that stopped answering is dropped, not trusted.
-            if (forcedAnimeId == null && cacheKey != null) {
-                prefs.edit().remove(cacheKey).apply()
+    /** Files plus the match that produced them, for the cache. */
+    private sealed class BaseOutcome {
+        data class Files(val files: List<VideoFile>, val animeId: String) : BaseOutcome()
+        data class Ambiguous(val candidates: List<Candidate>) : BaseOutcome()
+        data class Failed(val reason: String) : BaseOutcome()
+    }
+
+    /**
+     * One whole attempt on one host: search, match and stream links all
+     * come from [base], so the proxy URL built from its links is relayed
+     * by the same IP that resolved them.
+     */
+    private fun resolveOnBase(
+        base: String,
+        provider: String,
+        titles: List<String>,
+        season: Int,
+        episode: Int,
+        isTv: Boolean,
+        episodeCount: Int?,
+        knownAnimeId: String?
+    ): BaseOutcome {
+        val animeId = knownAnimeId ?: run {
+            val hits = searchAll(base, provider, titles)
+            if (hits.isEmpty()) {
+                return BaseOutcome.Failed(
+                    "${displayName(provider)}: مفيش نتيجة مطابقة"
+                )
             }
-            return@withContext Outcome.Failed(
+            val ranked = hits
+                .map { it.copy(score = score(it, titles, season, isTv, episodeCount)) }
+                .filter { it.score > 0 }
+                .sortedByDescending { it.score }
+            if (ranked.isEmpty()) {
+                return BaseOutcome.Failed(
+                    "${displayName(provider)}: مفيش نتيجة مطابقة للموسم ده"
+                )
+            }
+            val best = ranked.first()
+            val second = ranked.getOrNull(1)
+            // Close scores mean a real choice (arc names, split parts):
+            // ask once, remember the answer, never guess a wrong season.
+            if (second != null && best.score - second.score < 15) {
+                return BaseOutcome.Ambiguous(
+                    ranked.take(6).map {
+                        Candidate(
+                            id = it.id,
+                            title = it.titles.firstOrNull().orEmpty(),
+                            episodes = it.episodes?.toString().orEmpty(),
+                            type = it.type
+                        )
+                    }
+                )
+            }
+            best.id
+        }
+
+        val files = streams(
+            base, provider, animeId, if (isTv) episode else 1, season, episode
+        )
+        if (files.isEmpty()) {
+            return BaseOutcome.Failed(
                 "${displayName(provider)}: مفيش روابط للحلقة دي"
             )
         }
-        if (cacheKey != null) prefs.edit().putString(cacheKey, animeId).apply()
-        Outcome.Files(files)
+        return BaseOutcome.Files(files, animeId)
     }
 
     /** Remember a manual pick so the same title never asks twice. */
@@ -160,38 +211,46 @@ object AniApiSource {
 
     // ------------------------------------------------------------------ http
 
-    private fun getJson(provider: String, path: String): JSONObject? {
-        for (base in bases(provider)) {
-            // One retry per base: Animeify search times out, then answers.
-            repeat(2) {
-                val body = runCatching {
-                    val request = Request.Builder()
-                        .url(base + path)
-                        .header("Accept", "application/json")
-                        .build()
-                    HttpClients.withTimeouts(10, 30, 40)
-                        .newCall(request).execute().use { response ->
-                            if (!response.isSuccessful) null else response.body?.string()
-                        }
-                }.getOrNull() ?: return@repeat
-                val json = runCatching { JSONObject(body) }.getOrNull() ?: return@repeat
-                if (json.optBoolean("ok")) return json.optJSONObject("data")
-                // ok:false is the provider answering, not the host dying:
-                // the other base would say the same, so stop here.
-                return null
-            }
+    private fun getJson(base: String, path: String): JSONObject? {
+        // One retry on the primary: Animeify search times out, then
+        // answers. The fallback gets one short attempt only, so a dead
+        // Wispbyte cannot stall resolution behind its connect timeout.
+        val attempts = if (base == VERCEL) 2 else 1
+        val client = if (base == VERCEL) {
+            HttpClients.withTimeouts(10, 30, 40)
+        } else {
+            HttpClients.withTimeouts(4, 15, 20)
+        }
+        repeat(attempts) {
+            val body = runCatching {
+                val request = Request.Builder()
+                    .url(base + path)
+                    .header("Accept", "application/json")
+                    .build()
+                client.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) null else response.body?.string()
+                }
+            }.getOrNull() ?: return@repeat
+            val json = runCatching { JSONObject(body) }.getOrNull() ?: return@repeat
+            if (json.optBoolean("ok")) return json.optJSONObject("data")
+            // ok:false is the provider answering, not the host dying.
+            return null
         }
         return null
     }
+
+    /** Quick liveness check before spending a fallback attempt on a host. */
+    private fun isBaseUp(base: String): Boolean =
+        getJson(base, "/api/health")?.optString("status") == "up"
 
     private fun enc(value: String): String = URLEncoder.encode(value, "UTF-8")
 
     // ---------------------------------------------------------------- search
 
-    private fun searchAll(provider: String, titles: List<String>): List<Hit> {
+    private fun searchAll(base: String, provider: String, titles: List<String>): List<Hit> {
         val byId = LinkedHashMap<String, Hit>()
         for (title in titles.map { it.trim() }.filter { it.length >= 2 }.distinct()) {
-            val data = getJson(provider, "/api/search?q=${enc(title)}&provider=$provider")
+            val data = getJson(base, "/api/search?q=${enc(title)}&provider=$provider")
                 ?: continue
             val results = data.optJSONArray("results") ?: continue
             for (i in 0 until results.length()) {
@@ -346,6 +405,7 @@ object AniApiSource {
     // --------------------------------------------------------------- streams
 
     private fun streams(
+        base: String,
         provider: String,
         animeId: String,
         episodeForApi: Int,
@@ -353,7 +413,7 @@ object AniApiSource {
         episode: Int
     ): List<VideoFile> {
         val data = getJson(
-            provider,
+            base,
             "/api/streams?id=${enc(animeId)}&episode=$episodeForApi&provider=$provider"
         ) ?: return emptyList()
         val qualities = data.optJSONObject("streams")?.optJSONArray("Qualities")
@@ -382,9 +442,10 @@ object AniApiSource {
                 ?: 0
             // Animeify Mediafire links are bound to the resolving
             // server's IP: direct from the phone they answer 403 or an
-            // HTML repair page. Relay through Wispbyte itself.
+            // HTML repair page. Relay through the same host that just
+            // resolved them (Vercel first, Wispbyte only as fallback).
             val playUrl = if (provider == ANIMEIFY && url.contains("mediafire.com")) {
-                "$WISPBYTE/api/proxy?url=${enc(url)}"
+                "$base/api/proxy?url=${enc(url)}"
             } else url
             files.add(
                 VideoFile(
