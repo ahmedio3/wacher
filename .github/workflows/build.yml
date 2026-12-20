@@ -115,6 +115,46 @@ jobs:
           name: apk
           path: dist/${{ steps.collect.outputs.asset }}
 
+      # The release sheet on the website reads this body, so it is written here
+      # for a person, in Arabic: what changed, and one line on what to try. It is
+      # built from the commit that triggered the run, so nobody has to write it
+      # by hand: the subject's clauses become the change lines, and a body line
+      # starting with "جرّب:" becomes the line telling him what to test.
+      - name: Write the release body
+        id: notes
+        if: success() && steps.kind.outputs.is_release == 'true'
+        env:
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^ *versionName *= *"\([^"]*\)".*/\1/p' app/build.gradle.kts | head -1)
+          VERSION="$version" python3 - <<'PY'
+          import os, re, subprocess
+          msg = os.environ.get('COMMIT_MSG') or subprocess.run(
+              ['git', 'log', '-1', '--pretty=%B'], capture_output=True, text=True).stdout
+          lines = [l.strip() for l in msg.splitlines()]
+          subject = (lines[0] if lines else '').replace('[release]', '').strip()
+          version = os.environ.get('VERSION', '')
+          if version and subject.startswith(version):
+              subject = subject[len(version):].lstrip(' :')
+          # The subject lists the changes as Arabic clauses; each becomes one line.
+          parts = [p.strip(' .') for p in re.split('\u060c', subject) if p.strip(' .')]
+          bullets = (parts or [subject.strip()])[:3]
+          test = ''
+          for line in lines[1:]:
+              m = re.match(r'^\u062c\u0631\u0651\u0628[\u0647]?\s*:\s*(.+)$', line)
+              if m:
+                  test = m.group(1).strip()
+                  break
+          if not test:
+              test = '\u0646\u0632\u0651\u0644\u0647 \u0648\u062c\u0631\u0651\u0628\u0647\u060c \u0648\u0642\u0648\u0644 \u0644\u064a \u0644\u0648 \u062d\u0627\u062c\u0629 \u0644\u0633\u0647 \u0645\u0634 \u0645\u0638\u0628\u0648\u0637\u0629.'
+          out = ['**\u0627\u0644\u0644\u064a \u0627\u062a\u063a\u064a\u0651\u0631 \u0641\u064a %s**' % version, '']
+          out += ['- ' + b for b in bullets]
+          out += ['', '**\u062c\u0631\u0651\u0628\u0647:** ' + test, '']
+          open('release-body.md', 'w', encoding='utf-8').write('\n'.join(out))
+          print('\n'.join(out))
+          PY
+
       - name: Publish the build
         if: success()
         env:
@@ -148,9 +188,9 @@ jobs:
             if gh release view "$tag" >/dev/null 2>&1; then
               # The same version built again: replace its APK instead of failing.
               echo "release $tag already exists, replacing its assets"
-              gh release edit "$tag" --title "ARIA $tag" $latest_flag
+              gh release edit "$tag" --title "ARIA $tag" --notes-file release-body.md $latest_flag
             else
-              gh release create "$tag" --title "ARIA $tag" --generate-notes $latest_flag
+              gh release create "$tag" --title "ARIA $tag" --notes-file release-body.md $latest_flag
             fi
           elif [[ "${{ steps.kind.outputs.is_release }}" == "true" ]]; then
             tag="build-${{ github.run_id }}"
