@@ -2936,7 +2936,7 @@ fun OfflinePlayerScreen(
                                                                 val allEpisodes = downloadsList.filter { it.mediaId == parentTmdbId && it.status == "completed" }
                                                                 for (ep in allEpisodes) {
                                                                     try {
-                                                                        val subs = SubtitleSources.fetchSubtitles(parentTmdbId, true, ep.season, ep.episode, activeTitle.substringBefore(" - "))
+                                                                        val subs = SubtitleSources.fetchSubtitles(parentTmdbId, true, ep.season, ep.episode, activeTitle.substringBefore(" - ")).itemsOrEmpty()
                                                                         val arSub = subs.firstOrNull { it.lang.contains("AR", ignoreCase = true) } ?: subs.firstOrNull()
                                                                         if (arSub != null) {
                                                                             val subFile = SubtitleDownloader.downloadAndExtractSubtitle(context, arSub.url, ep.id)

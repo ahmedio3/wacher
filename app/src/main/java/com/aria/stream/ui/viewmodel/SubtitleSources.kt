@@ -75,10 +75,27 @@ object SubtitleSources {
         }
     }
 
-    suspend fun fetchSubtitles(tmdbId: String, isTv: Boolean, season: Int = 0, episode: Int = 0, searchTitle: String? = null): List<SubtitleItem> = withContext(Dispatchers.IO) {
+    /**
+     * What a subtitle search came back with. "Nothing matched" and "the phone
+     * had no network" are different answers, and the screen says them
+     * differently: an empty list must never stand for a failed search.
+     */
+    sealed class SubtitleFetch {
+        data class Found(val items: List<SubtitleItem>) : SubtitleFetch()
+        /** No network at all: no provider was ever reached. */
+        object NoNetwork : SubtitleFetch()
+        /** The providers answered and nothing matched. */
+        object Empty : SubtitleFetch()
+
+        fun itemsOrEmpty(): List<SubtitleItem> = (this as? Found)?.items.orEmpty()
+    }
+
+    suspend fun fetchSubtitles(tmdbId: String, isTv: Boolean, season: Int = 0, episode: Int = 0, searchTitle: String? = null): SubtitleFetch = withContext(Dispatchers.IO) {
         // With no network there is nothing to ask: return at once instead of
         // paying a connect timeout for every subtitle provider in turn.
-        if (!com.aria.stream.utils.NetworkMonitor.isOnline) return@withContext emptyList()
+        if (!com.aria.stream.utils.NetworkMonitor.isOnline) {
+            return@withContext SubtitleFetch.NoNetwork
+        }
         val list = mutableListOf<SubtitleItem>()
 
         // First try: use tmdbId directly as subject_id (works for MovieBox IDs)
@@ -119,7 +136,8 @@ object SubtitleSources {
         }
 
         // Sort by 'AR' first, then others
-        list.distinctBy { it.url }.sortedByDescending { it.langCode.lowercase() == "ar" }
+        val sorted = list.distinctBy { it.url }.sortedByDescending { it.langCode.lowercase() == "ar" }
+        if (sorted.isEmpty()) SubtitleFetch.Empty else SubtitleFetch.Found(sorted)
     }
 
     private suspend fun findResourceId(subjectId: String, isTv: Boolean, season: Int, episode: Int): String? = withContext(Dispatchers.IO) {
@@ -924,7 +942,7 @@ object SubtitleSources {
         // for a different version gets picked. The player's own duration is the one
         // signal that is always there, so it decides first.
         val candidates = runCatching {
-            fetchSubtitles(tmdbId, isTv, season, episode, title)
+            fetchSubtitles(tmdbId, isTv, season, episode, title).itemsOrEmpty()
         }.getOrDefault(emptyList())
         val arabic = candidates.filter {
             it.langCode.equals("ar", true) ||
@@ -1066,7 +1084,9 @@ object SubtitleSources {
         mediaId: String
     ): File? = withContext(Dispatchers.IO) {
         try {
-            val subs = fetchSubtitles(tmdbId, isTv, season, episode, title.substringBefore(" - "))
+            val subs = fetchSubtitles(
+                tmdbId, isTv, season, episode, title.substringBefore(" - ")
+            ).itemsOrEmpty()
             val arSub = subs.firstOrNull { it.langCode.equals("ar", ignoreCase = true) }
                 ?: subs.firstOrNull { it.lang.contains("AR", ignoreCase = true) }
                 ?: subs.firstOrNull() ?: return@withContext null

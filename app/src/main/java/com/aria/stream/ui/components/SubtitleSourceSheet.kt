@@ -70,6 +70,9 @@ fun SubtitleSourceSheet(
     // Internal isolated state
     var subtitlePage by remember { mutableIntStateOf(1) }
     var searchSubsList by remember { mutableStateOf<List<SubtitleHelper.SubtitleItem>?>(null) }
+    // True when the last search never reached a provider because the phone had
+    // no network: the screen says that instead of "no subtitles".
+    var searchSubsOffline by remember { mutableStateOf(false) }
     var subdlSources by remember { mutableStateOf<List<SubtitleHelper.SubtitleItem>?>(null) }
     var openSubSources by remember { mutableStateOf<List<SubtitleHelper.SubtitleItem>?>(null) }
     var currentlyDownloadingUrl by remember { mutableStateOf<String?>(null) }
@@ -391,9 +394,11 @@ fun SubtitleSourceSheet(
                         LaunchedEffect(tmdbId, isTv, season, episode, videoFilePath) {
                             if (searchSubsList != null && loadedProviderInputs["moviebox"] == providerInputsKey) return@LaunchedEffect
                             currentlyDownloadingUrl = "__loading__"
-                            searchSubsList = withContext(Dispatchers.IO) {
+                            val result = withContext(Dispatchers.IO) {
                                 SubtitleSources.fetchSubtitles(tmdbId, isTv, season, episode, titleFallback)
                             }
+                            searchSubsOffline = result is SubtitleSources.SubtitleFetch.NoNetwork
+                            searchSubsList = result.itemsOrEmpty()
                             currentlyDownloadingUrl = null
                             loadedProviderInputs["moviebox"] = providerInputsKey
                         }
@@ -408,7 +413,11 @@ fun SubtitleSourceSheet(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = if (searchSubsList != null) "${searchSubsList?.size ?: 0} ترجمة متاحة" else "جاري البحث...",
+                                    text = when {
+                                        searchSubsOffline -> "تعذر البحث"
+                                        searchSubsList != null -> "${searchSubsList?.size ?: 0} ترجمة متاحة"
+                                        else -> "جاري البحث..."
+                                    },
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
                                 )
@@ -417,9 +426,12 @@ fun SubtitleSourceSheet(
                                     onClick = {
                                         movieScope.launch {
                                             currentlyDownloadingUrl = "__loading__"
-                                            searchSubsList = withContext(Dispatchers.IO) {
+                                            val result = withContext(Dispatchers.IO) {
                                                 SubtitleSources.fetchSubtitles(tmdbId, isTv, season, episode, titleFallback)
                                             }
+                                            searchSubsOffline =
+                                                result is SubtitleSources.SubtitleFetch.NoNetwork
+                                            searchSubsList = result.itemsOrEmpty()
                                             currentlyDownloadingUrl = null
                                         }
                                     },
@@ -442,6 +454,9 @@ fun SubtitleSourceSheet(
                                 subs = searchSubsList,
                                 loadingText = "جاري البحث في MovieBox...",
                                 emptyText = "لا توجد ترجمات متاحة من MovieBox لهذا المحتوى.",
+                                offlineText = if (searchSubsOffline) {
+                                    com.aria.stream.utils.NetworkMonitor.OFFLINE_MESSAGE
+                                } else null,
                                 downloadingUrl = currentlyDownloadingUrl,
                                 onDownload = { sub, key ->
                                     movieScope.launch {
@@ -1069,6 +1084,8 @@ private fun SubtitleResultsSection(
     subs: List<SubtitleHelper.SubtitleItem>?,
     loadingText: String,
     emptyText: String,
+    /** Shown instead of [emptyText] when the search never reached a provider. */
+    offlineText: String? = null,
     downloadingUrl: String?,
     downloadKeyOf: (SubtitleHelper.SubtitleItem) -> String = { it.url },
     onDownload: (SubtitleHelper.SubtitleItem, String) -> Unit
@@ -1088,7 +1105,7 @@ private fun SubtitleResultsSection(
     } else if (subs.isEmpty()) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(
-                text = emptyText,
+                text = offlineText ?: emptyText,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
                 style = MaterialTheme.typography.bodyMedium
             )
