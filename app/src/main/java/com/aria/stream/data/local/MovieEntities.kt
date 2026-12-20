@@ -1,5 +1,6 @@
 package com.aria.stream.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
@@ -146,7 +147,9 @@ data class DownloadEntity(
     val totalBytes: Long = 0L,
     val downloadSpeed: String = "",
     val addedAt: Long = System.currentTimeMillis(),
-    val sourceUrl: String = ""
+    val sourceUrl: String = "",
+    // "animeify" for AFY downloads; "" for MovieBox (no source tag shown).
+    @ColumnInfo(defaultValue = "") val source: String = ""
 )
 
 data class RecentViewedItem(

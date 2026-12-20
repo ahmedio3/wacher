@@ -166,7 +166,7 @@ fun DownloadsScreen(
                                     itemsByKey(seriesPlaylists.keys.toList(), id = { it }) { mediaId ->
                                         val playlistEpisodes = playlistGroups[mediaId] ?: emptyList()
                                         val parentTitle = playlistEpisodes.firstOrNull()?.title?.substringBefore(" - ") ?: "مسلسل"
-                                        val posterPath = playlistEpisodes.firstOrNull()?.posterPath ?: ""
+                                        val posterPath = playlistEpisodes.firstOrNull { it.posterPath.isNotBlank() }?.posterPath ?: ""
                                         val completedCount = playlistEpisodes.count { it.status == "completed" }
                                         val downloadingCount = playlistEpisodes.size - completedCount
 

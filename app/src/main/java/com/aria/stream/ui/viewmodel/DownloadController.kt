@@ -94,11 +94,30 @@ class DownloadController private constructor(
         episode: Int = 0,
         quality: String = "1080p",
         customUrl: String? = null,
-        customHeaders: Map<String, String>? = null
+        customHeaders: Map<String, String>? = null,
+        source: String = ""
     ) {
-        val downloadId = if (mediaType == "tv") "$mediaId-s$season-e$episode" else mediaId
+        // One work, whatever the source: an episode id ("123-s1-e2") must
+        // never become the parent, or AFY downloads group as a separate
+        // poster-less series next to the MovieBox one.
+        val parentId = parentMediaId(mediaId, mediaType)
+        val resolvedSource = source.ifBlank { inferSource(customUrl) }
+        val downloadId = downloadIdFor(parentId, mediaType, season, episode, resolvedSource)
         scope.launch {
             val existing = repository.getDownload(downloadId)
+            // Poster/still inherit from a sibling download of the same work
+            // when the caller had none (AFY from the player): merged rows
+            // must look like the MovieBox ones, poster and episode still.
+            val siblings = repository.downloads.first()
+                .filter { parentMediaId(it.mediaId, it.mediaType) == parentId }
+            val effectivePoster = posterPath.ifBlank {
+                siblings.firstOrNull { it.posterPath.isNotBlank() }?.posterPath ?: ""
+            }
+            val effectiveStill = stillPath.ifBlank {
+                siblings.firstOrNull {
+                    it.season == season && it.episode == episode && it.stillPath.isNotBlank()
+                }?.stillPath ?: ""
+            }
             // This scope runs on IO; a Toast needs the main thread (issue #71).
             if (existing != null && existing.status == "completed") {
                 withContext(Dispatchers.Main) {
@@ -125,10 +144,10 @@ class DownloadController private constructor(
 
             val entity = DownloadEntity(
                 id = downloadId,
-                mediaId = mediaId,
+                mediaId = parentId,
                 title = fullTitle,
-                posterPath = posterPath,
-                stillPath = stillPath,
+                posterPath = effectivePoster,
+                stillPath = effectiveStill,
                 mediaType = mediaType,
                 season = season,
                 episode = episode,
@@ -138,14 +157,15 @@ class DownloadController private constructor(
                 downloadedBytes = 0L,
                 totalBytes = 0L,
                 downloadSpeed = "في الانتظار",
-                sourceUrl = storedUrl
+                sourceUrl = storedUrl,
+                source = resolvedSource
             )
             repository.addDownload(entity)
             // Segments are fetched beside the download, never inside it: the queue
             // is not delayed, and a failure only means this episode has no skip
             // points offline. A stored episode is skipped inside SkipSegments.
             if (mediaType == "tv" || mediaType == "movie") {
-                prefetchSkipSegments(mediaId, mediaType == "tv", season, episode)
+                prefetchSkipSegments(parentId, mediaType == "tv", season, episode)
             }
             processQueue()
         }
@@ -485,8 +505,72 @@ class DownloadController private constructor(
     }
 
     // Resume any pending downloads on startup
+    /** Parent work id: strips an episode suffix a caller may have passed. */
+    private fun parentMediaId(mediaId: String, mediaType: String): String =
+        if (mediaType == "tv") mediaId.replace(Regex("-s\\d+-e\\d+(-afy)?$"), "") else mediaId
+
+    private fun inferSource(url: String?): String =
+        if (url != null && (url.contains("ani-api") || url.contains("78.154.103.33") ||
+                url.contains("provider=animeify"))
+        ) "animeify" else ""
+
+    /** AFY rows get their own id so the same episode can exist from both sources. */
+    private fun downloadIdFor(
+        parentId: String, mediaType: String, season: Int, episode: Int, source: String
+    ): String = if (mediaType == "tv") {
+        "$parentId-s$season-e$episode" + if (source == "animeify") "-afy" else ""
+    } else {
+        parentId + if (source == "animeify") "-afy" else ""
+    }
+
+    /**
+     * Merges downloads saved before AFY rows carried the parent id: an old
+     * AFY episode has the episode id as its mediaId and no poster, so it sat
+     * in Downloads as a separate poster-less work. Rewriting mediaId/source
+     * (and inheriting poster/still from a MovieBox sibling) folds it into
+     * the same series; the file itself is untouched.
+     */
+    private suspend fun repairLegacyDownloadRows() {
+        val all = repository.downloads.first()
+        if (all.isEmpty()) return
+        val byParent = all.groupBy { parentMediaId(it.mediaId, it.mediaType) }
+        val takenIds = all.map { it.id }.toMutableSet()
+        for (row in all) {
+            val parentId = parentMediaId(row.mediaId, row.mediaType)
+            val source = row.source.ifBlank { inferSource(row.sourceUrl) }
+            val siblings = byParent[parentId].orEmpty()
+            val poster = row.posterPath.ifBlank {
+                siblings.firstOrNull { it.posterPath.isNotBlank() }?.posterPath ?: ""
+            }
+            val still = row.stillPath.ifBlank {
+                siblings.firstOrNull {
+                    it.season == row.season && it.episode == row.episode && it.stillPath.isNotBlank()
+                }?.stillPath ?: ""
+            }
+            if (parentId == row.mediaId && source == row.source &&
+                poster == row.posterPath && still == row.stillPath
+            ) continue
+            // Never steal a live download's row from under the queue.
+            if (row.id == currentDownloadId) continue
+            val wantedId = downloadIdFor(parentId, row.mediaType, row.season, row.episode, source)
+            val newId = if (wantedId == row.id || wantedId !in takenIds) wantedId else row.id
+            val repaired = row.copy(
+                id = newId, mediaId = parentId, source = source,
+                posterPath = poster, stillPath = still
+            )
+            if (newId != row.id) {
+                repository.addDownload(repaired)
+                repository.removeDownload(row.id)
+                takenIds.remove(row.id); takenIds.add(newId)
+            } else {
+                repository.addDownload(repaired)
+            }
+        }
+    }
+
     fun resumePendingDownloads() {
         scope.launch {
+            repairLegacyDownloadRows()
             val all = repository.downloads.first()
             // Only reset items that are not actually running in this process: the
             // controller now outlives the UI, so a re-created screen must not
@@ -529,6 +613,7 @@ class DownloadController private constructor(
     /** Same check, runnable on demand (the downloads screen calls it when it opens). */
     fun verifyCompletedFiles() {
         scope.launch {
+            repairLegacyDownloadRows()
             markCompletedFilesThatVanished(repository.downloads.first())
         }
     }

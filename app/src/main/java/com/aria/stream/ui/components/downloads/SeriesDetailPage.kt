@@ -74,7 +74,7 @@ fun SeriesDetailPage(
     // season is actually showing.
     val seasonListStates = remember { mutableMapOf<Int, LazyListState>() }
     val resumeScope = rememberCoroutineScope()
-    val posterPath = downloadedEpisodes.firstOrNull()?.posterPath ?: ""
+    val posterPath = downloadedEpisodes.firstOrNull { it.posterPath.isNotBlank() }?.posterPath ?: ""
     // Total combined file size of all the series' downloaded episodes (for the header subtitle)
     val totalDownloadedBytes = downloadedEpisodes.sumOf { it.totalBytes }
     val totalSizeText = formatBytes(totalDownloadedBytes)
@@ -357,7 +357,14 @@ fun SeriesDetailPage(
                         }
                     }
                     val episodesBeforeSeason = fillerEpisodesBefore(seasons, season)
-                    itemsByKey(listForSeason, id = { it.id }) { item ->
+                    itemsByKey(listForSeason, id = { it.id }) { rawItem ->
+                        val tmdbStill = (seasonDetailState as? RequestState.Success)
+                            ?.data?.episodes?.firstOrNull { it.episodeNumber == rawItem.episode }
+                            ?.stillPath ?: ""
+                        val item = rawItem.copy(
+                            posterPath = rawItem.posterPath.ifBlank { posterPath },
+                            stillPath = rawItem.stillPath.ifBlank { tmdbStill }
+                        )
                         CompactEpisodeRow(
                             fillerKind = fillerByAbsolute[episodesBeforeSeason + item.episode],
                             isLastWatched = item.id == lastWatchedEpisodeId,

@@ -20,7 +20,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         FillerEpisodeEntity::class,
         SkipSegmentEntity::class
     ],
-    version = 21,
+    version = 22,
     exportSchema = false
 )
 abstract class MovieDatabase : RoomDatabase() {
@@ -182,6 +182,16 @@ abstract class MovieDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_21_22 = object : Migration(21, 22) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // Which source a download came from, so AFY episodes can merge
+                // into the same series as MovieBox ones and carry an AFY tag.
+                db.execSQL(
+                    "ALTER TABLE `downloads` ADD COLUMN `source` TEXT NOT NULL DEFAULT ''"
+                )
+            }
+        }
+
         fun getDatabase(context: Context): MovieDatabase {
             return INSTANCE ?: synchronized(this) {
                 copyLegacyDatabase(context)
@@ -191,7 +201,8 @@ abstract class MovieDatabase : RoomDatabase() {
                     "aria_database"
                 ).addMigrations(
                     MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16,
-                    MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21
+                    MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21,
+                    MIGRATION_21_22
                 )
                     .fallbackToDestructiveMigrationOnDowngrade()
                     .build()

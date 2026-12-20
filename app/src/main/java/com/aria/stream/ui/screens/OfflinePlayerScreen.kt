@@ -343,6 +343,29 @@ fun OfflinePlayerScreen(
     val currentSeason = activeTvInfo?.season ?: 1
     val currentEpisode = activeTvInfo?.episode ?: 1
 
+    // A download started from the player must carry the same poster/still
+    // a MovieBox download from the detail page carries, or it lands in
+    // Downloads poster-less. TMDB details are already loaded for playback.
+    fun playerPosterPath(
+        downloads: List<com.aria.stream.data.local.DownloadEntity>, parentId: String
+    ): String {
+        val tmdbInt = parentId.toIntOrNull()
+        val fromDetails = if (isTv) {
+            (viewModel.tvDetails.value[tmdbInt ?: 0] as? RequestState.Success)?.data?.posterPath
+        } else {
+            (viewModel.movieDetails.value[tmdbInt ?: 0] as? RequestState.Success)?.data?.posterPath
+        }
+        return fromDetails?.takeIf { it.isNotBlank() }
+            ?: downloads.firstOrNull { it.mediaId == parentId && it.posterPath.isNotBlank() }?.posterPath
+            ?: ""
+    }
+
+    fun episodeStillPath(season: Int, episode: Int): String {
+        val state = viewModel.seasonDetails.value["$parentTmdbId-$season"]
+        val eps = (state as? RequestState.Success)?.data?.episodes.orEmpty()
+        return eps.firstOrNull { it.episodeNumber == episode }?.stillPath ?: ""
+    }
+
     // Room-first subtitle resolver. Explicit selection wins, then the newest
     // matching row, then legacy files in the canonical/standalone dirs.
     suspend fun resolveActiveSubtitleFile(): File? {
@@ -1570,9 +1593,9 @@ fun OfflinePlayerScreen(
                         onTryOtherMethod = { showDownloadSheet = false },
                         onDownloadClick = { url, quality, s, ep, still, headers ->
                             viewModel.requestDownload(
-                                mediaId = activeId,
+                                mediaId = parentTmdbId,
                                 title = activeTitle,
-                                posterPath = downloadsList.firstOrNull { it.id == activeId }?.posterPath ?: "",
+                                posterPath = playerPosterPath(downloadsList, parentTmdbId),
                                 stillPath = still,
                                 mediaType = if (activeTvInfo != null) "tv" else "movie",
                                 season = s,
@@ -2750,7 +2773,12 @@ fun OfflinePlayerScreen(
                 // ani-api proxy (Mediafire links are IP-bound), and the
                 // existing download queue shows progress and cancel.
                 onDownloadClick = if (
-                    downloadsList.any { it.id == activeId && it.status == "completed" } ||
+                    downloadsList.any {
+                        it.status == "completed" && it.id == when (streamOrigin) {
+                            "animeify" -> "$activeId-afy"
+                            else -> activeId
+                        }
+                    } ||
                     selectedVideoFile?.streamType == "hls"
                 ) {
                     null
@@ -2759,16 +2787,20 @@ fun OfflinePlayerScreen(
                 } else if (streamOrigin == "animeify" && selectedVideoFile != null) {
                     {
                         val file = selectedVideoFile!!
+                        val dlSeason = if (file.season > 0) file.season else currentSeason
+                        val dlEpisode = if (file.episode > 0) file.episode else currentEpisode
                         viewModel.requestDownload(
-                            mediaId = activeId,
+                            mediaId = parentTmdbId,
                             title = activeTitle.split(" - ").firstOrNull()?.trim() ?: activeTitle,
-                            posterPath = downloadsList.firstOrNull { it.id == activeId }?.posterPath ?: "",
+                            posterPath = playerPosterPath(downloadsList, parentTmdbId),
+                            stillPath = episodeStillPath(dlSeason, dlEpisode),
                             mediaType = if (activeTvInfo != null) "tv" else "movie",
-                            season = if (file.season > 0) file.season else currentSeason,
-                            episode = if (file.episode > 0) file.episode else currentEpisode,
+                            season = dlSeason,
+                            episode = dlEpisode,
                             quality = "${file.resolution}p",
                             customUrl = file.url,
-                            customHeaders = file.headers
+                            customHeaders = file.headers,
+                            source = "animeify"
                         )
                     }
                 } else {

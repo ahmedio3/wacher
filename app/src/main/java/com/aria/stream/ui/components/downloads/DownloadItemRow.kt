@@ -189,6 +189,7 @@ fun DownloadItemRow(
                             fontWeight = FontWeight.ExtraBold
                         )
                     }
+                    if (item.source == "animeify") AfyTag()
                 }
             } else {
                 // For movies: show the movie title
@@ -222,6 +223,7 @@ fun DownloadItemRow(
                             fontWeight = FontWeight.ExtraBold
                         )
                     }
+                    if (item.source == "animeify") AfyTag()
                 }
             }
 
@@ -389,6 +391,25 @@ fun DownloadItemRow(
             partialFilePath = partialFilePath,
             onPlayClick = onPlayClick,
             onSubtitleStateChange = { isDownloadingSubtitle = it }
+        )
+    }
+}
+
+/** Small AFY tag beside the quality; MovieBox downloads carry no source tag. */
+@Composable
+private fun AfyTag() {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(4.dp))
+            .background(MaterialTheme.colorScheme.tertiary.copy(alpha = 0.14f))
+            .padding(horizontal = 4.dp, vertical = 2.dp)
+    ) {
+        Text(
+            text = "AFY",
+            color = MaterialTheme.colorScheme.tertiary,
+            fontSize = 9.sp,
+            fontWeight = FontWeight.ExtraBold,
+            fontFamily = JetBrainsMonoFontFamily
         )
     }
 }
