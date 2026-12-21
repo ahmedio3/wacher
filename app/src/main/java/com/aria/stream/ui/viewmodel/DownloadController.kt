@@ -117,16 +117,23 @@ class DownloadController private constructor(
         // One work, whatever the source: an episode id ("123-s1-e2") must
         // never become the parent, or AFY downloads group as a separate
         // poster-less series next to the MovieBox one.
-        val parentId = parentMediaId(mediaId, mediaType)
         val resolvedSource = source.ifBlank { inferSource(customUrl) }
-        val downloadId = downloadIdFor(parentId, mediaType, season, episode, resolvedSource)
+        // An AFY download with a season and episode is an episode, whatever
+        // the caller called it: recording it as a movie hid its episode list.
+        val effectiveMediaType = if (season > 0 && episode > 0 &&
+            (mediaType == "tv" || resolvedSource == "animeify" ||
+                SubtitleHelper.parseTvMediaId(mediaId) != null)
+        ) "tv" else mediaType
+        val parentId = SubtitleHelper.parseTvMediaId(mediaId)?.parentId
+            ?: parentMediaId(mediaId, effectiveMediaType)
+        val downloadId = downloadIdFor(parentId, effectiveMediaType, season, episode, resolvedSource)
         scope.launch {
             val existing = repository.getDownload(downloadId)
             // Poster/still inherit from a sibling download of the same work
             // when the caller had none (AFY from the player): merged rows
             // must look like the MovieBox ones, poster and episode still.
             val siblings = repository.downloads.first()
-                .filter { parentMediaId(it.mediaId, it.mediaType) == parentId }
+                .filter { parentMediaId(it.mediaId, if (it.season > 0 && it.episode > 0) "tv" else it.mediaType) == parentId }
             val effectivePoster = posterPath.ifBlank {
                 siblings.firstOrNull { it.posterPath.isNotBlank() }?.posterPath ?: ""
             }
@@ -149,7 +156,7 @@ class DownloadController private constructor(
                 return@launch
             }
 
-            val nameSuffix = if (mediaType == "tv") " - الموسم $season الحلقة $episode" else ""
+            val nameSuffix = if (effectiveMediaType == "tv") " - الموسم $season الحلقة $episode" else ""
             val fullTitle = "$title$nameSuffix"
 
             val storedUrl = if (!customHeaders.isNullOrEmpty()) {
@@ -165,7 +172,7 @@ class DownloadController private constructor(
                 title = fullTitle,
                 posterPath = effectivePoster,
                 stillPath = effectiveStill,
-                mediaType = mediaType,
+                mediaType = effectiveMediaType,
                 season = season,
                 episode = episode,
                 progress = 0,
@@ -181,8 +188,8 @@ class DownloadController private constructor(
             // Segments are fetched beside the download, never inside it: the queue
             // is not delayed, and a failure only means this episode has no skip
             // points offline. A stored episode is skipped inside SkipSegments.
-            if (mediaType == "tv" || mediaType == "movie") {
-                prefetchSkipSegments(parentId, mediaType == "tv", season, episode)
+            if (effectiveMediaType == "tv" || effectiveMediaType == "movie") {
+                prefetchSkipSegments(parentId, effectiveMediaType == "tv", season, episode)
             }
             processQueue()
         }
@@ -575,10 +582,26 @@ class DownloadController private constructor(
     private suspend fun repairLegacyDownloadRows() {
         val all = repository.downloads.first()
         if (all.isEmpty()) return
-        val byParent = all.groupBy { parentMediaId(it.mediaId, it.mediaType) }
+        fun effectiveType(row: com.aria.stream.data.local.DownloadEntity): String {
+            // An AFY episode saved as a movie (its "-afy" id did not parse
+            // as TV) is still an episode: the id, or season+episode on an
+            // animeify row, says so.
+            val parsed = SubtitleHelper.parseTvMediaId(row.id)
+                ?: SubtitleHelper.parseTvMediaId(row.mediaId)
+            val source = row.source.ifBlank { inferSource(row.sourceUrl) }
+            return if (row.mediaType == "tv" || parsed != null ||
+                (source == "animeify" && row.season > 0 && row.episode > 0)
+            ) "tv" else row.mediaType
+        }
+        val byParent = all.groupBy { parentMediaId(it.mediaId, effectiveType(it)) }
         val takenIds = all.map { it.id }.toMutableSet()
         for (row in all) {
-            val parentId = parentMediaId(row.mediaId, row.mediaType)
+            val mediaType = effectiveType(row)
+            val parsed = SubtitleHelper.parseTvMediaId(row.id)
+                ?: SubtitleHelper.parseTvMediaId(row.mediaId)
+            val season = if (row.season > 0) row.season else parsed?.season ?: 0
+            val episode = if (row.episode > 0) row.episode else parsed?.episode ?: 0
+            val parentId = parsed?.parentId ?: parentMediaId(row.mediaId, mediaType)
             val source = row.source.ifBlank { inferSource(row.sourceUrl) }
             val siblings = byParent[parentId].orEmpty()
             val poster = row.posterPath.ifBlank {
@@ -586,18 +609,21 @@ class DownloadController private constructor(
             }
             val still = row.stillPath.ifBlank {
                 siblings.firstOrNull {
-                    it.season == row.season && it.episode == row.episode && it.stillPath.isNotBlank()
+                    it.season == season && it.episode == episode && it.stillPath.isNotBlank()
                 }?.stillPath ?: ""
             }
             if (parentId == row.mediaId && source == row.source &&
+                mediaType == row.mediaType && season == row.season &&
+                episode == row.episode &&
                 poster == row.posterPath && still == row.stillPath
             ) continue
             // Never steal a live download's row from under the queue.
             if (row.id == currentDownloadId) continue
-            val wantedId = downloadIdFor(parentId, row.mediaType, row.season, row.episode, source)
+            val wantedId = downloadIdFor(parentId, mediaType, season, episode, source)
             val newId = if (wantedId == row.id || wantedId !in takenIds) wantedId else row.id
             val repaired = row.copy(
                 id = newId, mediaId = parentId, source = source,
+                mediaType = mediaType, season = season, episode = episode,
                 posterPath = poster, stillPath = still
             )
             if (newId != row.id) {

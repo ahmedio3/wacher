@@ -22,17 +22,20 @@ class ContinueWatchingStore(private val sharedPrefs: SharedPreferences) {
                 val id = obj.optString("id", "")
                 val parentId = obj.optString("parentId", "")
                 if (id.isEmpty() || parentId.isEmpty()) continue
+                // Entries saved before AFY episode ids parsed as TV were
+                // stored as movies; the id itself still says season/episode.
+                val tvInfo = SubtitleHelper.parseTvMediaId(id)
                 list.add(
                     ContinueWatchingItem(
                         id = id,
-                        parentId = parentId,
+                        parentId = tvInfo?.parentId ?: parentId,
                         title = obj.optString("title", ""),
                         episodeTitle = obj.optString("episodeTitle", ""),
                         posterPath = obj.optString("posterPath", ""),
                         imagePath = obj.optString("imagePath", ""),
-                        mediaType = obj.optString("mediaType", "movie"),
-                        season = obj.optInt("season", 0),
-                        episode = obj.optInt("episode", 0),
+                        mediaType = if (tvInfo != null) "tv" else obj.optString("mediaType", "movie"),
+                        season = tvInfo?.season ?: obj.optInt("season", 0),
+                        episode = tvInfo?.episode ?: obj.optInt("episode", 0),
                         positionMs = obj.optLong("positionMs", 0L),
                         durationMs = obj.optLong("durationMs", 0L),
                         updatedAt = obj.optLong("updatedAt", 0L),

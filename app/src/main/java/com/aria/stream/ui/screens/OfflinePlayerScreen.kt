@@ -457,9 +457,18 @@ fun OfflinePlayerScreen(
             eps.map { ep ->
                 val epNum = ep.episodeNumber ?: 1
                 val epId = "$parentTmdbId-s$selectedSeason-e$epNum"
-                val dl = seriesEpisodes.find { it.id == epId }
-                val hasSub = subtitleDownloads.any { it.mediaId == epId } ||
-                    SUBTITLE_EXTENSIONS.any { "${epId}$it" in subtitleFilesOnDisk }
+                // AFY rows carry "-afy" on the id; match the episode itself.
+                val dl = seriesEpisodes.find {
+                    it.season == selectedSeason && it.episode == epNum
+                }
+                val hasSub = subtitleDownloads.any {
+                    it.mediaId == epId || it.mediaId == "$epId-afy" ||
+                        (it.tmdbId == parentTmdbId && it.season == selectedSeason &&
+                            it.episode == epNum)
+                } || SUBTITLE_EXTENSIONS.any {
+                    "${epId}$it" in subtitleFilesOnDisk ||
+                        "$epId-afy$it" in subtitleFilesOnDisk
+                }
                 PlayerEpisodeItem(
                     id = epId,
                     season = selectedSeason,
