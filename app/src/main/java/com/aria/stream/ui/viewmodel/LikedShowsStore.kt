@@ -1,6 +1,7 @@
 package com.aria.stream.ui.viewmodel
 
 import android.content.SharedPreferences
+import com.aria.stream.utils.JsonPrefsBackup
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -51,7 +52,10 @@ class LikedShowsStore(private val sharedPrefs: SharedPreferences) {
                 )
             }
             list.sortedByDescending { it.likedAt }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException &&
+                e !is kotlinx.coroutines.TimeoutCancellationException) throw e
+            JsonPrefsBackup.preserveCorrupt(sharedPrefs, "liked_shows_v1", raw, e)
             emptyList()
         }
     }

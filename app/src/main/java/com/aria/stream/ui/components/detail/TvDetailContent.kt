@@ -1,5 +1,7 @@
 package com.aria.stream.ui.components.detail
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+
 import com.aria.stream.utils.formatRating
 
 import android.widget.Toast
@@ -349,8 +351,8 @@ fun TvDetailContent(
                         val episodesBeforeSeason = fillerEpisodesBefore(validSeasons, selectedSeasonNumber)
                         // The same two lists the downloads screen reads, so the row
                         // cannot disagree with it about what is on the device.
-                        val downloadsNow by viewModel.downloads.collectAsState()
-                        val subtitleDownloadsNow by viewModel.subtitleDownloads.collectAsState()
+                        val downloadsNow by viewModel.downloads.collectAsStateWithLifecycle()
+                        val subtitleDownloadsNow by viewModel.subtitleDownloads.collectAsStateWithLifecycle()
                         // A season can run to hundreds of episodes; drawing them all
                         // before the first frame is what kept this page blank on a
                         // long show. One page at a time, growing as he scrolls.
@@ -374,7 +376,7 @@ fun TvDetailContent(
                                 }
                             }
                         }
-                        val continueWatching by viewModel.continueWatching.collectAsState()
+                        val continueWatching by viewModel.continueWatching.collectAsStateWithLifecycle()
                         val resumeEpisode = remember(continueWatching, tv.id) {
                             continueWatching.firstOrNull { it.parentId == tv.id.toString() }
                         }

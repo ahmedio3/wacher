@@ -1,5 +1,7 @@
 package com.aria.stream.ui.components.moviebox
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -62,7 +64,7 @@ fun MovieBoxOverrideSheet(
     if (!visible) return
 
     val context = LocalContext.current
-    val overrides by viewModel.movieBoxOverrides.collectAsState()
+    val overrides by viewModel.movieBoxOverrides.collectAsStateWithLifecycle()
     val current = overrides[parentTmdbId]
     val wantedType = if (isTv) "series" else "movie"
 
@@ -409,7 +411,7 @@ fun MovieBoxOverrideInfoSheet(
     if (!visible) return
 
     val context = LocalContext.current
-    val overrides by viewModel.movieBoxOverrides.collectAsState()
+    val overrides by viewModel.movieBoxOverrides.collectAsStateWithLifecycle()
     val current = overrides[parentTmdbId] ?: return
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 

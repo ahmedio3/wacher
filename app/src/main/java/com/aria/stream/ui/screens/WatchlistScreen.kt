@@ -1,5 +1,7 @@
 package com.aria.stream.ui.screens
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -31,7 +33,7 @@ fun WatchlistScreen(
     onNavigateToMovieBoxDetails: (String, String, String, String) -> Unit = { _, _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
-    val items by viewModel.watchlist.collectAsState()
+    val items by viewModel.watchlist.collectAsStateWithLifecycle()
 
     Scaffold(
         topBar = {

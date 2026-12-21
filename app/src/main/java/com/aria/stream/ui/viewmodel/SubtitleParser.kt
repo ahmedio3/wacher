@@ -46,7 +46,9 @@ object SubtitleParser {
                 Format.ASS -> parseAss(content)
                 Format.UNKNOWN -> emptyList()
             }
-        } catch (_: Exception) {
+        } catch (caught: Exception) {
+            if (caught is kotlinx.coroutines.CancellationException &&
+                caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
             emptyList()
         }
     }
@@ -119,7 +121,9 @@ object SubtitleParser {
 
         return try {
             String(bytes, Charset.forName("windows-1256"))
-        } catch (_: Exception) {
+        } catch (caught: Exception) {
+            if (caught is kotlinx.coroutines.CancellationException &&
+                caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
             String(bytes, StandardCharsets.UTF_8)
         }
     }

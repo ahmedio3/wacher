@@ -126,6 +126,8 @@ fun DownloadRowMenu(
                             ).show()
                         }
                     } catch (e: Exception) {
+                        if (e is kotlinx.coroutines.CancellationException &&
+                            e !is kotlinx.coroutines.TimeoutCancellationException) throw e
                         android.widget.Toast.makeText(
                             context,
                             userMessageFor(e, "تعذر حفظ الملف"),

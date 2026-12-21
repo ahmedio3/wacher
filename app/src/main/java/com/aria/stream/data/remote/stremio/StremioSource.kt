@@ -58,7 +58,7 @@ class StremioAddon(
 
     companion object {
         /** Real heights already probed, keyed by stream url: one probe per stream. */
-        private val probedResolutions = java.util.concurrent.ConcurrentHashMap<String, Int>()
+        private val probedResolutions = com.aria.stream.utils.BoundedCache<String, Int>(128)
 
         /**
          * The real height of a stream whose label says nothing. An mp4 is probed
@@ -462,7 +462,7 @@ object StremioSources {
 
 
     /** Id per (type, title) for addons that only answer their own ids. Never media urls. */
-    private val idCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val idCache = com.aria.stream.utils.BoundedCache<String, String>(128)
 
     suspend fun resolve(
         type: String,

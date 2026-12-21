@@ -1,6 +1,7 @@
 package com.aria.stream.ui.viewmodel
 
 import android.content.SharedPreferences
+import com.aria.stream.utils.JsonPrefsBackup
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -47,7 +48,10 @@ class MovieBoxOverrideStore(private val sharedPrefs: SharedPreferences) {
                 )
             }
             map
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException &&
+                e !is kotlinx.coroutines.TimeoutCancellationException) throw e
+            JsonPrefsBackup.preserveCorrupt(sharedPrefs, "moviebox_overrides_v1", json, e)
             emptyMap()
         }
     }
@@ -67,7 +71,9 @@ class MovieBoxOverrideStore(private val sharedPrefs: SharedPreferences) {
                 root.put(key, obj)
             }
             sharedPrefs.edit().putString("moviebox_overrides_v1", root.toString()).apply()
-        } catch (_: Exception) {
+        } catch (caught: Exception) {
+            if (caught is kotlinx.coroutines.CancellationException &&
+                caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
         }
     }
 

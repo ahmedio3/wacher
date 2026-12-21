@@ -1,5 +1,7 @@
 package com.aria.stream.ui.screens
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+
 import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -46,7 +48,7 @@ fun SavedImagesScreen(
 ) {
     val context = LocalContext.current
     val db = remember { MovieDatabase.getDatabase(context) }
-    val images by db.movieDao.getSavedImages().collectAsState(initial = emptyList())
+    val images by db.movieDao.getSavedImages().collectAsStateWithLifecycle(initial = emptyList())
     val scope = rememberCoroutineScope()
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {

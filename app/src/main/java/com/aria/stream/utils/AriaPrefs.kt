@@ -45,6 +45,8 @@ object AriaPrefs {
                 }
             }.apply()
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException &&
+                e !is kotlinx.coroutines.TimeoutCancellationException) throw e
             CrashReporter.nonFatal(context, e, "legacy preferences copy")
         }
     }

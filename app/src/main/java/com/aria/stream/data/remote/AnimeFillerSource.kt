@@ -54,7 +54,9 @@ class AnimeFillerSource(
             context.assets.open(ASSET).bufferedReader().useLines { lines ->
                 lines.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
             }
-        } catch (_: Exception) {
+        } catch (caught: Exception) {
+            if (caught is kotlinx.coroutines.CancellationException &&
+                caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
             emptySet()
         }
         slugs = loaded
@@ -106,7 +108,9 @@ class AnimeFillerSource(
                 parsed.map { (episode, kind) -> FillerEpisodeEntity(tmdbId, episode, kind) }
             )
             parsed
-        } catch (_: Exception) {
+        } catch (caught: Exception) {
+            if (caught is kotlinx.coroutines.CancellationException &&
+                caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
             emptyMap()
         }
     }
@@ -120,7 +124,9 @@ class AnimeFillerSource(
             HttpClients.base.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) null else response.body?.string()
             }
-        } catch (_: Exception) {
+        } catch (caught: Exception) {
+            if (caught is kotlinx.coroutines.CancellationException &&
+                caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
             null
         }
     }

@@ -64,7 +64,9 @@ class WatchlistController(
                     if (tvId != null) {
                         markAllTvEpisodesWatched(tvId, currentLang())
                     }
-                } catch (_: Exception) {
+                } catch (caught: Exception) {
+                    if (caught is kotlinx.coroutines.CancellationException &&
+                        caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
                     // Silent fail — user still gets COMPLETED status even if auto-mark fails
                 }
             }
@@ -93,7 +95,9 @@ class WatchlistController(
                         )
                     )
                 }
-            } catch (_: Exception) {
+            } catch (caught: Exception) {
+                if (caught is kotlinx.coroutines.CancellationException &&
+                    caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
                 // Skip seasons that fail to load
             }
         }

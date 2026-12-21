@@ -1,5 +1,7 @@
 package com.aria.stream.ui.screens
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+
 import com.aria.stream.utils.formatPlayerTime
 
 import com.aria.stream.utils.CrashReporter
@@ -327,8 +329,8 @@ fun OfflinePlayerScreen(
         prefs.edit().putBoolean("sub_hidden_$activeId", isSubtitleHidden).apply()
     }
 
-    val downloadsList by viewModel.downloads.collectAsState(initial = emptyList())
-    val subtitleDownloads by viewModel.subtitleDownloads.collectAsState(initial = emptyList())
+    val downloadsList by viewModel.downloads.collectAsStateWithLifecycle(initial = emptyList())
+    val subtitleDownloads by viewModel.subtitleDownloads.collectAsStateWithLifecycle(initial = emptyList())
     // Local file used for hash/FPS/release matching in the subtitle sources.
     val resolvedLocalVideoPath = remember(activeId, activeLocalFilePath, downloadsList) {
         activeLocalFilePath.ifBlank {
@@ -374,7 +376,9 @@ fun OfflinePlayerScreen(
         val tmdbKey = parentTmdbId.takeIf { it.toLongOrNull() != null } ?: ""
         val row = try {
             viewModel.resolvePlayableSubtitle(activeId, tmdbKey, currentSeason, currentEpisode)
-        } catch (_: Exception) {
+        } catch (caught: Exception) {
+            if (caught is kotlinx.coroutines.CancellationException &&
+                caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
             null
         }
         if (row != null) {
@@ -403,7 +407,7 @@ fun OfflinePlayerScreen(
         mutableIntStateOf(currentSeason)
     }
 
-    val seasonDetailsMap by viewModel.seasonDetails.collectAsState()
+    val seasonDetailsMap by viewModel.seasonDetails.collectAsStateWithLifecycle()
     LaunchedEffect(parentTmdbId, selectedSeason) {
         val tmdbIdInt = parentTmdbId.toIntOrNull()
         if (isTv && tmdbIdInt != null && selectedSeason > 0) {
@@ -416,7 +420,7 @@ fun OfflinePlayerScreen(
 
     // Filler flags are numbered across the whole series, so the player needs the
     // earlier seasons' episode counts to place them on this season's rows.
-    val tvDetailsMap by viewModel.tvDetails.collectAsState()
+    val tvDetailsMap by viewModel.tvDetails.collectAsStateWithLifecycle()
     var fillerByAbsolute by remember(parentTmdbId) { mutableStateOf<Map<Int, String>>(emptyMap()) }
     LaunchedEffect(parentTmdbId, isTv) {
         if (isTv) parentTmdbId.toIntOrNull()?.let { id -> viewModel.fetchTvDetails(id) }
@@ -1440,6 +1444,8 @@ fun OfflinePlayerScreen(
                     }
                 }
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException &&
+                    e !is kotlinx.coroutines.TimeoutCancellationException) throw e
                 CrashReporter.nonFatal(context, e, "offline player")
                 withContext(Dispatchers.Main) {
                     Toast.makeText(context, userMessageFor(e, "تعذر تشغيل البث"), Toast.LENGTH_SHORT).show()
@@ -3021,7 +3027,10 @@ fun OfflinePlayerScreen(
                                                                                 )
                                                                             }
                                                                         }
-                                                                    } catch (_: Exception) { }
+                                                                    } catch (caught: Exception) {
+                                                                        if (caught is kotlinx.coroutines.CancellationException &&
+                                                                            caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
+                                                                        }
                                                                 }
                                                                 isDownloadingSub = false
                                                             }
@@ -3185,7 +3194,7 @@ fun OfflinePlayerScreen(
                                     4 -> {
                                         // The same design as the subtitles screen: one card
                                         // per title, episodes inside it, a line between them.
-                                        val allSubtitles by viewModel.subtitleDownloads.collectAsState(initial = emptyList())
+                                        val allSubtitles by viewModel.subtitleDownloads.collectAsStateWithLifecycle(initial = emptyList())
                                         val works = remember(allSubtitles) { groupSubtitlesByWork(allSubtitles) }
                                         var expandedKey by remember { mutableStateOf<String?>(works.firstOrNull()?.key) }
                                         LazyColumn(
@@ -3251,7 +3260,7 @@ fun OfflinePlayerScreen(
 
                                     // ===== PAGE 5: Batch management overview =====
                                     5 -> {
-                                        val batchGroups by viewModel.subtitleBatchGroups.collectAsState(initial = emptyList())
+                                        val batchGroups by viewModel.subtitleBatchGroups.collectAsStateWithLifecycle(initial = emptyList())
                                         val scrollState = rememberScrollState()
                                         Column(
                                             modifier = Modifier.fillMaxSize().verticalScroll(scrollState).padding(4.dp),
@@ -3331,7 +3340,10 @@ fun OfflinePlayerScreen(
                                                     prefs.edit().putString("subtitle_tree_uri", uri.toString()).apply()
                                                     treeUri = uri
                                                     folderNavStack = listOf(uri)
-                                                } catch (_: Exception) { }
+                                                } catch (caught: Exception) {
+                                                    if (caught is kotlinx.coroutines.CancellationException &&
+                                                        caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
+                                                    }
                                             }
                                         }
 
@@ -3347,7 +3359,10 @@ fun OfflinePlayerScreen(
                                                     prefs.edit().putString("subtitle_tree_uri", uri.toString()).apply()
                                                     treeUri = uri
                                                     folderNavStack = listOf(uri)
-                                                } catch (_: Exception) { }
+                                                } catch (caught: Exception) {
+                                                    if (caught is kotlinx.coroutines.CancellationException &&
+                                                        caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
+                                                    }
                                             }
                                         }
 
@@ -3475,7 +3490,10 @@ fun OfflinePlayerScreen(
                                                                                     showSubtitleDrawer = false
                                                                                     subtitlePage = 0
                                                                                 }
-                                                                            } catch (_: Exception) { }
+                                                                            } catch (caught: Exception) {
+                                                                                if (caught is kotlinx.coroutines.CancellationException &&
+                                                                                    caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
+                                                                                }
                                                                         }
                                                                     }
                                                                 ) {

@@ -257,6 +257,8 @@ class SearchController(
                         }
                     }
                 } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException &&
+                        e !is kotlinx.coroutines.TimeoutCancellationException) throw e
                     if (e !is kotlinx.coroutines.CancellationException) {
                         _searchV2Groups.value = emptyList()
                         _movieBoxSearchResults.value =
@@ -272,6 +274,8 @@ class SearchController(
                     } ?: emptyList()
                     _searchResults.value = RequestState.Success(filtered)
                 } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException &&
+                        e !is kotlinx.coroutines.TimeoutCancellationException) throw e
                     if (e !is kotlinx.coroutines.CancellationException) {
                         _searchResults.value = RequestState.Error(userMessageFor(e, "فشل البحث، حاول مرة أخرى"))
                     }

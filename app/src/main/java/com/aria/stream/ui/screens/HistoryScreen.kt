@@ -1,5 +1,7 @@
 package com.aria.stream.ui.screens
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+
 import com.aria.stream.ui.components.ShowRow
 
 import com.aria.stream.ui.components.AriaIcons
@@ -32,7 +34,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -71,8 +72,8 @@ fun HistoryScreen(
     // Same as the downloads tabs: the chosen list comes back after the process
     // is killed, instead of resetting to the first one.
     var tab by rememberSaveable { mutableStateOf(0) }
-    val watching by viewModel.continueWatching.collectAsState()
-    val liked by viewModel.likedShows.collectAsState()
+    val watching by viewModel.continueWatching.collectAsStateWithLifecycle()
+    val liked by viewModel.likedShows.collectAsStateWithLifecycle()
 
     Box(
         modifier = Modifier

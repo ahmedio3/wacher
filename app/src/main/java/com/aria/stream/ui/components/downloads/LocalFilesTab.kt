@@ -55,6 +55,8 @@ fun LocalFilesTab(
         return try {
             com.aria.stream.data.local.UserPickedFileList.fromJson(json)
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException &&
+                e !is kotlinx.coroutines.TimeoutCancellationException) throw e
             emptyList()
         }
     }
@@ -66,6 +68,8 @@ fun LocalFilesTab(
         return try {
             com.aria.stream.data.local.LocalPlaylistList.fromJson(json)
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException &&
+                e !is kotlinx.coroutines.TimeoutCancellationException) throw e
             emptyList()
         }
     }
@@ -97,7 +101,10 @@ fun LocalFilesTab(
                     }
                 }
             }
-        } catch (_: Exception) {}
+        } catch (caught: Exception) {
+            if (caught is kotlinx.coroutines.CancellationException &&
+                caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
+            }
         // Add user-picked files
         userPicked.forEach { path ->
             if (path.startsWith("content://")) {
@@ -110,7 +117,10 @@ fun LocalFilesTab(
                             if (idx >= 0) it.getString(idx) ?: "فيديو محلي" else "فيديو محلي"
                         } else "فيديو محلي"
                     } ?: "فيديو محلي"
-                } catch (_: Exception) { "فيديو محلي" }
+                } catch (caught: Exception) {
+                    if (caught is kotlinx.coroutines.CancellationException &&
+                        caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
+                    "فيديو محلي" }
                 files.add(com.aria.stream.data.local.LocalVideoFile(
                     id = path,
                     name = displayName,
@@ -162,7 +172,10 @@ fun LocalFilesTab(
                         }
                     }
                 }
-            } catch (_: Exception) {}
+            } catch (caught: Exception) {
+                if (caught is kotlinx.coroutines.CancellationException &&
+                    caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
+                }
         }
     }
 

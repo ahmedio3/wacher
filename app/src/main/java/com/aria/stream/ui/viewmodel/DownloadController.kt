@@ -81,8 +81,8 @@ class DownloadController private constructor(
      * "downloading": the file was complete but the row stayed active and could
      * not be opened until a pause and resume wrote it again.
      */
-    private val finalizedDownloads: MutableSet<String> =
-        java.util.Collections.synchronizedSet(mutableSetOf())
+    private val finalizedDownloads =
+        com.aria.stream.utils.BoundedSet<String>(128)
 
     /** Serialises the progress and completion writes for a row. */
     private val rowWriteMutex = Mutex()
@@ -91,7 +91,7 @@ class DownloadController private constructor(
     // emitted. Two seconds, or five percent of the file, is plenty for a row
     // nobody can read faster than that.
     private val lastProgressWrite =
-        java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Float>>()
+        com.aria.stream.utils.BoundedCache<String, Pair<Long, Float>>(64)
 
     /**
      * When each download finished in this process. The row has no completedAt
@@ -99,7 +99,7 @@ class DownloadController private constructor(
      * the time instead: it only has to cover a file still being flushed to
      * disk right after its row was written.
      */
-    private val completedAtMillis = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val completedAtMillis = com.aria.stream.utils.BoundedCache<String, Long>(128)
 
     fun requestDownload(
         mediaId: String,
@@ -212,7 +212,9 @@ class DownloadController private constructor(
                     durationMs = 0L,
                     dao = com.aria.stream.data.local.MovieDatabase.getDatabase(application).movieDao
                 )
-            } catch (_: Throwable) {
+            } catch (caught: Throwable) {
+                if (caught is kotlinx.coroutines.CancellationException &&
+                    caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
                 // No skip data is a normal outcome, not an error to surface.
             }
         }
@@ -379,7 +381,9 @@ class DownloadController private constructor(
                 }
 
                 Pair(freshUrl, freshHeaders)
-            } catch (_: Exception) {
+            } catch (caught: Exception) {
+                if (caught is kotlinx.coroutines.CancellationException &&
+                    caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
                 null
             }
         }
@@ -398,7 +402,10 @@ class DownloadController private constructor(
                     val v = json.optString(k)
                     if (v.isNotEmpty()) headersMap[k] = v
                 }
-            } catch (_: Exception) {}
+            } catch (caught: Exception) {
+                if (caught is kotlinx.coroutines.CancellationException &&
+                    caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
+                }
             return Pair(url, if (headersMap.isNotEmpty()) headersMap else null)
         }
         return Pair(sourceUrl, null)

@@ -1,5 +1,7 @@
 package com.aria.stream.ui.screens
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+
 import com.aria.stream.ui.components.PosterCard
 
 import androidx.compose.animation.AnimatedVisibility
@@ -32,7 +34,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -76,10 +77,10 @@ fun SimilarShowsScreen(
     modifier: Modifier = Modifier
 ) {
     val isTv = mediaType != "movie"
-    val movieRecommendations by viewModel.movieRecommendations.collectAsState()
-    val tvRecommendations by viewModel.tvRecommendations.collectAsState()
-    val movieDetails by viewModel.movieDetails.collectAsState()
-    val tvDetails by viewModel.tvDetails.collectAsState()
+    val movieRecommendations by viewModel.movieRecommendations.collectAsStateWithLifecycle()
+    val tvRecommendations by viewModel.tvRecommendations.collectAsStateWithLifecycle()
+    val movieDetails by viewModel.movieDetails.collectAsStateWithLifecycle()
+    val tvDetails by viewModel.tvDetails.collectAsStateWithLifecycle()
     // TMDB answers in Arabic here, so the English name comes from the details'
     // original title, which the same response already carries.
     val englishTitle = if (isTv) {

@@ -1,5 +1,7 @@
 package com.aria.stream.ui.screens
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.animation.animateContentSize
@@ -34,7 +36,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -103,7 +104,7 @@ fun SubtitleDownloadsScreen(
     viewModel: MovieViewModel,
     onBackClick: () -> Unit
 ) {
-    val batches by viewModel.subtitleBatchGroups.collectAsState(initial = emptyList())
+    val batches by viewModel.subtitleBatchGroups.collectAsStateWithLifecycle(initial = emptyList())
     val works = remember(batches) { groupSubtitlesByWork(batches.flatMap { it.items }) }
     val totalSubtitles = remember(works) { works.sumOf { it.items.size } }
     var expandedKey by remember { mutableStateOf<String?>(null) }
@@ -404,6 +405,8 @@ private fun shareSubtitle(context: android.content.Context, item: SubtitleDownlo
         }
         context.startActivity(Intent.createChooser(intent, "مشاركة الترجمة"))
     } catch (e: Exception) {
+        if (e is kotlinx.coroutines.CancellationException &&
+            e !is kotlinx.coroutines.TimeoutCancellationException) throw e
         com.aria.stream.utils.CrashReporter.nonFatal(context, e, "share subtitle")
         Toast.makeText(context, "تعذّرت المشاركة", Toast.LENGTH_SHORT).show()
     }

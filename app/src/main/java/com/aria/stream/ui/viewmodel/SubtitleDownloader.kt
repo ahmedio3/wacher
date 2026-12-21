@@ -58,7 +58,9 @@ object SubtitleDownloader {
     fun detectSubtitleFormat(file: File): String {
         return try {
             sniffSubtitleExtension(file.readBytes(), file.name).removePrefix(".")
-        } catch (_: Exception) {
+        } catch (caught: Exception) {
+            if (caught is kotlinx.coroutines.CancellationException &&
+                caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
             ""
         }
     }
@@ -83,7 +85,10 @@ object SubtitleDownloader {
         for (file in canonicalSubtitleFiles(context, mediaId)) {
             try {
                 if (file.delete()) deleted++
-            } catch (_: Exception) { }
+            } catch (caught: Exception) {
+                if (caught is kotlinx.coroutines.CancellationException &&
+                    caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
+                }
         }
         return deleted
     }
@@ -110,7 +115,9 @@ object SubtitleDownloader {
                 return@withContext null
             }
             target
-        } catch (_: Exception) {
+        } catch (caught: Exception) {
+            if (caught is kotlinx.coroutines.CancellationException &&
+                caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
             null
         }
     }
@@ -162,7 +169,10 @@ object SubtitleDownloader {
                 out.write(buffer, 0, read)
             }
         } finally {
-            try { input.close() } catch (_: Exception) { }
+            try { input.close() } catch (caught: Exception) {
+                if (caught is kotlinx.coroutines.CancellationException &&
+                    caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
+                }
         }
         return out.toByteArray()
     }
@@ -215,7 +225,10 @@ object SubtitleDownloader {
     }
 
     internal fun reportError(onError: ((SubtitleError) -> Unit)?, error: SubtitleError) {
-        try { onError?.invoke(error) } catch (_: Exception) { }
+        try { onError?.invoke(error) } catch (caught: Exception) {
+            if (caught is kotlinx.coroutines.CancellationException &&
+                caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
+            }
     }
 
     internal fun mapHttpError(code: Int, retryAfter: String?): SubtitleError = when (code) {
@@ -254,7 +267,9 @@ object SubtitleDownloader {
         if (!file.exists() || file.length() == 0L) return false
         return try {
             SubtitleParser.parseBlock(file).isNotEmpty()
-        } catch (_: Exception) {
+        } catch (caught: Exception) {
+            if (caught is kotlinx.coroutines.CancellationException &&
+                caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
             false
         }
     }
@@ -313,7 +328,10 @@ object SubtitleDownloader {
 
     private fun cleanupTempFiles(files: List<Pair<File, Int>>) {
         for ((file, _) in files) {
-            try { if (file.exists()) file.delete() } catch (_: Exception) { }
+            try { if (file.exists()) file.delete() } catch (caught: Exception) {
+                if (caught is kotlinx.coroutines.CancellationException &&
+                    caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
+                }
         }
     }
 
@@ -362,7 +380,9 @@ object SubtitleDownloader {
             if (isGzip(body)) {
                 val decompressed = try {
                     GZIPInputStream(ByteArrayInputStream(body)).use { it.readBytes() }
-                } catch (_: Exception) {
+                } catch (caught: Exception) {
+                    if (caught is kotlinx.coroutines.CancellationException &&
+                        caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
                     reportError(onError, SubtitleError.UnsupportedFormat)
                     return@withContext null
                 }
@@ -440,11 +460,16 @@ object SubtitleDownloader {
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException &&
+                e !is kotlinx.coroutines.TimeoutCancellationException) throw e
             CrashReporter.nonFatal(e, "subtitle downloader")
             reportError(onError, SubtitleError.Network(userMessageFor(e, "خطأ غير متوقع")))
             null
         } finally {
-            try { conn?.disconnect() } catch (_: Exception) { }
+            try { conn?.disconnect() } catch (caught: Exception) {
+                if (caught is kotlinx.coroutines.CancellationException &&
+                    caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
+                }
         }
     }
 
@@ -486,7 +511,9 @@ object SubtitleDownloader {
             if (isGzip(body)) {
                 val decompressed = try {
                     GZIPInputStream(ByteArrayInputStream(body)).use { it.readBytes() }
-                } catch (_: Exception) {
+                } catch (caught: Exception) {
+                    if (caught is kotlinx.coroutines.CancellationException &&
+                        caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
                     reportError(onError, SubtitleError.UnsupportedFormat)
                     return@withContext emptyList()
                 }
@@ -552,11 +579,16 @@ object SubtitleDownloader {
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException &&
+                e !is kotlinx.coroutines.TimeoutCancellationException) throw e
             CrashReporter.nonFatal(e, "subtitle downloader")
             reportError(onError, SubtitleError.Network(userMessageFor(e, "خطأ غير متوقع")))
             emptyList()
         } finally {
-            try { conn?.disconnect() } catch (_: Exception) { }
+            try { conn?.disconnect() } catch (caught: Exception) {
+                if (caught is kotlinx.coroutines.CancellationException &&
+                    caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
+                }
         }
     }
 
@@ -613,6 +645,9 @@ object SubtitleDownloader {
                     isSelected = true
                 )
             )
-        } catch (_: Exception) { }
+        } catch (caught: Exception) {
+            if (caught is kotlinx.coroutines.CancellationException &&
+                caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
+            }
     }
 }

@@ -46,7 +46,9 @@ object DownloadTrace {
     /** Host only: the full URL carries a token and must never leave the device. */
     fun hostOf(url: String): String = try {
         java.net.URL(url).host ?: "?"
-    } catch (_: Exception) {
+    } catch (caught: Exception) {
+        if (caught is kotlinx.coroutines.CancellationException &&
+            caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
         "?"
     }
 }

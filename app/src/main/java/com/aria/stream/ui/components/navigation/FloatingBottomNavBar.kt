@@ -116,7 +116,10 @@ fun FloatingBottomNavBar(
                     val focusRequester = remember { FocusRequester() }
                     LaunchedEffect(Unit) {
                         delay(120)
-                        try { focusRequester.requestFocus() } catch (_: Exception) {}
+                        try { focusRequester.requestFocus() } catch (caught: Exception) {
+                            if (caught is kotlinx.coroutines.CancellationException &&
+                                caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
+                            }
                     }
 
                     Row(

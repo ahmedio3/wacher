@@ -76,7 +76,7 @@ object SocialRepository {
     private const val STATS_DOC = "summary"
 
     /** Names and photos already fetched, so a likers list is one query per page. */
-    private val profileCache = mutableMapOf<String, Pair<String?, String?>>()
+    private val profileCache = com.aria.stream.utils.BoundedCache<String, Pair<String?, String?>>(128)
 
     private val db: FirebaseFirestore get() = FirebaseFirestore.getInstance()
     private val uid: String? get() = FirebaseAuth.getInstance().currentUser?.uid
@@ -350,7 +350,9 @@ object SocialRepository {
                 )
                 .await()
             true
-        } catch (_: Exception) {
+        } catch (caught: Exception) {
+            if (caught is kotlinx.coroutines.CancellationException &&
+                caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
             false
         }
     }
@@ -363,7 +365,9 @@ object SocialRepository {
                 .get()
                 .await()
             doc.getString("json")?.takeIf { it.isNotBlank() }
-        } catch (_: Exception) {
+        } catch (caught: Exception) {
+            if (caught is kotlinx.coroutines.CancellationException &&
+                caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
             null
         }
     }

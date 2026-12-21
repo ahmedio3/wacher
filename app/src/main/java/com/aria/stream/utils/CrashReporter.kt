@@ -23,6 +23,12 @@ object CrashReporter {
     private const val ENDPOINT = "https://wacher-app.vercel.app/api/crash"
     private const val TIMEOUT_MS = 5_000
 
+    // Stream and download URLs carry signed tokens in their query strings.
+    // A report only needs the host and path to identify the failing source;
+    // the query and fragment are credentials and never leave the phone.
+    private val URL_WITH_QUERY_OR_FRAGMENT =
+        Regex("""(?i)\bhttps?://[^\s"'<>]+""")
+
     @Volatile private var appContext: android.content.Context? = null
     @Volatile private var installedVersion: String = ""
     @Volatile private var installedVersionCode: Int = 0
@@ -41,7 +47,7 @@ object CrashReporter {
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
             try {
-                Log.e(TAG, "uncaught exception on ${thread.name}", throwable)
+                Log.e(TAG, "uncaught exception on ${thread.name}: ${throwable.javaClass.name} ${sanitizeReportText(throwable.message ?: "")}")
                 send(appVersion, versionCode, thread.name, throwable)
             } catch (_: Throwable) {
                 // Reporting must never change what happens to the crash.
@@ -50,6 +56,16 @@ object CrashReporter {
             }
         }
     }
+
+    /**
+     * Removes query strings and fragments from every URL in [text]. Other
+     * text is left alone, so an exception message stays recognisable while
+     * signed stream/download parameters are kept out of reports and logs.
+     */
+    fun sanitizeReportText(text: String): String =
+        URL_WITH_QUERY_OR_FRAGMENT.replace(text) { match ->
+            match.value.substringBefore('?').substringBefore('#')
+        }
 
     /**
      * Reports a handled error through the same endpoint, marked non-fatal, so a
@@ -62,7 +78,7 @@ object CrashReporter {
         note: String? = null
     ) {
         try {
-            val ctx = context?.applicationContext ?: appContext
+            val ctx = context?.applicationContext ?: appContext ?: return
             var versionName = installedVersion
             var versionCode = installedVersionCode
             if (ctx != null) {
@@ -75,17 +91,17 @@ object CrashReporter {
                 } catch (_: Exception) {
                 }
             }
-            Log.w(TAG, "non-fatal: ${throwable.javaClass.simpleName} ${throwable.message ?: ""}", throwable)
+            Log.w(TAG, "non-fatal: ${throwable.javaClass.simpleName} ${sanitizeReportText(throwable.message ?: "")}")
             val payload = JSONObject(buildPayload(versionName, versionCode, "non-fatal", throwable))
             // The site shows the message, not the note, so the note is carried in
             // the message itself: a report that cannot say where it came from is
             // not worth sending.
             if (!note.isNullOrBlank()) {
-                payload.put("message", "[$note] ${throwable.message ?: ""}")
+                payload.put("message", sanitizeReportText("[${sanitizeReportText(note)}] ${throwable.message ?: ""}"))
             }
             val body = payload
                 .put("severity", "non-fatal")
-                .put("note", note ?: "")
+                .put("note", sanitizeReportText(note ?: ""))
                 .toString()
             thread(name = "non-fatal-reporter", isDaemon = true) { post(body) }
         } catch (_: Throwable) {
@@ -120,8 +136,8 @@ object CrashReporter {
         json.put("timestamp", timestamp)
         json.put("thread", threadName)
         json.put("exception", throwable.javaClass.name)
-        json.put("stack", Log.getStackTraceString(throwable))
-        json.put("message", throwable.message ?: "")
+        json.put("stack", sanitizeReportText(Log.getStackTraceString(throwable)))
+        json.put("message", sanitizeReportText(throwable.message ?: ""))
         // Which screen it happened on. The route name only: no titles, no
         // content, and nothing that identifies the person using the app.
         json.put("route", AppRoute.current ?: "")

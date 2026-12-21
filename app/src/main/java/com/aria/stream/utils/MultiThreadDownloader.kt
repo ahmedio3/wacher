@@ -61,6 +61,8 @@ object MultiThreadDownloader {
                     )
                 }
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException &&
+                    e !is kotlinx.coroutines.TimeoutCancellationException) throw e
                 DownloadTrace.note(downloadId, "exception ${e.javaClass.simpleName}: ${e.message}")
                 if (e is kotlinx.coroutines.CancellationException) {
                     // A cancelled job means a pause or a newer start, not a failed
@@ -191,7 +193,10 @@ object MultiThreadDownloader {
                             mpdCode = retryConn.responseCode
                             conn = retryConn
                         }
-                    } catch (_: Exception) {}
+                    } catch (caught: Exception) {
+                        if (caught is kotlinx.coroutines.CancellationException &&
+                            caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
+                        }
                 }
 
                 if (mpdCode == HttpURLConnection.HTTP_OK) {
@@ -201,7 +206,9 @@ object MultiThreadDownloader {
                 } else {
                     conn.disconnect()
                 }
-            } catch (_: Exception) {
+            } catch (caught: Exception) {
+                if (caught is kotlinx.coroutines.CancellationException &&
+                    caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
                 conn?.disconnect()
                 if (attempt < 3) {
                     kotlinx.coroutines.delay(1000L * attempt)
@@ -624,6 +631,8 @@ object MultiThreadDownloader {
                                     delay(1000L * retry)
                                 }
                             } catch (e: Exception) {
+                                if (e is kotlinx.coroutines.CancellationException &&
+                                    e !is kotlinx.coroutines.TimeoutCancellationException) throw e
                                 tmpFile.delete()
                                 retry++
                                 delay(1000L * retry)
@@ -742,6 +751,8 @@ object MultiThreadDownloader {
                     for (i in 0 until numThreads) startOffsets[i] = i * chunkSize
                 }
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException &&
+                    e !is kotlinx.coroutines.TimeoutCancellationException) throw e
                 progressFile.delete()
                 for (i in 0 until numThreads) startOffsets[i] = i * chunkSize
             }
@@ -812,7 +823,10 @@ object MultiThreadDownloader {
                                         if (totalDownloaded % (512 * 1024) < 65536) {
                                             try {
                                                 progressFile.writeText(startOffsets.joinToString("\n"))
-                                            } catch (e: Exception) { }
+                                            } catch (e: Exception) {
+                                                if (e is kotlinx.coroutines.CancellationException &&
+                                                    e !is kotlinx.coroutines.TimeoutCancellationException) throw e
+                                                }
                                         }
 
                                         val now = System.currentTimeMillis()
@@ -858,6 +872,8 @@ object MultiThreadDownloader {
                                     startByte = requestEnd + 1
                                 }
                             } catch (e: Exception) {
+                                if (e is kotlinx.coroutines.CancellationException &&
+                                    e !is kotlinx.coroutines.TimeoutCancellationException) throw e
                                 CrashReporter.nonFatal(e, "multi-thread downloader")
                                 retryCount++
                                 delay((2000L * retryCount).coerceAtMost(10000L))
@@ -865,6 +881,8 @@ object MultiThreadDownloader {
                         }
                         success
                     } catch (e: Exception) {
+                        if (e is kotlinx.coroutines.CancellationException &&
+                            e !is kotlinx.coroutines.TimeoutCancellationException) throw e
                         CrashReporter.nonFatal(e, "multi-thread downloader")
                         false
                     }

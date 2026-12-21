@@ -1,5 +1,7 @@
 package com.aria.stream
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+
 import android.os.Build
 import android.os.Bundle
 import android.content.Intent
@@ -205,9 +207,9 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
 
-    val isSearchActive by movieViewModel.isSearchActive.collectAsState()
-    val searchQuery by movieViewModel.searchQuery.collectAsState()
-    val isMovieBoxMode by movieViewModel.isMovieBoxSearchMode.collectAsState()
+    val isSearchActive by movieViewModel.isSearchActive.collectAsStateWithLifecycle()
+    val searchQuery by movieViewModel.searchQuery.collectAsStateWithLifecycle()
+    val isMovieBoxMode by movieViewModel.isMovieBoxSearchMode.collectAsStateWithLifecycle()
 
     val isDetailRoute = currentRoute?.startsWith("detail") == true ||
                         currentRoute?.startsWith("mb_details") == true ||
@@ -308,7 +310,7 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                 // Collected here, in the button's own scope, instead of at the
                 // root of the app: a download pulse used to recompose the whole
                 // screen behind it.
-                val activeDownloads = movieViewModel.downloads.collectAsState().value
+                val activeDownloads = movieViewModel.downloads.collectAsStateWithLifecycle().value
                     .filter {
                         it.status == "downloading" || it.status == "paused" || it.status == "queued"
                     }
@@ -535,7 +537,7 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
             }
 
             composable("stats") {
-                val stats by movieViewModel.watchStats.collectAsState()
+                val stats by movieViewModel.watchStats.collectAsStateWithLifecycle()
                 LaunchedEffect(Unit) {
                     movieViewModel.ensureWatchStatsRestored()
                     movieViewModel.refreshWatchStats()
@@ -551,7 +553,7 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
             }
 
             composable("watch-log") {
-                val stats by movieViewModel.watchStats.collectAsState()
+                val stats by movieViewModel.watchStats.collectAsStateWithLifecycle()
                 WatchLogScreen(
                     sessions = stats.sessions,
                     onBackClick = { navController.popBackStack() }
@@ -814,7 +816,7 @@ private fun ActiveDownloadsSheet(
     onDismiss: () -> Unit,
     onPlay: (DownloadEntity) -> Unit
 ) {
-    val activeDownloads = viewModel.downloads.collectAsState().value.filter {
+    val activeDownloads = viewModel.downloads.collectAsStateWithLifecycle().value.filter {
         it.status == "downloading" || it.status == "paused" || it.status == "queued"
     }
     ModalBottomSheet(

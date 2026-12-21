@@ -20,14 +20,18 @@ class AriaApplication : Application(), ImageLoaderFactory {
                         com.google.firebase.firestore.PersistentCacheSettings.newBuilder().build()
                     )
                     .build()
-        } catch (_: Exception) {
+        } catch (caught: Exception) {
+            if (caught is kotlinx.coroutines.CancellationException &&
+                caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
             // A second call after the client started is not fatal.
         }
         // Report uncaught exceptions to the app's own endpoint, then let the
         // previous handler (Crashlytics) finish the crash as usual.
         val versionName = try {
             packageManager.getPackageInfo(packageName, 0).versionName ?: ""
-        } catch (_: Exception) {
+        } catch (caught: Exception) {
+            if (caught is kotlinx.coroutines.CancellationException &&
+                caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
             ""
         }
         val versionCode = try {
@@ -35,7 +39,9 @@ class AriaApplication : Application(), ImageLoaderFactory {
                 @Suppress("DEPRECATION")
                 it.versionCode
             }
-        } catch (_: Exception) {
+        } catch (caught: Exception) {
+            if (caught is kotlinx.coroutines.CancellationException &&
+                caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
             0
         }
         com.aria.stream.utils.CrashReporter.install(this, versionName, versionCode)
@@ -66,6 +72,9 @@ class AriaApplication : Application(), ImageLoaderFactory {
 
     override fun newImageLoader(): ImageLoader {
         return ImageLoader.Builder(this)
+            // Images share the app's one OkHttp client instead of Coil
+            // building a second pool and dispatcher for every poster.
+            .okHttpClient { com.aria.stream.data.remote.HttpClients.base }
             .crossfade(200)
             // Every poster, still and avatar in the app goes through this loader.
             // Without a fallback a request that fails on a slow link leaves a

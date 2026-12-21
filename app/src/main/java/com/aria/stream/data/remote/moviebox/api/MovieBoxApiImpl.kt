@@ -85,6 +85,8 @@ class MovieBoxApiImpl : MovieBoxApi {
                 }
                 Result.success(list)
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException &&
+                    e !is kotlinx.coroutines.TimeoutCancellationException) throw e
                 Result.failure(e)
             }
         }
@@ -202,6 +204,8 @@ class MovieBoxApiImpl : MovieBoxApi {
                 Result.success(list)
 
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException &&
+                    e !is kotlinx.coroutines.TimeoutCancellationException) throw e
                 Result.failure(e)
             }
         }
@@ -263,6 +267,8 @@ class MovieBoxApiImpl : MovieBoxApi {
                 )
 
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException &&
+                    e !is kotlinx.coroutines.TimeoutCancellationException) throw e
                 Result.failure(e)
             }
         }
@@ -317,6 +323,8 @@ class MovieBoxApiImpl : MovieBoxApi {
                 }
                 Result.success(list)
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException &&
+                    e !is kotlinx.coroutines.TimeoutCancellationException) throw e
                 Result.failure(e)
             }
         }
@@ -347,6 +355,8 @@ class MovieBoxApiImpl : MovieBoxApi {
 
                 Result.success(rootJson.parseSearchResults())
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException &&
+                    e !is kotlinx.coroutines.TimeoutCancellationException) throw e
                 Result.failure(e)
             }
         }
@@ -399,6 +409,8 @@ class MovieBoxApiImpl : MovieBoxApi {
                 }
                 Result.success(list)
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException &&
+                    e !is kotlinx.coroutines.TimeoutCancellationException) throw e
                 Result.failure(e)
             }
         }
@@ -467,6 +479,8 @@ class MovieBoxApiImpl : MovieBoxApi {
                     )
                 )
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException &&
+                    e !is kotlinx.coroutines.TimeoutCancellationException) throw e
                 Result.failure(e)
             }
         }
@@ -508,6 +522,8 @@ class MovieBoxApiImpl : MovieBoxApi {
                 }
                 Result.success(suggestions)
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException &&
+                    e !is kotlinx.coroutines.TimeoutCancellationException) throw e
                 Result.failure(e)
             }
         }
@@ -536,6 +552,8 @@ class MovieBoxApiImpl : MovieBoxApi {
 
                 Result.success(rootJson.parseSearchResults())
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException &&
+                    e !is kotlinx.coroutines.TimeoutCancellationException) throw e
                 Result.failure(e)
             }
         }
@@ -597,6 +615,8 @@ class MovieBoxApiImpl : MovieBoxApi {
                 }
                 Result.success(sections)
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException &&
+                    e !is kotlinx.coroutines.TimeoutCancellationException) throw e
                 Result.failure(e)
             }
         }
@@ -649,6 +669,8 @@ class MovieBoxApiImpl : MovieBoxApi {
 
                 Result.success(PopularSearches(everyoneSearch = everyone, hot = hot))
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException &&
+                    e !is kotlinx.coroutines.TimeoutCancellationException) throw e
                 Result.failure(e)
             }
         }
@@ -725,6 +747,8 @@ class MovieBoxApiImpl : MovieBoxApi {
                     )
                 )
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException &&
+                    e !is kotlinx.coroutines.TimeoutCancellationException) throw e
                 Result.failure(e)
             }
         }
@@ -757,7 +781,9 @@ class MovieBoxApiImpl : MovieBoxApi {
             // Fallback: try parsing as a plain number (bytes)
             // e.g. "2414667149" from the MovieBox API
             sizeStr.trim().toLongOrNull() ?: 0L
-        } catch (_: Exception) {
+        } catch (caught: Exception) {
+            if (caught is kotlinx.coroutines.CancellationException &&
+                caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
             0L
         }
     }

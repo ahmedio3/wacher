@@ -63,12 +63,16 @@ object AuthManager {
                     auth.signInWithCredential(firebaseCredential).await()
                     return SignInOutcome.Success
                 } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException &&
+                        e !is kotlinx.coroutines.TimeoutCancellationException) throw e
                     return SignInOutcome.Failure(authMessageFor(e))
                 }
             } else {
                 return SignInOutcome.Failure("تعذر إكمال تسجيل الدخول، حاول مرة أخرى")
             }
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException &&
+                e !is kotlinx.coroutines.TimeoutCancellationException) throw e
             return SignInOutcome.Failure(authMessageFor(e))
         }
     }
@@ -87,6 +91,8 @@ object AuthManager {
             user.updateProfile(profileUpdates).await()
             Result.success(Unit)
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException &&
+                e !is kotlinx.coroutines.TimeoutCancellationException) throw e
             CrashReporter.nonFatal(e, "auth manager")
             Result.failure(e)
         }

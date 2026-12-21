@@ -316,7 +316,9 @@ private suspend fun fetchWithProgress(
             withContext(Dispatchers.Main) { onProgress(loaded, total) }
             out.toByteArray()
         }
-    } catch (_: Exception) {
+    } catch (caught: Exception) {
+        if (caught is kotlinx.coroutines.CancellationException &&
+            caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
         null
     }
 }
@@ -362,7 +364,9 @@ private suspend fun saveImageToLibrary(
             )
         )
         true
-    } catch (_: Exception) {
+    } catch (caught: Exception) {
+        if (caught is kotlinx.coroutines.CancellationException &&
+            caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
         false
     }
 }

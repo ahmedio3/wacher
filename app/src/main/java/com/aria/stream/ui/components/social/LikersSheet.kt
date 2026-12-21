@@ -91,6 +91,8 @@ fun LikersSheet(
             likers = page.items
             cursor = page.cursor
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException &&
+                e !is kotlinx.coroutines.TimeoutCancellationException) throw e
             errorMessage = userMessageFor(e, "تعذّر تحميل القايمة")
         }
         isLoading = false
@@ -178,7 +180,9 @@ fun LikersSheet(
                                                 val page = SocialRepository.loadLikers(mediaKey, after = current)
                                                 likers = likers + page.items
                                                 cursor = page.cursor
-                                            } catch (_: Exception) {
+                                            } catch (caught: Exception) {
+                                                if (caught is kotlinx.coroutines.CancellationException &&
+                                                    caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
                                                 cursor = null
                                             }
                                             isLoadingMore = false

@@ -1,5 +1,7 @@
 package com.aria.stream.ui.screens
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+
 import androidx.compose.foundation.clickable
 
 import androidx.activity.compose.BackHandler
@@ -60,7 +62,6 @@ import com.aria.stream.ui.components.shareShowUrl
 import com.aria.stream.ui.components.detail.*
 import com.aria.stream.ui.components.moviebox.MovieBoxOverrideInfoSheet
 import com.aria.stream.ui.components.moviebox.MovieBoxOverrideSheet
-import com.aria.stream.ui.components.VideoPlayerView
 import com.aria.stream.ui.viewmodel.MovieViewModel
 import com.aria.stream.ui.viewmodel.RequestState
 import com.aria.stream.ui.components.StatusPickerSheet
@@ -95,14 +96,14 @@ fun DetailScreen(
     val scrollState = rememberScrollState()
 
     // Loaded states
-    val movieDetailsMap by viewModel.movieDetails.collectAsState()
-    val tvDetailsMap by viewModel.tvDetails.collectAsState()
-    val seasonDetailsMap by viewModel.seasonDetails.collectAsState()
-    val downloadsList by viewModel.downloads.collectAsState(initial = emptyList())
-    val movieCertificationsMap by viewModel.movieCertifications.collectAsState()
-    val tvContentRatingsMap by viewModel.tvContentRatings.collectAsState()
-    val movieSimilarMap by viewModel.movieSimilar.collectAsState()
-    val tvSimilarMap by viewModel.tvSimilar.collectAsState()
+    val movieDetailsMap by viewModel.movieDetails.collectAsStateWithLifecycle()
+    val tvDetailsMap by viewModel.tvDetails.collectAsStateWithLifecycle()
+    val seasonDetailsMap by viewModel.seasonDetails.collectAsStateWithLifecycle()
+    val downloadsList by viewModel.downloads.collectAsStateWithLifecycle(initial = emptyList())
+    val movieCertificationsMap by viewModel.movieCertifications.collectAsStateWithLifecycle()
+    val tvContentRatingsMap by viewModel.tvContentRatings.collectAsStateWithLifecycle()
+    val movieSimilarMap by viewModel.movieSimilar.collectAsStateWithLifecycle()
+    val tvSimilarMap by viewModel.tvSimilar.collectAsStateWithLifecycle()
 
     // Subtitle sheet state
     var showSubtitleSheet by remember { mutableStateOf(false) }
@@ -214,7 +215,7 @@ fun DetailScreen(
     var showPosterMenu by remember { mutableStateOf(false) }
 
     // Manual MovieBox match for this title (keyed by the TMDB id).
-    val movieBoxOverrides by viewModel.movieBoxOverrides.collectAsState()
+    val movieBoxOverrides by viewModel.movieBoxOverrides.collectAsStateWithLifecycle()
     val currentMovieBoxOverride = movieBoxOverrides[mediaId.toString()]
     var showOverrideSheet by remember { mutableStateOf(false) }
     var showOverrideInfo by remember { mutableStateOf(false) }
@@ -240,7 +241,7 @@ fun DetailScreen(
     // Where the scrolling column starts on screen, so the season list can work out
     // the exact content offset of the resume row before scrolling once.
     var scrollViewportTop by remember { mutableFloatStateOf(0f) }
-    val continueWatchingNow by viewModel.continueWatching.collectAsState()
+    val continueWatchingNow by viewModel.continueWatching.collectAsStateWithLifecycle()
     val resumeItem = remember(continueWatchingNow, mediaId) {
         continueWatchingNow.firstOrNull { it.parentId == mediaId.toString() }
     }
@@ -269,7 +270,9 @@ fun DetailScreen(
                 likeCount = state.count
                 likeCountLoading = false
             }
-        } catch (_: Exception) {
+        } catch (caught: Exception) {
+            if (caught is kotlinx.coroutines.CancellationException &&
+                caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
             // offline, or the rules are not deployed yet: leave the heart neutral
             likeCountLoading = false
         }
@@ -308,6 +311,8 @@ fun DetailScreen(
                     viewModel.forgetLike(likeMediaKey)
                 }
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException &&
+                    e !is kotlinx.coroutines.TimeoutCancellationException) throw e
                 isLiked = !next
                 likeCount = (likeCount + if (next) -1 else 1).coerceAtLeast(0)
                 Toast.makeText(shareContext, userMessageFor(e, "تعذّر تحديث اللايك"), Toast.LENGTH_SHORT).show()
@@ -346,7 +351,7 @@ fun DetailScreen(
     }
 
     val favoriteFlow = remember(mediaId) { viewModel.isItemInWatchlist(mediaId.toString()) }
-    val isFavorited by favoriteFlow.collectAsState(initial = false)
+    val isFavorited by favoriteFlow.collectAsStateWithLifecycle(initial = false)
 
     val openSubtitleSheet: () -> Unit = {
         if (mediaType == "movie") {
@@ -768,7 +773,7 @@ fun DetailScreen(
         // STATUS PICKER BOTTOM SHEET (long-press on bookmark)
         if (showStatusPicker && pendingWatchlist != null) {
             val p = pendingWatchlist!!
-            val defaultStatus by viewModel.defaultWatchStatus.collectAsState()
+            val defaultStatus by viewModel.defaultWatchStatus.collectAsStateWithLifecycle()
             StatusPickerSheet(
                 currentDefault = defaultStatus,
                 onDismiss = { showStatusPicker = false; pendingWatchlist = null },

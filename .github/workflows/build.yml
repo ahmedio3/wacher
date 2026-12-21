@@ -25,6 +25,15 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
 
+      # Robolectric downloads its android-all jar on first use; keeping it
+      # between runs is what makes the unit-test step take about a minute.
+      - name: Cache the Robolectric jars
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: robolectric-${{ runner.os }}-
+
       - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: "9.3.1"
@@ -48,6 +57,15 @@ jobs:
             echo "is_release=false" >> "$GITHUB_OUTPUT"
             echo "Building debug (fast)."
           fi
+
+      # Logic tests and lint guard every build, release included. A red
+      # step here stops the APK from being built or published at all.
+      - name: Unit tests and lint
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+          SUBDL_API_KEY: ${{ secrets.SUBDL_API_KEY }}
+          OPENSUBTITLES_API_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
+        run: gradle testDebugUnitTest lintDebug
 
       - name: Build debug APK
         if: steps.kind.outputs.is_release != 'true'

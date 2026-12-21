@@ -48,7 +48,9 @@ object SkipSegments {
 
         val onDevice = try {
             dao?.skipSegment(tmdbId, storedSeason, storedEpisode)
-        } catch (_: Exception) {
+        } catch (caught: Exception) {
+            if (caught is kotlinx.coroutines.CancellationException &&
+                caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
             null
         }
         if (onDevice != null) {
@@ -71,14 +73,18 @@ object SkipSegments {
                     durationMs = durationMs.takeIf { it > 1_000L }
                 )
             }
-        } catch (_: Exception) {
+        } catch (caught: Exception) {
+            if (caught is kotlinx.coroutines.CancellationException &&
+                caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
             null
         }
         if (answer != null) {
             synchronized(cache) { cache[key] = answer }
             try {
                 dao?.putSkipSegment(answer.toEntity(tmdbId, storedSeason, storedEpisode))
-            } catch (_: Exception) {
+            } catch (caught: Exception) {
+                if (caught is kotlinx.coroutines.CancellationException &&
+                    caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
                 // A cache that cannot be written is not worth failing a screen over.
             }
         }

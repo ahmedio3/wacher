@@ -108,7 +108,9 @@ fun EditNameScreen(
                     saved = true
                     try {
                         com.aria.stream.data.social.SocialRepository.syncProfile()
-                    } catch (_: Exception) {
+                    } catch (caught: Exception) {
+                        if (caught is kotlinx.coroutines.CancellationException &&
+                            caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
                         // the Auth name is already saved; the mirror can wait
                     }
                 },

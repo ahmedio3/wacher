@@ -40,7 +40,6 @@ import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URI
-import java.util.concurrent.ConcurrentHashMap
 
 data class SubtitleBatchGroup(
     val batchId: String,
@@ -280,7 +279,7 @@ class MovieViewModel(
     /** Filler classification per absolute episode, asked for once per show. */
     // Keyed by id and title: the downloads page can ask before it knows the show's
     // real name, and that answer must not stand in for the proper one.
-    private val fillerCache = mutableMapOf<String, Map<Int, String>>()
+    private val fillerCache = com.aria.stream.utils.BoundedCache<String, Map<Int, String>>(32)
     /** The dao, captured where the constructor's application is in scope. */
     private val appDao by lazy { MovieDatabase.getDatabase(application).movieDao }
 
@@ -307,7 +306,9 @@ class MovieViewModel(
             durationMs = durationMs,
             dao = appDao
         )
-    } catch (_: Exception) {
+    } catch (caught: Exception) {
+        if (caught is kotlinx.coroutines.CancellationException &&
+            caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
         null
     }
 
@@ -316,7 +317,9 @@ class MovieViewModel(
         fillerCache[key]?.let { return it }
         val map = try {
             animeFiller.fillerMap(tmdbId, title)
-        } catch (_: Exception) {
+        } catch (caught: Exception) {
+            if (caught is kotlinx.coroutines.CancellationException &&
+                caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
             emptyMap()
         }
         fillerCache[key] = map
@@ -444,7 +447,9 @@ class MovieViewModel(
                         }
                         likedShowsStore.markMigrated(uid)
                     }
-                } catch (_: Exception) {
+                } catch (caught: Exception) {
+                    if (caught is kotlinx.coroutines.CancellationException &&
+                        caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
                     // Offline: keep the local copy and try again next launch.
                 }
                 try {
@@ -462,7 +467,9 @@ class MovieViewModel(
                             }
                         )
                     }
-                } catch (_: Exception) {
+                } catch (caught: Exception) {
+                    if (caught is kotlinx.coroutines.CancellationException &&
+                        caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
                     // The listener ends when the account signs out; the cache stays.
                 }
             }
@@ -819,6 +826,8 @@ class MovieViewModel(
             val list = response.results?.map { it.copy(mediaType = "movie") } ?: emptyList()
             _trendingMovies.value = RequestState.Success(list)
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException &&
+                e !is kotlinx.coroutines.TimeoutCancellationException) throw e
             _trendingMovies.value = RequestState.Error(userMessageFor(e, "خطأ"))
         }
     }
@@ -830,6 +839,8 @@ class MovieViewModel(
             val list = response.results?.map { it.copy(mediaType = "tv") } ?: emptyList()
             _trendingTv.value = RequestState.Success(list)
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException &&
+                e !is kotlinx.coroutines.TimeoutCancellationException) throw e
             _trendingTv.value = RequestState.Error(userMessageFor(e, "خطأ"))
         }
     }
@@ -984,7 +995,7 @@ class MovieViewModel(
 class ViewModelFactory(private val application: Application) : ViewModelProvider.Factory {
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         val api = com.aria.stream.data.remote.moviebox.api.MovieBoxApiImpl()
-        val repository = com.aria.stream.data.remote.moviebox.repository.MovieBoxRepositoryImpl(application, api)
+        val repository = com.aria.stream.data.remote.moviebox.repository.MovieBoxRepositoryImpl(api)
 
         if (modelClass.isAssignableFrom(MovieViewModel::class.java)) {
             @Suppress("UNCHECKED_CAST")

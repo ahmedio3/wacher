@@ -74,6 +74,8 @@ class DetailsController(
                 _movieDetails.value = updatedMap.capped()
                 publishMovieRecommendations(movieId, details)
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException &&
+                    e !is kotlinx.coroutines.TimeoutCancellationException) throw e
                 val updatedMap = _movieDetails.value.toMutableMap()
                 updatedMap[movieId] = RequestState.Error(userMessageFor(e, "فشل تحميل تفاصيل الفيلم"))
                 _movieDetails.value = updatedMap.capped()
@@ -98,6 +100,8 @@ class DetailsController(
                 _tvDetails.value = updatedMap.capped()
                 publishTvRecommendations(tvId, details)
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException &&
+                    e !is kotlinx.coroutines.TimeoutCancellationException) throw e
                 val updatedMap = _tvDetails.value.toMutableMap()
                 updatedMap[tvId] = RequestState.Error(userMessageFor(e, "فشل تحميل تفاصيل المسلسل"))
                 _tvDetails.value = updatedMap.capped()
@@ -120,6 +124,8 @@ class DetailsController(
                 updatedMap[key] = RequestState.Success(details)
                 _seasonDetails.value = updatedMap.capped()
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException &&
+                    e !is kotlinx.coroutines.TimeoutCancellationException) throw e
                 val updatedMap = _seasonDetails.value.toMutableMap()
                 updatedMap[key] = RequestState.Error(userMessageFor(e, "فشل تحميل تفاصيل الموسم"))
                 _seasonDetails.value = updatedMap.capped()
@@ -145,6 +151,8 @@ class DetailsController(
                     else RequestState.Error("No certification")
                 _movieCertifications.value = updatedMap.capped()
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException &&
+                    e !is kotlinx.coroutines.TimeoutCancellationException) throw e
                 val updatedMap = _movieCertifications.value.toMutableMap()
                 updatedMap[movieId] = RequestState.Error(userMessageFor(e, "فشل"))
                 _movieCertifications.value = updatedMap.capped()
@@ -166,6 +174,8 @@ class DetailsController(
                     else RequestState.Error("No rating")
                 _tvContentRatings.value = updatedMap.capped()
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException &&
+                    e !is kotlinx.coroutines.TimeoutCancellationException) throw e
                 val updatedMap = _tvContentRatings.value.toMutableMap()
                 updatedMap[tvId] = RequestState.Error(userMessageFor(e, "فشل"))
                 _tvContentRatings.value = updatedMap.capped()
@@ -187,6 +197,8 @@ class DetailsController(
                     else RequestState.Error("No similar")
                 _movieSimilar.value = updatedMap.capped()
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException &&
+                    e !is kotlinx.coroutines.TimeoutCancellationException) throw e
                 val updatedMap = _movieSimilar.value.toMutableMap()
                 updatedMap[movieId] = RequestState.Error(userMessageFor(e, "فشل"))
                 _movieSimilar.value = updatedMap.capped()
@@ -208,6 +220,8 @@ class DetailsController(
                     else RequestState.Error("No recommendations")
                 _movieRecommendations.value = updatedMap.capped()
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException &&
+                    e !is kotlinx.coroutines.TimeoutCancellationException) throw e
                 val updatedMap = _movieRecommendations.value.toMutableMap()
                 updatedMap[movieId] = RequestState.Error(userMessageFor(e, "فشل"))
                 _movieRecommendations.value = updatedMap.capped()
@@ -229,6 +243,8 @@ class DetailsController(
                     else RequestState.Error("No similar")
                 _tvSimilar.value = updatedMap.capped()
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException &&
+                    e !is kotlinx.coroutines.TimeoutCancellationException) throw e
                 val updatedMap = _tvSimilar.value.toMutableMap()
                 updatedMap[tvId] = RequestState.Error(userMessageFor(e, "فشل"))
                 _tvSimilar.value = updatedMap.capped()
@@ -250,6 +266,8 @@ class DetailsController(
                     else RequestState.Error("No recommendations")
                 _tvRecommendations.value = updatedMap.capped()
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException &&
+                    e !is kotlinx.coroutines.TimeoutCancellationException) throw e
                 val updatedMap = _tvRecommendations.value.toMutableMap()
                 updatedMap[tvId] = RequestState.Error(userMessageFor(e, "فشل"))
                 _tvRecommendations.value = updatedMap.capped()
@@ -274,7 +292,9 @@ class DetailsController(
                 repository.getMovieRecommendations(mediaId, language = currentLang(), page = page)
             }
             response.results?.filter { !it.posterPath.isNullOrEmpty() } ?: emptyList()
-        } catch (_: Exception) {
+        } catch (caught: Exception) {
+            if (caught is kotlinx.coroutines.CancellationException &&
+                caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
             emptyList()
         }
     }

@@ -76,7 +76,9 @@ object SubtitleMatching {
                 movieHash = hashPair?.second,
                 fps = readVideoFps(context, path)
             )
-        } catch (_: Exception) {
+        } catch (caught: Exception) {
+            if (caught is kotlinx.coroutines.CancellationException &&
+                caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
             null
         }
     }
@@ -88,7 +90,9 @@ object SubtitleMatching {
                 ?.use { cursor ->
                     if (cursor.moveToFirst()) cursor.getString(0) else null
                 }
-        } catch (_: Exception) {
+        } catch (caught: Exception) {
+            if (caught is kotlinx.coroutines.CancellationException &&
+                caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
             null
         }
     }
@@ -115,10 +119,15 @@ object SubtitleMatching {
                         null
                     }
                 }
-        } catch (_: Exception) {
+        } catch (caught: Exception) {
+            if (caught is kotlinx.coroutines.CancellationException &&
+                caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
             null
         } finally {
-            try { retriever.release() } catch (_: Exception) { }
+            try { retriever.release() } catch (caught: Exception) {
+                if (caught is kotlinx.coroutines.CancellationException &&
+                    caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
+                }
         }
     }
 
@@ -141,7 +150,9 @@ object SubtitleMatching {
                 }
                 size to "%016x".format(hash)
             }
-        } catch (_: Exception) {
+        } catch (caught: Exception) {
+            if (caught is kotlinx.coroutines.CancellationException &&
+                caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
             null
         }
     }
@@ -171,7 +182,9 @@ object SubtitleMatching {
                     size to "%016x".format(hash)
                 }
             }
-        } catch (_: Exception) {
+        } catch (caught: Exception) {
+            if (caught is kotlinx.coroutines.CancellationException &&
+                caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
             null
         }
     }

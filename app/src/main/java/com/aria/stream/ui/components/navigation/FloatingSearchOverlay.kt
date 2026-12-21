@@ -1,5 +1,7 @@
 package com.aria.stream.ui.components.navigation
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+
 import com.aria.stream.ui.components.PosterCard
 
 import com.aria.stream.ui.components.TouchTarget
@@ -64,24 +66,24 @@ fun FloatingSearchOverlay(
 
     // The phone itself says there is no network: search says that, instead of a
     // generic failure, and it says it before a socket has time to die.
-    val offline by com.aria.stream.utils.NetworkMonitor.online.collectAsState()
+    val offline by com.aria.stream.utils.NetworkMonitor.online.collectAsStateWithLifecycle()
     val offlineLine = com.aria.stream.utils.NetworkMonitor.OFFLINE_MESSAGE
 
-    val searchQuery by viewModel.searchQuery.collectAsState()
-    val searchMode by viewModel.searchMode.collectAsState()
+    val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+    val searchMode by viewModel.searchMode.collectAsStateWithLifecycle()
     val isMovieBoxSearch = searchMode == "moviebox"
-    val recentSearches by viewModel.recentSearches.collectAsState()
-    val recentViewedShows by viewModel.recentViewedShows.collectAsState()
-    val watchlistItems by viewModel.watchlist.collectAsState()
+    val recentSearches by viewModel.recentSearches.collectAsStateWithLifecycle()
+    val recentViewedShows by viewModel.recentViewedShows.collectAsStateWithLifecycle()
+    val watchlistItems by viewModel.watchlist.collectAsStateWithLifecycle()
 
-    val searchResultsState by viewModel.searchResults.collectAsState()
-    val movieBoxSearchResults by viewModel.movieBoxSearchResults.collectAsState()
+    val searchResultsState by viewModel.searchResults.collectAsStateWithLifecycle()
+    val movieBoxSearchResults by viewModel.movieBoxSearchResults.collectAsStateWithLifecycle()
 
-    val searchSuggestions by viewModel.searchSuggestions.collectAsState()
-    val searchV2Tabs by viewModel.searchV2Tabs.collectAsState()
-    val selectedSearchTab by viewModel.selectedSearchTab.collectAsState()
-    val searchV2Groups by viewModel.searchV2Groups.collectAsState()
-    val popularSearchesState by viewModel.popularSearches.collectAsState()
+    val searchSuggestions by viewModel.searchSuggestions.collectAsStateWithLifecycle()
+    val searchV2Tabs by viewModel.searchV2Tabs.collectAsStateWithLifecycle()
+    val selectedSearchTab by viewModel.selectedSearchTab.collectAsStateWithLifecycle()
+    val searchV2Groups by viewModel.searchV2Groups.collectAsStateWithLifecycle()
+    val popularSearchesState by viewModel.popularSearches.collectAsStateWithLifecycle()
 
     // Shared handler for every MovieBox result surface (grid, popular rails,
     // related groups): records history and opens the MovieBox detail screen.

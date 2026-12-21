@@ -178,6 +178,8 @@ abstract class MovieDatabase : RoomDatabase() {
                     if (from.exists()) from.copyTo(File(target.path + suffix), overwrite = true)
                 }
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException &&
+                    e !is kotlinx.coroutines.TimeoutCancellationException) throw e
                 com.aria.stream.utils.CrashReporter.nonFatal(context, e, "legacy database copy")
             }
         }

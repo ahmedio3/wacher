@@ -1,5 +1,7 @@
 package com.aria.stream.ui.components.downloads
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+
 import com.aria.stream.ui.components.EpisodeRowBase
 import com.aria.stream.ui.components.SharedAsyncImage
 import com.aria.stream.utils.formatBytes
@@ -101,7 +103,10 @@ fun CompactEpisodeRow(
                     val durStr = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)
                     retriever.release()
                     durStr?.toLongOrNull()?.let { it / 1000 } ?: 0L
-                } catch (_: Exception) { 0L }
+                } catch (caught: Exception) {
+                    if (caught is kotlinx.coroutines.CancellationException &&
+                        caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
+                    0L }
                 dur to formatBytes(len)
             }
             if (durationSecs < 0) { durationCache[item.id] = secs; durationSecs = secs }
@@ -113,7 +118,7 @@ fun CompactEpisodeRow(
     val hasSubtitle = if (subtitleIndex != null) {
         remember(item, subtitleIndex) { subtitleIndex.hasSubtitle(item) }
     } else {
-        val subtitleDownloads by viewModel.subtitleDownloads.collectAsState(initial = emptyList())
+        val subtitleDownloads by viewModel.subtitleDownloads.collectAsStateWithLifecycle(initial = emptyList())
         val fallbackIndex = remember(subtitleDownloads) { subtitleIndexOf(subtitleDownloads) }
         remember(item, fallbackIndex) { fallbackIndex.hasSubtitle(item) }
     }

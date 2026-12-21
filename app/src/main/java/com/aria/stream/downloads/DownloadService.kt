@@ -222,6 +222,8 @@ class DownloadService : Service() {
             try {
                 ContextCompat.startForegroundService(context, intent)
             } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException &&
+                    t !is kotlinx.coroutines.TimeoutCancellationException) throw t
                 // Android 12+ refuses a foreground service start from the background.
                 android.util.Log.w("DownloadService", "Could not start the download service", t)
             }

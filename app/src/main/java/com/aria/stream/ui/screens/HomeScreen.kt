@@ -1,5 +1,7 @@
 package com.aria.stream.ui.screens
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+
 import androidx.compose.animation.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -45,12 +47,12 @@ fun HomeScreen(
 ) {
     val scrollState = rememberScrollState()
 
-    val watchlistItems by viewModel.watchlist.collectAsState()
-    val trendingMoviesState by viewModel.trendingMovies.collectAsState()
-    val trendingTvState by viewModel.trendingTv.collectAsState()
-    val continueWatching by viewModel.continueWatching.collectAsState()
-    val showContinueWatching by viewModel.showContinueWatching.collectAsState()
-    val showMyList by viewModel.showMyList.collectAsState()
+    val watchlistItems by viewModel.watchlist.collectAsStateWithLifecycle()
+    val trendingMoviesState by viewModel.trendingMovies.collectAsStateWithLifecycle()
+    val trendingTvState by viewModel.trendingTv.collectAsStateWithLifecycle()
+    val continueWatching by viewModel.continueWatching.collectAsStateWithLifecycle()
+    val showContinueWatching by viewModel.showContinueWatching.collectAsStateWithLifecycle()
+    val showMyList by viewModel.showMyList.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     // Offline with nothing stored: the carousels below draw nothing, so say why.
@@ -60,7 +62,7 @@ fun HomeScreen(
         trendingTvState is RequestState.Error
     // The phone itself says there is no network: that is worth saying at once,
     // instead of a shimmer until a socket dies half a minute later.
-    val online by com.aria.stream.utils.NetworkMonitor.online.collectAsState()
+    val online by com.aria.stream.utils.NetworkMonitor.online.collectAsStateWithLifecycle()
     val showOfflineState = !online || (trendingFailed && noLocalContent)
 
     // Back on the network with nothing loaded: one quiet retry, so the screen
@@ -276,7 +278,10 @@ fun HomeScreen(
                             } else {
                                 val type = if (item.mediaType == "tv") "tv" else "movie"
                                 try { onNavigateToDetails(item.id.split("-")[0].toInt(), type) }
-                                catch (_: Exception) { onNavigateToDetails(item.id.hashCode(), type) }
+                                catch (caught: Exception) {
+                                    if (caught is kotlinx.coroutines.CancellationException &&
+                                        caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
+                                    onNavigateToDetails(item.id.hashCode(), type) }
                             }
                         },
                         isInMyList = true,

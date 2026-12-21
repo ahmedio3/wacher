@@ -1,6 +1,7 @@
 package com.aria.stream.data.local
 
 import android.content.SharedPreferences
+import com.aria.stream.utils.JsonPrefsBackup
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -128,10 +129,16 @@ class WatchStatsStore(private val prefs: SharedPreferences) {
     private val _stats = MutableStateFlow(buildStats(data))
     val stats: StateFlow<WatchStats> = _stats.asStateFlow()
 
-    private fun load(): JSONObject = try {
-        JSONObject(prefs.getString(KEY, "{}") ?: "{}")
-    } catch (_: Exception) {
-        JSONObject()
+    private fun load(): JSONObject {
+        val raw = prefs.getString(KEY, "{}") ?: "{}"
+        return try {
+            JSONObject(raw)
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException &&
+                e !is kotlinx.coroutines.TimeoutCancellationException) throw e
+            JsonPrefsBackup.preserveCorrupt(prefs, KEY, raw, e)
+            JSONObject()
+        }
     }
 
     // Set by the player as playback starts, read when the session entry is created.
@@ -320,7 +327,9 @@ class WatchStatsStore(private val prefs: SharedPreferences) {
             data.keys().asSequence().toList().forEach { data.remove(it) }
             incoming.keys().asSequence().toList().forEach { key -> data.put(key, incoming.get(key)) }
             persist()
-        } catch (_: Exception) {
+        } catch (caught: Exception) {
+            if (caught is kotlinx.coroutines.CancellationException &&
+                caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
         }
     }
 

@@ -62,16 +62,23 @@ object SubtitleSources {
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             val body = try {
                 stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-            } catch (_: Exception) {
+            } catch (caught: Exception) {
+                if (caught is kotlinx.coroutines.CancellationException &&
+                    caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
                 ""
             }
             TextResponse(code, body, conn.getHeaderField("Retry-After"))
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException &&
+                e !is kotlinx.coroutines.TimeoutCancellationException) throw e
             null
         } finally {
-            try { conn?.disconnect() } catch (_: Exception) { }
+            try { conn?.disconnect() } catch (caught: Exception) {
+                if (caught is kotlinx.coroutines.CancellationException &&
+                    caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
+                }
         }
     }
 
@@ -132,7 +139,10 @@ object SubtitleSources {
                     }
                 }
                 searchConn.disconnect()
-            } catch (_: Exception) { }
+            } catch (caught: Exception) {
+                if (caught is kotlinx.coroutines.CancellationException &&
+                    caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
+                }
         }
 
         // Sort by 'AR' first, then others
@@ -175,7 +185,10 @@ object SubtitleSources {
             }
             conn.disconnect()
             resourceId
-        } catch (_: Exception) { null }
+        } catch (caught: Exception) {
+            if (caught is kotlinx.coroutines.CancellationException &&
+                caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
+            null }
     }
 
     private suspend fun fetchSubtitlesByResource(subjectId: String, resourceId: String, list: MutableList<SubtitleItem>) = withContext(Dispatchers.IO) {
@@ -215,7 +228,10 @@ object SubtitleSources {
                 }
             }
             subConn.disconnect()
-        } catch (_: Exception) { }
+        } catch (caught: Exception) {
+            if (caught is kotlinx.coroutines.CancellationException &&
+                caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
+            }
     }
 
     // ===== Shared download plumbing =====
@@ -403,10 +419,15 @@ object SubtitleSources {
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException &&
+                e !is kotlinx.coroutines.TimeoutCancellationException) throw e
             CrashReporter.nonFatal(e, "subtitle sources")
             onError(SubtitleError.Network(userMessageFor(e, "خطأ غير متوقع")))
         } finally {
-            try { conn?.disconnect() } catch (_: Exception) { }
+            try { conn?.disconnect() } catch (caught: Exception) {
+                if (caught is kotlinx.coroutines.CancellationException &&
+                    caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
+                }
         }
         list
     }
@@ -516,6 +537,8 @@ object SubtitleSources {
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException &&
+                    e !is kotlinx.coroutines.TimeoutCancellationException) throw e
                 if (reportFailure) {
                     SubtitleDownloader.reportError(onError, SubtitleError.Network(userMessageFor(e, "خطأ غير متوقع")))
                 }
@@ -548,7 +571,7 @@ object SubtitleSources {
     // result set is cached for a while and a failed request is reported once
     // instead of being retried in a loop.
     private data class TsdbEntry(val at: Long, val items: List<SubtitleItem>)
-    private val tsdbCache = java.util.concurrent.ConcurrentHashMap<String, TsdbEntry>()
+    private val tsdbCache = com.aria.stream.utils.BoundedCache<String, TsdbEntry>(32)
     private const val TSDB_TTL_MS = 15 * 60 * 1000L
 
     suspend fun fetchTsdbSubtitles(
@@ -624,6 +647,8 @@ object SubtitleSources {
                     parsed
                 }
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException &&
+                    e !is kotlinx.coroutines.TimeoutCancellationException) throw e
                 failure = SubtitleError.ServerRefused
                 null
             }
@@ -653,8 +678,8 @@ object SubtitleSources {
     // /subtitles/<slug>/arabic. The slug is built from the title and cached,
     // because it is not always the name TMDB shows.
     private data class Subf2mEntry(val at: Long, val items: List<SubtitleItem>)
-    private val subf2mCache = java.util.concurrent.ConcurrentHashMap<String, Subf2mEntry>()
-    private val subf2mSlugCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val subf2mCache = com.aria.stream.utils.BoundedCache<String, Subf2mEntry>(32)
+    private val subf2mSlugCache = com.aria.stream.utils.BoundedCache<String, String>(128)
     private const val SUBF2M_TTL_MS = 15 * 60 * 1000L
 
     private fun slugFromTitle(title: String): String {
@@ -763,6 +788,8 @@ object SubtitleSources {
             }
             SubtitleMatching.rankSubtitleItems(distinct.take(60), videoFileName, videoFps)
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException &&
+                e !is kotlinx.coroutines.TimeoutCancellationException) throw e
             SubtitleDownloader.reportError(onError, SubtitleError.ServerRefused)
             emptyList()
         }
@@ -773,8 +800,8 @@ object SubtitleSources {
     // Arabic files directly as zips under /wp-content/uploads/. Pages are large,
     // so only the upload links are pulled out of them.
     private data class MiraiEntry(val at: Long, val items: List<SubtitleItem>)
-    private val miraiCache = java.util.concurrent.ConcurrentHashMap<String, MiraiEntry>()
-    private val miraiSlugCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val miraiCache = com.aria.stream.utils.BoundedCache<String, MiraiEntry>(32)
+    private val miraiSlugCache = com.aria.stream.utils.BoundedCache<String, String>(128)
     private const val MIRAI_TTL_MS = 15 * 60 * 1000L
 
     suspend fun fetchMiraiSubtitles(
@@ -829,7 +856,9 @@ object SubtitleSources {
                 val fileName = link.substringAfterLast('/')
                 val label = try {
                     java.net.URLDecoder.decode(fileName.removeSuffix(".zip"), "UTF-8")
-                } catch (_: Exception) {
+                } catch (caught: Exception) {
+                    if (caught is kotlinx.coroutines.CancellationException &&
+                        caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
                     fileName.removeSuffix(".zip")
                 }
                 parsed += SubtitleItem(
@@ -870,6 +899,8 @@ object SubtitleSources {
             }
             SubtitleMatching.rankSubtitleItems(distinct.take(60), videoFileName, videoFps)
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException &&
+                e !is kotlinx.coroutines.TimeoutCancellationException) throw e
             SubtitleDownloader.reportError(onError, SubtitleError.ServerRefused)
             emptyList()
         }
@@ -913,11 +944,16 @@ object SubtitleSources {
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException &&
+                e !is kotlinx.coroutines.TimeoutCancellationException) throw e
             CrashReporter.nonFatal(e, "subtitle sources")
             SubtitleDownloader.reportError(onError, SubtitleError.Network(userMessageFor(e, "خطأ غير متوقع")))
             null
         } finally {
-            try { conn?.disconnect() } catch (_: Exception) { }
+            try { conn?.disconnect() } catch (caught: Exception) {
+                if (caught is kotlinx.coroutines.CancellationException &&
+                    caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
+                }
         }
     }
 
@@ -1047,10 +1083,15 @@ object SubtitleSources {
                 return@withContext null
             }
             String(bytes, Charsets.UTF_8)
-        } catch (_: Exception) {
+        } catch (caught: Exception) {
+            if (caught is kotlinx.coroutines.CancellationException &&
+                caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
             null
         } finally {
-            try { conn?.disconnect() } catch (_: Exception) { }
+            try { conn?.disconnect() } catch (caught: Exception) {
+                if (caught is kotlinx.coroutines.CancellationException &&
+                    caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
+                }
         }
     }
 
@@ -1117,6 +1158,9 @@ object SubtitleSources {
             )
 
             file
-        } catch (_: Exception) { null }
+        } catch (caught: Exception) {
+            if (caught is kotlinx.coroutines.CancellationException &&
+                caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
+            null }
     }
 }

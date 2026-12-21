@@ -1,5 +1,7 @@
 package com.aria.stream.ui.screens
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+
 import com.aria.stream.utils.formatRating
 
 import com.aria.stream.ui.components.EpisodeRowBase
@@ -117,8 +119,8 @@ fun MovieBoxDetailScreen(
     var showSubtitleSheet by remember { mutableStateOf(false) }
     var subtitleFiles by remember { mutableStateOf<List<Subtitle>>(emptyList()) }
 
-    val isFavorited by viewModel.isItemInWatchlist(mbWatchlistId).collectAsState(initial = false)
-    val subtitleDownloads by viewModel.subtitleDownloads.collectAsState(initial = emptyList())
+    val isFavorited by viewModel.isItemInWatchlist(mbWatchlistId).collectAsStateWithLifecycle(initial = false)
+    val subtitleDownloads by viewModel.subtitleDownloads.collectAsStateWithLifecycle(initial = emptyList())
     val scrollState = rememberScrollState()
 
     var showMovieBoxSheet by remember { mutableStateOf(false) }
@@ -145,6 +147,8 @@ fun MovieBoxDetailScreen(
         } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
             errorMessage = "انتهت مهلة الاتصال."
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException &&
+                e !is kotlinx.coroutines.TimeoutCancellationException) throw e
             errorMessage = userMessageFor(e)
         } finally {
             isLoading = false
@@ -184,7 +188,9 @@ fun MovieBoxDetailScreen(
                 .distinctBy { "${'$'}{it.season}_${'$'}{it.episode}_${'$'}{it.resolution}" }
             seasonLinkCache[selectedSeason] = forSeason
             videoLinks = forSeason
-        } catch (_: Exception) {
+        } catch (caught: Exception) {
+            if (caught is kotlinx.coroutines.CancellationException &&
+                caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
             // Keep whatever is on screen; a failed season is simply not cached.
         } finally {
             seasonLinksLoading = false

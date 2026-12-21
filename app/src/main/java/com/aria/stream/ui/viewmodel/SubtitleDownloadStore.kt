@@ -148,6 +148,9 @@ class SubtitleDownloadStore(
             if (file.path.startsWith(root.path + File.separator) && file.isFile) {
                 file.delete()
             }
-        } catch (_: Exception) { }
+        } catch (caught: Exception) {
+            if (caught is kotlinx.coroutines.CancellationException &&
+                caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
+            }
     }
 }

@@ -1,5 +1,7 @@
 package com.aria.stream.ui.components.downloads
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+
 import com.aria.stream.utils.formatBytes
 
 import android.content.Context
@@ -58,16 +60,16 @@ fun SeriesDetailPage(
     onPillClick: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    val downloads by viewModel.downloads.collectAsState(initial = emptyList())
+    val downloads by viewModel.downloads.collectAsStateWithLifecycle(initial = emptyList())
     // One index for every episode row in the list.
-    val subtitleDownloads by viewModel.subtitleDownloads.collectAsState(initial = emptyList())
+    val subtitleDownloads by viewModel.subtitleDownloads.collectAsStateWithLifecycle(initial = emptyList())
     val subtitleIndex = remember(subtitleDownloads) { subtitleIndexOf(subtitleDownloads) }
     val downloadedEpisodes = remember(downloads, seriesId) {
         downloads.filter { it.mediaType == "tv" && it.mediaId == seriesId }
     }
     val seriesTitle = downloadedEpisodes.firstOrNull()?.title?.substringBefore(" - ") ?: "مسلسل"
     // The episode this series was last left on, so the list can point at it.
-    val continueWatching by viewModel.continueWatching.collectAsState()
+    val continueWatching by viewModel.continueWatching.collectAsStateWithLifecycle()
     val lastWatchedEpisodeId = remember(continueWatching, seriesId) {
         continueWatching.firstOrNull { it.parentId == seriesId }?.id
     }
@@ -141,7 +143,7 @@ fun SeriesDetailPage(
         }
     }
 
-    val tvDetailsMap by viewModel.tvDetails.collectAsState()
+    val tvDetailsMap by viewModel.tvDetails.collectAsStateWithLifecycle()
     val parsedSeriesIntId = seriesId.toIntOrNull() ?: 0
     val tvDetailsState = tvDetailsMap[parsedSeriesIntId]
 
@@ -198,7 +200,7 @@ fun SeriesDetailPage(
         }
     }
 
-    val seasonDetailsStateMap by viewModel.seasonDetails.collectAsState()
+    val seasonDetailsStateMap by viewModel.seasonDetails.collectAsStateWithLifecycle()
     val seasonDetailState = seasonDetailsStateMap["$seriesId-$selectedSeasonNumber"]
 
     Column(

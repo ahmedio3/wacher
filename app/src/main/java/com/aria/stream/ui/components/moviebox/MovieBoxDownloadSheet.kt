@@ -1,5 +1,7 @@
 package com.aria.stream.ui.components.moviebox
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+
 import com.aria.stream.utils.formatDecimalSize
 
 import com.aria.stream.ui.components.AriaIcons
@@ -94,8 +96,8 @@ fun MovieBoxDownloadSheet(
     val canUseDirectLinks = !initialLinks.isNullOrEmpty() && (!isTv || episodeInfo == null || episodeInfo <= 10)
     val hasDirectLinks = canUseDirectLinks
 
-    val searchState by viewModel.searchResults.collectAsState()
-    val rawDownloadLinksState by viewModel.downloadLinks.collectAsState()
+    val searchState by viewModel.searchResults.collectAsStateWithLifecycle()
+    val rawDownloadLinksState by viewModel.downloadLinks.collectAsStateWithLifecycle()
     val downloadLinksState = remember(hasDirectLinks, initialLinks, rawDownloadLinksState) {
         if (hasDirectLinks && rawDownloadLinksState !is MovieBoxState.Success) {
             MovieBoxState.Success(initialLinks!!)

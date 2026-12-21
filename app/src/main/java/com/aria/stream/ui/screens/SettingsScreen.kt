@@ -1,5 +1,7 @@
 package com.aria.stream.ui.screens
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+
 import com.aria.stream.utils.userMessageFor
 import com.aria.stream.ui.components.AriaIcons
 import androidx.compose.foundation.BorderStroke
@@ -83,11 +85,11 @@ fun SettingsScreen(
     var showAnimeSourceSheet by remember { mutableStateOf(false) }
     var showOtherSourceSheet by remember { mutableStateOf(false) }
 
-    val isDarkMode by viewModel.isDarkMode.collectAsState()
-    val isArabicPosters by viewModel.isArabicPosters.collectAsState()
-    val showContinueWatching by viewModel.showContinueWatching.collectAsState()
-    val showMyList by viewModel.showMyList.collectAsState()
-    val downloadList by viewModel.downloads.collectAsState()
+    val isDarkMode by viewModel.isDarkMode.collectAsStateWithLifecycle()
+    val isArabicPosters by viewModel.isArabicPosters.collectAsStateWithLifecycle()
+    val showContinueWatching by viewModel.showContinueWatching.collectAsStateWithLifecycle()
+    val showMyList by viewModel.showMyList.collectAsStateWithLifecycle()
+    val downloadList by viewModel.downloads.collectAsStateWithLifecycle()
     val runningDownloads = downloadList.count { it.status == "downloading" || it.status == "queued" }
     val pausedDownloads = downloadList.count { it.status == "paused" }
 
@@ -114,7 +116,9 @@ fun SettingsScreen(
         if (user != null) {
             try {
                 com.aria.stream.data.social.SocialRepository.syncProfile()
-            } catch (_: Exception) {
+            } catch (caught: Exception) {
+                if (caught is kotlinx.coroutines.CancellationException &&
+                    caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
                 // the profile mirror is a nicety; likes still carry the name
             }
         }

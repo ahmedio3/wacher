@@ -76,6 +76,8 @@ fun TopLikedScreen(
         try {
             shows = SocialRepository.loadTopLiked(30)
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException &&
+                e !is kotlinx.coroutines.TimeoutCancellationException) throw e
             errorMessage = userMessageFor(e, "تعذّر تحميل القايمة")
         }
         isLoading = false

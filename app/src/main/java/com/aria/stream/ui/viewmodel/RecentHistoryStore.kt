@@ -2,6 +2,7 @@ package com.aria.stream.ui.viewmodel
 
 import android.content.SharedPreferences
 import com.aria.stream.data.local.RecentViewedItem
+import com.aria.stream.utils.JsonPrefsBackup
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,7 +24,10 @@ class RecentHistoryStore(private val sharedPrefs: SharedPreferences) {
                 if (q.isNotEmpty() && !list.contains(q)) list.add(q)
             }
             list
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException &&
+                e !is kotlinx.coroutines.TimeoutCancellationException) throw e
+            JsonPrefsBackup.preserveCorrupt(sharedPrefs, "recent_search_queries", json, e)
             emptyList()
         }
     }
@@ -39,7 +43,10 @@ class RecentHistoryStore(private val sharedPrefs: SharedPreferences) {
         try {
             val arr = org.json.JSONArray(limited)
             sharedPrefs.edit().putString("recent_search_queries", arr.toString()).apply()
-        } catch (_: Exception) {}
+        } catch (caught: Exception) {
+            if (caught is kotlinx.coroutines.CancellationException &&
+                caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
+            }
     }
 
     fun removeRecentSearch(query: String) {
@@ -49,7 +56,10 @@ class RecentHistoryStore(private val sharedPrefs: SharedPreferences) {
         try {
             val arr = org.json.JSONArray(current)
             sharedPrefs.edit().putString("recent_search_queries", arr.toString()).apply()
-        } catch (_: Exception) {}
+        } catch (caught: Exception) {
+            if (caught is kotlinx.coroutines.CancellationException &&
+                caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
+            }
     }
 
     fun clearRecentSearches() {
@@ -82,7 +92,10 @@ class RecentHistoryStore(private val sharedPrefs: SharedPreferences) {
                 )
             }
             list
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException &&
+                e !is kotlinx.coroutines.TimeoutCancellationException) throw e
+            JsonPrefsBackup.preserveCorrupt(sharedPrefs, "recent_viewed_shows", json, e)
             emptyList()
         }
     }
@@ -109,7 +122,10 @@ class RecentHistoryStore(private val sharedPrefs: SharedPreferences) {
                 arr.put(obj)
             }
             sharedPrefs.edit().putString("recent_viewed_shows", arr.toString()).apply()
-        } catch (_: Exception) {}
+        } catch (caught: Exception) {
+            if (caught is kotlinx.coroutines.CancellationException &&
+                caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
+            }
     }
 
     fun clearRecentViewedShows() {

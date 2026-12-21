@@ -59,6 +59,8 @@ class MovieBoxViewModel(private val repository: MovieBoxRepository) : ViewModel(
             } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
                 _searchResults.value = MovieBoxState.Error("انتهت مهلة البحث. تحقق من شبكتك.")
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException &&
+                    e !is kotlinx.coroutines.TimeoutCancellationException) throw e
                 _searchResults.value = MovieBoxState.Error(userMessageFor(e, "حدث خطأ غير معروف"))
             }
         }
@@ -94,6 +96,8 @@ class MovieBoxViewModel(private val repository: MovieBoxRepository) : ViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException &&
+                    e !is kotlinx.coroutines.TimeoutCancellationException) throw e
                 if (generation == downloadLinksGeneration) {
                     _downloadLinks.value = MovieBoxState.Error(userMessageFor(e, "حدث خطأ غير معروف"))
                 }
@@ -133,6 +137,8 @@ class MovieBoxViewModel(private val repository: MovieBoxRepository) : ViewModel(
                     onComplete?.invoke(false)
                 }
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException &&
+                    e !is kotlinx.coroutines.TimeoutCancellationException) throw e
                 onComplete?.invoke(false)
             }
         }
@@ -164,6 +170,8 @@ class MovieBoxViewModel(private val repository: MovieBoxRepository) : ViewModel(
                     onComplete?.invoke(false)
                 }
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException &&
+                    e !is kotlinx.coroutines.TimeoutCancellationException) throw e
                 onComplete?.invoke(false)
             }
         }
@@ -182,6 +190,8 @@ class MovieBoxViewModel(private val repository: MovieBoxRepository) : ViewModel(
             } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
                 _browseResults.value = MovieBoxState.Error("انتهت مهلة التصفح. تحقق من شبكتك.")
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException &&
+                    e !is kotlinx.coroutines.TimeoutCancellationException) throw e
                 _browseResults.value = MovieBoxState.Error(userMessageFor(e, "حدث خطأ غير معروف"))
             }
         }
@@ -200,6 +210,8 @@ class MovieBoxViewModel(private val repository: MovieBoxRepository) : ViewModel(
             } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
                 _trendingResults.value = MovieBoxState.Error("انتهت مهلة تحميل الرائج. تحقق من شبكتك.")
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException &&
+                    e !is kotlinx.coroutines.TimeoutCancellationException) throw e
                 _trendingResults.value = MovieBoxState.Error(userMessageFor(e, "حدث خطأ غير معروف"))
             }
         }
@@ -213,7 +225,9 @@ class MovieBoxViewModel(private val repository: MovieBoxRepository) : ViewModel(
                 ?.seasons
                 ?.sortedBy { it.number }
                 ?: emptyList()
-        } catch (_: Exception) {
+        } catch (caught: Exception) {
+            if (caught is kotlinx.coroutines.CancellationException &&
+                caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
             emptyList()
         }
     }
@@ -231,6 +245,8 @@ class MovieBoxViewModel(private val repository: MovieBoxRepository) : ViewModel(
             } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
                 _itemDetails.value = MovieBoxState.Error("انتهت مهلة تحميل التفاصيل. تحقق من شبكتك.")
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException &&
+                    e !is kotlinx.coroutines.TimeoutCancellationException) throw e
                 _itemDetails.value = MovieBoxState.Error(userMessageFor(e, "حدث خطأ غير معروف"))
             }
         }
@@ -249,6 +265,8 @@ class MovieBoxViewModel(private val repository: MovieBoxRepository) : ViewModel(
             } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
                 _randomResults.value = MovieBoxState.Error("انتهت مهلة تحميل العشوائي. تحقق من شبكتك.")
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException &&
+                    e !is kotlinx.coroutines.TimeoutCancellationException) throw e
                 _randomResults.value = MovieBoxState.Error(userMessageFor(e, "حدث خطأ غير معروف"))
             }
         }
