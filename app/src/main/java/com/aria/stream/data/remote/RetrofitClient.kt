@@ -19,7 +19,7 @@ object RetrofitClient {
     }
 
     val introDbService: IntroDbService by lazy {
-        val client = HttpClients.base.newBuilder()
+        val client = HttpClients.gated.newBuilder()
             .addInterceptor { chain ->
                 chain.proceed(
                     chain.request().newBuilder()

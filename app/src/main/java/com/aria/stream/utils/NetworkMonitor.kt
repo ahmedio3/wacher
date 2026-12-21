@@ -30,6 +30,46 @@ object NetworkMonitor {
     /** The same answer, for code that cannot collect a flow. */
     val isOnline: Boolean get() = _online.value
 
+    /** How long the guard may hold calls after the last real attempt. */
+    private const val ATTEMPT_WINDOW_MS = 30_000L
+
+    /** Last moment a guarded call was actually let out to the network. */
+    private val lastAttemptAt = java.util.concurrent.atomic.AtomicLong(0L)
+
+    /** Set by a tap on retry: the next guarded call always goes out. */
+    private val retryRequested = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /**
+     * Whether a guarded call may go out now.
+     *
+     * VALIDATED is what the screens display, never a hard gate on the call: a
+     * VPN, or a hotspot that swallows the captive-portal check, still has a
+     * working connection, and refusing every request there would leave the app
+     * blank while the internet is fine. So one real attempt is let through every
+     * [ATTEMPT_WINDOW_MS], and a retry tap is always let through.
+     */
+    fun attemptAllowed(): Boolean {
+        val now = System.currentTimeMillis()
+        if (_online.value) {
+            lastAttemptAt.set(now)
+            return true
+        }
+        if (retryRequested.getAndSet(false)) {
+            lastAttemptAt.set(now)
+            return true
+        }
+        if (now - lastAttemptAt.get() >= ATTEMPT_WINDOW_MS) {
+            lastAttemptAt.set(now)
+            return true
+        }
+        return false
+    }
+
+    /** A tap on retry is a real attempt, whatever the monitor believes. */
+    fun requestRetry() {
+        retryRequested.set(true)
+    }
+
     /** One line for "there is no network", used by every screen and by the
      *  HTTP layer, so the app never says it two different ways. */
     const val OFFLINE_MESSAGE = "لا يوجد اتصال بالإنترنت، تحقق من الشبكة وحاول مرة أخرى"

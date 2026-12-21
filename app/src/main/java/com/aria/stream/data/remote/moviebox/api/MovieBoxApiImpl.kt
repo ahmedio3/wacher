@@ -32,7 +32,7 @@ interface MovieBoxApi {
 
 class MovieBoxApiImpl : MovieBoxApi {
 
-    private val httpClient = HttpClients.base
+    private val httpClient = HttpClients.gated
 
     private val baseUrl = "https://moviebox-fastapi.vercel.app"
 

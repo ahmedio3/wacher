@@ -121,7 +121,7 @@ class AnimeFillerSource(
                 .url(url)
                 .header("User-Agent", USER_AGENT)
                 .build()
-            HttpClients.base.newCall(request).execute().use { response ->
+            HttpClients.gated.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) null else response.body?.string()
             }
         } catch (caught: Exception) {

@@ -107,7 +107,11 @@ fun HomeScreen(
         Spacer(modifier = Modifier.height(4.dp))
 
         if (showOfflineState) {
-            HomeOfflineState(onRetry = { viewModel.fetchHomeContent() })
+            HomeOfflineState(onRetry = {
+                // A tap on retry is a real attempt, whatever the monitor believes.
+                com.aria.stream.utils.NetworkMonitor.requestRetry()
+                viewModel.fetchHomeContent()
+            })
         }
 
         // 2. Featured Carousel (Top 5 trending movies)

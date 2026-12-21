@@ -425,6 +425,7 @@ fun SubtitleSourceSheet(
                                 TextButton(
                                     onClick = {
                                         movieScope.launch {
+                                            com.aria.stream.utils.NetworkMonitor.requestRetry()
                                             currentlyDownloadingUrl = "__loading__"
                                             val result = withContext(Dispatchers.IO) {
                                                 SubtitleSources.fetchSubtitles(tmdbId, isTv, season, episode, titleFallback)
