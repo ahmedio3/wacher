@@ -7,6 +7,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -131,7 +132,7 @@ internal fun ContinueWatchingRow(
                     color = Color.Black.copy(alpha = 0.8f),
                     modifier = Modifier
                         .align(AbsoluteAlignment.BottomLeft)
-                        .offset(x = 4.dp, y = (-9).dp)
+                        .absolutePadding(left = 6.dp, bottom = 9.dp)
                 ) {
                     // Durations read left to right even inside the RTL layout:
                     // watched first, then the total, e.g. 9:08/24:29.
