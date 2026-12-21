@@ -48,6 +48,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -3828,11 +3829,26 @@ fun SourceSubtitleCard(
     isDownloading: Boolean,
     onDownload: () -> Unit
 ) {
+    // Tapping anywhere on the card except the download button expands it to
+    // the full release name plus whatever details the source provided;
+    // tapping again folds it back to the one-line name.
+    var expanded by remember(item.url, item.fileId) { mutableStateOf(false) }
     Surface(
         shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surface,
         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)),
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .animateContentSize(
+                animationSpec = androidx.compose.animation.core.spring(
+                    dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
+                    stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
+                )
+            )
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) { expanded = !expanded }
     ) {
         Row(
             modifier = Modifier
@@ -3844,8 +3860,8 @@ fun SourceSubtitleCard(
                 Text(
                     item.name,
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    maxLines = if (expanded) Int.MAX_VALUE else 1,
+                    overflow = if (expanded) TextOverflow.Visible else TextOverflow.Ellipsis,
                     fontSize = 13.sp
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -3870,6 +3886,37 @@ fun SourceSubtitleCard(
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
                             fontSize = 10.sp
                         )
+                    }
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Icon(
+                        imageVector = AriaIcons.ChevronDown,
+                        contentDescription = if (expanded) "طي" else "عرض الاسم كاملًا",
+                        modifier = Modifier
+                            .size(14.dp)
+                            .rotate(if (expanded) 180f else 0f),
+                        tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
+                    )
+                }
+                if (expanded) {
+                    val details = buildList {
+                        if (item.source.isNotBlank()) add("المصدر: ${item.source}")
+                        if (item.releaseName.isNotBlank() && item.releaseName != item.name) {
+                            add("اسم الإصدار: ${item.releaseName}")
+                        }
+                        if (item.format.isNotBlank()) add("الصيغة: ${item.format}")
+                        item.fps?.let { add("معدل الإطارات: $it") }
+                        if (item.hashMatch) add("مطابقة دقيقة لملف الفيديو")
+                    }
+                    if (details.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        details.forEach { line ->
+                            Text(
+                                line,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
+                                fontSize = 11.sp
+                            )
+                        }
                     }
                 }
             }

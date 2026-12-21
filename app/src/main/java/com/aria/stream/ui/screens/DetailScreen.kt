@@ -787,11 +787,10 @@ fun DetailScreen(
         // SUBTITLE DOWNLOAD BOTTOM SHEET
         if (showSubtitleSheet) {
             val sheetState = rememberModalBottomSheetState(
-                skipPartiallyExpanded = true,
-                confirmValueChange = { it != SheetValue.Hidden }  // Block swipe-to-dismiss; close only via X button
+                skipPartiallyExpanded = true
             )
             ModalBottomSheet(
-                onDismissRequest = { },
+                onDismissRequest = { showSubtitleSheet = false },
                 sheetState = sheetState,
                 dragHandle = null,  // Remove default drag handle to avoid scroll conflicts
                 containerColor = MaterialTheme.colorScheme.background
