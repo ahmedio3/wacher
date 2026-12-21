@@ -478,7 +478,9 @@ class DownloadController private constructor(
             headers = customHeaders,
             targetQuality = quality,
             onRefreshHeaders = {
-                refreshDownloadHeaders(downloadId)
+                // The downloader wants the link only; the reason is for the row.
+                val refreshed = refreshDownloadHeaders(downloadId)
+                if (refreshed.url.isBlank()) null else Pair(refreshed.url, refreshed.headers)
             },
             onProgress = { progress, downloaded, total, speedStr ->
                 val now = System.currentTimeMillis()
