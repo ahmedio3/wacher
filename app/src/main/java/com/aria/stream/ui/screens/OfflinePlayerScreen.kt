@@ -2867,6 +2867,7 @@ fun OfflinePlayerScreen(
                                             4 -> "الترجمات المحملة"
                                             5 -> "إدارة الباتشات"
                                             6 -> "متصفح الملفات"
+                                            7 -> "TSDB"
                                             else -> "الترجمة"
                                         },
                                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
@@ -3081,6 +3082,18 @@ fun OfflinePlayerScreen(
 
                                             Spacer(modifier = Modifier.height(8.dp))
 
+                                            // TSDB button → page 7 (sheet page 4)
+                                            OutlinedButton(
+                                                onClick = { subtitlePage = 7 },
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Icon(IosIcons.ClosedCaptions, contentDescription = null, modifier = Modifier.size(18.dp), tint = Color(0xFF8E7CC3))
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text("TSDB", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF8E7CC3))
+                                            }
+
+                                            Spacer(modifier = Modifier.height(8.dp))
+
                                             // ترجمات محملة button → page 4
                                             OutlinedButton(
                                                 onClick = { subtitlePage = 4 },
@@ -3107,8 +3120,8 @@ fun OfflinePlayerScreen(
                                         }
                                     }
 
-                                    // ===== PAGES 1, 2, 3: SubtitleSourceSheet (shared component) =====
-                                    1, 2, 3 -> {
+                                    // ===== PAGES 1, 2, 3, 7: SubtitleSourceSheet (shared component) =====
+                                    1, 2, 3, 7 -> {
                                         val seasonNum = if (isTv) currentSeason else 0
                                         val episodeNum = if (isTv) currentEpisode else 0
 
@@ -3119,7 +3132,7 @@ fun OfflinePlayerScreen(
                                             season = seasonNum,
                                             episode = episodeNum,
                                             titleFallback = activeTitle,
-                                            initialPage = page,
+                                            initialPage = if (page == 7) 4 else page,
                                             videoFilePath = resolvedLocalVideoPath,
                                             videoFileName = resolvedLocalVideoPath.substringAfterLast('/'),
                                             onNavigateBack = { subtitlePage = 0 },
@@ -3826,37 +3839,6 @@ fun SourceSubtitleCard(
                 .fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Source badge
-            Box(
-                modifier = Modifier
-                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(6.dp))
-                    .background(
-                        when (item.source) {
-                            "Subdl" -> Color(0xFF4A90D9).copy(alpha = 0.15f)
-                            "OpenSubtitles" -> Color(0xFF7CB342).copy(alpha = 0.15f)
-                            "TSDB" -> Color(0xFF8E7CC3).copy(alpha = 0.15f)
-                            "subf2m" -> Color(0xFFE07A5F).copy(alpha = 0.15f)
-                            "Mirai" -> Color(0xFF3E8E7E).copy(alpha = 0.15f)
-                            else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-                        }
-                    )
-                    .padding(horizontal = 7.dp, vertical = 3.dp)
-            ) {
-                Text(
-                    item.source,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = when (item.source) {
-                        "Subdl" -> Color(0xFF4A90D9)
-                        "OpenSubtitles" -> Color(0xFF7CB342)
-                        "TSDB" -> Color(0xFF8E7CC3)
-                        "subf2m" -> Color(0xFFE07A5F)
-                        "Mirai" -> Color(0xFF3E8E7E)
-                        else -> MaterialTheme.colorScheme.primary
-                    }
-                )
-            }
-            Spacer(modifier = Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     item.name,
