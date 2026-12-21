@@ -46,7 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
+import com.aria.stream.ui.components.SharedAsyncImage
 import com.aria.stream.data.local.ContinueWatchingItem
 import com.aria.stream.ui.components.home.ContinueWatchingRow
 import com.aria.stream.ui.viewmodel.LikedShow
@@ -62,7 +62,9 @@ fun HistoryScreen(
     viewModel: MovieViewModel,
     onBack: () -> Unit,
     onResume: (ContinueWatchingItem) -> Unit,
-    onOpenLiked: (LikedShow) -> Unit
+    onOpenLiked: (LikedShow) -> Unit,
+    onOpenDetails: (ContinueWatchingItem) -> Unit = {},
+    onViewPoster: (ContinueWatchingItem) -> Unit = {}
 ) {
     // Same as the downloads tabs: the chosen list comes back after the process
     // is killed, instead of resetting to the first one.
@@ -91,7 +93,13 @@ fun HistoryScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     itemsByKey(watching, id = { it.id }) { item ->
-                        ContinueWatchingRow(item = item, onClick = { onResume(item) })
+                        ContinueWatchingRow(
+                            item = item,
+                            onClick = { onResume(item) },
+                            onOpenDetails = { onOpenDetails(item) },
+                            onViewPoster = { onViewPoster(item) },
+                            onRemove = { viewModel.removeFromContinueWatching(item.id) }
+                        )
                     }
                 }
             }
@@ -163,11 +171,7 @@ private fun EmptyLine(text: String) {
 
 @Composable
 private fun LikedShowRow(show: LikedShow, onClick: () -> Unit) {
-    val poster = when {
-        show.posterPath.startsWith("http") -> show.posterPath
-        show.posterPath.isNotBlank() -> "https://image.tmdb.org/t/p/w185${show.posterPath}"
-        else -> ""
-    }
+    val poster = show.posterPath
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -185,8 +189,8 @@ private fun LikedShowRow(show: LikedShow, onClick: () -> Unit) {
                 .background(MaterialTheme.colorScheme.surfaceVariant)
         ) {
             if (poster.isNotBlank()) {
-                AsyncImage(
-                    model = poster,
+                SharedAsyncImage(
+                    raw = poster,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()

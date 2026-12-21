@@ -38,7 +38,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
+import com.aria.stream.ui.components.SharedAsyncImage
 import com.aria.stream.data.local.DayWatch
 import com.aria.stream.data.local.TitleWatchStat
 import com.aria.stream.data.local.WatchStats
@@ -392,9 +392,8 @@ private fun TitleStatRow(title: TitleWatchStat, onClick: () -> Unit) {
                 )
         ) {
             if (title.posterPath.isNotBlank()) {
-                AsyncImage(
-                    model = if (title.posterPath.startsWith("http")) title.posterPath
-                    else "https://image.tmdb.org/t/p/w185${title.posterPath}",
+                SharedAsyncImage(
+                    raw = title.posterPath,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()

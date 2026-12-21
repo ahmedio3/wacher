@@ -1,0 +1,42 @@
+package com.aria.stream.ui.components
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import com.aria.stream.utils.canonicalSharedImageUrl
+import com.aria.stream.utils.sharedImageCacheKey
+
+/**
+ * An image that belongs to something kept on the phone (continue watching,
+ * history, downloads, watchlist, likes, stats). It always loads through the
+ * canonical shared URL and cache key, so the same poster is one file on disk
+ * everywhere it appears: loaded once, then instant and offline in every
+ * other section.
+ */
+@Composable
+fun SharedAsyncImage(
+    raw: String,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    contentScale: ContentScale = ContentScale.Crop
+) {
+    val context = LocalContext.current
+    val model = remember(raw) {
+        ImageRequest.Builder(context)
+            .data(canonicalSharedImageUrl(raw))
+            .memoryCacheKey(sharedImageCacheKey(raw))
+            .diskCacheKey(sharedImageCacheKey(raw))
+            .crossfade(200)
+            .build()
+    }
+    AsyncImage(
+        model = model,
+        contentDescription = contentDescription,
+        modifier = modifier,
+        contentScale = contentScale
+    )
+}

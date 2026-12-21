@@ -586,6 +586,30 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                     onOpenLiked = { show ->
                         val id = show.tmdbId.toIntOrNull()
                         if (id != null) navController.navigate("detail/$id/${show.mediaType}")
+                    },
+                    onOpenDetails = { item ->
+                        if (item.isMovieBox) {
+                            navController.navigate(
+                                "mb_details/${item.parentId}/${item.mediaType}?title=${java.net.URLEncoder.encode(item.title, "UTF-8")}&posterUrl=${java.net.URLEncoder.encode(item.posterPath, "UTF-8")}"
+                            )
+                        } else {
+                            item.parentId.toIntOrNull()?.let { parentId ->
+                                navController.navigate("detail/$parentId/${item.mediaType}")
+                            }
+                        }
+                    },
+                    onViewPoster = { item ->
+                        val raw = item.imagePath.ifBlank { item.posterPath }
+                        val url = when {
+                            raw.isBlank() -> ""
+                            raw.startsWith("http") -> com.aria.stream.utils.fullQualityImageUrl(raw)
+                            else -> "https://image.tmdb.org/t/p/original$raw"
+                        }
+                        if (url.isNotBlank()) {
+                            navController.navigate(
+                                "image_viewer?imageUrl=${Uri.encode(url)}&title=${Uri.encode(item.title)}&kind=${if (item.mediaType == "tv") "backdrop" else "poster"}"
+                            )
+                        }
                     }
                 )
             }

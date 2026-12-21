@@ -51,9 +51,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import com.aria.stream.data.local.ContinueWatchingItem
 import com.aria.stream.ui.components.IosIcons
+import com.aria.stream.ui.components.SharedAsyncImage
 import com.aria.stream.ui.components.detail.AppActionsMenu
 import com.aria.stream.ui.components.detail.AppMenuAction
 import com.aria.stream.ui.components.rememberPressState
@@ -119,11 +119,8 @@ private fun ContinueWatchingCard(
     onViewPoster: () -> Unit,
     onRemove: () -> Unit
 ) {
-    val imageUrl = when {
-        item.imagePath.isBlank() -> ""
-        item.imagePath.startsWith("http") -> item.imagePath
-        else -> "https://image.tmdb.org/t/p/w500${item.imagePath}"
-    }
+    // Same shared local image the history row reads: one file, no reload.
+    val imageUrl = item.imagePath.ifBlank { item.posterPath }
     val progress = if (item.durationMs > 0L) {
         (item.positionMs.toFloat() / item.durationMs.toFloat()).coerceIn(0f, 1f)
     } else 0f
@@ -165,8 +162,8 @@ private fun ContinueWatchingCard(
                     .background(MaterialTheme.colorScheme.surfaceVariant)
             ) {
                 if (imageUrl.isNotEmpty()) {
-                    AsyncImage(
-                        model = imageUrl,
+                    SharedAsyncImage(
+                        raw = imageUrl,
                         contentDescription = item.title,
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop
@@ -222,11 +219,11 @@ private fun ContinueWatchingCard(
 
                 // YouTube-style duration badge on thumbnail bottom-right
                 Surface(
-                    shape = RoundedCornerShape(4.dp),
+                    shape = RoundedCornerShape(percent = 50),
                     color = Color.Black.copy(alpha = 0.8f),
                     modifier = Modifier
                         .align(AbsoluteAlignment.BottomRight)
-                        .padding(bottom = 7.dp, end = 7.dp)
+                        .offset(x = (-6).dp, y = (-8).dp)
                 ) {
                     Text(
                         text = if (item.durationMs > 0L) {
@@ -234,7 +231,7 @@ private fun ContinueWatchingCard(
                         } else {
                             formatWatchTime(item.positionMs)
                         },
-                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = JetBrainsMonoFontFamily,
                             fontSize = 10.sp,
@@ -292,7 +289,7 @@ private fun ContinueWatchingCard(
     }
 }
 
-private fun formatWatchTime(milliseconds: Long): String {
+internal fun formatWatchTime(milliseconds: Long): String {
     val totalSeconds = (milliseconds / 1000L).coerceAtLeast(0L)
     val hours = totalSeconds / 3600L
     val minutes = (totalSeconds % 3600L) / 60L

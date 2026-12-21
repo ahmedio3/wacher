@@ -3,6 +3,7 @@ package com.aria.stream
 import android.app.Application
 import coil.ImageLoader
 import coil.ImageLoaderFactory
+import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import coil.request.CachePolicy
 
@@ -72,6 +73,16 @@ class AriaApplication : Application(), ImageLoaderFactory {
             .error(R.drawable.ic_poster_fallback)
             .components { add(com.aria.stream.utils.PosterImageInterceptor()) }
             .memoryCachePolicy(CachePolicy.ENABLED)
+            .diskCachePolicy(CachePolicy.ENABLED)
+            // One persistent image store for the whole app. A poster kept for
+            // continue watching / history / downloads is the same file in
+            // every section and stays readable with no network.
+            .diskCache {
+                DiskCache.Builder()
+                    .directory(cacheDir.resolve("shared_image_cache"))
+                    .maxSizeBytes(256L * 1024L * 1024L)
+                    .build()
+            }
             .memoryCache {
                 MemoryCache.Builder(this)
                     .maxSizePercent(0.15)

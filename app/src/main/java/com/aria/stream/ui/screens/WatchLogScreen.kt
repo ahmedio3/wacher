@@ -35,7 +35,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
+import com.aria.stream.ui.components.SharedAsyncImage
 import com.aria.stream.data.local.WatchSession
 import com.aria.stream.data.local.WatchStatsStore
 import com.aria.stream.ui.components.IosIcons
@@ -194,9 +194,8 @@ private fun TitleHeader(title: String, posterPath: String, sessions: Int, watche
                 )
         ) {
             if (posterPath.isNotBlank()) {
-                AsyncImage(
-                    model = if (posterPath.startsWith("http")) posterPath
-                    else "https://image.tmdb.org/t/p/w185$posterPath",
+                SharedAsyncImage(
+                    raw = posterPath,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()

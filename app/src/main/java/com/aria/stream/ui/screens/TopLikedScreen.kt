@@ -44,7 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
+import com.aria.stream.ui.components.SharedAsyncImage
 import com.aria.stream.data.social.SocialRepository
 import com.aria.stream.data.social.TopLikedShow
 import com.aria.stream.ui.components.IosIcons
@@ -248,9 +248,8 @@ private fun TopLikedRow(show: TopLikedShow, onClick: () -> Unit) {
                 )
         ) {
             if (!show.posterPath.isNullOrBlank()) {
-                AsyncImage(
-                    model = if (show.posterPath.startsWith("http")) show.posterPath
-                    else "https://image.tmdb.org/t/p/w185${show.posterPath}",
+                SharedAsyncImage(
+                    raw = show.posterPath ?: "",
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()

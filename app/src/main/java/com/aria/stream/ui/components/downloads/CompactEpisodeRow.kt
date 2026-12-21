@@ -1,5 +1,7 @@
 package com.aria.stream.ui.components.downloads
 
+import com.aria.stream.ui.components.SharedAsyncImage
+
 import com.aria.stream.utils.userMessageFor
 import com.aria.stream.ui.theme.AppIcons
 import com.aria.stream.ui.components.IosIcons
@@ -32,7 +34,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import com.aria.stream.data.local.DownloadEntity
 import com.aria.stream.ui.theme.JetBrainsMonoFontFamily
 import com.aria.stream.ui.theme.PaletteMutedRed
@@ -225,8 +226,8 @@ fun CompactEpisodeRow(
                         .background(MaterialTheme.colorScheme.surfaceVariant)
                         .then(if (!isCompleted) Modifier.alpha(0.55f) else Modifier)
                 ) {
-                    AsyncImage(
-                        model = thumbUrl,
+                    SharedAsyncImage(
+                        raw = thumbUrl,
                         contentDescription = null,
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop

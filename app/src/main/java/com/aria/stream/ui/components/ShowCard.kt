@@ -62,7 +62,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import com.aria.stream.data.local.WatchlistEntity
 
 data class PressState(
@@ -179,8 +178,8 @@ fun WatchlistPosterCard(
                 .background(MaterialTheme.colorScheme.surface)
         ) {
             if (item.posterPath.isNotEmpty()) {
-                AsyncImage(
-                    model = posterUrl,
+                SharedAsyncImage(
+                    raw = posterUrl,
                     contentDescription = item.title,
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop
