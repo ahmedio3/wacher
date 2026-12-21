@@ -98,6 +98,11 @@ fun MovieBoxDetailScreen(
     // Episodes per season, so switching back is instant and never shows an empty list.
     val seasonLinkCache = remember(subjectId) { androidx.compose.runtime.mutableStateMapOf<Int, List<VideoFile>>() }
     var seasonLinksLoading by remember { mutableStateOf(false) }
+    // A failed page used to look like the end of the season: the loop stopped and
+    // the short result was cached as "this season has no links". The failure has
+    // its own state now, is never cached, and the list says why it is empty.
+    var seasonLinksError by remember(subjectId) { mutableStateOf<String?>(null) }
+    var seasonRetryTick by remember(subjectId) { mutableIntStateOf(0) }
     var similarItems by remember(subjectId) { mutableStateOf<List<SearchResult>>(emptyList()) }
     val mbWatchlistId = "mb_$subjectId"
 
@@ -159,13 +164,15 @@ fun MovieBoxDetailScreen(
 
     // Links are fetched for the selected season only: the API does not page reliably
     // across seasons, which left other seasons empty.
-    LaunchedEffect(subjectId, selectedSeason) {
+    LaunchedEffect(subjectId, selectedSeason, seasonRetryTick) {
         if (selectedSeason <= 0) return@LaunchedEffect
         seasonLinkCache[selectedSeason]?.let { cached ->
             videoLinks = cached
+            seasonLinksError = null
             return@LaunchedEffect
         }
         seasonLinksLoading = true
+        seasonLinksError = null
         try {
             val collected = mutableListOf<com.aria.stream.data.remote.moviebox.models.VideoFile>()
             var page = 1
@@ -180,7 +187,9 @@ fun MovieBoxDetailScreen(
                         limit = 50
                     )
                 }
-                val links = res.getOrNull() ?: emptyList()
+                // A failed page is not an empty page: throwing here lands in the
+                // catch below instead of ending the season early.
+                val links = res.getOrElse { failure -> throw failure }
                 collected += links
                 if (links.size < 50) break
                 page += 1
@@ -193,7 +202,14 @@ fun MovieBoxDetailScreen(
         } catch (caught: Exception) {
             if (caught is kotlinx.coroutines.CancellationException &&
                 caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
-            // Keep whatever is on screen; a failed season is simply not cached.
+            // Nothing is cached and the previous season's links are cleared, so the
+            // screen cannot show another season's episodes under this one.
+            videoLinks = emptyList()
+            seasonLinksError = "MovieBox: " + userMessageFor(caught)
+            com.aria.stream.utils.CrashReporter.nonFatal(
+                caught,
+                note = "MovieBoxDetailScreen season links failed: subject=$subjectId season=$selectedSeason"
+            )
         } finally {
             seasonLinksLoading = false
         }
@@ -542,7 +558,7 @@ fun MovieBoxDetailScreen(
                                             } else {
                                                 Toast.makeText(
                                                     appContext,
-                                                    "لا توجد حلقات للمشاهدة",
+                                                    seasonLinksError ?: "MovieBox: مفيش حلقات متاحة للمشاهدة",
                                                     Toast.LENGTH_SHORT
                                                 ).show()
                                             }
@@ -735,6 +751,24 @@ fun MovieBoxDetailScreen(
                                         )
                                     }
                                 }
+                                val seasonErrorNow = seasonLinksError
+                                if (!seasonLinksLoading && seasonErrorNow != null) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = seasonErrorNow,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        androidx.compose.material3.TextButton(onClick = { seasonRetryTick++ }) {
+                                            Text(text = "إعادة المحاولة", style = MaterialTheme.typography.labelMedium)
+                                        }
+                                    }
+                                }
                                 val seasonLinks = seasonLinkCache[selectedSeason]
                                     ?: videoLinks.filter { it.season == selectedSeason }
                                 val episodes = remember(seasonLinks) {
@@ -803,7 +837,7 @@ fun MovieBoxDetailScreen(
                                 Spacer(modifier = Modifier.height(24.dp))
                             } else if (videoLinks.isEmpty() && !isLoading) {
                                 Text(
-                                    text = "لا توجد روابط تنزيل متاحة.",
+                                    text = seasonLinksError ?: "MovieBox: مفيش روابط تنزيل متاحة.",
                                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
                                     textAlign = TextAlign.Center,
                                     modifier = Modifier.fillMaxWidth().padding(32.dp)
