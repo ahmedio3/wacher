@@ -315,9 +315,19 @@ class DownloadController private constructor(
                 val isStale = (System.currentTimeMillis() - next.addedAt) > 15 * 60 * 1000L
                 if (isDash && (headers == null || !headers.containsKey("Cookie") || isStale)) {
                     val refreshed = refreshDownloadHeaders(next.id, forceRefresh = isStale)
-                    if (refreshed != null) {
-                        rawUrl = refreshed.first
-                        headers = refreshed.second
+                    if (refreshed.url.isNotBlank()) {
+                        rawUrl = refreshed.url
+                        headers = refreshed.headers
+                    }
+                    if (rawUrl.isBlank() && refreshed.failure != null) {
+                        // The row says what actually happened, the way the rest of
+                        // the app does, instead of one generic red line.
+                        repository.addDownload(
+                            next.copy(status = "error", downloadSpeed = refreshed.failure)
+                        )
+                        currentDownloadId = null
+                        processQueue()
+                        return@launch
                     }
                 }
                 if (rawUrl.isBlank()) {
@@ -337,10 +347,22 @@ class DownloadController private constructor(
         }
     }
 
-    private suspend fun refreshDownloadHeaders(downloadId: String, forceRefresh: Boolean = true): Pair<String, Map<String, String>?>? {
+    /**
+     * A refreshed link, or the reason there is none. The row used to say only
+     * "خطأ في التحميل" whatever happened, so a service outage and a bad
+     * connection looked the same to him.
+     */
+    private data class Refreshed(
+        val url: String,
+        val headers: Map<String, String>?,
+        val failure: String? = null
+    )
+
+    private suspend fun refreshDownloadHeaders(downloadId: String, forceRefresh: Boolean = true): Refreshed {
         return withContext(Dispatchers.IO) {
             try {
-                val entity = repository.getDownload(downloadId) ?: return@withContext null
+                val entity = repository.getDownload(downloadId)
+                    ?: return@withContext Refreshed("", null, "التنزيل مش موجود")
                 val rawSource = entity.sourceUrl.substringBefore("|HEADERS|")
 
                 // Extract MovieBox subjectId from sourceUrl (e.g. /dash/6391474290696802080_... or /stream/...)
@@ -349,7 +371,9 @@ class DownloadController private constructor(
                 val subjectId = subjectIdFromUrl
                     ?: if (entity.mediaId.length >= 10 && entity.mediaId.all { it.isDigit() }) entity.mediaId else null
 
-                if (subjectId == null) return@withContext null
+                if (subjectId == null) {
+                    return@withContext Refreshed("", null, "مش قادر أحدد العمل على MovieBox")
+                }
 
                 val res = kotlinx.coroutines.withTimeoutOrNull(25_000L) {
                     movieBoxRepository.getDownloadLinks(
@@ -358,9 +382,16 @@ class DownloadController private constructor(
                         episode = if (entity.mediaType == "tv") entity.episode else null,
                         forceRefresh = forceRefresh
                     )
-                } ?: return@withContext null
+                } ?: return@withContext Refreshed("", null, "MovieBox ماردتش في الوقت المحدد")
 
-                val links = res.getOrNull() ?: return@withContext null
+                val links = res.getOrNull() ?: return@withContext Refreshed(
+                    "",
+                    null,
+                    com.aria.stream.utils.userMessageFor(
+                        res.exceptionOrNull(),
+                        "تعذر جلب رابط التحميل"
+                    )
+                )
                 val targetQualityInt = Regex("""(\d+)""").find(entity.quality)?.groupValues?.get(1)?.toIntOrNull() ?: 1080
 
                 val matched = if (entity.mediaType == "tv") {
@@ -369,7 +400,8 @@ class DownloadController private constructor(
                 } else {
                     links.find { it.resolution == targetQualityInt }
                         ?: links.minByOrNull { Math.abs(it.resolution - targetQualityInt) }
-                } ?: links.firstOrNull() ?: return@withContext null
+                } ?: links.firstOrNull()
+                    ?: return@withContext Refreshed("", null, "MovieBox مارجعتش روابط للعمل ده")
 
                 val freshHeaders = matched.headers
                 val freshUrl = if (matched.url.isNotEmpty()) matched.url else rawSource
@@ -380,11 +412,19 @@ class DownloadController private constructor(
                     repository.addDownload(entity.copy(sourceUrl = newSourceUrl))
                 }
 
-                Pair(freshUrl, freshHeaders)
+                Refreshed(freshUrl, freshHeaders)
             } catch (caught: Exception) {
+                // Cancellation is not a failure: it keeps its own path (1.3.93).
                 if (caught is kotlinx.coroutines.CancellationException &&
-                    caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
-                null
+                    caught !is kotlinx.coroutines.TimeoutCancellationException
+                ) {
+                    throw caught
+                }
+                Refreshed(
+                    "",
+                    null,
+                    com.aria.stream.utils.userMessageFor(caught, "تعذر تحديث رابط التحميل")
+                )
             }
         }
     }
