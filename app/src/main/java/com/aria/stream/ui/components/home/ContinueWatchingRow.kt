@@ -2,8 +2,6 @@ package com.aria.stream.ui.components.home
 
 import com.aria.stream.utils.formatClockTime
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -36,7 +34,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -47,6 +44,7 @@ import com.aria.stream.data.local.ContinueWatchingItem
 import com.aria.stream.ui.components.SharedAsyncImage
 import com.aria.stream.ui.components.detail.AppActionsMenu
 import com.aria.stream.ui.components.detail.AppMenuAction
+import com.aria.stream.ui.components.pressFeedback
 import com.aria.stream.ui.components.rememberPressState
 import com.aria.stream.ui.theme.JetBrainsMonoFontFamily
 
@@ -72,16 +70,13 @@ internal fun ContinueWatchingRow(
     val poster = item.imagePath.ifBlank { item.posterPath }
 
     val (interactionSource, pressed) = rememberPressState()
-    val pressAlpha by animateFloatAsState(if (pressed) 0.75f else 1f, animationSpec = tween(150))
-    val pressScale by animateFloatAsState(if (pressed) 0.97f else 1f, animationSpec = tween(150))
     var showMenu by remember { mutableStateOf(false) }
 
     Box {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .scale(pressScale)
-                .alpha(pressAlpha)
+                .pressFeedback(pressed)
                 .clip(RoundedCornerShape(16.dp))
                 .background(MaterialTheme.colorScheme.surface)
                 .combinedClickable(

@@ -162,14 +162,14 @@ fun SettingsScreen(
             SettingsRow(
                 icon = AriaIcons.BookmarkFilled,
                 iconBackground = PaletteAppleBlue,
-                title = "قائمة المشاهدة والمفضلات",
+                title = "قائمتي",
                 onClick = onNavigateToWatchlist
             )
             SettingsDivider()
             SettingsRow(
                 icon = AriaIcons.ClosedCaptions,
                 iconBackground = PaletteSecondary,
-                title = "الترجمات المحملة",
+                title = "الترجمات المنزلة",
                 onClick = onNavigateToSubtitleDownloads
             )
             SettingsDivider()
@@ -233,13 +233,13 @@ fun SettingsScreen(
             SettingsRow(
                 icon = AriaIcons.Download,
                 iconBackground = PaletteSuccess,
-                title = "أيقونة التحميلات النشطة",
+                title = "أيقونة التنزيلات النشطة",
                 subtitle = when {
                     runningDownloads > 0 && pausedDownloads > 0 ->
-                        "تحميل نشط الآن • $pausedDownloads متوقف مؤقتًا"
-                    runningDownloads > 0 -> "تحميل نشط الآن ($runningDownloads)"
-                    pausedDownloads > 0 -> "تحميل متوقف مؤقتًا ($pausedDownloads)"
-                    else -> "تظهر تلقائيًا عند بدء تحميل"
+                        "تنزيل نشط الآن • $pausedDownloads متوقف مؤقتًا"
+                    runningDownloads > 0 -> "تنزيل نشط الآن ($runningDownloads)"
+                    pausedDownloads > 0 -> "تنزيل متوقف مؤقتًا ($pausedDownloads)"
+                    else -> "تظهر تلقائيًا عند بدء تنزيل"
                 },
                 onClick = {
                     val next = !showDownloadFab

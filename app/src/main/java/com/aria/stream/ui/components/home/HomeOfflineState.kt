@@ -1,6 +1,9 @@
 package com.aria.stream.ui.components.home
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -61,6 +64,51 @@ fun HomeOfflineState(
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(text = "إعادة المحاولة", style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
+/**
+ * The same no-network fact as [HomeOfflineState], as one small strip: shown
+ * when there is stored content to look at (continue watching / my list), so
+ * the page stays usable and only the network rails are missing.
+ */
+@Composable
+fun HomeOfflineBanner(
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 8.dp)
+            .background(
+                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                RoundedCornerShape(14.dp)
+            )
+            .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.weight(1f)
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.WifiOff,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
+                modifier = Modifier.size(18.dp)
+            )
+            Text(
+                text = "لا يوجد اتصال، يعرض المحفوظ لديك",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f)
+            )
+        }
+        androidx.compose.material3.TextButton(onClick = onRetry) {
+            Text(text = "إعادة المحاولة", style = MaterialTheme.typography.labelMedium)
         }
     }
 }

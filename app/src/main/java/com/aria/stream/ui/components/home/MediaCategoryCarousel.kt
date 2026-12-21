@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
@@ -25,11 +28,14 @@ fun MediaCategoryCarousel(
     onItemClick: (TmdbMediaItem) -> Unit,
     isInMyList: (TmdbMediaItem) -> Boolean = { false },
     onToggleMyList: (TmdbMediaItem) -> Unit = {},
-    onShare: (TmdbMediaItem) -> Unit = {}
+    onShare: (TmdbMediaItem) -> Unit = {},
+    onRetry: (() -> Unit)? = null
 ) {
-    // Error or an empty result: draw nothing at all, so no section title is left
-    // hanging over empty space (same rule as MovieBoxHomeRail).
-    if (state is RequestState.Error) return
+    // An empty result draws nothing, so no section title hangs over empty
+    // space. A failure is different: one small line with a retry, so the
+    // rail does not silently disappear. Callers that already show a bigger
+    // offline block pass no retry and the rail stays hidden.
+    if (state is RequestState.Error && onRetry == null) return
     if (state is RequestState.Success && state.data.isEmpty()) return
 
     Column {
@@ -79,6 +85,29 @@ fun MediaCategoryCarousel(
                 ) {
                     items(5) {
                         SkeletonItem(width = 120.dp, height = 180.dp, cornerRadius = 16.dp)
+                    }
+                }
+            }
+            is RequestState.Error -> {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "تعذر تحميل هذا القسم",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
+                    )
+                    if (onRetry != null) {
+                        TextButton(onClick = onRetry) {
+                            Text(
+                                text = "إعادة المحاولة",
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
                     }
                 }
             }

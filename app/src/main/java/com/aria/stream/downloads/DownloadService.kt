@@ -154,7 +154,7 @@ class DownloadService : Service() {
      */
     private fun notifyFinished(finished: DownloadController.FinishedDownload) {
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-        val title = if (finished.success) "تم التحميل" else "فشل التحميل"
+        val title = if (finished.success) "تم التنزيل" else "فشل التنزيل"
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_download)
             .setContentTitle(title)

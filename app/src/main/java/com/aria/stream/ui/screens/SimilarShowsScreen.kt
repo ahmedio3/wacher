@@ -2,7 +2,11 @@ package com.aria.stream.ui.screens
 
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.platform.LocalContext
 import com.aria.stream.ui.components.PosterCard
+import com.aria.stream.ui.components.ShowShareSheet
+import com.aria.stream.ui.components.shareShowUrl
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -106,6 +110,10 @@ fun SimilarShowsScreen(
     var nextPage by remember(mediaId, mediaType) { mutableIntStateOf(2) }
     var loadingMore by remember(mediaId, mediaType) { mutableStateOf(false) }
     var moreExhausted by remember(mediaId, mediaType) { mutableStateOf(false) }
+    var loadMoreFailed by remember(mediaId, mediaType) { mutableStateOf(false) }
+    val watchlistItems by viewModel.watchlist.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var pendingShare by remember { mutableStateOf<PendingShare?>(null) }
 
     Column(
         modifier = modifier
@@ -181,12 +189,25 @@ fun SimilarShowsScreen(
                     .padding(horizontal = 32.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = "مفيش عروض مشابهة متاحة للعمل ده حالياً.",
-                    fontSize = 13.sp,
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
-                )
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = (state as? RequestState.Error)?.message
+                            ?: "تعذر تحميل العروض المشابهة، تحقق من اتصالك",
+                        fontSize = 13.sp,
+                        textAlign = TextAlign.Center,
+                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.75f)
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    OutlinedButton(
+                        onClick = {
+                            com.aria.stream.utils.NetworkMonitor.requestRetry()
+                            viewModel.ensureRecommendations(mediaId, mediaType)
+                        },
+                        shape = RoundedCornerShape(50)
+                    ) {
+                        Text(text = "إعادة المحاولة")
+                    }
+                }
             }
         }
 
@@ -194,7 +215,32 @@ fun SimilarShowsScreen(
         val allShows = remember(list, extraPages) {
             (list + extraPages).distinctBy { "${it.id}-${it.mediaType ?: mediaType}" }
         }
-        AnimatedVisibility(visible = state is RequestState.Success, enter = fadeIn(), exit = fadeOut()) {
+        AnimatedVisibility(
+            visible = state is RequestState.Success && allShows.isEmpty(),
+            enter = fadeIn(),
+            exit = fadeOut()
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(200.dp)
+                    .padding(horizontal = 32.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "لا توجد عروض مشابهة متاحة لهذا العمل حالياً.",
+                    fontSize = 13.sp,
+                    textAlign = TextAlign.Center,
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
+                )
+            }
+        }
+
+        AnimatedVisibility(
+            visible = state is RequestState.Success && allShows.isNotEmpty(),
+            enter = fadeIn(),
+            exit = fadeOut()
+        ) {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(3),
                 modifier = Modifier.fillMaxWidth(),
@@ -206,7 +252,24 @@ fun SimilarShowsScreen(
                     SimilarShowCard(
                         show = show,
                         mediaType = mediaType,
-                        onClick = { onOpenShow(show.id, show.mediaType ?: mediaType) }
+                        isInMyList = watchlistItems.any { it.id == show.id.toString() },
+                        onClick = { onOpenShow(show.id, show.mediaType ?: mediaType) },
+                        onToggleMyList = {
+                            viewModel.toggleWatchlist(
+                                show.id.toString(),
+                                show.title ?: show.name ?: "",
+                                show.posterPath ?: "",
+                                show.mediaType ?: mediaType,
+                                show.voteAverage ?: 0.0
+                            )
+                        },
+                        onShare = {
+                            pendingShare = PendingShare(
+                                show.title ?: show.name ?: "",
+                                show.id.toString(),
+                                show.mediaType ?: mediaType
+                            )
+                        }
                     )
                 }
                 if (!moreExhausted) {
@@ -222,17 +285,21 @@ fun SimilarShowsScreen(
                                 onClick = {
                                     if (loadingMore) return@TextButton
                                     loadingMore = true
+                                    loadMoreFailed = false
+                                    com.aria.stream.utils.NetworkMonitor.requestRetry()
                                     scope.launch {
                                         val page = viewModel.fetchRecommendationsPage(
                                             mediaId = mediaId,
                                             mediaType = mediaType,
                                             page = nextPage
                                         )
-                                        if (page.isEmpty()) {
-                                            moreExhausted = true
-                                        } else {
-                                            extraPages = extraPages + page
-                                            nextPage += 1
+                                        when {
+                                            page == null -> loadMoreFailed = true
+                                            page.isEmpty() -> moreExhausted = true
+                                            else -> {
+                                                extraPages = extraPages + page
+                                                nextPage += 1
+                                            }
                                         }
                                         loadingMore = false
                                     }
@@ -246,7 +313,7 @@ fun SimilarShowsScreen(
                                     Spacer(modifier = Modifier.width(8.dp))
                                 }
                                 Text(
-                                    text = "عرض المزيد",
+                                    text = if (loadMoreFailed) "تعذر التحميل، إعادة المحاولة" else "عرض المزيد",
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary
@@ -258,13 +325,29 @@ fun SimilarShowsScreen(
             }
         }
     }
-}
 
+    pendingShare?.let { shareItem ->
+        ShowShareSheet(
+            visible = true,
+            title = shareItem.title,
+            id = shareItem.id,
+            mediaType = shareItem.mediaType,
+            onDismiss = { pendingShare = null },
+            onNativeShare = { url ->
+                shareShowUrl(context, shareItem.title, url)
+                pendingShare = null
+            }
+        )
+    }
+}
 @Composable
 private fun SimilarShowCard(
     show: TmdbMediaItem,
     mediaType: String,
-    onClick: () -> Unit
+    isInMyList: Boolean,
+    onClick: () -> Unit,
+    onToggleMyList: () -> Unit,
+    onShare: () -> Unit
 ) {
     PosterCard(
         title = show.title ?: show.name ?: "غير معروف",
@@ -275,7 +358,10 @@ private fun SimilarShowCard(
             ?.takeIf { it.length == 4 && it.all { c -> c.isDigit() } } ?: "",
         cornerRadius = 14.dp,
         titleMaxLines = 2,
-        onClick = onClick
+        isInMyList = isInMyList,
+        onClick = onClick,
+        onToggleMyList = onToggleMyList,
+        onShare = onShare
     )
 }
 

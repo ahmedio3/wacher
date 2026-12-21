@@ -471,13 +471,13 @@ fun DetailScreen(
                         )
                         DetailCapsuleAction(
                             icon = AriaIcons.ClosedCaptions,
-                            contentDescription = "تحميل ترجمة",
+                            contentDescription = "تنزيل ترجمة",
                             tint = MaterialTheme.colorScheme.onBackground,
                             onClick = openSubtitleSheet
                         )
                         DetailCapsuleAction(
                             icon = if (isFavorited) AriaIcons.BookmarkFilled else AriaIcons.Bookmark,
-                            contentDescription = "قائمة المشاهدة",
+                            contentDescription = "قائمتي",
                             tint = if (isFavorited) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground,
                             onClick = {
                                 watchlistTarget?.let {
@@ -615,7 +615,11 @@ fun DetailScreen(
                                     )
                             }
                             is RequestState.Loading -> DetailSkeleton()
-                            is RequestState.Error -> ErrorContent(state.message)
+                            is RequestState.Error -> ErrorContent(state.message, onRetry = {
+                                com.aria.stream.utils.NetworkMonitor.requestRetry()
+                                if (mediaType == "movie") viewModel.fetchMovieDetails(mediaId)
+                                else viewModel.fetchTvDetails(mediaId)
+                            })
                             else -> {}
                         }
                     } else {
@@ -694,7 +698,11 @@ fun DetailScreen(
                                     )
                             }
                             is RequestState.Loading -> DetailSkeleton()
-                            is RequestState.Error -> ErrorContent(state.message)
+                            is RequestState.Error -> ErrorContent(state.message, onRetry = {
+                                com.aria.stream.utils.NetworkMonitor.requestRetry()
+                                if (mediaType == "movie") viewModel.fetchMovieDetails(mediaId)
+                                else viewModel.fetchTvDetails(mediaId)
+                            })
                             else -> {}
                         }
                     }
@@ -781,7 +789,7 @@ fun DetailScreen(
                     viewModel.saveToWatchlistWithStatus(p.id, p.title, p.posterPath, p.mediaType, p.rating, status)
                     showStatusPicker = false
                     pendingWatchlist = null
-                    Toast.makeText(context, "تم الحفظ بـ \"$status\"", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "تم الحفظ في قائمتي: ${com.aria.stream.utils.watchStatusLabel(status)}", Toast.LENGTH_SHORT).show()
                 },
                 onSetAsDefault = { status ->
                     viewModel.setDefaultWatchStatus(status)
@@ -833,8 +841,8 @@ fun DetailScreen(
                             // Keep sheet open so user can download more subtitles
                         },
                         onBatchComplete = { batchId, count, releaseName ->
-                            val msg = if (count > 1) "تم تحميل $count ترجمة ($releaseName)"
-                                      else "تم تحميل الترجمة ($releaseName)"
+                            val msg = if (count > 1) "تم تنزيل $count ترجمة ($releaseName)"
+                                      else "تم تنزيل الترجمة ($releaseName)"
                             Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                         }
                     )

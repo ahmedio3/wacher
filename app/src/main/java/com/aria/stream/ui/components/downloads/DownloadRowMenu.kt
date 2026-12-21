@@ -69,7 +69,7 @@ fun DownloadRowMenu(
     ) {
         if (!isCompleted) {
             DropdownMenuItem(
-                text = { Text("مشاهدة ما تم تحميله") },
+                text = { Text("مشاهدة ما تم تنزيله") },
                 onClick = {
                     onDismiss()
                     if (File(partialFilePath).exists()) {
@@ -85,7 +85,7 @@ fun DownloadRowMenu(
                 leadingIcon = { Icon(AriaIcons.Play, contentDescription = null, modifier = Modifier.size(18.dp)) }
             )
             DropdownMenuItem(
-                text = { Text(if (isPaused) "استئناف التحميل" else "إيقاف التحميل") },
+                text = { Text(if (isPaused) "استئناف التنزيل" else "إيقاف التنزيل") },
                 onClick = {
                     onDismiss()
                     if (isPaused) viewModel.resumeDownload(item.id) else viewModel.pauseDownload(item.id, "row_menu")
@@ -139,7 +139,7 @@ fun DownloadRowMenu(
             )
         }
         DropdownMenuItem(
-            text = { Text("تحميل الترجمة") },
+            text = { Text("تنزيل الترجمة") },
             onClick = {
                 onDismiss()
                 onSubtitleStateChange(true)
@@ -160,7 +160,7 @@ fun DownloadRowMenu(
                     onSubtitleStateChange(false)
                     android.widget.Toast.makeText(
                         context,
-                        if (file != null) "✓ تم تحميل الترجمة العربية" else "لم يتم العثور على ترجمة عربية",
+                        if (file != null) "✓ تم تنزيل الترجمة العربية" else "لم يتم العثور على ترجمة عربية",
                         android.widget.Toast.LENGTH_SHORT
                     ).show()
                 }

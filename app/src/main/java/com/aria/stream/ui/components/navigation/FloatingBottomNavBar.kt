@@ -204,10 +204,11 @@ fun FloatingBottomNavBar(
                                     modifier = Modifier.size(22.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    // Full field height, but not wider: 48dp wide would sit on the text field.
+                                    // The drawn circle stays 22dp; the hit area
+                                    // grows over the field's end so it is tappable.
                                     TouchTarget(
-                                        width = 22.dp,
-                                        height = 42.dp,
+                                        width = 44.dp,
+                                        height = 48.dp,
                                         onClick = { onSearchQueryChange("") }
                                     )
                                     Box(

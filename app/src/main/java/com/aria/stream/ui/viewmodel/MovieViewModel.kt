@@ -255,8 +255,8 @@ class MovieViewModel(
         viewModelScope.launch {
             _backgroundScrapeQueue.value = null
             val dbg = """
-                [تفاصيل تشخيص فشل التحميل المسبق للرابط للبث المباشر - من الخارج]
-                * رقم التحميل (ID): ${queueItem.downloadId}
+                [تفاصيل تشخيص فشل التنزيل المسبق للرابط للبث المباشر - من الخارج]
+                * رقم التنزيل (ID): ${queueItem.downloadId}
                 * السبب: $reason
                 * الرجاء التأكد من الاتصال أو المحاولة باختيار مصدر آخر.
             """.trimIndent()

@@ -595,7 +595,27 @@ fun FloatingSearchOverlay(
                                                                 Box(modifier = Modifier.width(104.dp)) {
                                                                     ExplorePosterCard(
                                                                         item = groupItem,
-                                                                        onClick = { openMovieBoxItem(groupItem) }
+                                                                        onClick = { openMovieBoxItem(groupItem) },
+                                                                        isInMyList = watchlistItems.any {
+                                                                            it.id == "mb_${groupItem.subjectId}"
+                                                                        },
+                                                                        onToggleMyList = {
+                                                                            viewModel.toggleWatchlist(
+                                                                                "mb_${groupItem.subjectId}",
+                                                                                groupItem.title,
+                                                                                groupItem.posterUrl,
+                                                                                if (groupItem.type == "series") "tv" else "movie",
+                                                                                groupItem.rating
+                                                                            )
+                                                                        },
+                                                                        onShare = {
+                                                                            pendingShare = PendingShare(
+                                                                                groupItem.title,
+                                                                                "mb_${groupItem.subjectId}",
+                                                                                if (groupItem.type == "series") "tv" else "movie"
+                                                                            )
+                                                                            showShareSheet = true
+                                                                        }
                                                                     )
                                                                 }
                                                             }

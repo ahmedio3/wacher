@@ -2,7 +2,6 @@ package com.aria.stream.ui.components.home
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -39,7 +38,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -49,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aria.stream.ui.components.SharedAsyncImage
 import com.aria.stream.data.remote.TmdbMediaItem
+import com.aria.stream.ui.components.pressFeedback
 import com.aria.stream.ui.components.rememberPressState
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -177,14 +176,11 @@ fun FeaturedBackdropCard(
     }
 
     val (interactionSource, pressed) = rememberPressState()
-    val pressAlpha by animateFloatAsState(if (pressed) 0.85f else 1f, animationSpec = tween(150), label = "press_alpha")
-    val pressScale by animateFloatAsState(if (pressed) 0.98f else 1f, animationSpec = tween(150), label = "press_scale")
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .scale(pressScale)
-            .alpha(pressAlpha)
+            .pressFeedback(pressed)
             .clip(RoundedCornerShape(22.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .clickable(

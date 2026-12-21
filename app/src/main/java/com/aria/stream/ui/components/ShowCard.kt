@@ -80,8 +80,8 @@ fun ShowCardContextMenu(
     expanded: Boolean,
     onDismiss: () -> Unit,
     isInMyList: Boolean,
-    onToggleMyList: () -> Unit,
-    onShare: () -> Unit
+    onToggleMyList: (() -> Unit)?,
+    onShare: (() -> Unit)?
 ) {
     DropdownMenu(
         expanded = expanded,
@@ -92,7 +92,7 @@ fun ShowCardContextMenu(
         shadowElevation = 8.dp,
         tonalElevation = 0.dp
     ) {
-        DropdownMenuItem(
+        if (onToggleMyList != null) DropdownMenuItem(
             text = { Text(if (isInMyList) "إزالة من قائمتي" else "إضافة إلى قائمتي") },
             onClick = { onDismiss(); onToggleMyList() },
             leadingIcon = {
@@ -103,7 +103,7 @@ fun ShowCardContextMenu(
                 )
             }
         )
-        DropdownMenuItem(
+        if (onShare != null) DropdownMenuItem(
             text = { Text("مشاركة العرض") },
             onClick = { onDismiss(); onShare() },
             leadingIcon = {
@@ -154,8 +154,8 @@ fun WatchlistPosterCard(
         isInMyList = isInMyList,
         modifier = modifier,
         onClick = onClick,
-        onToggleMyList = onToggleMyList ?: {},
-        onShare = onShare ?: {},
+        onToggleMyList = onToggleMyList ?: onRemove,
+        onShare = onShare,
         badges = {
             // Status badge (top-end) replaces the rating pill here.
             Box(
@@ -169,8 +169,9 @@ fun WatchlistPosterCard(
             ) {
                 Icon(
                     imageVector = statusIcon,
-                    contentDescription = item.status,
-                    tint = Color.White,
+                    contentDescription = com.aria.stream.utils.watchStatusLabel(item.status),
+                    tint = if (item.status == "WATCHING" || item.status == "COMPLETED") Color.White
+                        else MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier.size(16.dp)
                 )
             }
@@ -192,7 +193,7 @@ fun WatchlistPosterCard(
                     ) {
                         Icon(
                             imageVector = Icons.Default.DeleteOutline,
-                            contentDescription = "حذف من المفضلة",
+                            contentDescription = "إزالة من قائمتي",
                             tint = Color.White,
                             modifier = Modifier.size(16.dp)
                         )
@@ -255,7 +256,7 @@ fun ShowShareSheet(
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                 ) {
-                    Text("Copy Link", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text("نسخ الرابط", fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 }
                 Button(
                     onClick = { onNativeShare(link) },
@@ -265,7 +266,7 @@ fun ShowShareSheet(
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                 ) {
-                    Text("Share", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text("مشاركة", fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 }
             }
         }

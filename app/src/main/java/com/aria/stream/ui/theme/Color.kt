@@ -28,12 +28,17 @@ val PaletteSurfaceDim = Color(0xFFE3DCD0)
 val DarkBackground = Color(0xFF0D1117)       // GitHub dark bg
 val DarkSurface = Color(0xFF161B22)          // GitHub dark card/surface
 val DarkSurfaceVariant = Color(0xFF21262D)   // Slightly lighter for borders/dividers
-val DarkPrimary = Color(0xFF3B4A6B)           // Custom dark blue primary
+// Light enough to read as text on the dark surfaces (about 7.9:1 on the
+// background, 6.4:1 on surfaceVariant); the old 0xFF3B4A6B sat near 1.8:1.
+// It stays a container colour too, so onPrimary below is dark, not cream.
+val DarkPrimary = Color(0xFF8FA8D8)           // Light blue primary (text-safe on dark)
 val DarkSecondary = Color(0xFF8B7A6A)         // Muted warm taupe secondary
 val DarkTertiary = Color(0xFFE3B86E)          // Warm gold accent remains
 val DarkOnBackground = Color(0xFFE1D9D0)     // Off-white text on dark bg
 val DarkOnSurface = Color(0xFFF0EAE2)         // Brighter text for titles
-val DarkOnPrimary = Color(0xFFFDFBF7)         // Cream text on dark primary
+val DarkOnPrimary = Color(0xFF0D1526)         // Dark navy text on the light primary
+val DarkPrimaryContainer = Color(0xFF3B4A6B)  // The old deep blue, container-only now
+val DarkOnPrimaryContainer = Color(0xFFFDFBF7) // Cream text on the deep blue container
 val DarkNeutralGray = Color(0xFF404854)       // Dark mode neutral gray
 
 // Dark mode container tones — GitHub dark, a step lighter than the surface.

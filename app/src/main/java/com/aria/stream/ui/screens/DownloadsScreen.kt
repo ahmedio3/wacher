@@ -92,7 +92,7 @@ fun DownloadsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "التحميلات غير المتصلة",
+                        text = "التنزيلات دون اتصال",
                         style = MaterialTheme.typography.headlineMedium.copy(
                             fontWeight = FontWeight.Bold,
                             fontSize = 24.sp
@@ -158,7 +158,7 @@ fun DownloadsScreen(
                         0 -> {
                             // SERIES PLAYLISTS
                             if (seriesPlaylists.isEmpty()) {
-                                EmptyDownloadsView(message = "لا توجد مسلسلات منزلة بعد. قم بتحميل حلقات أي مسلسل لتنظيمها وعرضها هنا.")
+                                EmptyDownloadsView(message = "لا توجد مسلسلات منزلة بعد. قم بتنزيل حلقات أي مسلسل لتنظيمها وعرضها هنا.")
                             } else {
                                 LazyColumn(
                                     modifier = Modifier.fillMaxSize(),

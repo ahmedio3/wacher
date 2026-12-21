@@ -151,7 +151,7 @@ class DownloadController private constructor(
             }
             if (existing != null && (existing.status == "queued" || existing.status == "downloading")) {
                 withContext(Dispatchers.Main) {
-                    Toast.makeText(application, "هذا المحتوى موجود بالفعل في قائمة التحميل", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(application, "هذا المحتوى موجود بالفعل في قائمة التنزيل", Toast.LENGTH_SHORT).show()
                 }
                 return@launch
             }
@@ -333,7 +333,7 @@ class DownloadController private constructor(
                 if (rawUrl.isBlank()) {
                     // No usable source: fail the item instead of leaving the
                     // notification stuck at 0% forever.
-                    repository.addDownload(next.copy(status = "error", downloadSpeed = "خطأ في التحميل"))
+                    repository.addDownload(next.copy(status = "error", downloadSpeed = "خطأ في التنزيل"))
                     currentDownloadId = null
                     processQueue()
                     return@launch
@@ -349,7 +349,7 @@ class DownloadController private constructor(
 
     /**
      * A refreshed link, or the reason there is none. The row used to say only
-     * "خطأ في التحميل" whatever happened, so a service outage and a bad
+     * "خطأ في التنزيل" whatever happened, so a service outage and a bad
      * connection looked the same to him.
      */
     private data class Refreshed(
@@ -389,7 +389,7 @@ class DownloadController private constructor(
                     null,
                     com.aria.stream.utils.userMessageFor(
                         res.exceptionOrNull(),
-                        "تعذر جلب رابط التحميل"
+                        "تعذر جلب رابط التنزيل"
                     )
                 )
                 val targetQualityInt = Regex("""(\d+)""").find(entity.quality)?.groupValues?.get(1)?.toIntOrNull() ?: 1080
@@ -423,7 +423,7 @@ class DownloadController private constructor(
                 Refreshed(
                     "",
                     null,
-                    com.aria.stream.utils.userMessageFor(caught, "تعذر تحديث رابط التحميل")
+                    com.aria.stream.utils.userMessageFor(caught, "تعذر تحديث رابط التنزيل")
                 )
             }
         }
@@ -590,7 +590,7 @@ class DownloadController private constructor(
                              }
                              repository.addDownload(current.copy(
                                  status = "error",
-                                 downloadSpeed = "خطأ في التحميل"
+                                 downloadSpeed = "خطأ في التنزيل"
                              ))
                          }
                     }

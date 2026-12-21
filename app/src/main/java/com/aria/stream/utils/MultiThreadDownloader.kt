@@ -491,7 +491,7 @@ object MultiThreadDownloader {
             0,
             startBytes,
             projectedTotal(startBytes, startDone, totalItemsCount - startDone),
-            if (startDone > 0) "استئناف التحميل" else "جار التحميل"
+            if (startDone > 0) "استئناف التنزيل" else "جارٍ التنزيل"
         )
 
         // Every segment is already on disk (a previous attempt finished the work
@@ -556,7 +556,7 @@ object MultiThreadDownloader {
                                                             lastDownloadBytes.removeAt(0)
                                                         }
                                                         val timeDiff = now - lastDownloadTimes.first()
-                                                        var speedStr = "جار التحميل"
+                                                        var speedStr = "جارٍ التنزيل"
                                                         if (timeDiff > 0) {
                                                             val byteDiff = curDownloaded - lastDownloadBytes.first()
                                                             val bytesPerSec = (byteDiff * 1000) / timeDiff
@@ -841,7 +841,7 @@ object MultiThreadDownloader {
 
                                             val progress = ((totalDownloaded.toDouble() / fileSize) * 100).toInt()
                                             val timeDiff = now - lastDownloadTimes.first()
-                                            var speedStr = "جار التحميل"
+                                            var speedStr = "جارٍ التنزيل"
                                             if (timeDiff > 0) {
                                                 val byteDiff = totalDownloaded - lastDownloadBytes.first()
                                                 val bytesPerSec = (byteDiff * 1000) / timeDiff

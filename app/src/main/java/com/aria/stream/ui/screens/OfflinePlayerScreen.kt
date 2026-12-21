@@ -572,9 +572,9 @@ fun OfflinePlayerScreen(
                     append(" (+$seriesSubCount ترجمات للمسلسل)")
                 }
             } else if (seriesSubCount > 0) {
-                append("✓ تم تحميل $seriesSubCount ترجمة للمسلسل (ليس لهذه الحلقة)")
+                append("✓ تم تنزيل $seriesSubCount ترجمة للمسلسل (ليس لهذه الحلقة)")
             } else {
-                append("لم يتم تحميل ترجمة بعد")
+                append("لم يتم تنزيل ترجمة بعد")
             }
         }
     }
@@ -1055,7 +1055,7 @@ fun OfflinePlayerScreen(
                                 automatic = true
                             )
                             withContext(Dispatchers.Main) {
-                                Toast.makeText(context, "✓ تم تحميل الترجمة العربية", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, "✓ تم تنزيل الترجمة العربية", Toast.LENGTH_SHORT).show()
                             }
                         }
                     }
@@ -1423,7 +1423,7 @@ fun OfflinePlayerScreen(
                                     automatic = true
                                 )
                                 withContext(Dispatchers.Main) {
-                                    Toast.makeText(context, "✓ تم تحميل الترجمة العربية تلقائياً", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, "✓ تم تنزيل الترجمة العربية تلقائياً", Toast.LENGTH_SHORT).show()
                                 }
                             }
                         }
@@ -2291,7 +2291,7 @@ fun OfflinePlayerScreen(
                                         .clip(CircleShape)
                                         .background(MaterialTheme.colorScheme.tertiary.copy(alpha = 0.3f))
                                 ) {
-                                    Icon(AriaIcons.ArrowDownCircle, contentDescription = "التحميلات النشطة", tint = MaterialTheme.colorScheme.tertiary)
+                                    Icon(AriaIcons.ArrowDownCircle, contentDescription = "التنزيلات النشطة", tint = MaterialTheme.colorScheme.tertiary)
                                 }
 
                                 if (showActiveDlSheet) {
@@ -2300,7 +2300,7 @@ fun OfflinePlayerScreen(
                                         containerColor = MaterialTheme.colorScheme.surface
                                     ) {
                                         Column(Modifier.padding(16.dp)) {
-                                            Text("التحميلات النشطة", fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(bottom = 16.dp))
+                                            Text("التنزيلات النشطة", fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(bottom = 16.dp))
                                             val activeDls = downloadsList.filter { it.status == "downloading" || it.status == "queued" || it.status == "paused" }
                                             LazyColumn(
                                                 modifier = Modifier,
@@ -2327,7 +2327,7 @@ fun OfflinePlayerScreen(
                                     .clip(CircleShape)
                                     .background(if (showSubtitleDrawer) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.2f))
                             ) {
-                                Icon(AriaIcons.ClosedCaptions, contentDescription = "ترجمة", tint = Color.White)
+                                Icon(AriaIcons.ClosedCaptions, contentDescription = "ترجمة", tint = if (showSubtitleDrawer) MaterialTheme.colorScheme.onPrimary else Color.White)
                             }
 
                             // Quality Selector in Landscape (for online streams)
@@ -2407,7 +2407,7 @@ fun OfflinePlayerScreen(
                                         .clip(CircleShape)
                                         .background(if (showEpisodesDrawer) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.2f))
                                 ) {
-                                    Icon(Icons.Default.VideoLibrary, contentDescription = "الحلقات", tint = Color.White)
+                                    Icon(Icons.Default.VideoLibrary, contentDescription = "الحلقات", tint = if (showEpisodesDrawer) MaterialTheme.colorScheme.onPrimary else Color.White)
                                 }
                             }
                         }
@@ -2456,7 +2456,7 @@ fun OfflinePlayerScreen(
                                 Icon(
                                     imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                                     contentDescription = "تشغيل / إيقاف",
-                                    tint = Color.White,
+                                    tint = MaterialTheme.colorScheme.onPrimary,
                                     modifier = Modifier.size(40.dp)
                                 )
                             }
@@ -2852,7 +2852,11 @@ fun OfflinePlayerScreen(
                         Card(
                             modifier = Modifier
                                 .fillMaxHeight()
-                                .width(360.dp),
+                                // Relative width: on a 360dp phone the old fixed
+                                // 360dp covered the whole screen and the scrim
+                                // could never be tapped to close the drawer.
+                                .fillMaxWidth(0.88f)
+                                .widthIn(max = 360.dp),
                             shape = RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f))
                         ) {
@@ -2881,7 +2885,7 @@ fun OfflinePlayerScreen(
                                             1 -> "بحث MovieBox"
                                             2 -> "Subdl"
                                             3 -> "OpenSubtitles"
-                                            4 -> "الترجمات المحملة"
+                                            4 -> "الترجمات المنزلة"
                                             5 -> "إدارة الباتشات"
                                             6 -> "متصفح الملفات"
                                             7 -> "TSDB"
@@ -3043,7 +3047,7 @@ fun OfflinePlayerScreen(
                                                         } else {
                                                             Icon(AriaIcons.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                                                             Spacer(modifier = Modifier.width(4.dp))
-                                                            Text("تحميل المسلسل", fontSize = 11.sp, maxLines = 1)
+                                                            Text("تنزيل المسلسل", fontSize = 11.sp, maxLines = 1)
                                                         }
                                                     }
                                                 }
@@ -3121,7 +3125,7 @@ fun OfflinePlayerScreen(
                                             ) {
                                                 Icon(Icons.Default.LibraryBooks, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
                                                 Spacer(modifier = Modifier.width(6.dp))
-                                                Text("الترجمات المحملة", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                                Text("الترجمات المنزلة", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                             }
 
                                             Spacer(modifier = Modifier.height(8.dp))
@@ -3621,7 +3625,7 @@ fun OfflinePlayerScreen(
                                             label = { Text("الموسم $sNo", fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal) },
                                             colors = FilterChipDefaults.filterChipColors(
                                                 selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                                selectedLabelColor = Color.White,
+                                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
                                                 containerColor = MaterialTheme.colorScheme.surfaceVariant,
                                                 labelColor = MaterialTheme.colorScheme.onSurface
                                             )
@@ -3669,7 +3673,7 @@ fun OfflinePlayerScreen(
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 if (isPlayingThis) {
-                                                    Icon(AriaIcons.Play, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                                                    Icon(AriaIcons.Play, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(20.dp))
                                                 } else {
                                                     Text("${ep.episode}", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
                                                 }
@@ -3944,7 +3948,7 @@ fun SourceSubtitleCard(
                 IconButton(onClick = onDownload, modifier = Modifier.size(34.dp)) {
                     Icon(
                         imageVector = AriaIcons.Download,
-                        contentDescription = "تحميل",
+                        contentDescription = "تنزيل",
                         tint = MaterialTheme.colorScheme.secondary,
                         modifier = Modifier.size(19.dp)
                     )

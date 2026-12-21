@@ -120,6 +120,8 @@ fun MovieBoxDetailScreen(
     var subtitleFiles by remember { mutableStateOf<List<Subtitle>>(emptyList()) }
 
     val isFavorited by viewModel.isItemInWatchlist(mbWatchlistId).collectAsStateWithLifecycle(initialValue = false)
+    val watchlistItems by viewModel.watchlist.collectAsStateWithLifecycle()
+    var pendingSimilarShare by remember { mutableStateOf<PendingShare?>(null) }
     val subtitleDownloads by viewModel.subtitleDownloads.collectAsStateWithLifecycle(initialValue = emptyList())
     val scrollState = rememberScrollState()
 
@@ -315,7 +317,7 @@ fun MovieBoxDetailScreen(
                     )
                     DetailCapsuleAction(
                         icon = if (isFavorited) AriaIcons.BookmarkFilled else AriaIcons.Bookmark,
-                        contentDescription = "قائمة المشاهدة",
+                        contentDescription = "قائمتي",
                         tint = if (isFavorited) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground,
                         onClick = {
                             viewModel.toggleWatchlist(
@@ -325,6 +327,20 @@ fun MovieBoxDetailScreen(
                                 mediaType = if (isTv) "tv" else "movie",
                                 rating = itemDetail?.rating ?: 0.0
                             )
+                        }
+                    )
+                }
+
+                pendingSimilarShare?.let { shareItem ->
+                    ShowShareSheet(
+                        visible = true,
+                        title = shareItem.title,
+                        id = shareItem.id,
+                        mediaType = shareItem.mediaType,
+                        onDismiss = { pendingSimilarShare = null },
+                        onNativeShare = { url ->
+                            com.aria.stream.ui.components.shareShowUrl(shareContext, shareItem.title, url)
+                            pendingSimilarShare = null
                         }
                     )
                 }
@@ -351,7 +367,10 @@ fun MovieBoxDetailScreen(
                     if (isLoading) {
                         DetailSkeleton()
                     } else if (errorMessage != null && itemDetail == null) {
-                        ErrorContent(errorMessage!!)
+                        ErrorContent(errorMessage!!, onRetry = {
+                            com.aria.stream.utils.NetworkMonitor.requestRetry()
+                            retryTrigger++
+                        })
                     } else {
                         Box(
                             modifier = Modifier
@@ -536,8 +555,8 @@ fun MovieBoxDetailScreen(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
-                                            Icon(imageVector = AriaIcons.PlayCircle, contentDescription = null, tint = Color.White)
-                                            Text("مشاهدة الآن", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                            Icon(imageVector = AriaIcons.PlayCircle, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary)
+                                            Text("مشاهدة الآن", color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                                         }
                                     }
 
@@ -551,7 +570,7 @@ fun MovieBoxDetailScreen(
                                     ) {
                                         Icon(
                                             imageVector = AriaIcons.Download,
-                                            contentDescription = "تحميل المسلسل كاملًا",
+                                            contentDescription = "تنزيل المسلسل كاملًا",
                                             tint = MaterialTheme.colorScheme.primary
                                         )
                                     }
@@ -576,8 +595,8 @@ fun MovieBoxDetailScreen(
                                     ) {
                                         Icon(
                                             imageVector = if (isFavorited) AriaIcons.BookmarkFilled else AriaIcons.Bookmark,
-                                            contentDescription = "قائمة المشاهدة",
-                                            tint = if (isFavorited) Color.White else MaterialTheme.colorScheme.onBackground
+                                            contentDescription = "قائمتي",
+                                            tint = if (isFavorited) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onBackground
                                         )
                                     }
                                 }
@@ -599,8 +618,8 @@ fun MovieBoxDetailScreen(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
-                                            Icon(imageVector = AriaIcons.PlayCircle, contentDescription = null, tint = Color.White)
-                                            Text("مشاهدة الآن", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                            Icon(imageVector = AriaIcons.PlayCircle, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary)
+                                            Text("مشاهدة الآن", color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                                         }
                                     }
 
@@ -624,7 +643,7 @@ fun MovieBoxDetailScreen(
                                     ) {
                                         Icon(
                                             imageVector = if (isFavorited) AriaIcons.BookmarkFilled else AriaIcons.Bookmark,
-                                            contentDescription = "قائمة المشاهدة",
+                                            contentDescription = "قائمتي",
                                             tint = if (isFavorited) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground
                                         )
                                     }
@@ -637,7 +656,7 @@ fun MovieBoxDetailScreen(
                                         },
                                         modifier = Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
                                     ) {
-                                        Icon(imageVector = AriaIcons.ArrowDownCircle, contentDescription = "تحميل المشاهدة أوفلاين", tint = MaterialTheme.colorScheme.primary)
+                                        Icon(imageVector = AriaIcons.ArrowDownCircle, contentDescription = "تنزيل المشاهدة أوفلاين", tint = MaterialTheme.colorScheme.primary)
                                     }
                                 }
                             }
@@ -773,7 +792,7 @@ fun MovieBoxDetailScreen(
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
-                                            text = "تحميل المزيد من الحلقات (${visibleEpisodeCount + 1} - ${minOf(visibleEpisodeCount + 10, episodes.size)})",
+                                            text = "عرض المزيد من الحلقات (${visibleEpisodeCount + 1} - ${minOf(visibleEpisodeCount + 10, episodes.size)})",
                                             color = MaterialTheme.colorScheme.primary,
                                             fontWeight = FontWeight.SemiBold,
                                             fontSize = 13.sp
@@ -784,7 +803,7 @@ fun MovieBoxDetailScreen(
                                 Spacer(modifier = Modifier.height(24.dp))
                             } else if (videoLinks.isEmpty() && !isLoading) {
                                 Text(
-                                    text = "لا توجد روابط تحميل متاحة.",
+                                    text = "لا توجد روابط تنزيل متاحة.",
                                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
                                     textAlign = TextAlign.Center,
                                     modifier = Modifier.fillMaxWidth().padding(32.dp)
@@ -813,6 +832,25 @@ fun MovieBoxDetailScreen(
                                             targetType,
                                             item.title,
                                             item.posterUrl
+                                        )
+                                    },
+                                    isInMyList = { item ->
+                                        watchlistItems.any { it.id == "mb_${item.subjectId}" }
+                                    },
+                                    onToggleMyList = { item ->
+                                        viewModel.toggleWatchlist(
+                                            "mb_${item.subjectId}",
+                                            item.title,
+                                            item.posterUrl,
+                                            if (item.type == "series") "tv" else "movie",
+                                            item.rating
+                                        )
+                                    },
+                                    onShare = { item ->
+                                        pendingSimilarShare = PendingShare(
+                                            item.title,
+                                            "mb_${item.subjectId}",
+                                            if (item.type == "series") "tv" else "movie"
                                         )
                                     }
                                 )
@@ -939,12 +977,12 @@ private fun MovieBoxEpisodeRowCard(
         if (onPlayClick != null) {
             Button(
                 onClick = onPlayClick,
-                modifier = Modifier.height(36.dp).width(56.dp),
+                modifier = Modifier.height(48.dp).width(56.dp),
                 shape = RoundedCornerShape(12.dp),
                 contentPadding = PaddingValues(0.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = Color.White
+                    contentColor = MaterialTheme.colorScheme.onPrimary
                 )
             ) {
                 Icon(
@@ -957,7 +995,7 @@ private fun MovieBoxEpisodeRowCard(
         }
         Button(
             onClick = onClick,
-            modifier = Modifier.height(36.dp).width(56.dp),
+            modifier = Modifier.height(48.dp).width(56.dp),
             shape = RoundedCornerShape(12.dp),
             contentPadding = PaddingValues(0.dp),
             colors = ButtonDefaults.buttonColors(
@@ -965,7 +1003,7 @@ private fun MovieBoxEpisodeRowCard(
                 contentColor = MaterialTheme.colorScheme.primary
             )
         ) {
-            Icon(imageVector = AriaIcons.ArrowDownCircle, contentDescription = "تحميل حلقة", modifier = Modifier.size(18.dp))
+            Icon(imageVector = AriaIcons.ArrowDownCircle, contentDescription = "تنزيل حلقة", modifier = Modifier.size(18.dp))
         }
     }
 }

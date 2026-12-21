@@ -20,7 +20,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
+import com.aria.stream.ui.components.ShowShareSheet
 import com.aria.stream.ui.components.WatchlistPosterCard
+import com.aria.stream.ui.components.shareShowUrl
 import com.aria.stream.ui.viewmodel.MovieViewModel
 import com.aria.stream.utils.itemsByKey
 
@@ -34,11 +37,13 @@ fun WatchlistScreen(
     modifier: Modifier = Modifier
 ) {
     val items by viewModel.watchlist.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var pendingShare by remember { mutableStateOf<PendingShare?>(null) }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("قائمة المشاهدة", fontWeight = FontWeight.Bold) },
+                title = { Text("قائمتي", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     if (onBackClick != null) {
                         IconButton(onClick = onBackClick) {
@@ -121,11 +126,30 @@ fun WatchlistScreen(
                                     onNavigateToDetails(item.id.toIntOrNull() ?: 0, item.mediaType)
                                 }
                             },
-                            onRemove = { viewModel.deleteFromWatchlist(item.id) }
+                            onRemove = { viewModel.deleteFromWatchlist(item.id) },
+                            isInMyList = true,
+                            onToggleMyList = { viewModel.deleteFromWatchlist(item.id) },
+                            onShare = {
+                                pendingShare = PendingShare(item.title, item.id, item.mediaType)
+                            }
                         )
                     }
                 }
             }
         }
+    }
+
+    pendingShare?.let { shareItem ->
+        ShowShareSheet(
+            visible = true,
+            title = shareItem.title,
+            id = shareItem.id,
+            mediaType = shareItem.mediaType,
+            onDismiss = { pendingShare = null },
+            onNativeShare = { url ->
+                shareShowUrl(context, shareItem.title, url)
+                pendingShare = null
+            }
+        )
     }
 }

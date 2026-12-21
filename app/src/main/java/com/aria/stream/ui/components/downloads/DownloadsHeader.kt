@@ -145,14 +145,14 @@ fun PlaylistFolderCard(
                 )
                 if (downloadingCount > 0) {
                     Text(
-                        text = "تم تحميل ${com.aria.stream.utils.ArabicPlural.episodes(completedCount)} — $downloadingCount قيد التحميل",
+                        text = "تم تنزيل ${com.aria.stream.utils.ArabicPlural.episodes(completedCount)} — $downloadingCount قيد التنزيل",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.Bold
                     )
                 } else {
                     Text(
-                        text = "تم تحميل ${com.aria.stream.utils.ArabicPlural.episodes(completedCount)} من المسلسل",
+                        text = "تم تنزيل ${com.aria.stream.utils.ArabicPlural.episodes(completedCount)} من المسلسل",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.Medium

@@ -333,7 +333,7 @@ fun MovieBoxDownloadSheet(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = if (mediaType == "tv") "تنزيل الحلقات" else "تحميل الفيلم",
+                    text = if (mediaType == "tv") "تنزيل الحلقات" else "تنزيل الفيلم",
                     fontWeight = FontWeight.Bold,
                     fontSize = 18.sp,
                     color = MaterialTheme.colorScheme.primary,
@@ -402,12 +402,12 @@ fun MovieBoxDownloadSheet(
                     DownloadLinksSkeleton(message = "جاري البحث...")
                 }
                 !hasDirectLinks && !effectiveSubjectId.isNullOrEmpty() && (downloadLinksState is MovieBoxState.Loading || downloadLinksState is MovieBoxState.Idle) -> {
-                    DownloadLinksSkeleton(message = "جاري جلب روابط التحميل...")
+                    DownloadLinksSkeleton(message = "جاري جلب روابط التنزيل...")
                 }
                 !hasDirectLinks && linksLoadKey == null && searchState !is MovieBoxState.Error -> {
                     // Nothing asked for yet in this sheet: whatever links are
                     // in the shared state belong to an earlier one.
-                    DownloadLinksSkeleton(message = "جاري جلب روابط التحميل...")
+                    DownloadLinksSkeleton(message = "جاري جلب روابط التنزيل...")
                 }
                 !hasDirectLinks && effectiveSubjectId.isNullOrEmpty() && searchState is MovieBoxState.Error -> {
                     ErrorState(
@@ -426,7 +426,7 @@ fun MovieBoxDownloadSheet(
                     
                     if (links.isEmpty()) {
                         ErrorState(
-                            message = "لا توجد روابط تحميل متاحة.",
+                            message = "لا توجد روابط تنزيل متاحة.",
                             onTryOtherMethod = onTryOtherMethod
                         )
                     } else {
@@ -583,7 +583,7 @@ fun MovieBoxDownloadSheet(
                                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)
                                         ) {
                                             Icon(AriaIcons.Download, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
-                                            Text("تحميل المحدد (${validSelectedIds.size} / ${episodeIds.size})")
+                                            Text("تنزيل المحدد (${validSelectedIds.size} / ${episodeIds.size})")
                                         }
                                         if (selectedTotalBytes > 0L) {
                                             Text(
@@ -655,11 +655,11 @@ fun MovieBoxDownloadSheet(
                                                         color = MaterialTheme.colorScheme.primary
                                                     )
                                                     Spacer(modifier = Modifier.width(8.dp))
-                                                    Text("جاري تحميل الحلقات السابقة...", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
+                                                    Text("جاري تنزيل الحلقات السابقة...", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
                                                 } else {
                                                     val startEp = (minLoadedPage - 2) * 10 + 1
                                                     val endEp = (minLoadedPage - 1) * 10
-                                                    Text("تحميل الحلقات السابقة ($startEp - $endEp)", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                                                    Text("تنزيل الحلقات السابقة ($startEp - $endEp)", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
                                                 }
                                             }
                                         }
@@ -742,7 +742,7 @@ fun MovieBoxDownloadSheet(
                                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                                 Icon(
                                                                     AriaIcons.CheckmarkCircle,
-                                                                    "تم التحميل",
+                                                                    "تم التنزيل",
                                                                     tint = PaletteSuccess,
                                                                     modifier = Modifier.size(18.dp)
                                                                 )
@@ -761,7 +761,7 @@ fun MovieBoxDownloadSheet(
                                                             ) {
                                                                 Icon(
                                                                     AriaIcons.Download,
-                                                                    "تحميل",
+                                                                    "تنزيل",
                                                                     tint = MaterialTheme.colorScheme.onPrimary,
                                                                     modifier = Modifier.size(18.dp)
                                                                 )
@@ -854,7 +854,7 @@ fun MovieBoxDownloadSheet(
                                                     Spacer(modifier = Modifier.width(8.dp))
                                                     Text("جاري تحميل المزيد...", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
                                                 } else {
-                                                    Text("تحميل المزيد من الحلقات (من $loadMoreStart إلى $loadMoreEnd)", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                                                    Text("عرض المزيد من الحلقات (من $loadMoreStart إلى $loadMoreEnd)", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
                                                 }
                                             }
                                         }
@@ -954,7 +954,7 @@ private fun QualityItem(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "تحميل بدقة ${videoFile.resolution}p",
+                text = "تنزيل بدقة ${videoFile.resolution}p",
                 fontWeight = FontWeight.Bold,
                 fontSize = 18.sp,
                 color = MaterialTheme.colorScheme.onSurface
@@ -975,8 +975,8 @@ private fun QualityItem(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(8.dp)
         ) {
-            Icon(AriaIcons.Download, contentDescription = "تحميل", modifier = Modifier.padding(end = 8.dp))
-            Text("تحميل الفيلم")
+            Icon(AriaIcons.Download, contentDescription = "تنزيل", modifier = Modifier.padding(end = 8.dp))
+            Text("تنزيل الفيلم")
         }
     }
 }

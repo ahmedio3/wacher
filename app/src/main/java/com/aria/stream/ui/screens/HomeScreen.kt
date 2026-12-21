@@ -63,7 +63,15 @@ fun HomeScreen(
     // The phone itself says there is no network: that is worth saying at once,
     // instead of a shimmer until a socket dies half a minute later.
     val online by com.aria.stream.utils.NetworkMonitor.online.collectAsStateWithLifecycle()
-    val showOfflineState = !online || (trendingFailed && noLocalContent)
+    // The big block only when there is nothing stored to show; with local
+    // content the page stays and a small strip carries the fact instead.
+    val showOfflineState = noLocalContent && (!online || trendingFailed)
+    val showOfflineBanner = !noLocalContent && (!online || trendingFailed)
+    val retryHome = {
+        // A tap on retry is a real attempt, whatever the monitor believes.
+        com.aria.stream.utils.NetworkMonitor.requestRetry()
+        viewModel.fetchHomeContent()
+    }
 
     // Back on the network with nothing loaded: one quiet retry, so the screen
     // does not sit on a shimmer until he taps. The view model ignores it while
@@ -107,11 +115,9 @@ fun HomeScreen(
         Spacer(modifier = Modifier.height(4.dp))
 
         if (showOfflineState) {
-            HomeOfflineState(onRetry = {
-                // A tap on retry is a real attempt, whatever the monitor believes.
-                com.aria.stream.utils.NetworkMonitor.requestRetry()
-                viewModel.fetchHomeContent()
-            })
+            HomeOfflineState(onRetry = retryHome)
+        } else if (showOfflineBanner) {
+            HomeOfflineBanner(onRetry = retryHome)
         }
 
         // 2. Featured Carousel (Top 5 trending movies)
@@ -322,7 +328,8 @@ fun HomeScreen(
             onShare = { item ->
                 pendingShare = PendingShare(item.title ?: item.name ?: "", item.id.toString(), item.mediaType ?: "movie")
                 showShareSheet = true
-            }
+            },
+            onRetry = if (showOfflineState) null else retryHome
         )
 
         Spacer(modifier = Modifier.height(28.dp))
@@ -352,7 +359,8 @@ fun HomeScreen(
             onShare = { item ->
                 pendingShare = PendingShare(item.title ?: item.name ?: "", item.id.toString(), item.mediaType ?: "movie")
                 showShareSheet = true
-            }
+            },
+            onRetry = if (showOfflineState) null else retryHome
         )
 
         Spacer(modifier = Modifier.height(100.dp))

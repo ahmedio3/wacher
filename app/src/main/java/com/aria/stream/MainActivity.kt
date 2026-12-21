@@ -230,7 +230,7 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
         ),
         NavigationTabItem(
             route = "downloads",
-            label = "التحميلات",
+            label = "التنزيلات",
             filledIcon = AriaIcons.Library,
             outlinedIcon = AriaIcons.Library
         ),
@@ -370,7 +370,7 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                             )
                             Icon(
                                 imageVector = AriaIcons.Download,
-                                contentDescription = "التحميلات",
+                                contentDescription = "التنزيلات",
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(22.dp)
                             )
@@ -829,14 +829,14 @@ private fun ActiveDownloadsSheet(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                "التحميلات النشطة",
+                "التنزيلات النشطة",
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(bottom = 16.dp)
             )
             if (activeDownloads.isEmpty()) {
                 Text(
-                    "لا يوجد تحميلات نشطة حالياً",
+                    "لا توجد تنزيلات نشطة حالياً",
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
                     modifier = Modifier.padding(bottom = 16.dp)
                 )

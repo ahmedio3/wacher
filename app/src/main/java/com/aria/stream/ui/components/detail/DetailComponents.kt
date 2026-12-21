@@ -179,29 +179,51 @@ fun DetailSkeleton() {
 }
 
 @Composable
-fun ErrorContent(msg: String) {
+fun ErrorContent(msg: String, onRetry: (() -> Unit)? = null) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(200.dp),
+            .height(200.dp)
+            .padding(horizontal = 32.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(text = "تعذر تعبئة التفاصيل: $msg", color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = msg,
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.75f),
+                textAlign = TextAlign.Center
+            )
+            if (onRetry != null) {
+                Spacer(modifier = Modifier.height(16.dp))
+                OutlinedButton(onClick = onRetry, shape = RoundedCornerShape(50)) {
+                    Text(text = "إعادة المحاولة")
+                }
+            }
+        }
     }
 }
 
 @Composable
 fun ShowsHorizontalRow(
     shows: List<TmdbMediaItem>,
-    onItemClick: (Int, String) -> Unit
+    onItemClick: (Int, String) -> Unit,
+    isInMyList: (TmdbMediaItem) -> Boolean = { false },
+    onToggleMyList: ((TmdbMediaItem) -> Unit)? = null,
+    onShare: ((TmdbMediaItem) -> Unit)? = null
 ) {
     LazyRow(
         modifier = Modifier
             .fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)
     ) {
-        items(shows.take(20)) { show ->
-            ShowsHorizontalCard(show = show, onClick = onItemClick)
+        items(shows.take(20), key = { "${it.id}-${it.mediaType}" }) { show ->
+            ShowsHorizontalCard(
+                show = show,
+                onClick = onItemClick,
+                isInMyList = isInMyList(show),
+                onToggleMyList = onToggleMyList?.let { toggle -> { toggle(show) } },
+                onShare = onShare?.let { share -> { share(show) } }
+            )
         }
     }
 }
@@ -209,7 +231,10 @@ fun ShowsHorizontalRow(
 @Composable
 fun ShowsHorizontalCard(
     show: TmdbMediaItem,
-    onClick: (Int, String) -> Unit
+    onClick: (Int, String) -> Unit,
+    isInMyList: Boolean = false,
+    onToggleMyList: (() -> Unit)? = null,
+    onShare: (() -> Unit)? = null
 ) {
     PosterCard(
         title = show.title ?: show.name ?: "غير معروف",
@@ -219,7 +244,10 @@ fun ShowsHorizontalCard(
         cornerRadius = 14.dp,
         titleMaxLines = 2,
         titleAlign = TextAlign.Center,
-        onClick = { onClick(show.id, show.mediaType ?: "movie") }
+        isInMyList = isInMyList,
+        onClick = { onClick(show.id, show.mediaType ?: "movie") },
+        onToggleMyList = onToggleMyList,
+        onShare = onShare
     )
 }
 

@@ -193,8 +193,7 @@ class DetailsController(
                 val response = repository.getMovieSimilar(movieId, language = currentLang())
                 val list = response.results?.filter { !it.posterPath.isNullOrEmpty() } ?: emptyList()
                 val updatedMap = _movieSimilar.value.toMutableMap()
-                updatedMap[movieId] = if (list.isNotEmpty()) RequestState.Success(list)
-                    else RequestState.Error("No similar")
+                updatedMap[movieId] = RequestState.Success(list)
                 _movieSimilar.value = updatedMap.capped()
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException &&
@@ -216,8 +215,7 @@ class DetailsController(
                 val response = repository.getMovieRecommendations(movieId, language = currentLang())
                 val list = response.results?.filter { !it.posterPath.isNullOrEmpty() } ?: emptyList()
                 val updatedMap = _movieRecommendations.value.toMutableMap()
-                updatedMap[movieId] = if (list.isNotEmpty()) RequestState.Success(list)
-                    else RequestState.Error("No recommendations")
+                updatedMap[movieId] = RequestState.Success(list)
                 _movieRecommendations.value = updatedMap.capped()
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException &&
@@ -239,8 +237,7 @@ class DetailsController(
                 val response = repository.getTvSimilar(tvId, language = currentLang())
                 val list = response.results?.filter { !it.posterPath.isNullOrEmpty() } ?: emptyList()
                 val updatedMap = _tvSimilar.value.toMutableMap()
-                updatedMap[tvId] = if (list.isNotEmpty()) RequestState.Success(list)
-                    else RequestState.Error("No similar")
+                updatedMap[tvId] = RequestState.Success(list)
                 _tvSimilar.value = updatedMap.capped()
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException &&
@@ -262,8 +259,7 @@ class DetailsController(
                 val response = repository.getTvRecommendations(tvId, language = currentLang())
                 val list = response.results?.filter { !it.posterPath.isNullOrEmpty() } ?: emptyList()
                 val updatedMap = _tvRecommendations.value.toMutableMap()
-                updatedMap[tvId] = if (list.isNotEmpty()) RequestState.Success(list)
-                    else RequestState.Error("No recommendations")
+                updatedMap[tvId] = RequestState.Success(list)
                 _tvRecommendations.value = updatedMap.capped()
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException &&
@@ -284,7 +280,7 @@ class DetailsController(
      * arrives with the details call; every page after that is a separate request,
      * and TMDB serves them one page at a time.
      */
-    suspend fun fetchRecommendationsPage(mediaId: Int, isTv: Boolean, page: Int): List<TmdbMediaItem> {
+    suspend fun fetchRecommendationsPage(mediaId: Int, isTv: Boolean, page: Int): List<TmdbMediaItem>? {
         return try {
             val response = if (isTv) {
                 repository.getTvRecommendations(mediaId, language = currentLang(), page = page)
@@ -295,7 +291,7 @@ class DetailsController(
         } catch (caught: Exception) {
             if (caught is kotlinx.coroutines.CancellationException &&
                 caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
-            emptyList()
+            null
         }
     }
 
@@ -322,16 +318,16 @@ class DetailsController(
     private fun publishMovieRecommendations(movieId: Int, details: TmdbMovieDetails) {
         val list = details.recommendations?.results?.filter { !it.posterPath.isNullOrEmpty() } ?: emptyList()
         val map = _movieRecommendations.value.toMutableMap()
-        map[movieId] = if (list.isNotEmpty()) RequestState.Success(list)
-            else RequestState.Error("No recommendations")
+        // Empty is a real answer, not a failure: the similar page shows its
+        // calm empty line for this and a retry only for actual errors.
+        map[movieId] = RequestState.Success(list)
         _movieRecommendations.value = map.capped()
     }
 
     private fun publishTvRecommendations(tvId: Int, details: TmdbTvDetails) {
         val list = details.recommendations?.results?.filter { !it.posterPath.isNullOrEmpty() } ?: emptyList()
         val map = _tvRecommendations.value.toMutableMap()
-        map[tvId] = if (list.isNotEmpty()) RequestState.Success(list)
-            else RequestState.Error("No recommendations")
+        map[tvId] = RequestState.Success(list)
         _tvRecommendations.value = map.capped()
     }
 
@@ -350,11 +346,11 @@ class DetailsController(
     private fun markRecommendationsFailed(mediaId: Int, isTv: Boolean) {
         if (isTv) {
             val map = _tvRecommendations.value.toMutableMap()
-            map[mediaId] = RequestState.Error("فشل تحميل التوصيات")
+            map[mediaId] = RequestState.Error("تعذر تحميل العروض المشابهة، تحقق من اتصالك")
             _tvRecommendations.value = map.capped()
         } else {
             val map = _movieRecommendations.value.toMutableMap()
-            map[mediaId] = RequestState.Error("فشل تحميل التوصيات")
+            map[mediaId] = RequestState.Error("تعذر تحميل العروض المشابهة، تحقق من اتصالك")
             _movieRecommendations.value = map.capped()
         }
     }

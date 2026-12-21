@@ -18,7 +18,10 @@ import com.aria.stream.ui.components.PosterLabelBadge
 fun ExplorePosterCard(
     item: SearchResult,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isInMyList: Boolean = false,
+    onToggleMyList: (() -> Unit)? = null,
+    onShare: (() -> Unit)? = null
 ) {
     // Unified poster card; explore keeps its gradient + type pill as badges.
     PosterCard(
@@ -30,7 +33,10 @@ fun ExplorePosterCard(
         cornerRadius = 14.dp,
         titleMaxLines = 2,
         modifier = modifier,
+        isInMyList = isInMyList,
         onClick = onClick,
+        onToggleMyList = onToggleMyList,
+        onShare = onShare,
         badges = {
             Box(
                 modifier = Modifier

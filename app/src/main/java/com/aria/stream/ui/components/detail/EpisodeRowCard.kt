@@ -140,7 +140,7 @@ fun EpisodeRowCard(
             }
             Button(
                 onClick = onDownload,
-                modifier = Modifier.height(36.dp).width(72.dp),
+                modifier = Modifier.height(48.dp).width(72.dp),
                 shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
                 contentPadding = PaddingValues(0.dp),
                 colors = ButtonDefaults.buttonColors(
@@ -150,7 +150,7 @@ fun EpisodeRowCard(
             ) {
                 Icon(
                     imageVector = AriaIcons.Download,
-                    contentDescription = "تحميل حلقة أوفلاين",
+                    contentDescription = "تنزيل حلقة أوفلاين",
                     modifier = Modifier.size(18.dp)
                 )
             }

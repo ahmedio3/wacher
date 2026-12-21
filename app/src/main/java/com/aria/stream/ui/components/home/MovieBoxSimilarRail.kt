@@ -42,7 +42,10 @@ import com.aria.stream.utils.itemsByKey
 @Composable
 fun MovieBoxSimilarRail(
     items: List<SearchResult>,
-    onItemClick: (SearchResult) -> Unit
+    onItemClick: (SearchResult) -> Unit,
+    isInMyList: (SearchResult) -> Boolean = { false },
+    onToggleMyList: ((SearchResult) -> Unit)? = null,
+    onShare: ((SearchResult) -> Unit)? = null
 ) {
     if (items.isEmpty()) return
 
@@ -76,7 +79,10 @@ fun MovieBoxSimilarRail(
                 Box(modifier = Modifier.width(112.dp)) {
                     ExplorePosterCard(
                         item = item,
-                        onClick = { onItemClick(item) }
+                        onClick = { onItemClick(item) },
+                        isInMyList = isInMyList(item),
+                        onToggleMyList = onToggleMyList?.let { toggle -> { toggle(item) } },
+                        onShare = onShare?.let { share -> { share(item) } }
                     )
                 }
             }

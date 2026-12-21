@@ -1,5 +1,9 @@
 package com.aria.stream.ui.components.detail
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aria.stream.ui.components.ShowShareSheet
+import com.aria.stream.ui.components.shareShowUrl
+import com.aria.stream.ui.screens.PendingShare
 import com.aria.stream.utils.formatRating
 
 import com.aria.stream.ui.components.AriaIcons
@@ -60,6 +64,8 @@ fun MovieDetailContent(
 ) {
     val clipboardManager = LocalClipboardManager.current
     val context = LocalContext.current
+    val watchlistItems by viewModel.watchlist.collectAsStateWithLifecycle()
+    var pendingSimilarShare by remember { mutableStateOf<PendingShare?>(null) }
     val backupUrl = "https://image.tmdb.org/t/p/w780${movie.backdropPath ?: movie.posterPath}"
 
     Column {
@@ -210,8 +216,8 @@ fun MovieDetailContent(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Icon(imageVector = AriaIcons.PlayCircle, contentDescription = null, tint = Color.White)
-                        Text("مشاهدة الآن", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Icon(imageVector = AriaIcons.PlayCircle, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary)
+                        Text("مشاهدة الآن", color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                     }
                 }
 
@@ -232,7 +238,7 @@ fun MovieDetailContent(
                 ) {
                     Icon(
                         imageVector = AriaIcons.Download,
-                        contentDescription = "تحميل المشاهدة أوفلاين",
+                        contentDescription = "تنزيل المشاهدة أوفلاين",
                         tint = MaterialTheme.colorScheme.onBackground,
                         modifier = Modifier.size(22.dp)
                     )
@@ -301,7 +307,40 @@ fun MovieDetailContent(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(modifier = Modifier.height(10.dp))
-                ShowsHorizontalRow(shows = similarShows, onItemClick = onNavigateToDetails)
+                ShowsHorizontalRow(
+                    shows = similarShows,
+                    onItemClick = onNavigateToDetails,
+                    isInMyList = { show -> watchlistItems.any { it.id == show.id.toString() } },
+                    onToggleMyList = { show ->
+                        viewModel.toggleWatchlist(
+                            show.id.toString(),
+                            show.title ?: show.name ?: "",
+                            show.posterPath ?: "",
+                            show.mediaType ?: "movie",
+                            show.voteAverage ?: 0.0
+                        )
+                    },
+                    onShare = { show ->
+                        pendingSimilarShare = PendingShare(
+                            show.title ?: show.name ?: "",
+                            show.id.toString(),
+                            show.mediaType ?: "movie"
+                        )
+                    }
+                )
+                pendingSimilarShare?.let { shareItem ->
+                    ShowShareSheet(
+                        visible = true,
+                        title = shareItem.title,
+                        id = shareItem.id,
+                        mediaType = shareItem.mediaType,
+                        onDismiss = { pendingSimilarShare = null },
+                        onNativeShare = { url ->
+                            shareShowUrl(context, shareItem.title, url)
+                            pendingSimilarShare = null
+                        }
+                    )
+                }
             }
 
         }

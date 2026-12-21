@@ -71,7 +71,7 @@ fun SubtitleDownloadEpisodeRow(
         // Delete button (iOS Trash icon)
         IconButton(
             onClick = { showDeleteConfirm = true },
-            modifier = Modifier.size(32.dp)
+            modifier = Modifier.size(48.dp)
         ) {
             Icon(
                 imageVector = AriaIcons.Trash,

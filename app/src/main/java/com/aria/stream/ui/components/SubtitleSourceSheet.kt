@@ -959,7 +959,7 @@ fun SubtitleSourceSheet(
                                                     SubtitleSources.getOpenSubtitleDownloadUrl(sub.fileId, onError) ?: sub.url
                                                 else sub.url
                                             },
-                                            resolveFailureMessage = "تعذر الحصول على رابط التحميل من OpenSubtitles.",
+                                            resolveFailureMessage = "تعذر الحصول على رابط التنزيل من OpenSubtitles.",
                                         )
                                     }
                                 }
@@ -1070,7 +1070,7 @@ private suspend fun runSubtitleDownload(
         if (savedCount > 0) {
             onBatchComplete(batchId, savedCount, sub.name)
         } else {
-            setError(downloadFailure ?: "تعذر تحميل الترجمة. قد يكون الملف غير مدعوم أو الرابط منتهيًا.")
+            setError(downloadFailure ?: "تعذر تنزيل الترجمة. قد يكون الملف غير مدعوم أو الرابط منتهيًا.")
         }
     }
     setDownloading(null)

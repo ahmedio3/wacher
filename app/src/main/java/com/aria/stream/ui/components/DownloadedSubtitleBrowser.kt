@@ -63,7 +63,7 @@ fun DownloadedSubtitleBrowser(
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "قم بتحميل الترجمات لأي فيلم أو حلقة من شاشة التفاصيل أو مشغل الفيديو لتظهر هنا.",
+                    text = "قم بتنزيل الترجمات لأي فيلم أو حلقة من شاشة التفاصيل أو مشغل الفيديو لتظهر هنا.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
                     textAlign = TextAlign.Center,

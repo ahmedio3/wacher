@@ -6,8 +6,6 @@ import androidx.compose.material3.TextButton
 
 import androidx.compose.foundation.layout.Row
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -59,6 +57,7 @@ import com.aria.stream.ui.components.AriaIcons
 import com.aria.stream.ui.components.SharedAsyncImage
 import com.aria.stream.ui.components.detail.AppActionsMenu
 import com.aria.stream.ui.components.detail.AppMenuAction
+import com.aria.stream.ui.components.pressFeedback
 import com.aria.stream.ui.components.rememberPressState
 import com.aria.stream.ui.theme.JetBrainsMonoFontFamily
 import java.util.Locale
@@ -139,16 +138,13 @@ private fun ContinueWatchingCard(
 
     // Same press feedback as the rest of the app: scale down + fade, no ripple.
     val (interactionSource, pressed) = rememberPressState()
-    val pressAlpha by animateFloatAsState(if (pressed) 0.75f else 1f, animationSpec = tween(150))
-    val pressScale by animateFloatAsState(if (pressed) 0.97f else 1f, animationSpec = tween(150))
     var showMenu by remember { mutableStateOf(false) }
 
     Box {
         Column(
             modifier = Modifier
                 .width(210.dp)
-                .scale(pressScale)
-                .alpha(pressAlpha)
+                .pressFeedback(pressed)
                 .combinedClickable(
                     interactionSource = interactionSource,
                     indication = null,

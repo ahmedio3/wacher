@@ -44,7 +44,7 @@ object ArabicPlural {
         form(count, "يوم واحد", "يومان", "أيام", "يوم")
 
     fun downloads(count: Int): String =
-        form(count, "تحميل واحد", "تحميلان", "تحميلات", "تحميل")
+        form(count, "تنزيل واحد", "تنزيلان", "تنزيلات", "تنزيل")
 
     /**
      * "3 أيام متواصلة" needs the adjective to agree with the noun, so the whole

@@ -258,13 +258,13 @@ fun SeriesDetailPage(
                         ) {
                             Text(
                                 text = "الموسم ${s.seasonNumber}",
-                                color = if (isSelected) Color.White else MaterialTheme.colorScheme.onBackground,
+                                color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onBackground,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                 fontSize = 12.sp
                             )
                             Text(
                                 text = "($downloadedCount/$totalCountText)",
-                                color = if (isSelected) Color.White.copy(alpha = 0.8f) else MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
+                                color = if (isSelected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f) else MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 10.sp
                             )
@@ -352,7 +352,7 @@ fun SeriesDetailPage(
                     if (!hasFetchedSubtitleOnce) {
                         item {
                             Text(
-                                text = "لازم تضغط مطوّلًا على الحلقة > بعدين تحميل الترجمة. أو عمتا الترجمة بتتحمل تلقائي لما تفتح الحلقة بس لازم نت يعني فحمل الترجمة أضمن يا غبي",
+                                text = "لازم تضغط مطوّلًا على الحلقة > بعدين تنزيل الترجمة. أو عمتا الترجمة بتتنزل تلقائي لما تفتح الحلقة بس لازم نت يعني فنزّل الترجمة أضمن يا غبي",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color.Black,
                                 modifier = Modifier.padding(bottom = 8.dp, start = 4.dp, end = 4.dp)
@@ -531,7 +531,7 @@ fun SeriesDetailPage(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(imageVector = Icons.Default.Add, contentDescription = null, tint = Color.White)
+                    Icon(imageVector = Icons.Default.Add, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary)
                     Text(
                         text = "تنزيل باقي حلقات المسلسل",
                         fontWeight = FontWeight.Bold,

@@ -187,8 +187,8 @@ fun PosterCard(
                     expanded = menuExpanded,
                     onDismiss = { menuExpanded = false },
                     isInMyList = isInMyList,
-                    onToggleMyList = { onToggleMyList?.invoke() },
-                    onShare = { onShare?.invoke() }
+                    onToggleMyList = onToggleMyList,
+                    onShare = onShare
                 )
             }
         }

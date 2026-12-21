@@ -144,7 +144,7 @@ fun SubtitleDownloadsScreen(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "الترجمات المحملة",
+                        text = "الترجمات المنزلة",
                         style = MaterialTheme.typography.titleLarge.copy(
                             fontWeight = FontWeight.Bold,
                             fontSize = 20.sp

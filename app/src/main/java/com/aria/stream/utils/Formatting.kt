@@ -87,3 +87,10 @@ fun formatWatchDuration(ms: Long): String {
         else -> "$minutes د"
     }
 }
+
+/** Stored watchlist status -> the Arabic label the user picked it by. */
+fun watchStatusLabel(status: String): String = when (status) {
+    "WATCHING" -> "أشاهده"
+    "COMPLETED" -> "تم"
+    else -> "أنوي مشاهدته"
+}

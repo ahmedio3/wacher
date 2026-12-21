@@ -249,12 +249,12 @@ fun TvDetailContent(
                         Icon(
                             imageVector = AriaIcons.Download,
                             contentDescription = null,
-                            tint = Color.White,
+                            tint = MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier.size(22.dp)
                         )
                         Text(
-                            "تحميل المسلسل كاملًا",
-                            color = Color.White,
+                            "تنزيل المسلسل كاملًا",
+                            color = MaterialTheme.colorScheme.onPrimary,
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp
                         )
@@ -323,7 +323,7 @@ fun TvDetailContent(
                         ) {
                             Text(
                                 text = "الموسم ${s.seasonNumber}",
-                                color = if (selected) Color.White else MaterialTheme.colorScheme.onBackground,
+                                color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onBackground,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                 fontSize = 13.sp
                             )
