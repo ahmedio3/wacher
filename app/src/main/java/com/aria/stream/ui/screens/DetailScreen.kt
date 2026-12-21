@@ -99,7 +99,7 @@ fun DetailScreen(
     val movieDetailsMap by viewModel.movieDetails.collectAsStateWithLifecycle()
     val tvDetailsMap by viewModel.tvDetails.collectAsStateWithLifecycle()
     val seasonDetailsMap by viewModel.seasonDetails.collectAsStateWithLifecycle()
-    val downloadsList by viewModel.downloads.collectAsStateWithLifecycle(initial = emptyList())
+    val downloadsList by viewModel.downloads.collectAsStateWithLifecycle(initialValue = emptyList())
     val movieCertificationsMap by viewModel.movieCertifications.collectAsStateWithLifecycle()
     val tvContentRatingsMap by viewModel.tvContentRatings.collectAsStateWithLifecycle()
     val movieSimilarMap by viewModel.movieSimilar.collectAsStateWithLifecycle()
@@ -351,7 +351,7 @@ fun DetailScreen(
     }
 
     val favoriteFlow = remember(mediaId) { viewModel.isItemInWatchlist(mediaId.toString()) }
-    val isFavorited by favoriteFlow.collectAsStateWithLifecycle(initial = false)
+    val isFavorited by favoriteFlow.collectAsStateWithLifecycle(initialValue = false)
 
     val openSubtitleSheet: () -> Unit = {
         if (mediaType == "movie") {

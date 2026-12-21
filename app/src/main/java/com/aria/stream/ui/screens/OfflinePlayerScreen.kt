@@ -329,8 +329,8 @@ fun OfflinePlayerScreen(
         prefs.edit().putBoolean("sub_hidden_$activeId", isSubtitleHidden).apply()
     }
 
-    val downloadsList by viewModel.downloads.collectAsStateWithLifecycle(initial = emptyList())
-    val subtitleDownloads by viewModel.subtitleDownloads.collectAsStateWithLifecycle(initial = emptyList())
+    val downloadsList by viewModel.downloads.collectAsStateWithLifecycle(initialValue = emptyList())
+    val subtitleDownloads by viewModel.subtitleDownloads.collectAsStateWithLifecycle(initialValue = emptyList())
     // Local file used for hash/FPS/release matching in the subtitle sources.
     val resolvedLocalVideoPath = remember(activeId, activeLocalFilePath, downloadsList) {
         activeLocalFilePath.ifBlank {
@@ -3194,7 +3194,7 @@ fun OfflinePlayerScreen(
                                     4 -> {
                                         // The same design as the subtitles screen: one card
                                         // per title, episodes inside it, a line between them.
-                                        val allSubtitles by viewModel.subtitleDownloads.collectAsStateWithLifecycle(initial = emptyList())
+                                        val allSubtitles by viewModel.subtitleDownloads.collectAsStateWithLifecycle(initialValue = emptyList())
                                         val works = remember(allSubtitles) { groupSubtitlesByWork(allSubtitles) }
                                         var expandedKey by remember { mutableStateOf<String?>(works.firstOrNull()?.key) }
                                         LazyColumn(
@@ -3260,7 +3260,7 @@ fun OfflinePlayerScreen(
 
                                     // ===== PAGE 5: Batch management overview =====
                                     5 -> {
-                                        val batchGroups by viewModel.subtitleBatchGroups.collectAsStateWithLifecycle(initial = emptyList())
+                                        val batchGroups by viewModel.subtitleBatchGroups.collectAsStateWithLifecycle(initialValue = emptyList())
                                         val scrollState = rememberScrollState()
                                         Column(
                                             modifier = Modifier.fillMaxSize().verticalScroll(scrollState).padding(4.dp),

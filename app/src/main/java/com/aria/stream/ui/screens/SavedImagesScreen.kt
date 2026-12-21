@@ -48,7 +48,7 @@ fun SavedImagesScreen(
 ) {
     val context = LocalContext.current
     val db = remember { MovieDatabase.getDatabase(context) }
-    val images by db.movieDao.getSavedImages().collectAsStateWithLifecycle(initial = emptyList())
+    val images by db.movieDao.getSavedImages().collectAsStateWithLifecycle(initialValue = emptyList())
     val scope = rememberCoroutineScope()
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {

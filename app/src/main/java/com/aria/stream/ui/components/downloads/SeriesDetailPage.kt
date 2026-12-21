@@ -60,9 +60,9 @@ fun SeriesDetailPage(
     onPillClick: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    val downloads by viewModel.downloads.collectAsStateWithLifecycle(initial = emptyList())
+    val downloads by viewModel.downloads.collectAsStateWithLifecycle(initialValue = emptyList())
     // One index for every episode row in the list.
-    val subtitleDownloads by viewModel.subtitleDownloads.collectAsStateWithLifecycle(initial = emptyList())
+    val subtitleDownloads by viewModel.subtitleDownloads.collectAsStateWithLifecycle(initialValue = emptyList())
     val subtitleIndex = remember(subtitleDownloads) { subtitleIndexOf(subtitleDownloads) }
     val downloadedEpisodes = remember(downloads, seriesId) {
         downloads.filter { it.mediaType == "tv" && it.mediaId == seriesId }

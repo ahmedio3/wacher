@@ -47,9 +47,9 @@ fun DownloadsScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val downloads by viewModel.downloads.collectAsStateWithLifecycle(initial = emptyList())
+    val downloads by viewModel.downloads.collectAsStateWithLifecycle(initialValue = emptyList())
     // Built once for the whole list so no row re-scans the subtitle table.
-    val subtitleDownloads by viewModel.subtitleDownloads.collectAsStateWithLifecycle(initial = emptyList())
+    val subtitleDownloads by viewModel.subtitleDownloads.collectAsStateWithLifecycle(initialValue = emptyList())
     val subtitleIndex = remember(subtitleDownloads) { subtitleIndexOf(subtitleDownloads) }
 
     // Files can be gone while the app runs (cleared storage, restored backup):

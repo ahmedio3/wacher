@@ -119,8 +119,8 @@ fun MovieBoxDetailScreen(
     var showSubtitleSheet by remember { mutableStateOf(false) }
     var subtitleFiles by remember { mutableStateOf<List<Subtitle>>(emptyList()) }
 
-    val isFavorited by viewModel.isItemInWatchlist(mbWatchlistId).collectAsStateWithLifecycle(initial = false)
-    val subtitleDownloads by viewModel.subtitleDownloads.collectAsStateWithLifecycle(initial = emptyList())
+    val isFavorited by viewModel.isItemInWatchlist(mbWatchlistId).collectAsStateWithLifecycle(initialValue = false)
+    val subtitleDownloads by viewModel.subtitleDownloads.collectAsStateWithLifecycle(initialValue = emptyList())
     val scrollState = rememberScrollState()
 
     var showMovieBoxSheet by remember { mutableStateOf(false) }

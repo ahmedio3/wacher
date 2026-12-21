@@ -96,7 +96,7 @@ fun DownloadItemRow(
     val hasSubtitle = if (subtitleIndex != null) {
         remember(item, subtitleIndex) { subtitleIndex.hasSubtitle(item) }
     } else {
-        val subtitleDownloads by viewModel.subtitleDownloads.collectAsStateWithLifecycle(initial = emptyList())
+        val subtitleDownloads by viewModel.subtitleDownloads.collectAsStateWithLifecycle(initialValue = emptyList())
         val fallbackIndex = remember(subtitleDownloads) { subtitleIndexOf(subtitleDownloads) }
         remember(item, fallbackIndex) { fallbackIndex.hasSubtitle(item) }
     }

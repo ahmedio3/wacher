@@ -104,7 +104,7 @@ fun SubtitleDownloadsScreen(
     viewModel: MovieViewModel,
     onBackClick: () -> Unit
 ) {
-    val batches by viewModel.subtitleBatchGroups.collectAsStateWithLifecycle(initial = emptyList())
+    val batches by viewModel.subtitleBatchGroups.collectAsStateWithLifecycle(initialValue = emptyList())
     val works = remember(batches) { groupSubtitlesByWork(batches.flatMap { it.items }) }
     val totalSubtitles = remember(works) { works.sumOf { it.items.size } }
     var expandedKey by remember { mutableStateOf<String?>(null) }
