@@ -37,7 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aria.stream.ui.components.AppMenuCapsule
 import com.aria.stream.ui.components.AppMenuItem
-import com.aria.stream.ui.components.IosIcons
+import com.aria.stream.ui.components.AriaIcons
 import com.aria.stream.ui.components.detail.DetailCapsuleAction
 import com.aria.stream.data.local.SubtitleDownloadEntity
 import com.aria.stream.ui.screens.SubtitleWork
@@ -70,7 +70,7 @@ class AppMenuScreenshotsTest {
     AppMenuItem("عرض البوستر", Icons.Outlined.Image, {}),
     AppMenuItem("عرض الغلاف", Icons.Outlined.Landscape, {}),
     AppMenuItem("تخصيص النتيجة", Icons.Outlined.SyncAlt, {}),
-    AppMenuItem("تحميل الترجمة", IosIcons.ClosedCaptions, {}),
+    AppMenuItem("تحميل الترجمة", AriaIcons.ClosedCaptions, {}),
     AppMenuItem("إزالة من قائمة المشاهدة", Icons.Outlined.Delete, {}, destructive = true)
   )
 
@@ -246,7 +246,7 @@ class AppMenuScreenshotsTest {
           contentAlignment = Alignment.Center
         ) {
           Icon(
-            imageVector = IosIcons.ChevronRight,
+            imageVector = AriaIcons.ChevronRight,
             contentDescription = "رجوع",
             tint = MaterialTheme.colorScheme.onBackground
           )
@@ -262,19 +262,19 @@ class AppMenuScreenshotsTest {
             .padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
           DetailCapsuleAction(
-            icon = IosIcons.Share,
+            icon = AriaIcons.Share,
             contentDescription = "مشاركة العرض",
             tint = MaterialTheme.colorScheme.onBackground,
             onClick = {}
           )
           DetailCapsuleAction(
-            icon = IosIcons.ClosedCaptions,
+            icon = AriaIcons.ClosedCaptions,
             contentDescription = "تحميل ترجمة",
             tint = MaterialTheme.colorScheme.onBackground,
             onClick = {}
           )
           DetailCapsuleAction(
-            icon = IosIcons.Bookmark,
+            icon = AriaIcons.Bookmark,
             contentDescription = "قائمة المشاهدة",
             tint = MaterialTheme.colorScheme.onBackground,
             onClick = {}
