@@ -615,8 +615,7 @@ class MovieViewModel(
         scheduleStatsSync()
 
         // Finished or almost finished: remove it from the shelf
-        val finished = progress >= 0.97f ||
-            (durationMs - positionMs <= 20_000L && progress >= 0.90f)
+        val finished = progress >= 0.80f
         if (finished) {
             val cleaned = current.filterNot {
                 if (isTv) it.mediaType == "tv" && it.parentId == parentId

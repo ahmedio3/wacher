@@ -97,7 +97,7 @@ class WatchStatsStore(private val prefs: SharedPreferences) {
         /** A gap larger than this is a seek, not playback. */
         private const val MAX_STEP_MS = 120_000L
         /** An episode counts once it is this far through. */
-        private const val COMPLETE_FRACTION = 0.90f
+        private const val COMPLETE_FRACTION = 0.80f
         /** A pause longer than this closes the session instead of extending it. */
         private const val SESSION_GAP_MS = 180_000L
         /** The log is bounded by count, so the blob cannot grow without limit. */

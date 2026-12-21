@@ -48,8 +48,7 @@ class ContinueWatchingStore(private val sharedPrefs: SharedPreferences) {
                 it.durationMs > 0L &&
                     it.positionMs >= 5_000L &&
                     it.positionMs <= it.durationMs &&
-                    progress < 0.97f &&
-                    !(it.durationMs - it.positionMs <= 20_000L && progress >= 0.90f)
+                    progress < 0.80f
             }
                 .sortedByDescending { it.updatedAt }
                 .distinctBy { if (it.mediaType == "tv") "tv:${it.parentId}" else "movie:${it.id}" }
