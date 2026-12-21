@@ -83,8 +83,11 @@ android {
 
 // Screenshot rendering has its own Roborazzi workflow/task. The ordinary unit
 // test task guards logic and must not fail because golden images are absent.
+val roborazziRequested = gradle.startParameter.taskNames.any {
+  it.contains("Roborazzi", ignoreCase = true)
+}
 tasks.matching { it.name == "testDebugUnitTest" }.configureEach {
-  if (this is org.gradle.api.tasks.testing.Test) {
+  if (!roborazziRequested && this is org.gradle.api.tasks.testing.Test) {
     exclude("**/AppMenuScreenshotsTest.class")
   }
 }

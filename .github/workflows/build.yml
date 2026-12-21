@@ -65,7 +65,16 @@ jobs:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
           SUBDL_API_KEY: ${{ secrets.SUBDL_API_KEY }}
           OPENSUBTITLES_API_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
-        run: gradle testDebugUnitTest lintDebug
+        run: |
+          set +e
+          gradle testDebugUnitTest lintDebug
+          code=$?
+          if [ -f app/build/reports/lint-results-debug.txt ]; then
+            echo "::group::Lint report"
+            cat app/build/reports/lint-results-debug.txt
+            echo "::endgroup::"
+          fi
+          exit $code
 
       - name: Build debug APK
         if: steps.kind.outputs.is_release != 'true'
