@@ -23,7 +23,7 @@ private const val TAG = "ErrorMessages"
  * An exception that already carries the line the user should read, for the
  * places where the code knows exactly what happened and has written it.
  */
-open class UserMessageException(message: String) : Exception(message)
+class UserMessageException(message: String) : Exception(message)
 
 fun userMessageFor(
     error: Throwable?,

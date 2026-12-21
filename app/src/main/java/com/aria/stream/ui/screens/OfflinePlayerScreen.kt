@@ -1123,90 +1123,23 @@ fun OfflinePlayerScreen(
                 val effectiveSource = sourceOverride
                     ?: com.aria.stream.data.SourcePreference.get(context, isAnime)
                 resolvedSource = effectiveSource
-                // The chain for this playback. A chosen non-MovieBox
-                // source stands alone, as before. MovieBox gets the
-                // alternatives behind it automatically: its upstream
-                // stopped serving links to guests, so stopping at its
-                // error would strand every non-anime title.
-                var fallbackTmdbId = tmdbInt?.takeIf { isTmdb }
-                var chainIsAnime = isAnime
-                val sourceChain: List<String> = when {
-                    effectiveSource != "moviebox" -> listOf(effectiveSource)
-                    isAnime -> listOf("moviebox", "animeify", "hianime", "stremio")
-                    else -> listOf("moviebox", "stremio")
-                }
-
-                // MovieBox first when it is the chosen source: a manual
-                // match still wins over the name search. A failure here
-                // is not the end any more: the alternatives below run
-                // automatically, because MovieBox's upstream stopped
-                // giving links to guest clients.
-                if (videoList.isEmpty() && effectiveSource == "moviebox") {
-                    movieBoxSubjectId = if (isTmdb) {
-                        manualMatch?.subjectId ?: run {
-                            val searchRes = viewModel.movieBoxRepository.search(query = cleanQuery)
-                            val results = searchRes.getOrNull() ?: emptyList()
-                            (results.firstOrNull { it.type == searchTypeFallback } ?: results.firstOrNull())
-                                ?.subjectId
-                        }
-                    } else {
-                        parentTmdbId
-                    }
-                    val linksResult = movieBoxSubjectId?.let { id ->
-                        viewModel.movieBoxRepository.getDownloadLinks(
-                            subjectId = id,
-                            season = if (isTv) mbSeason else null,
-                            episode = if (isTv) mbEpisode else null
-                        )
-                    }
-                    if (linksResult != null && linksResult.isFailure) {
-                        movieBoxNote = userMessageFor(
-                            linksResult.exceptionOrNull(),
-                            "تعذر تحميل روابط MovieBox"
-                        )
-                    }
-                    videoList = linksResult?.getOrNull().orEmpty()
-                }
-
-                // MovieBox gave nothing: settle the TMDB id and the
-                // anime question for titles that arrived through
-                // MovieBox, so the alternatives know what to ask for.
-                var effectiveChain = sourceChain
-                if (videoList.isEmpty() && effectiveSource == "moviebox" &&
-                    (fallbackTmdbId == null || !detailsKnown)
-                ) {
-                    val lookup = com.aria.stream.data.remote.FallbackStreams
-                        .lookupTmdb(cleanQuery, isTv)
-                    if (lookup != null) {
-                        if (fallbackTmdbId == null) fallbackTmdbId = lookup.tmdbId
-                        chainIsAnime = lookup.isAnime
-                        if (lookup.isAnime) {
-                            effectiveChain = listOf(
-                                "moviebox", "animeify", "hianime", "stremio"
-                            )
-                            aniTitles = lookup.titles
-                        }
-                    }
-                }
-                // The ani block reads the chain through this name.
-                val chainForAni = effectiveChain
-
-                // ani-api providers serve anime only, one at a time.
-                // They run when chosen, and also as the automatic way
-                // out when MovieBox gave an anime title no links.
-                val aniProviders = chainForAni.filter {
-                    it in listOf("animeify", "hianime")
+                // ani-api providers serve anime only, one at a time: the
+                // chosen source alone, no silent chain behind it.
+                val aniProviders = if (effectiveSource in listOf("animeify", "hianime")) {
+                    listOf(effectiveSource)
+                } else {
+                    emptyList()
                 }
                 if (aniProviders.isNotEmpty()) {
                     // An explicit pick is the user saying "this is anime";
                     // the default only spends requests on a confirmed anime.
-                    if (chainIsAnime || isAnime || !detailsKnown) {
-                        val titles = (aniTitles + listOfNotNull(
+                    if (isAnime || !detailsKnown) {
+                        val titles = listOfNotNull(
                             if (isTv) tvData()?.originalName else movieData()?.originalTitle,
                             if (isTv) tvData()?.name else movieData()?.title,
                             cleanQuery
-                        )).map { it.trim() }.filter { it.isNotBlank() }.distinct()
-                        if (aniTitles.isEmpty()) aniTitles = titles
+                        ).map { it.trim() }.filter { it.isNotBlank() }.distinct()
+                        aniTitles = titles
                         val seasonEpisodeCount = if (isTv) {
                             tvData()?.seasons
                                 ?.firstOrNull { it.seasonNumber == mbSeason }?.episodeCount
@@ -1218,7 +1151,7 @@ fun OfflinePlayerScreen(
                                     com.aria.stream.data.remote.aniapi.AniApiSource.resolve(
                                         context = context,
                                         provider = provider,
-                                        tmdbId = fallbackTmdbId,
+                                        tmdbId = tmdbInt,
                                         titles = titles,
                                         season = if (isTv) mbSeason else 0,
                                         episode = if (isTv) mbEpisode else 0,
@@ -1250,11 +1183,10 @@ fun OfflinePlayerScreen(
                     }
                 }
 
-                // Stremio, chosen or as the MovieBox fallback: the id
-                // comes straight from TMDB, so there is no title
-                // matching to get wrong.
-                if (videoList.isEmpty() && "stremio" in effectiveChain) {
-                    val stremioTmdbId = fallbackTmdbId
+                // Stremio, when it is the chosen source: the id comes straight
+                // from TMDB, so there is no title matching to get wrong.
+                if (videoList.isEmpty() && effectiveSource == "stremio") {
+                    val stremioTmdbId = parentTmdbId.toIntOrNull()
                     if (stremioTmdbId == null) {
                         stremioNote = "Stremio: مفيش معرّف TMDB للعنصر ده"
                     }
@@ -1316,24 +1248,36 @@ fun OfflinePlayerScreen(
                     }
                 }
 
-                if (videoList.isNotEmpty() && streamOrigin.isEmpty()) streamOrigin = "moviebox"
-                if (videoList.isNotEmpty()) {
-                    // A later source answered, so an earlier ambiguous
-                    // match no longer needs asking about, and the pill
-                    // shows the source that is actually playing.
-                    aniAmbiguous = null
-                    resolvedSource = streamOrigin
-                    if (effectiveSource == "moviebox" && streamOrigin != "moviebox") {
-                        withContext(Dispatchers.Main) {
-                            Toast.makeText(
-                                context,
-                                "MovieBox واقعة مؤقتًا، شغال من " +
-                                    com.aria.stream.data.SourcePreference.label(streamOrigin),
-                                Toast.LENGTH_SHORT
-                            ).show()
+                // MovieBox, when it is the chosen source: a manual match
+                // still wins over the name search.
+                if (videoList.isEmpty() && effectiveSource == "moviebox") {
+                    movieBoxSubjectId = if (isTmdb) {
+                        manualMatch?.subjectId ?: run {
+                            val searchRes = viewModel.movieBoxRepository.search(query = cleanQuery)
+                            val results = searchRes.getOrNull() ?: emptyList()
+                            (results.firstOrNull { it.type == searchTypeFallback } ?: results.firstOrNull())
+                                ?.subjectId
                         }
+                    } else {
+                        parentTmdbId
                     }
+                    val linksResult = movieBoxSubjectId?.let { id ->
+                        viewModel.movieBoxRepository.getDownloadLinks(
+                            subjectId = id,
+                            season = if (isTv) mbSeason else null,
+                            episode = if (isTv) mbEpisode else null
+                        )
+                    }
+                    if (linksResult != null && linksResult.isFailure) {
+                        movieBoxNote = userMessageFor(
+                            linksResult.exceptionOrNull(),
+                            "تعذر تحميل روابط MovieBox"
+                        )
+                    }
+                    videoList = linksResult?.getOrNull().orEmpty()
                 }
+
+                if (videoList.isNotEmpty() && streamOrigin.isEmpty()) streamOrigin = "moviebox"
 
                 if (videoList.isEmpty()) {
                     // The call itself failed: that is the answer, and the manual
@@ -1654,13 +1598,6 @@ fun OfflinePlayerScreen(
                         seasonInfo = activeTvInfo?.season?.takeIf { it > 0 },
                         episodeInfo = activeTvInfo?.episode?.takeIf { it > 0 },
                         viewModel = movieBoxViewModel,
-                        tmdbId = parentTmdbId.toIntOrNull()
-                            ?.takeIf { parentTmdbId.length < 10 },
-                        isAnime = when (streamOrigin) {
-                            "animeify", "hianime" -> true
-                            "stremio" -> false
-                            else -> null
-                        },
                         onDismissRequest = { showDownloadSheet = false },
                         onTryOtherMethod = { showDownloadSheet = false },
                         onDownloadClick = { url, quality, s, ep, still, headers ->
@@ -2840,11 +2777,10 @@ fun OfflinePlayerScreen(
                     availableVideoFiles = emptyList()
                     selectedVideoFile = null
                 },
-                // MovieBox opens its download sheet. The alternatives
-                // download the file playing now directly (AFY's url
-                // already relays through the ani-api proxy, Mediafire
-                // links are IP-bound), and the existing download queue
-                // shows progress and cancel. HLS stays un-downloadable.
+                // MovieBox opens its download sheet. AFY downloads the file
+                // playing now directly: its url already relays through the
+                // ani-api proxy (Mediafire links are IP-bound), and the
+                // existing download queue shows progress and cancel.
                 onDownloadClick = if (
                     downloadsList.any {
                         it.status == "completed" && it.id == when (streamOrigin) {
@@ -2857,9 +2793,7 @@ fun OfflinePlayerScreen(
                     null
                 } else if (streamOrigin == "moviebox") {
                     { showDownloadSheet = true }
-                } else if (streamOrigin in listOf("animeify", "hianime", "stremio") &&
-                    selectedVideoFile != null
-                ) {
+                } else if (streamOrigin == "animeify" && selectedVideoFile != null) {
                     {
                         val file = selectedVideoFile!!
                         val dlSeason = if (file.season > 0) file.season else currentSeason
@@ -2875,7 +2809,7 @@ fun OfflinePlayerScreen(
                             quality = "${file.resolution}p",
                             customUrl = file.url,
                             customHeaders = file.headers,
-                            source = streamOrigin
+                            source = "animeify"
                         )
                     }
                 } else {

@@ -73,11 +73,7 @@ fun MovieBoxDownloadSheet(
     initialSubjectId: String? = null,
     initialLinks: List<VideoFile>? = null,
     overrideSubjectId: String? = null,
-    onRequestOverride: () -> Unit = {},
-    // For the automatic fallback when MovieBox gives no links: the TMDB
-    // id when the caller has one, and whether this is anime when known.
-    tmdbId: Int? = null,
-    isAnime: Boolean? = null
+    onRequestOverride: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val isTv = mediaType == "tv"
@@ -94,21 +90,8 @@ fun MovieBoxDownloadSheet(
 
     val searchState by viewModel.searchResults.collectAsState()
     val rawDownloadLinksState by viewModel.downloadLinks.collectAsState()
-    // Links from an alternative source after MovieBox failed, with the
-    // season they belong to so a season change does not show stale rows.
-    var fallbackLinks by remember { mutableStateOf<List<VideoFile>>(emptyList()) }
-    var fallbackSeason by remember { mutableIntStateOf(0) }
-    var fallbackOrigin by remember { mutableStateOf("") }
-    var fallbackLoading by remember { mutableStateOf(false) }
-    var fallbackDoneKey by remember { mutableStateOf<String?>(null) }
-    var fallbackNote by remember { mutableStateOf<String?>(null) }
-    val downloadLinksState = remember(
-        hasDirectLinks, initialLinks, rawDownloadLinksState,
-        fallbackLinks, fallbackSeason
-    ) {
-        if (fallbackLinks.isNotEmpty()) {
-            MovieBoxState.Success(fallbackLinks)
-        } else if (hasDirectLinks && rawDownloadLinksState !is MovieBoxState.Success) {
+    val downloadLinksState = remember(hasDirectLinks, initialLinks, rawDownloadLinksState) {
+        if (hasDirectLinks && rawDownloadLinksState !is MovieBoxState.Success) {
             MovieBoxState.Success(initialLinks!!)
         } else {
             rawDownloadLinksState
@@ -251,103 +234,15 @@ fun MovieBoxDownloadSheet(
         }
     }
 
-    // MovieBox failed (no match or no links). That used to be a dead
-    // end; now the alternatives run first automatically, and only a
-    // failure that a manual match could actually fix opens that sheet.
-    val mbFailure = failureArmed && remember(searchState, rawDownloadLinksState, hasDirectLinks, effectiveSubjectId) {
-        val links = rawDownloadLinksState
+    // Dead end (no match or no links): let the user pick the right MovieBox title.
+    val overrideFailure = failureArmed && remember(searchState, downloadLinksState, hasDirectLinks, effectiveSubjectId) {
+        val links = downloadLinksState
         (!hasDirectLinks && effectiveSubjectId.isNullOrEmpty() && searchState is MovieBoxState.Error) ||
             links is MovieBoxState.Error ||
             (links is MovieBoxState.Success && links.data.isEmpty())
     }
-    val mbFailureMessage = (rawDownloadLinksState as? MovieBoxState.Error)?.message
-    val fallbackKey = "$selectedSeason:${episodeInfo ?: 0}"
-    LaunchedEffect(mbFailure, fallbackKey) {
-        if (!mbFailure || fallbackDoneKey == fallbackKey || fallbackLoading) {
-            return@LaunchedEffect
-        }
-        if (fallbackLinks.isNotEmpty() && fallbackSeason == selectedSeason) {
-            return@LaunchedEffect
-        }
-        fallbackLoading = true
-        val resolved = try {
-            if (!isTv) {
-                com.aria.stream.data.remote.FallbackStreams.resolve(
-                    context = context,
-                    title = movieTitle,
-                    tmdbId = tmdbId,
-                    isAnime = isAnime,
-                    isTv = false,
-                    season = 0,
-                    episode = 0
-                )
-            } else if (episodeInfo != null && episodeInfo > 0) {
-                com.aria.stream.data.remote.FallbackStreams.resolve(
-                    context = context,
-                    title = movieTitle,
-                    tmdbId = tmdbId,
-                    isAnime = isAnime,
-                    isTv = true,
-                    season = selectedSeason,
-                    episode = episodeInfo
-                )
-            } else {
-                com.aria.stream.data.remote.FallbackStreams.resolveEpisodes(
-                    context = context,
-                    title = movieTitle,
-                    tmdbId = tmdbId,
-                    isAnime = isAnime,
-                    season = selectedSeason,
-                    episodes = (1..10).toList()
-                )
-            }
-        } catch (e: Exception) {
-            com.aria.stream.data.remote.FallbackStreams.Resolved(
-                "", emptyList(), "المصادر البديلة مردّتش"
-            )
-        }
-        // HLS playlists are not downloadable files.
-        val downloadable = resolved.files.filter { it.streamType != "hls" }
-        fallbackDoneKey = fallbackKey
-        fallbackLoading = false
-        if (downloadable.isNotEmpty()) {
-            fallbackLinks = downloadable
-            fallbackSeason = selectedSeason
-            fallbackOrigin = resolved.origin
-            fallbackNote = null
-            Toast.makeText(
-                context,
-                "MovieBox واقعة مؤقتًا، الروابط من " +
-                    com.aria.stream.data.SourcePreference.label(resolved.origin),
-                Toast.LENGTH_SHORT
-            ).show()
-        } else {
-            fallbackNote = resolved.note
-        }
-    }
-    LaunchedEffect(selectedSeason) {
-        if (fallbackLinks.isNotEmpty() && fallbackSeason != selectedSeason) {
-            fallbackLinks = emptyList()
-        }
-    }
-    // The batch list keys on an exact quality; land on one that exists.
-    LaunchedEffect(fallbackLinks) {
-        if (fallbackLinks.isNotEmpty() &&
-            fallbackLinks.none { it.resolution == selectedQuality }
-        ) {
-            val best = fallbackLinks.map { it.resolution }
-                .filter { it in standardQualities }
-                .maxOrNull()
-            if (best != null) selectedQuality = best
-        }
-    }
-    LaunchedEffect(mbFailure, fallbackDoneKey, fallbackLinks) {
-        val outage = mbFailureMessage?.contains("واقعة مؤقتًا") == true
-        if (mbFailure && fallbackDoneKey == fallbackKey &&
-            fallbackLinks.isEmpty() && !outage
-        ) {
-            onRequestOverride()
-        }
+    LaunchedEffect(overrideFailure) {
+        if (overrideFailure) onRequestOverride()
     }
 
     LaunchedEffect(searchState) {
@@ -490,22 +385,15 @@ fun MovieBoxDownloadSheet(
                 !hasDirectLinks && !effectiveSubjectId.isNullOrEmpty() && (downloadLinksState is MovieBoxState.Loading || downloadLinksState is MovieBoxState.Idle) -> {
                     DownloadLinksSkeleton(message = "جاري جلب روابط التحميل...")
                 }
-                fallbackLoading -> {
-                    DownloadLinksSkeleton(
-                        message = "MovieBox مش بتدّي روابط، بجرب مصدر تاني..."
-                    )
-                }
                 !hasDirectLinks && searchState is MovieBoxState.Error -> {
                     ErrorState(
-                        message = fallbackNote
-                            ?: (searchState as MovieBoxState.Error).message,
+                        message = (searchState as MovieBoxState.Error).message,
                         onTryOtherMethod = onTryOtherMethod
                     )
                 }
                 downloadLinksState is MovieBoxState.Error -> {
                     ErrorState(
-                        message = (downloadLinksState as MovieBoxState.Error).message +
-                            (fallbackNote?.let { "\n$it" } ?: ""),
+                        message = (downloadLinksState as MovieBoxState.Error).message,
                         onTryOtherMethod = onTryOtherMethod
                     )
                 }
@@ -514,8 +402,7 @@ fun MovieBoxDownloadSheet(
                     
                     if (links.isEmpty()) {
                         ErrorState(
-                            message = fallbackNote
-                                ?: "لا توجد روابط تحميل متاحة.",
+                            message = "لا توجد روابط تحميل متاحة.",
                             onTryOtherMethod = onTryOtherMethod
                         )
                     } else {

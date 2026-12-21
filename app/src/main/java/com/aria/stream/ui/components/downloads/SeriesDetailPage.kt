@@ -562,7 +562,6 @@ fun SeriesDetailPage(
                 movieYear = null,
                 mediaType = "tv",
                 viewModel = movieBoxViewModel,
-                tmdbId = seriesId.toIntOrNull()?.takeIf { seriesId.length < 10 },
                 initialSubjectId = movieBoxSubjectId,
                 onDismissRequest = { showDownloadNewSheet = false },
                 onTryOtherMethod = { showDownloadNewSheet = false },

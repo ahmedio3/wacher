@@ -739,26 +739,6 @@ fun DetailScreen(
                     pendingDownloadEpisode + (downloadOverride?.episodeOffset ?: 0)
                 } else null,
                 viewModel = movieBoxViewModel,
-                tmdbId = mediaId,
-                isAnime = run {
-                    val genres = if (mediaType == "tv") {
-                        (tvDetailsMap[mediaId] as? RequestState.Success)?.data?.genres
-                    } else {
-                        (movieDetailsMap[mediaId] as? RequestState.Success)?.data?.genres
-                    }
-                    val language = if (mediaType == "tv") {
-                        (tvDetailsMap[mediaId] as? RequestState.Success)?.data?.originalLanguage
-                    } else {
-                        (movieDetailsMap[mediaId] as? RequestState.Success)?.data?.originalLanguage
-                    }
-                    val country = if (mediaType == "tv") {
-                        (tvDetailsMap[mediaId] as? RequestState.Success)?.data?.originCountry
-                    } else {
-                        (movieDetailsMap[mediaId] as? RequestState.Success)?.data?.originCountry
-                    }
-                    if (genres == null) null else genres.any { it.id == 16 } &&
-                        (language == "ja" || country.orEmpty().contains("JP"))
-                },
                 overrideSubjectId = downloadOverride?.subjectId,
                 onDismissRequest = { showMovieBoxSheet = false },
                 onTryOtherMethod = { showMovieBoxSheet = false },
