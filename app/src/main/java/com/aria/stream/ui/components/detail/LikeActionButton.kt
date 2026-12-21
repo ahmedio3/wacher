@@ -95,7 +95,3 @@ fun DetailLikeButton(
     }
 }
 
-
- else {
-    count.toString()
-}
