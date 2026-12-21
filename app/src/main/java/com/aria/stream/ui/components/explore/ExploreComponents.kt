@@ -44,12 +44,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import com.aria.stream.data.remote.moviebox.models.SearchResult
-import com.aria.stream.ui.components.IosIcons
+import com.aria.stream.ui.components.AriaIcons
+import com.aria.stream.ui.components.PosterCard
+import com.aria.stream.ui.components.PosterLabelBadge
 import com.aria.stream.ui.components.rememberPressState
 import com.aria.stream.ui.components.shimmerBrush
-import com.aria.stream.ui.theme.AppIcons
 import java.util.Locale
 import com.aria.stream.utils.itemsByKey
 
@@ -116,7 +116,7 @@ fun ExplorePageHeader(
             verticalAlignment = Alignment.CenterVertically
         ) {
             FloatingIconAction(
-                icon = IosIcons.ChevronRight,
+                icon = AriaIcons.ChevronRight,
                 contentDescription = "رجوع",
                 onClick = onBackClick
             )
@@ -140,7 +140,7 @@ fun ExplorePageHeader(
                 }
 
                 FloatingIconAction(
-                    icon = IosIcons.Refresh,
+                    icon = AriaIcons.Refresh,
                     contentDescription = "تحديث",
                     onClick = onRefresh,
                     modifier = refreshModifier,
@@ -221,7 +221,7 @@ fun ExploreFilterChip(
         )
         if (showChevron) {
             Icon(
-                imageVector = IosIcons.ChevronDown,
+                imageVector = AriaIcons.ChevronDown,
                 contentDescription = null,
                 tint = contentColor.copy(alpha = 0.7f),
                 modifier = Modifier.size(12.dp)
@@ -236,57 +236,18 @@ fun ExplorePosterCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val (interactionSource, pressed) = rememberPressState()
-    val pressScale by animateFloatAsState(
-        targetValue = if (pressed) 0.96f else 1f,
-        animationSpec = tween(140),
-        label = "explore_poster_scale"
-    )
-    val pressAlpha by animateFloatAsState(
-        targetValue = if (pressed) 0.86f else 1f,
-        animationSpec = tween(140),
-        label = "explore_poster_alpha"
-    )
-
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .scale(pressScale)
-            .alpha(pressAlpha)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick
-            )
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(2f / 3f)
-                .clip(RoundedCornerShape(14.dp))
-                .background(MaterialTheme.colorScheme.surface)
-        ) {
-            if (item.posterUrl.isNotBlank()) {
-                AsyncImage(
-                    model = item.posterUrl,
-                    contentDescription = item.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = AppIcons.MovieBox,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
-                        modifier = Modifier.size(30.dp)
-                    )
-                }
-            }
-
+    // Unified poster card; explore keeps its gradient + type pill as badges.
+    PosterCard(
+        title = item.title,
+        posterRaw = item.posterUrl,
+        rating = item.rating,
+        subtitle = listOf(item.year, item.country).filter { it.isNotBlank() }.joinToString(" • "),
+        aspectRatio = 2f / 3f,
+        cornerRadius = 14.dp,
+        titleMaxLines = 2,
+        modifier = modifier,
+        onClick = onClick,
+        badges = {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -298,92 +259,14 @@ fun ExplorePosterCard(
                         )
                     )
             )
-
-            if (item.rating > 0.0) {
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(6.dp)
-                        .clip(RoundedCornerShape(7.dp))
-                        .background(Color.Black.copy(alpha = 0.52f))
-                        .padding(horizontal = 5.dp, vertical = 3.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    Icon(
-                        imageVector = AppIcons.Star,
-                        contentDescription = null,
-                        tint = Color(0xFFFFD700),
-                        modifier = Modifier.size(9.dp)
-                    )
-                    Text(
-                        text = String.format(Locale.US, "%.1f", item.rating),
-                        color = Color.White,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(6.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(Color.Black.copy(alpha = 0.42f))
-                    .padding(horizontal = 5.dp, vertical = 2.dp)
-            ) {
-                Text(
-                    text = if (item.type == "series") "مسلسل" else "فيلم",
-                    color = Color.White.copy(alpha = 0.92f),
-                    fontSize = 8.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
+            PosterLabelBadge(
+                if (item.type == "series") "مسلسل" else "فيلم",
+                alignment = Alignment.BottomStart
+            )
         }
-
-        Spacer(modifier = Modifier.height(6.dp))
-
-        Text(
-            text = item.title,
-            color = MaterialTheme.colorScheme.onBackground,
-            fontSize = 12.sp,
-            lineHeight = 15.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            if (item.year.isNotBlank()) {
-                Text(
-                    text = item.year,
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
-                    fontSize = 10.sp
-                )
-            }
-            if (item.year.isNotBlank() && item.country.isNotBlank()) {
-                Text(
-                    text = "•",
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
-                    fontSize = 10.sp
-                )
-            }
-            if (item.country.isNotBlank()) {
-                Text(
-                    text = item.country,
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
-                    fontSize = 10.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-    }
+    )
 }
+
 
 @Composable
 fun ExplorePosterGrid(

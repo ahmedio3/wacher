@@ -14,7 +14,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aria.stream.data.local.SubtitleDownloadEntity
-import com.aria.stream.ui.theme.AppIcons
+import com.aria.stream.ui.components.AriaIcons
 import com.aria.stream.ui.theme.PaletteMutedRed
 
 @Composable
@@ -26,18 +26,9 @@ fun SubtitleDownloadEpisodeRow(
 ) {
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
-    val rowModifier = if (onClick != null) {
-        modifier.clickable(onClick = onClick)
-    } else {
-        modifier
-    }
-
-    Row(
-        modifier = rowModifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    EpisodeRowBase(
+        onClick = onClick,
+        modifier = modifier.padding(horizontal = 14.dp, vertical = 10.dp)
     ) {
         // Episode badge
         Box(
@@ -83,7 +74,7 @@ fun SubtitleDownloadEpisodeRow(
             modifier = Modifier.size(32.dp)
         ) {
             Icon(
-                imageVector = AppIcons.Trash,
+                imageVector = AriaIcons.Trash,
                 contentDescription = "حذف",
                 tint = PaletteMutedRed.copy(alpha = 0.75f),
                 modifier = Modifier.size(18.dp)

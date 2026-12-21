@@ -42,7 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavHostController
 import com.aria.stream.ui.components.rememberPressState
-import com.aria.stream.ui.theme.AppIcons
+import com.aria.stream.ui.components.AriaIcons
 import kotlinx.coroutines.delay
 
 data class NavigationTabItem(
@@ -139,7 +139,7 @@ fun FloatingBottomNavBar(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = AppIcons.Close,
+                                imageVector = AriaIcons.Close,
                                 contentDescription = "إلغاء البحث",
                                 tint = primaryText,
                                 modifier = Modifier.size(20.dp)
@@ -158,7 +158,7 @@ fun FloatingBottomNavBar(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Icon(
-                                imageVector = AppIcons.Search,
+                                imageVector = AriaIcons.Search,
                                 contentDescription = null,
                                 tint = Color(0xFF8E8E93),
                                 modifier = Modifier.size(17.dp)
@@ -215,7 +215,7 @@ fun FloatingBottomNavBar(
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
-                                            imageVector = AppIcons.Close,
+                                            imageVector = AriaIcons.Close,
                                             contentDescription = "مسح",
                                             tint = if (isDark) Color.White else Color(0xFF2C241E),
                                             modifier = Modifier.size(11.dp)
@@ -269,7 +269,7 @@ fun FloatingBottomNavBar(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = AppIcons.Search,
+                                imageVector = AriaIcons.Search,
                                 contentDescription = "بحث",
                                 tint = primaryText,
                                 modifier = Modifier.size(24.dp)

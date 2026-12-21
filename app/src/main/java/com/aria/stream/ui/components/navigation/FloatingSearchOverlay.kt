@@ -1,5 +1,7 @@
 package com.aria.stream.ui.components.navigation
 
+import com.aria.stream.ui.components.PosterCard
+
 import com.aria.stream.ui.components.TouchTarget
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -30,11 +32,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import com.aria.stream.data.local.RecentViewedItem
 import com.aria.stream.data.remote.moviebox.models.SearchResult
 import com.aria.stream.data.remote.moviebox.models.SearchV2Tab
-import com.aria.stream.ui.components.IosIcons
+import com.aria.stream.ui.components.AriaIcons
 import com.aria.stream.ui.components.ShowShareSheet
 import com.aria.stream.ui.components.explore.ExplorePosterCard
 import com.aria.stream.ui.components.home.SearchGridCard
@@ -43,7 +44,6 @@ import com.aria.stream.ui.components.home.TmdbPosterCard
 import com.aria.stream.ui.components.shareShow
 import com.aria.stream.ui.components.shareShowUrl
 import com.aria.stream.ui.screens.PendingShare
-import com.aria.stream.ui.theme.AppIcons
 import com.aria.stream.ui.viewmodel.MovieViewModel
 import com.aria.stream.ui.viewmodel.RequestState
 import com.aria.stream.utils.itemsByKey
@@ -129,7 +129,7 @@ fun FloatingSearchOverlay(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Icon(
-                        imageVector = AppIcons.Search,
+                        imageVector = AriaIcons.Search,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(20.dp)
@@ -160,7 +160,7 @@ fun FloatingSearchOverlay(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Icon(
-                                imageVector = AppIcons.MovieBox,
+                                imageVector = AriaIcons.MovieBox,
                                 contentDescription = null,
                                 tint = if (isMovieBoxSearch) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(14.dp)
@@ -226,7 +226,7 @@ fun FloatingSearchOverlay(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Icon(
-                                    imageVector = AppIcons.Search,
+                                    imageVector = AriaIcons.Search,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(13.dp)
@@ -264,7 +264,7 @@ fun FloatingSearchOverlay(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Icon(
-                                        imageVector = IosIcons.TrendingUp,
+                                        imageVector = AriaIcons.TrendingUp,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(16.dp)
@@ -326,7 +326,7 @@ fun FloatingSearchOverlay(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Icon(
-                                    imageVector = AppIcons.History,
+                                    imageVector = AriaIcons.History,
                                     contentDescription = null,
                                     tint = textColor.copy(alpha = 0.65f),
                                     modifier = Modifier.size(16.dp)
@@ -374,7 +374,7 @@ fun FloatingSearchOverlay(
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         Icon(
-                                            imageVector = AppIcons.History,
+                                            imageVector = AriaIcons.History,
                                             contentDescription = null,
                                             tint = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.size(13.dp)
@@ -395,7 +395,7 @@ fun FloatingSearchOverlay(
                                                 onClick = { viewModel.removeRecentSearch(query) }
                                             )
                                             Icon(
-                                                imageVector = AppIcons.Close,
+                                                imageVector = AriaIcons.Close,
                                                 contentDescription = "حذف",
                                                 tint = textColor.copy(alpha = 0.65f),
                                                 modifier = Modifier.size(11.dp)
@@ -474,7 +474,7 @@ fun FloatingSearchOverlay(
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Icon(
-                                    imageVector = AppIcons.Search,
+                                    imageVector = AriaIcons.Search,
                                     contentDescription = null,
                                     tint = textColor.copy(alpha = 0.65f),
                                     modifier = Modifier.size(44.dp)
@@ -569,7 +569,7 @@ fun FloatingSearchOverlay(
                                                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                                                         ) {
                                                             Icon(
-                                                                imageVector = IosIcons.Sparkles,
+                                                                imageVector = AriaIcons.Sparkles,
                                                                 contentDescription = null,
                                                                 tint = MaterialTheme.colorScheme.primary,
                                                                 modifier = Modifier.size(15.dp)
@@ -710,79 +710,20 @@ private fun RecentViewedCard(
     textColor: Color,
     onClick: () -> Unit
 ) {
-    val posterUrl = if (item.posterPath.startsWith("http")) item.posterPath else "https://image.tmdb.org/t/p/w342${item.posterPath}"
-
-    Column(
-        modifier = Modifier
-            .width(108.dp)
-            .clickable(onClick = onClick)
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(155.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(cardBg)
-        ) {
-            if (item.posterPath.isNotEmpty()) {
-                AsyncImage(
-                    model = posterUrl,
-                    contentDescription = item.title,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop
-                )
-            } else {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = item.title.take(3),
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp
-                    )
-                }
-            }
-
-            if (item.rating > 0.0) {
-                Box(
-                    modifier = Modifier
-                        .padding(5.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color.Black.copy(alpha = 0.72f))
-                        .padding(horizontal = 5.dp, vertical = 2.dp)
-                        .align(Alignment.TopEnd)
-                ) {
-                    Text(
-                        text = "★ %.1f".format(item.rating),
-                        color = Color(0xFFFFD700),
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(6.dp))
-
-        Text(
-            text = item.title,
-            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            color = textColor
-        )
-
-        if (item.year.isNotEmpty()) {
-            Text(
-                text = item.year,
-                style = MaterialTheme.typography.labelSmall,
-                color = textColor.copy(alpha = 0.65f)
-            )
-        }
-    }
+    PosterCard(
+        title = item.title,
+        posterRaw = item.posterPath,
+        rating = item.rating,
+        subtitle = item.year,
+        cardWidth = 108.dp,
+        posterHeight = 155.dp,
+        cornerRadius = 14.dp,
+        titleColor = textColor,
+        subtitleColor = textColor,
+        onClick = onClick
+    )
 }
+
 
 @Composable
 private fun EmptySearchState(message: String, textColor: Color) {
@@ -796,7 +737,7 @@ private fun EmptySearchState(message: String, textColor: Color) {
             modifier = Modifier.padding(32.dp)
         ) {
             Icon(
-                imageVector = AppIcons.Search,
+                imageVector = AriaIcons.Search,
                 contentDescription = null,
                 tint = textColor.copy(alpha = 0.65f),
                 modifier = Modifier.size(48.dp)

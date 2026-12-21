@@ -18,7 +18,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.aria.stream.ui.theme.AppIcons
+import com.aria.stream.ui.components.AriaIcons
 import com.aria.stream.ui.theme.PaletteMutedRed
 import com.aria.stream.ui.viewmodel.SubtitleBatchGroup
 import java.text.SimpleDateFormat
@@ -67,7 +67,7 @@ fun SubtitleBatchCard(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = IosIcons.ClosedCaptions,
+                        imageVector = AriaIcons.ClosedCaptions,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.secondary,
                         modifier = Modifier.size(20.dp)
@@ -103,7 +103,7 @@ fun SubtitleBatchCard(
                         modifier = Modifier.size(32.dp)
                     ) {
                         Icon(
-                            imageVector = AppIcons.Trash,
+                            imageVector = AriaIcons.Trash,
                             contentDescription = "حذف الكل",
                             tint = PaletteMutedRed.copy(alpha = 0.75f),
                             modifier = Modifier.size(18.dp)
@@ -118,7 +118,7 @@ fun SubtitleBatchCard(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = IosIcons.ChevronDown,
+                            imageVector = AriaIcons.ChevronDown,
                             contentDescription = if (expanded) "طي" else "توسيع",
                             tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
                             modifier = Modifier.size(16.dp)

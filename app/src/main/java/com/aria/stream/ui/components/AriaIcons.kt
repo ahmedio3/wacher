@@ -1,6 +1,7 @@
 package com.aria.stream.ui.components
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -9,11 +10,11 @@ import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
 
 /**
- * Minimal iOS-style line icons drawn as vectors so they stay crisp and follow
- * the current tint instead of relying on filled Material glyphs.
+ * The one icon registry for the whole app (1.3.89). This used to be two
+ * overlapping sets (IosIcons + AppIcons, each with its own Close); unused
+ * glyphs were deleted in the merge.
  */
-object IosIcons {
-
+object AriaIcons {
     val Share: ImageVector by lazy {
         ImageVector.Builder(
             name = "IosShare",
@@ -140,28 +141,6 @@ object IosIcons {
                 moveTo(6f, 9.5f)
                 lineTo(12f, 15.5f)
                 lineTo(18f, 9.5f)
-            }
-        }.build()
-    }
-
-    val ChevronUp: ImageVector by lazy {
-        ImageVector.Builder(
-            name = "IosChevronUp",
-            defaultWidth = 24.dp,
-            defaultHeight = 24.dp,
-            viewportWidth = 24f,
-            viewportHeight = 24f
-        ).apply {
-            path(
-                fill = null,
-                stroke = SolidColor(Color.Black),
-                strokeLineWidth = 2.0f,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round
-            ) {
-                moveTo(6f, 15.5f)
-                lineTo(12f, 9.5f)
-                lineTo(18f, 15.5f)
             }
         }.build()
     }
@@ -437,25 +416,6 @@ object IosIcons {
         }.build()
     }
 
-    val Sparkle: ImageVector by lazy {
-        ImageVector.Builder(
-            name = "IosSparkle",
-            defaultWidth = 24.dp,
-            defaultHeight = 24.dp,
-            viewportWidth = 24f,
-            viewportHeight = 24f
-        ).apply {
-            path(fill = SolidColor(Color.Black)) {
-                moveTo(12f, 2.5f)
-                curveTo(12.3f, 7.8f, 16.2f, 11.7f, 21.5f, 12f)
-                curveTo(16.2f, 12.3f, 12.3f, 16.2f, 12f, 21.5f)
-                curveTo(11.7f, 16.2f, 7.8f, 12.3f, 2.5f, 12f)
-                curveTo(7.8f, 11.7f, 11.7f, 7.8f, 12f, 2.5f)
-                close()
-            }
-        }.build()
-    }
-
     val Sparkles: ImageVector by lazy {
         ImageVector.Builder(
             name = "IosSparkles",
@@ -479,62 +439,6 @@ object IosIcons {
                 curveTo(19.9f, 6.2f, 18.7f, 7.4f, 18.5f, 9f)
                 curveTo(18.3f, 7.4f, 17.1f, 6.2f, 15.5f, 6f)
                 curveTo(17.1f, 5.8f, 18.3f, 4.6f, 18.5f, 3f)
-                close()
-            }
-        }.build()
-    }
-
-    val PremiumMark: ImageVector by lazy {
-        ImageVector.Builder(
-            name = "IosPremiumMark",
-            defaultWidth = 24.dp,
-            defaultHeight = 24.dp,
-            viewportWidth = 24f,
-            viewportHeight = 24f
-        ).apply {
-            path(
-                fill = SolidColor(Color.Black),
-                stroke = SolidColor(Color.Black),
-                strokeLineWidth = 1.5f,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round
-            ) {
-                moveTo(4.3f, 18.9f)
-                lineTo(4.3f, 8.9f)
-                lineTo(8.6f, 12.6f)
-                lineTo(12f, 6.1f)
-                lineTo(15.4f, 12.6f)
-                lineTo(19.7f, 8.9f)
-                lineTo(19.7f, 18.9f)
-                close()
-            }
-        }.build()
-    }
-
-    val Crown: ImageVector by lazy {
-        ImageVector.Builder(
-            name = "IosCrown",
-            defaultWidth = 24.dp,
-            defaultHeight = 24.dp,
-            viewportWidth = 24f,
-            viewportHeight = 24f
-        ).apply {
-            path(fill = SolidColor(Color.Black)) {
-                moveTo(3.5f, 18.5f)
-                curveTo(3.5f, 19.3f, 4.2f, 20f, 5f, 20f)
-                lineTo(19f, 20f)
-                curveTo(19.8f, 20f, 20.5f, 19.3f, 20.5f, 18.5f)
-                lineTo(20.5f, 17f)
-                lineTo(3.5f, 17f)
-                close()
-
-                moveTo(4f, 15.5f)
-                lineTo(20f, 15.5f)
-                lineTo(18.5f, 9.5f)
-                lineTo(14f, 13f)
-                lineTo(12f, 6f)
-                lineTo(10f, 13f)
-                lineTo(5.5f, 9.5f)
                 close()
             }
         }.build()
@@ -567,132 +471,370 @@ object IosIcons {
         }.build()
     }
 
-    val Lock: ImageVector by lazy {
+    val Library: ImageVector by lazy {
         ImageVector.Builder(
-            name = "IosLock",
+            name = "AriaIcons.Library",
             defaultWidth = 24.dp,
             defaultHeight = 24.dp,
             viewportWidth = 24f,
             viewportHeight = 24f
         ).apply {
             path(
-                fill = null,
-                stroke = SolidColor(Color.Black),
-                strokeLineWidth = 1.8f,
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 2.4f,
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round
             ) {
-                moveTo(7f, 10.5f)
-                lineTo(17f, 10.5f)
-                curveTo(18.1f, 10.5f, 19f, 11.4f, 19f, 12.5f)
-                lineTo(19f, 19f)
-                curveTo(19f, 20.1f, 18.1f, 21f, 17f, 21f)
-                lineTo(7f, 21f)
-                curveTo(5.9f, 21f, 5f, 20.1f, 5f, 19f)
-                lineTo(5f, 12.5f)
-                curveTo(5f, 11.4f, 5.9f, 10.5f, 7f, 10.5f)
-                close()
-
-                moveTo(8.5f, 10.5f)
-                lineTo(8.5f, 7.5f)
-                curveTo(8.5f, 5.57f, 10.07f, 4f, 12f, 4f)
-                curveTo(13.93f, 4f, 15.5f, 5.57f, 15.5f, 7.5f)
-                lineTo(15.5f, 10.5f)
+                // Book 1 (vertical, left)
+                moveTo(6f, 4.5f)
+                lineTo(6f, 19.5f)
+                // Book 2 (vertical, middle)
+                moveTo(11f, 4.5f)
+                lineTo(11f, 19.5f)
+                // Book 3 (tilted, leaning right)
+                moveTo(15.5f, 5f)
+                lineTo(19.5f, 19.5f)
             }
         }.build()
     }
 
-    val Filter: ImageVector by lazy {
+    val Search: ImageVector by lazy {
         ImageVector.Builder(
-            name = "IosFilter",
+            name = "AriaIcons.Search",
             defaultWidth = 24.dp,
             defaultHeight = 24.dp,
             viewportWidth = 24f,
             viewportHeight = 24f
         ).apply {
             path(
-                fill = null,
-                stroke = SolidColor(Color.Black),
-                strokeLineWidth = 1.8f,
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 2.2f,
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round
             ) {
-                moveTo(4f, 5.8f)
-                lineTo(20f, 5.8f)
-                lineTo(14f, 12.8f)
-                lineTo(14f, 19f)
-                lineTo(10f, 17.2f)
-                lineTo(10f, 12.8f)
+                // Circular lens
+                moveTo(16.5f, 10.5f)
+                curveTo(16.5f, 13.81f, 13.81f, 16.5f, 10.5f, 16.5f)
+                curveTo(7.19f, 16.5f, 4.5f, 13.81f, 4.5f, 10.5f)
+                curveTo(4.5f, 7.19f, 7.19f, 4.5f, 10.5f, 4.5f)
+                curveTo(13.81f, 4.5f, 16.5f, 7.19f, 16.5f, 10.5f)
                 close()
+                // Angled handle
+                moveTo(15.2f, 15.2f)
+                lineTo(20f, 20f)
             }
         }.build()
     }
 
-    val Tag: ImageVector by lazy {
+    val HomeFilled: ImageVector by lazy {
         ImageVector.Builder(
-            name = "IosTag",
+            name = "AriaIcons.HomeFilled",
             defaultWidth = 24.dp,
             defaultHeight = 24.dp,
             viewportWidth = 24f,
             viewportHeight = 24f
         ).apply {
-            path(
-                fill = null,
-                stroke = SolidColor(Color.Black),
-                strokeLineWidth = 1.8f,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round
-            ) {
-                moveTo(4.5f, 12.5f)
-                lineTo(4.5f, 5.5f)
-                curveTo(4.5f, 4.95f, 4.95f, 4.5f, 5.5f, 4.5f)
-                lineTo(12.5f, 4.5f)
-                curveTo(12.77f, 4.5f, 13.03f, 4.61f, 13.23f, 4.8f)
-                lineTo(20.2f, 11.77f)
-                curveTo(20.6f, 12.17f, 20.6f, 12.83f, 20.2f, 13.23f)
-                lineTo(13.23f, 20.2f)
-                curveTo(12.83f, 20.6f, 12.17f, 20.6f, 11.77f, 20.2f)
-                lineTo(4.8f, 13.23f)
-                curveTo(4.61f, 13.03f, 4.5f, 12.77f, 4.5f, 12.5f)
-                close()
-            }
-            path(fill = SolidColor(Color.Black)) {
-                moveTo(8.5f, 7f)
-                curveTo(9.33f, 7f, 10f, 7.67f, 10f, 8.5f)
-                curveTo(10f, 9.33f, 9.33f, 10f, 8.5f, 10f)
-                curveTo(7.67f, 10f, 7f, 9.33f, 7f, 8.5f)
-                curveTo(7f, 7.67f, 7.67f, 7f, 8.5f, 7f)
+            path(fill = SolidColor(Color.White)) {
+                moveTo(12f, 3.2f)
+                curveTo(12.5f, 3.2f, 13f, 3.5f, 13.4f, 3.8f)
+                lineTo(20.4f, 9.5f)
+                curveTo(20.8f, 9.8f, 21f, 10.3f, 21f, 10.8f)
+                lineTo(21f, 18.5f)
+                curveTo(21f, 19.9f, 19.9f, 21f, 18.5f, 21f)
+                lineTo(14.5f, 21f)
+                lineTo(14.5f, 15f)
+                curveTo(14.5f, 13.6f, 13.4f, 12.5f, 12f, 12.5f)
+                curveTo(10.6f, 12.5f, 9.5f, 13.6f, 9.5f, 15f)
+                lineTo(9.5f, 21f)
+                lineTo(5.5f, 21f)
+                curveTo(4.1f, 21f, 3f, 19.9f, 3f, 18.5f)
+                lineTo(3f, 10.8f)
+                curveTo(3f, 10.3f, 3.2f, 9.8f, 3.6f, 9.5f)
+                lineTo(10.6f, 3.8f)
+                curveTo(11f, 3.5f, 11.5f, 3.2f, 12f, 3.2f)
                 close()
             }
         }.build()
     }
 
-    val Sort: ImageVector by lazy {
+    val HomeOutline: ImageVector by lazy {
         ImageVector.Builder(
-            name = "IosSort",
+            name = "AriaIcons.HomeOutline",
             defaultWidth = 24.dp,
             defaultHeight = 24.dp,
             viewportWidth = 24f,
             viewportHeight = 24f
         ).apply {
             path(
-                fill = null,
-                stroke = SolidColor(Color.Black),
-                strokeLineWidth = 1.9f,
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 2.0f,
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round
             ) {
-                moveTo(7.5f, 18.5f)
-                lineTo(7.5f, 6f)
-                moveTo(4.5f, 9f)
-                lineTo(7.5f, 6f)
-                lineTo(10.5f, 9f)
+                moveTo(12f, 3.5f)
+                lineTo(20.2f, 10.2f)
+                lineTo(20.2f, 18.5f)
+                curveTo(20.2f, 19.8f, 19.2f, 20.8f, 18f, 20.8f)
+                lineTo(14.8f, 20.8f)
+                lineTo(14.8f, 15f)
+                curveTo(14.8f, 13.5f, 13.5f, 12.2f, 12f, 12.2f)
+                curveTo(10.5f, 12.2f, 9.2f, 13.5f, 9.2f, 15f)
+                lineTo(9.2f, 20.8f)
+                lineTo(6f, 20.8f)
+                curveTo(4.8f, 20.8f, 3.8f, 19.8f, 3.8f, 18.5f)
+                lineTo(3.8f, 10.2f)
+                close()
+            }
+        }.build()
+    }
 
-                moveTo(16.5f, 5.5f)
-                lineTo(16.5f, 18f)
-                moveTo(13.5f, 15f)
-                lineTo(16.5f, 18f)
-                lineTo(19.5f, 15f)
+    val SettingsFilled: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "AriaIcons.SettingsFilled",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            path(
+                fill = SolidColor(Color.White),
+                pathFillType = PathFillType.EvenOdd
+            ) {
+                moveTo(12f, 15.5f)
+                curveTo(10.07f, 15.5f, 8.5f, 13.93f, 8.5f, 12f)
+                curveTo(8.5f, 10.07f, 10.07f, 8.5f, 12f, 8.5f)
+                curveTo(13.93f, 8.5f, 15.5f, 10.07f, 15.5f, 12f)
+                curveTo(15.5f, 13.93f, 13.93f, 15.5f, 12f, 15.5f)
+                close()
+
+                moveTo(19.43f, 12.98f)
+                curveTo(19.47f, 12.66f, 19.5f, 12.34f, 19.5f, 12f)
+                curveTo(19.5f, 11.66f, 19.47f, 11.34f, 19.43f, 11.02f)
+                lineTo(21.54f, 9.37f)
+                curveTo(21.73f, 9.22f, 21.78f, 8.95f, 21.66f, 8.73f)
+                lineTo(19.66f, 5.27f)
+                curveTo(19.54f, 5.05f, 19.27f, 4.96f, 19.05f, 5.05f)
+                lineTo(16.56f, 6.05f)
+                curveTo(16.04f, 5.65f, 15.48f, 5.32f, 14.87f, 5.07f)
+                lineTo(14.49f, 2.42f)
+                curveTo(14.46f, 2.18f, 14.25f, 2f, 14f, 2f)
+                lineTo(10f, 2f)
+                curveTo(9.75f, 2f, 9.54f, 2.18f, 9.51f, 2.42f)
+                lineTo(9.13f, 5.07f)
+                curveTo(8.52f, 5.32f, 7.96f, 5.66f, 7.44f, 6.05f)
+                lineTo(4.95f, 5.05f)
+                curveTo(4.72f, 4.96f, 4.46f, 5.05f, 4.34f, 5.27f)
+                lineTo(2.34f, 8.73f)
+                curveTo(2.21f, 8.95f, 2.27f, 9.22f, 2.46f, 9.37f)
+                lineTo(4.57f, 11.02f)
+                curveTo(4.53f, 11.34f, 4.5f, 11.67f, 4.5f, 12f)
+                curveTo(4.5f, 12.33f, 4.53f, 12.66f, 4.57f, 12.98f)
+                lineTo(2.46f, 14.63f)
+                curveTo(2.27f, 14.78f, 2.21f, 15.05f, 2.34f, 15.27f)
+                lineTo(4.34f, 18.73f)
+                curveTo(4.46f, 18.95f, 4.73f, 19.04f, 4.95f, 18.95f)
+                lineTo(7.44f, 17.95f)
+                curveTo(7.96f, 18.35f, 8.52f, 18.68f, 9.13f, 18.93f)
+                lineTo(9.51f, 21.58f)
+                curveTo(9.54f, 21.82f, 9.75f, 22f, 10f, 22f)
+                lineTo(14f, 22f)
+                curveTo(14.25f, 22f, 14.46f, 21.82f, 14.49f, 21.58f)
+                lineTo(14.87f, 18.93f)
+                curveTo(15.48f, 18.68f, 16.04f, 18.34f, 16.56f, 17.95f)
+                lineTo(19.05f, 18.95f)
+                curveTo(19.28f, 19.04f, 19.54f, 18.95f, 19.66f, 18.73f)
+                lineTo(21.66f, 15.27f)
+                curveTo(21.78f, 15.05f, 21.73f, 14.78f, 21.54f, 14.63f)
+                lineTo(19.43f, 12.98f)
+                close()
+            }
+        }.build()
+    }
+
+    val SettingsOutline: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "AriaIcons.SettingsOutline",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            path(
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 1.8f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(19.43f, 12.98f)
+                curveTo(19.47f, 12.66f, 19.5f, 12.34f, 19.5f, 12f)
+                curveTo(19.5f, 11.66f, 19.47f, 11.34f, 19.43f, 11.02f)
+                lineTo(21.54f, 9.37f)
+                curveTo(21.73f, 9.22f, 21.78f, 8.95f, 21.66f, 8.73f)
+                lineTo(19.66f, 5.27f)
+                curveTo(19.54f, 5.05f, 19.27f, 4.96f, 19.05f, 5.05f)
+                lineTo(16.56f, 6.05f)
+                curveTo(16.04f, 5.65f, 15.48f, 5.32f, 14.87f, 5.07f)
+                lineTo(14.49f, 2.42f)
+                curveTo(14.46f, 2.18f, 14.25f, 2f, 14f, 2f)
+                lineTo(10f, 2f)
+                curveTo(9.75f, 2f, 9.54f, 2.18f, 9.51f, 2.42f)
+                lineTo(9.13f, 5.07f)
+                curveTo(8.52f, 5.32f, 7.96f, 5.66f, 7.44f, 6.05f)
+                lineTo(4.95f, 5.05f)
+                curveTo(4.72f, 4.96f, 4.46f, 5.05f, 4.34f, 5.27f)
+                lineTo(2.34f, 8.73f)
+                curveTo(2.21f, 8.95f, 2.27f, 9.22f, 2.46f, 9.37f)
+                lineTo(4.57f, 11.02f)
+                curveTo(4.53f, 11.34f, 4.5f, 11.67f, 4.5f, 12f)
+                curveTo(4.5f, 12.33f, 4.53f, 12.66f, 4.57f, 12.98f)
+                lineTo(2.46f, 14.63f)
+                curveTo(2.27f, 14.78f, 2.21f, 15.05f, 2.34f, 15.27f)
+                lineTo(4.34f, 18.73f)
+                curveTo(4.46f, 18.95f, 4.73f, 19.04f, 4.95f, 18.95f)
+                lineTo(7.44f, 17.95f)
+                curveTo(7.96f, 18.35f, 8.52f, 18.68f, 9.13f, 18.93f)
+                lineTo(9.51f, 21.58f)
+                curveTo(9.54f, 21.82f, 9.75f, 22f, 10f, 22f)
+                lineTo(14f, 22f)
+                curveTo(14.25f, 22f, 14.46f, 21.82f, 14.49f, 21.58f)
+                lineTo(14.87f, 18.93f)
+                curveTo(15.48f, 18.68f, 16.04f, 18.34f, 16.56f, 17.95f)
+                lineTo(19.05f, 18.95f)
+                curveTo(19.28f, 19.04f, 19.54f, 18.95f, 19.66f, 18.73f)
+                lineTo(21.66f, 15.27f)
+                curveTo(21.78f, 15.05f, 21.73f, 14.78f, 21.54f, 14.63f)
+                lineTo(19.43f, 12.98f)
+                close()
+            }
+            path(
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 1.8f
+            ) {
+                moveTo(12f, 15.5f)
+                curveTo(10.07f, 15.5f, 8.5f, 13.93f, 8.5f, 12f)
+                curveTo(8.5f, 10.07f, 10.07f, 8.5f, 12f, 8.5f)
+                curveTo(13.93f, 8.5f, 15.5f, 10.07f, 15.5f, 12f)
+                curveTo(15.5f, 13.93f, 13.93f, 15.5f, 12f, 15.5f)
+                close()
+            }
+        }.build()
+    }
+
+    val History: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "AriaIcons.History",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            path(
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 2.0f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(12f, 4f)
+                curveTo(7.58f, 4f, 4f, 7.58f, 4f, 12f)
+                curveTo(4f, 16.42f, 7.58f, 20f, 12f, 20f)
+                curveTo(16.42f, 20f, 20f, 16.42f, 20f, 12f)
+                curveTo(20f, 7.58f, 16.42f, 4f, 12f, 4f)
+                close()
+                moveTo(12f, 7.5f)
+                lineTo(12f, 12f)
+                lineTo(15.5f, 14f)
+            }
+        }.build()
+    }
+
+    val MovieBox: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "AriaIcons.MovieBox",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            path(
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 2.0f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(4f, 7.5f)
+                lineTo(20f, 7.5f)
+                lineTo(20f, 18.5f)
+                curveTo(20f, 19.5f, 19.2f, 20.3f, 18.2f, 20.3f)
+                lineTo(5.8f, 20.3f)
+                curveTo(4.8f, 20.3f, 4f, 19.5f, 4f, 18.5f)
+                close()
+                moveTo(4f, 7.5f)
+                lineTo(5.5f, 4.2f)
+                lineTo(18.5f, 4.2f)
+                lineTo(20f, 7.5f)
+                // Play indicator inside
+                moveTo(10.5f, 11.2f)
+                lineTo(15f, 13.8f)
+                lineTo(10.5f, 16.4f)
+                close()
+            }
+        }.build()
+    }
+
+    val Star: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "AriaIcons.Star",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            path(fill = SolidColor(Color(0xFFFFD700))) {
+                moveTo(12f, 2.5f)
+                lineTo(15.09f, 8.26f)
+                lineTo(22f, 9.27f)
+                lineTo(17f, 14.14f)
+                lineTo(18.18f, 21.02f)
+                lineTo(12f, 17.77f)
+                lineTo(5.82f, 21.02f)
+                lineTo(7f, 14.14f)
+                lineTo(2f, 9.27f)
+                lineTo(8.91f, 8.26f)
+                close()
+            }
+        }.build()
+    }
+
+    val Trash: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "AriaIcons.Trash",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            path(
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 2.0f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(5f, 7f)
+                lineTo(19f, 7f)
+                moveTo(10f, 11f)
+                lineTo(10f, 16f)
+                moveTo(14f, 11f)
+                lineTo(14f, 16f)
+                moveTo(6.5f, 7f)
+                lineTo(7.5f, 19f)
+                curveTo(7.5f, 19.8f, 8.2f, 20.5f, 9f, 20.5f)
+                lineTo(15f, 20.5f)
+                curveTo(15.8f, 20.5f, 16.5f, 19.8f, 16.5f, 19f)
+                lineTo(17.5f, 7f)
+                moveTo(9f, 7f)
+                lineTo(9.5f, 4.5f)
+                lineTo(14.5f, 4.5f)
+                lineTo(15f, 7f)
             }
         }.build()
     }

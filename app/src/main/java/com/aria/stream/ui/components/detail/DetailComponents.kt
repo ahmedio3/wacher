@@ -1,7 +1,6 @@
 package com.aria.stream.ui.components.detail
 
-import com.aria.stream.ui.components.IosIcons
-import com.aria.stream.ui.theme.AppIcons
+import com.aria.stream.ui.components.AriaIcons
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
@@ -33,6 +32,7 @@ import coil.compose.AsyncImage
 import com.aria.stream.data.remote.TmdbCast
 import com.aria.stream.data.remote.TmdbGenre
 import com.aria.stream.data.remote.TmdbMediaItem
+import com.aria.stream.ui.components.PosterCard
 import com.aria.stream.ui.components.rememberPressState
 import com.aria.stream.ui.theme.JetBrainsMonoFontFamily
 import com.aria.stream.utils.isLatinText
@@ -59,7 +59,7 @@ fun SimilarShowsChip(onClick: () -> Unit) {
         )
         Spacer(modifier = Modifier.width(2.dp))
         Icon(
-            imageVector = IosIcons.ChevronLeft,
+            imageVector = AriaIcons.ChevronLeft,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(14.dp)
@@ -206,97 +206,21 @@ fun ShowsHorizontalRow(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ShowsHorizontalCard(
     show: TmdbMediaItem,
     onClick: (Int, String) -> Unit
 ) {
-    val posterUrl = "https://image.tmdb.org/t/p/w185${show.posterPath}"
-    val title = show.title ?: show.name ?: "غير معروف"
-    val type = show.mediaType ?: "movie"
-    val (interactionSource, pressed) = rememberPressState()
-    val pressScale by animateFloatAsState(if (pressed) 0.95f else 1f, animationSpec = tween(150))
-
-    Column(
-        modifier = Modifier
-            .width(120.dp)
-            .scale(pressScale)
-            .clip(RoundedCornerShape(14.dp))
-            .combinedClickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = { onClick(show.id, type) }
-            )
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(0.71f)
-                .clip(RoundedCornerShape(14.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant)
-        ) {
-            if (!show.posterPath.isNullOrEmpty()) {
-                AsyncImage(
-                    model = posterUrl,
-                    contentDescription = title,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop
-                )
-            } else {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Movie,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
-                        modifier = Modifier.size(32.dp)
-                    )
-                }
-            }
-
-            val voteAvg = show.voteAverage
-            if (voteAvg != null && voteAvg > 0) {
-                Box(
-                    modifier = Modifier
-                        .padding(4.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(Color.Black.copy(alpha = 0.65f))
-                        .padding(horizontal = 4.dp, vertical = 1.dp)
-                        .align(Alignment.BottomStart)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = AppIcons.Star,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.tertiary,
-                            modifier = Modifier.size(8.dp)
-                        )
-                        Spacer(modifier = Modifier.width(2.dp))
-                        Text(
-                            text = String.format("%.1f", show.voteAverage),
-                            color = Color.White,
-                            fontSize = 8.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(4.dp))
-
-        Text(
-            text = title,
-            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            color = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.fillMaxWidth(),
-            textAlign = TextAlign.Center
-        )
-    }
+    PosterCard(
+        title = show.title ?: show.name ?: "غير معروف",
+        posterRaw = show.posterPath ?: "",
+        rating = show.voteAverage ?: 0.0,
+        cardWidth = 120.dp,
+        cornerRadius = 14.dp,
+        titleMaxLines = 2,
+        titleAlign = TextAlign.Center,
+        onClick = { onClick(show.id, show.mediaType ?: "movie") }
+    )
 }
+
 

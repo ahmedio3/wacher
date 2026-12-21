@@ -53,7 +53,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import com.aria.stream.ui.components.AppMenuItem
-import com.aria.stream.ui.components.IosIcons
+import com.aria.stream.ui.components.AriaIcons
 
 /**
  * One circular action inside the floating capsule at the top of detail pages.

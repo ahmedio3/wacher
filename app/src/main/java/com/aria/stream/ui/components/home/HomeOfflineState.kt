@@ -19,7 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.aria.stream.ui.components.IosIcons
+import com.aria.stream.ui.components.AriaIcons
 
 /**
  * What Home shows when the network failed and there is nothing stored to fall
@@ -55,7 +55,7 @@ fun HomeOfflineState(
             shape = RoundedCornerShape(50)
         ) {
             Icon(
-                imageVector = IosIcons.Refresh,
+                imageVector = AriaIcons.Refresh,
                 contentDescription = null,
                 modifier = Modifier.size(16.dp)
             )

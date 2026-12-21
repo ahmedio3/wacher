@@ -50,7 +50,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aria.stream.auth.AuthManager
-import com.aria.stream.ui.components.IosIcons
+import com.aria.stream.ui.components.AriaIcons
 import com.aria.stream.ui.theme.PaletteMutedRed
 import com.aria.stream.ui.theme.PaletteSuccess
 import com.google.firebase.auth.FirebaseAuth
@@ -229,7 +229,7 @@ fun EditNameScreen(
                         horizontalArrangement = Arrangement.Center
                     ) {
                         Icon(
-                            imageVector = IosIcons.CheckmarkCircle,
+                            imageVector = AriaIcons.CheckmarkCircle,
                             contentDescription = null,
                             tint = PaletteSuccess,
                             modifier = Modifier.size(18.dp)
@@ -270,7 +270,7 @@ private fun EditNameTopBar(onBackClick: () -> Unit) {
                 )
         ) {
             Icon(
-                imageVector = IosIcons.ChevronRight,
+                imageVector = AriaIcons.ChevronRight,
                 contentDescription = "رجوع",
                 tint = MaterialTheme.colorScheme.onBackground
             )

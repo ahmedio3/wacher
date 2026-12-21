@@ -1,5 +1,7 @@
 package com.aria.stream.ui.components.player
 
+import com.aria.stream.utils.formatPlayerTime
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -202,7 +204,7 @@ fun PortraitPlayerVideoOverlay(
                     if (isDragging && totalDuration > 0) {
                         val previewPos = (dragFraction * totalDuration).toLong()
                         Text(
-                            text = formatTime(previewPos),
+                            text = formatPlayerTime(previewPos),
                             modifier = Modifier
                                 .align(Alignment.TopCenter)
                                 .offset(y = (-34).dp)
@@ -225,7 +227,7 @@ fun PortraitPlayerVideoOverlay(
                 ) {
                     // Time Text (00:00 / 00:00)
                     Text(
-                        text = "${formatTime(currentPosition)} / ${formatTime(totalDuration)}",
+                        text = "${formatPlayerTime(currentPosition)} / ${formatPlayerTime(totalDuration)}",
                         color = Color.White,
                         fontSize = 11.sp
                     )
@@ -249,14 +251,5 @@ fun PortraitPlayerVideoOverlay(
 }
 }
 
-private fun formatTime(ms: Long): String {
-    val totalSeconds = (ms / 1000).coerceAtLeast(0)
-    val s = totalSeconds % 60
-    val m = (totalSeconds / 60) % 60
-    val h = totalSeconds / 3600
-    return if (h > 0) {
-        String.format("%d:%02d:%02d", h, m, s)
-    } else {
-        String.format("%02d:%02d", m, s)
-    }
-}
+
+

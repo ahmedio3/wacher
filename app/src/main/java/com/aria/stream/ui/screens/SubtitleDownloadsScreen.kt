@@ -53,7 +53,7 @@ import androidx.compose.ui.unit.sp
 import com.aria.stream.data.local.SubtitleDownloadEntity
 import com.aria.stream.ui.components.AppMenuItem
 import com.aria.stream.ui.components.AppMenuPopup
-import com.aria.stream.ui.components.IosIcons
+import com.aria.stream.ui.components.AriaIcons
 import com.aria.stream.ui.viewmodel.MovieViewModel
 import java.io.File
 import java.text.SimpleDateFormat
@@ -135,7 +135,7 @@ fun SubtitleDownloadsScreen(
                         )
                 ) {
                     Icon(
-                        imageVector = IosIcons.ChevronRight,
+                        imageVector = AriaIcons.ChevronRight,
                         contentDescription = "رجوع",
                         tint = MaterialTheme.colorScheme.onBackground,
                         modifier = Modifier.size(20.dp)

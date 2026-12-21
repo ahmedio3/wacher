@@ -31,7 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavHostController
 import com.aria.stream.ui.components.downloads.subtitleIndexOf
-import com.aria.stream.ui.components.IosIcons
+import com.aria.stream.ui.components.AriaIcons
 import com.aria.stream.ui.components.downloads.*
 import com.aria.stream.ui.viewmodel.MovieViewModel
 import java.io.File
@@ -98,7 +98,7 @@ fun DownloadsScreen(
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Icon(
-                        imageVector = IosIcons.ArrowDownCircle,
+                        imageVector = AriaIcons.ArrowDownCircle,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(28.dp)

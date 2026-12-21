@@ -27,10 +27,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aria.stream.data.remote.moviebox.models.HomeSection
 import com.aria.stream.data.remote.moviebox.models.SearchResult
-import com.aria.stream.ui.components.IosIcons
+import com.aria.stream.ui.components.AriaIcons
 import com.aria.stream.ui.components.SkeletonItem
 import com.aria.stream.ui.components.explore.ExplorePosterCard
-import com.aria.stream.ui.theme.AppIcons
 import com.aria.stream.ui.theme.JetBrainsMonoFontFamily
 import com.aria.stream.utils.isLatinText
 import com.aria.stream.utils.itemsByKey
@@ -54,7 +53,7 @@ fun MovieBoxSimilarRail(
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Icon(
-                imageVector = IosIcons.Sparkles,
+                imageVector = AriaIcons.Sparkles,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(17.dp)

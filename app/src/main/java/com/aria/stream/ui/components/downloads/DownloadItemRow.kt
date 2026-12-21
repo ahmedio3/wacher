@@ -1,10 +1,11 @@
 package com.aria.stream.ui.components.downloads
 
+import com.aria.stream.ui.components.EpisodeRowBase
 import com.aria.stream.ui.components.SharedAsyncImage
+import com.aria.stream.utils.formatBytes
 
 import com.aria.stream.utils.userMessageFor
-import com.aria.stream.ui.theme.AppIcons
-import com.aria.stream.ui.components.IosIcons
+import com.aria.stream.ui.components.AriaIcons
 import java.io.File
 import kotlinx.coroutines.launch
 import com.aria.stream.ui.viewmodel.SubtitleHelper
@@ -61,11 +62,6 @@ fun DownloadItemRow(
     val episodeStillUrl = if (item.stillPath.isNotEmpty()) "https://image.tmdb.org/t/p/w300${item.stillPath}" else null
     var showContextMenu by remember { mutableStateOf(false) }
 
-    // Custom press effect (replaces default ripple) — subtle scale + alpha on touch-down
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val pressAlpha by animateFloatAsState(if (pressed) 0.92f else 1f, animationSpec = tween(150))
-    val pressScale by animateFloatAsState(if (pressed) 0.97f else 1f, animationSpec = tween(150))
 
     // File size is read off the main thread (File.length() is still I/O) and shown once available
     var fileSizeText by remember(item.id) { mutableStateOf("...") }
@@ -106,28 +102,18 @@ fun DownloadItemRow(
     Box(
         modifier = Modifier.fillMaxWidth()
     ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .scale(pressScale)
-            .alpha(pressAlpha)
-            .combinedClickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = {
-                    if (isCompleted) {
-                        onPlayClick(item.localFilePath)
-                    } else if (isPaused) {
-                        viewModel.resumeDownload(item.id)
-                    } else {
-                        viewModel.pauseDownload(item.id, "row_tap")
-                    }
-                },
-                onLongClick = { showContextMenu = true }
-            )
-            .padding(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    EpisodeRowBase(
+        onClick = {
+            if (isCompleted) {
+                onPlayClick(item.localFilePath)
+            } else if (isPaused) {
+                viewModel.resumeDownload(item.id)
+            } else {
+                viewModel.pauseDownload(item.id, "row_tap")
+            }
+        },
+        onLongClick = { showContextMenu = true },
+        modifier = Modifier.padding(8.dp)
     ) {
         // Mini Poster (use episode still if available for landscape 16:9)
         val thumbUrl = if (item.mediaType == "tv" && episodeStillUrl != null) episodeStillUrl else posterUrl
@@ -368,7 +354,7 @@ fun DownloadItemRow(
                     } else if (hasSubtitle) {
                         Spacer(modifier = Modifier.width(8.dp))
                         Icon(
-                            imageVector = IosIcons.ClosedCaptions,
+                            imageVector = AriaIcons.ClosedCaptions,
                             contentDescription = "ترجمة",
                             tint = MaterialTheme.colorScheme.tertiary,
                             modifier = Modifier.size(14.dp)

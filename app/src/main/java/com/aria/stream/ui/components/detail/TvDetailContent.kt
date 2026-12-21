@@ -1,5 +1,7 @@
 package com.aria.stream.ui.components.detail
 
+import com.aria.stream.utils.formatRating
+
 import android.widget.Toast
 import androidx.compose.animation.*
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -45,7 +47,7 @@ import coil.compose.AsyncImage
 import com.aria.stream.data.remote.TmdbMediaItem
 import com.aria.stream.data.remote.TmdbSeasonDetails
 import com.aria.stream.data.remote.TmdbTvDetails
-import com.aria.stream.ui.components.IosIcons
+import com.aria.stream.ui.components.AriaIcons
 import com.aria.stream.ui.theme.JetBrainsMonoFontFamily
 import com.aria.stream.ui.viewmodel.MovieViewModel
 import com.aria.stream.ui.viewmodel.RequestState
@@ -175,7 +177,7 @@ fun TvDetailContent(
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = String.format("%.1f", tv.voteAverage ?: 0.0),
+                        text = formatRating(tv.voteAverage ?: 0.0),
                         color = MaterialTheme.colorScheme.onBackground,
                         fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.bodyMedium.copy(
@@ -243,7 +245,7 @@ fun TvDetailContent(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Icon(
-                            imageVector = IosIcons.Download,
+                            imageVector = AriaIcons.Download,
                             contentDescription = null,
                             tint = Color.White,
                             modifier = Modifier.size(22.dp)

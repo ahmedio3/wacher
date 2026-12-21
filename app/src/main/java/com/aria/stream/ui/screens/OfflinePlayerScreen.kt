@@ -1,8 +1,10 @@
 package com.aria.stream.ui.screens
 
+import com.aria.stream.utils.formatPlayerTime
+
 import com.aria.stream.utils.CrashReporter
 import com.aria.stream.utils.userMessageFor
-import com.aria.stream.ui.theme.AppIcons
+import com.aria.stream.ui.components.AriaIcons
 import android.content.Context
 import android.widget.Toast
 import android.content.Intent
@@ -77,7 +79,6 @@ import com.aria.stream.MainActivity
 import com.aria.stream.data.local.DownloadEntity
 import com.aria.stream.data.remote.moviebox.models.VideoFile
 import com.aria.stream.ui.viewmodel.RequestState
-import com.aria.stream.ui.components.IosIcons
 import com.aria.stream.ui.components.moviebox.MovieBoxOverrideSheet
 import com.aria.stream.ui.components.DownloadedSubtitleBrowser
 import com.aria.stream.ui.components.SubtitleBatchCard
@@ -2283,7 +2284,7 @@ fun OfflinePlayerScreen(
                                         .clip(CircleShape)
                                         .background(MaterialTheme.colorScheme.tertiary.copy(alpha = 0.3f))
                                 ) {
-                                    Icon(IosIcons.ArrowDownCircle, contentDescription = "التحميلات النشطة", tint = MaterialTheme.colorScheme.tertiary)
+                                    Icon(AriaIcons.ArrowDownCircle, contentDescription = "التحميلات النشطة", tint = MaterialTheme.colorScheme.tertiary)
                                 }
 
                                 if (showActiveDlSheet) {
@@ -2319,7 +2320,7 @@ fun OfflinePlayerScreen(
                                     .clip(CircleShape)
                                     .background(if (showSubtitleDrawer) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.2f))
                             ) {
-                                Icon(IosIcons.ClosedCaptions, contentDescription = "ترجمة", tint = Color.White)
+                                Icon(AriaIcons.ClosedCaptions, contentDescription = "ترجمة", tint = Color.White)
                             }
 
                             // Quality Selector in Landscape (for online streams)
@@ -2477,8 +2478,8 @@ fun OfflinePlayerScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(formatTimeRange(currentPosition), color = Color.White, style = MaterialTheme.typography.labelMedium)
-                            Text(formatTimeRange(totalDuration), color = Color.White, style = MaterialTheme.typography.labelMedium)
+                            Text(formatPlayerTime(currentPosition), color = Color.White, style = MaterialTheme.typography.labelMedium)
+                            Text(formatPlayerTime(totalDuration), color = Color.White, style = MaterialTheme.typography.labelMedium)
                         }
                         // Custom thin seekbar. The touch area is the full 48dp a
                         // finger needs; the 3dp track is drawn on the box centre,
@@ -2558,7 +2559,7 @@ fun OfflinePlayerScreen(
                             if (isDraggingSlider && totalDuration > 0) {
                                 val previewPos = (dragPosition * totalDuration).toLong()
                                 Text(
-                                    text = formatTimeRange(previewPos),
+                                    text = formatPlayerTime(previewPos),
                                     modifier = Modifier
                                         .align(Alignment.TopCenter)
                                         .offset(y = (-30).dp)
@@ -2864,7 +2865,7 @@ fun OfflinePlayerScreen(
                                             folderNavStack = emptyList()
                                         }
                                     }) {
-                                        Icon(IosIcons.ChevronRight, "رجوع")
+                                        Icon(AriaIcons.ChevronRight, "رجوع")
                                     }
                                 }
                                     Text(
@@ -2883,7 +2884,7 @@ fun OfflinePlayerScreen(
                                     modifier = Modifier.weight(1f)
                                 )
                                 IconButton(onClick = { showSubtitleDrawer = false }) {
-                                    Icon(AppIcons.Close, "إغلاق")
+                                    Icon(AriaIcons.Close, "إغلاق")
                                 }
                             }
 
@@ -2982,7 +2983,7 @@ fun OfflinePlayerScreen(
                                                     onClick = { subtitlePage = 1 },
                                                     modifier = Modifier.weight(1f)
                                                 ) {
-                                                    Icon(AppIcons.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+                                                    Icon(AriaIcons.Search, contentDescription = null, modifier = Modifier.size(18.dp))
                                                     Spacer(modifier = Modifier.width(4.dp))
                                                     Text("بحث MovieBox", fontSize = 11.sp, maxLines = 1)
                                                 }
@@ -3030,7 +3031,7 @@ fun OfflinePlayerScreen(
                                                         if (isDownloadingSub) {
                                                             CircularProgressIndicator(modifier = Modifier.size(18.dp), color = MaterialTheme.colorScheme.primary, strokeWidth = 2.dp)
                                                         } else {
-                                                            Icon(IosIcons.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                                                            Icon(AriaIcons.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                                                             Spacer(modifier = Modifier.width(4.dp))
                                                             Text("تحميل المسلسل", fontSize = 11.sp, maxLines = 1)
                                                         }
@@ -3072,7 +3073,7 @@ fun OfflinePlayerScreen(
                                                 onClick = { subtitlePage = 2 },
                                                 modifier = Modifier.fillMaxWidth()
                                             ) {
-                                                Icon(IosIcons.ClosedCaptions, contentDescription = null, modifier = Modifier.size(18.dp), tint = Color(0xFF4A90D9))
+                                                Icon(AriaIcons.ClosedCaptions, contentDescription = null, modifier = Modifier.size(18.dp), tint = Color(0xFF4A90D9))
                                                 Spacer(modifier = Modifier.width(6.dp))
                                                 Text("Subdl", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF4A90D9))
                                             }
@@ -3084,7 +3085,7 @@ fun OfflinePlayerScreen(
                                                 onClick = { subtitlePage = 3 },
                                                 modifier = Modifier.fillMaxWidth()
                                             ) {
-                                                Icon(IosIcons.ClosedCaptions, contentDescription = null, modifier = Modifier.size(18.dp), tint = Color(0xFF7CB342))
+                                                Icon(AriaIcons.ClosedCaptions, contentDescription = null, modifier = Modifier.size(18.dp), tint = Color(0xFF7CB342))
                                                 Spacer(modifier = Modifier.width(6.dp))
                                                 Text("OpenSubtitles", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF7CB342))
                                             }
@@ -3096,7 +3097,7 @@ fun OfflinePlayerScreen(
                                                 onClick = { subtitlePage = 7 },
                                                 modifier = Modifier.fillMaxWidth()
                                             ) {
-                                                Icon(IosIcons.ClosedCaptions, contentDescription = null, modifier = Modifier.size(18.dp), tint = Color(0xFF8E7CC3))
+                                                Icon(AriaIcons.ClosedCaptions, contentDescription = null, modifier = Modifier.size(18.dp), tint = Color(0xFF8E7CC3))
                                                 Spacer(modifier = Modifier.width(6.dp))
                                                 Text("TSDB", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF8E7CC3))
                                             }
@@ -3580,7 +3581,7 @@ fun OfflinePlayerScreen(
                             ) {
                                 Text("الحلقات", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
                                 IconButton(onClick = { showEpisodesDrawer = false }) {
-                                    Icon(AppIcons.Close, "إغلاق")
+                                    Icon(AriaIcons.Close, "إغلاق")
                                 }
                             }
                             Spacer(modifier = Modifier.height(12.dp))
@@ -3649,7 +3650,7 @@ fun OfflinePlayerScreen(
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 if (isPlayingThis) {
-                                                    Icon(IosIcons.Play, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                                                    Icon(AriaIcons.Play, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
                                                 } else {
                                                     Text("${ep.episode}", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
                                                 }
@@ -3780,17 +3781,8 @@ fun SubtitleProvenance.displayLine(): String = buildString {
     }
 }
 
-private fun formatTimeRange(millis: Long): String {
-    val totalSeconds = millis / 1000
-    val m = totalSeconds / 60
-    val s = totalSeconds % 60
-    val h = m / 60
-    return if (h > 0) {
-        String.format("%d:%02d:%02d", h, m % 60, s)
-    } else {
-        String.format("%02d:%02d", m, s)
-    }
-}
+
+
 
 // ===== Subtitle Sources Helper Composables =====
 @Composable
@@ -3866,7 +3858,7 @@ fun SourceSubtitleCard(
                     if (item.downloadCount > 0) {
                         Spacer(modifier = Modifier.width(8.dp))
                         Icon(
-                            imageVector = IosIcons.Download,
+                            imageVector = AriaIcons.Download,
                             contentDescription = null,
                             modifier = Modifier.size(11.dp),
                             tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
@@ -3886,7 +3878,7 @@ fun SourceSubtitleCard(
             } else {
                 IconButton(onClick = onDownload, modifier = Modifier.size(34.dp)) {
                     Icon(
-                        imageVector = IosIcons.Download,
+                        imageVector = AriaIcons.Download,
                         contentDescription = "تحميل",
                         tint = MaterialTheme.colorScheme.secondary,
                         modifier = Modifier.size(19.dp)

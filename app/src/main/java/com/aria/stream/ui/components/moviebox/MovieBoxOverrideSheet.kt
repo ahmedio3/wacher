@@ -29,7 +29,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
+import com.aria.stream.ui.components.SharedAsyncImage
 import com.aria.stream.data.remote.moviebox.models.SearchResult
 import com.aria.stream.ui.theme.JetBrainsMonoFontFamily
 import com.aria.stream.ui.viewmodel.MovieBoxOverride
@@ -338,8 +338,8 @@ private fun OverrideResultRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        AsyncImage(
-            model = posterUrlOf(item.posterUrl),
+        SharedAsyncImage(
+            raw = posterUrlOf(item.posterUrl),
             contentDescription = item.title,
             contentScale = ContentScale.Crop,
             modifier = Modifier
@@ -501,8 +501,8 @@ private fun LinkedItemRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        AsyncImage(
-            model = posterUrlOf(posterUrl),
+        SharedAsyncImage(
+            raw = posterUrlOf(posterUrl),
             contentDescription = title,
             contentScale = ContentScale.Crop,
             modifier = Modifier

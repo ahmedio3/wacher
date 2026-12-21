@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
+import com.aria.stream.ui.components.SharedAsyncImage
 import com.aria.stream.data.remote.TmdbMediaItem
 import com.aria.stream.ui.components.rememberPressState
 import kotlinx.coroutines.Job
@@ -194,8 +194,8 @@ fun FeaturedBackdropCard(
             )
     ) {
         if (backdropUrl.isNotEmpty()) {
-            AsyncImage(
-                model = backdropUrl,
+            SharedAsyncImage(
+                raw = backdropUrl,
                 contentDescription = item.title ?: item.name,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop

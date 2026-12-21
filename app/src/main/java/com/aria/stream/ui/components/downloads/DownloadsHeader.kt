@@ -22,7 +22,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.aria.stream.ui.components.IosIcons
+import com.aria.stream.ui.components.AriaIcons
 import com.aria.stream.ui.theme.JetBrainsMonoFontFamily
 import com.aria.stream.utils.isLatinText
 
@@ -53,7 +53,7 @@ fun PillHeader(
                 )
         ) {
             Icon(
-                imageVector = IosIcons.ChevronRight,
+                imageVector = AriaIcons.ChevronRight,
                 contentDescription = "رجوع",
                 tint = MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.size(20.dp)
@@ -161,7 +161,7 @@ fun PlaylistFolderCard(
             }
 
             Icon(
-                imageVector = IosIcons.ChevronLeft,
+                imageVector = AriaIcons.ChevronLeft,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
                 modifier = Modifier.size(18.dp)
@@ -188,7 +188,7 @@ fun EmptyDownloadsView(message: String) {
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = IosIcons.ArrowDownCircle,
+                    imageVector = AriaIcons.ArrowDownCircle,
                     contentDescription = null,
                     modifier = Modifier.size(38.dp),
                     tint = MaterialTheme.colorScheme.secondary

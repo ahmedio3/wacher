@@ -1,5 +1,7 @@
 package com.aria.stream.ui.screens
 
+import com.aria.stream.ui.components.PosterCard
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -42,12 +44,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import com.aria.stream.data.remote.TmdbMediaItem
-import com.aria.stream.ui.components.IosIcons
+import com.aria.stream.ui.components.AriaIcons
 import com.aria.stream.ui.components.SkeletonItem
 import com.aria.stream.ui.components.rememberDelayedSkeleton
-import com.aria.stream.ui.theme.AppIcons
 import com.aria.stream.ui.theme.JetBrainsMonoFontFamily
 import com.aria.stream.ui.viewmodel.MovieViewModel
 import com.aria.stream.ui.viewmodel.RequestState
@@ -129,7 +129,7 @@ fun SimilarShowsScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = IosIcons.ChevronRight,
+                    imageVector = AriaIcons.ChevronRight,
                     contentDescription = "رجوع",
                     tint = MaterialTheme.colorScheme.onBackground,
                     modifier = Modifier.size(20.dp)
@@ -265,77 +265,19 @@ private fun SimilarShowCard(
     mediaType: String,
     onClick: () -> Unit
 ) {
-    val posterUrl = "https://image.tmdb.org/t/p/w185${show.posterPath}"
-    val title = show.title ?: show.name ?: "غير معروف"
-    val vote = show.voteAverage
-    val year = (show.releaseDate ?: show.firstAirDate)
-        ?.take(4)
-        ?.takeIf { it.length == 4 && it.all { c -> c.isDigit() } }
-    Column(
-        modifier = Modifier
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(0.71f)
-                .clip(RoundedCornerShape(14.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant)
-        ) {
-            AsyncImage(
-                model = posterUrl,
-                contentDescription = title,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop
-            )
-
-        }
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = title,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f),
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Right,
-            modifier = Modifier.fillMaxWidth()
-        )
-        // Year and rating under the title: the small badge on the poster was too
-        // small to read, and the year was missing entirely.
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            if (year != null) {
-                Text(
-                    text = year,
-                    fontSize = 10.sp,
-                    fontFamily = JetBrainsMonoFontFamily,
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
-                )
-            }
-            if (vote != null && vote > 0) {
-                Icon(
-                    imageVector = AppIcons.Star,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.tertiary,
-                    modifier = Modifier.size(10.dp)
-                )
-                Text(
-                    text = String.format("%.1f", vote),
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.75f)
-                )
-            }
-        }
-    }
+    PosterCard(
+        title = show.title ?: show.name ?: "غير معروف",
+        posterRaw = show.posterPath ?: "",
+        rating = show.voteAverage ?: 0.0,
+        subtitle = (show.releaseDate ?: show.firstAirDate)
+            ?.take(4)
+            ?.takeIf { it.length == 4 && it.all { c -> c.isDigit() } } ?: "",
+        cornerRadius = 14.dp,
+        titleMaxLines = 2,
+        onClick = onClick
+    )
 }
+
 
 /** Nine placeholder cards: the same grid, so nothing jumps when the list lands. */
 @Composable

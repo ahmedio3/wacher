@@ -31,7 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aria.stream.ui.screens.SectionHeader
 import com.aria.stream.ui.screens.SourceSubtitleCard
-import com.aria.stream.ui.theme.AppIcons
+import com.aria.stream.ui.components.AriaIcons
 import com.aria.stream.ui.viewmodel.SubtitleHelper
 import com.aria.stream.ui.viewmodel.SubtitleDownloader
 import com.aria.stream.ui.viewmodel.SubtitleMatching
@@ -167,7 +167,7 @@ fun SubtitleSourceSheet(
                             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
                     ) {
                         Icon(
-                            imageVector = IosIcons.ChevronRight,
+                            imageVector = AriaIcons.ChevronRight,
                             contentDescription = "رجوع",
                             tint = MaterialTheme.colorScheme.onBackground,
                             modifier = Modifier.size(18.dp)
@@ -202,7 +202,7 @@ fun SubtitleSourceSheet(
                         .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
                 ) {
                     Icon(
-                        imageVector = AppIcons.Close,
+                        imageVector = AriaIcons.Close,
                         contentDescription = "إغلاق",
                         tint = MaterialTheme.colorScheme.onBackground,
                         modifier = Modifier.size(16.dp)
@@ -236,7 +236,7 @@ fun SubtitleSourceSheet(
                             onClick = { downloadError = null; subdlError = null; openSubError = null },
                             modifier = Modifier.size(28.dp)
                         ) {
-                            Icon(AppIcons.Close, "إغلاق", modifier = Modifier.size(14.dp))
+                            Icon(AriaIcons.Close, "إغلاق", modifier = Modifier.size(14.dp))
                         }
                     }
                 }
@@ -288,7 +288,7 @@ fun SubtitleSourceSheet(
                                     SourceOptionRow(
                                         title = "MovieBox",
                                         subtitle = "بحث فوري ومباشر مع توافق تام للمحتوى",
-                                        icon = AppIcons.MovieBox,
+                                        icon = AriaIcons.MovieBox,
                                         iconTint = MaterialTheme.colorScheme.primary,
                                         iconBg = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
                                         onClick = { currentSubPage = 1 }
@@ -304,7 +304,7 @@ fun SubtitleSourceSheet(
                                     SourceOptionRow(
                                         title = "Subdl",
                                         subtitle = "مكتبة ضخمة للترجمات العربية بمختلف الجودات",
-                                        icon = IosIcons.ClosedCaptions,
+                                        icon = AriaIcons.ClosedCaptions,
                                         iconTint = Color(0xFF4A90D9),
                                         iconBg = Color(0xFF4A90D9).copy(alpha = 0.12f),
                                         onClick = { currentSubPage = 2 }
@@ -320,7 +320,7 @@ fun SubtitleSourceSheet(
                                     SourceOptionRow(
                                         title = "OpenSubtitles",
                                         subtitle = "مطابقة دقيقة بالهاش وحجم الفيديو ومعدل الإطارات",
-                                        icon = IosIcons.ClosedCaptions,
+                                        icon = AriaIcons.ClosedCaptions,
                                         iconTint = Color(0xFF7CB342),
                                         iconBg = Color(0xFF7CB342).copy(alpha = 0.12f),
                                         onClick = { currentSubPage = 3 }
@@ -336,7 +336,7 @@ fun SubtitleSourceSheet(
                                     SourceOptionRow(
                                         title = "TSDB",
                                         subtitle = "تغطية واسعة للأنمي والمسلسلات بترجمات عربية",
-                                        icon = IosIcons.ClosedCaptions,
+                                        icon = AriaIcons.ClosedCaptions,
                                         iconTint = Color(0xFF8E7CC3),
                                         iconBg = Color(0xFF8E7CC3).copy(alpha = 0.12f),
                                         onClick = { currentSubPage = 4 }
@@ -352,7 +352,7 @@ fun SubtitleSourceSheet(
                                     SourceOptionRow(
                                         title = "subf2m",
                                         subtitle = "ترجمات عربية من موقع subf2m.co",
-                                        icon = IosIcons.ClosedCaptions,
+                                        icon = AriaIcons.ClosedCaptions,
                                         iconTint = Color(0xFFE07A5F),
                                         iconBg = Color(0xFFE07A5F).copy(alpha = 0.12f),
                                         onClick = { currentSubPage = 5 }
@@ -368,7 +368,7 @@ fun SubtitleSourceSheet(
                                     SourceOptionRow(
                                         title = "Mirai",
                                         subtitle = "ترجمات أنمي عربية من miraianime.net",
-                                        icon = IosIcons.ClosedCaptions,
+                                        icon = AriaIcons.ClosedCaptions,
                                         iconTint = Color(0xFF3E8E7E),
                                         iconBg = Color(0xFF3E8E7E).copy(alpha = 0.12f),
                                         onClick = { currentSubPage = 6 }
@@ -441,7 +441,7 @@ fun SubtitleSourceSheet(
                                     if (currentlyDownloadingUrl == "__loading__") {
                                         CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                                     } else {
-                                        Icon(IosIcons.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Icon(AriaIcons.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text("إعادة البحث", fontSize = 12.sp)
                                     }
@@ -544,7 +544,7 @@ fun SubtitleSourceSheet(
                                     if (isLoadingSources) {
                                         CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                                     } else {
-                                        Icon(IosIcons.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Icon(AriaIcons.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text("إعادة البحث", fontSize = 12.sp)
                                     }
@@ -644,7 +644,7 @@ fun SubtitleSourceSheet(
                                     if (isLoadingSources) {
                                         CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                                     } else {
-                                        Icon(IosIcons.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Icon(AriaIcons.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text("إعادة البحث", fontSize = 12.sp)
                                     }
@@ -744,7 +744,7 @@ fun SubtitleSourceSheet(
                                     if (isLoadingSources) {
                                         CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                                     } else {
-                                        Icon(IosIcons.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Icon(AriaIcons.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text("إعادة البحث", fontSize = 12.sp)
                                     }
@@ -844,7 +844,7 @@ fun SubtitleSourceSheet(
                                     if (isLoadingSources) {
                                         CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                                     } else {
-                                        Icon(IosIcons.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Icon(AriaIcons.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text("إعادة البحث", fontSize = 12.sp)
                                     }
@@ -928,7 +928,7 @@ fun SubtitleSourceSheet(
                                     if (isLoadingSources) {
                                         CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                                     } else {
-                                        Icon(IosIcons.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Icon(AriaIcons.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text("إعادة البحث", fontSize = 12.sp)
                                     }
@@ -1023,7 +1023,7 @@ private fun SourceOptionRow(
         }
 
         Icon(
-            imageVector = IosIcons.ChevronLeft,
+            imageVector = AriaIcons.ChevronLeft,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
             modifier = Modifier.size(16.dp)

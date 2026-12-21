@@ -1,7 +1,7 @@
 package com.aria.stream.ui.screens
 
 import com.aria.stream.utils.userMessageFor
-import com.aria.stream.ui.components.IosIcons
+import com.aria.stream.ui.components.AriaIcons
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -41,7 +41,6 @@ import com.aria.stream.BuildConfig
 import com.aria.stream.auth.AuthManager
 import com.aria.stream.auth.SignInOutcome
 import com.aria.stream.ui.components.profile.ProfileAvatar
-import com.aria.stream.ui.theme.AppIcons
 import com.aria.stream.ui.theme.PaletteMutedRed
 import com.aria.stream.ui.theme.PaletteAppleBlue
 import com.aria.stream.ui.theme.PalettePrimary
@@ -157,14 +156,14 @@ fun SettingsScreen(
         Spacer(modifier = Modifier.height(8.dp))
         SettingsGroup {
             SettingsRow(
-                icon = IosIcons.BookmarkFilled,
+                icon = AriaIcons.BookmarkFilled,
                 iconBackground = PaletteAppleBlue,
                 title = "قائمة المشاهدة والمفضلات",
                 onClick = onNavigateToWatchlist
             )
             SettingsDivider()
             SettingsRow(
-                icon = IosIcons.ClosedCaptions,
+                icon = AriaIcons.ClosedCaptions,
                 iconBackground = PaletteSecondary,
                 title = "الترجمات المحملة",
                 onClick = onNavigateToSubtitleDownloads
@@ -178,7 +177,7 @@ fun SettingsScreen(
             )
             SettingsDivider()
             SettingsRow(
-                icon = AppIcons.History,
+                icon = AriaIcons.History,
                 iconBackground = PalettePrimary,
                 title = "السجل",
                 subtitle = "ما شاهدته وما أعجبك",
@@ -186,7 +185,7 @@ fun SettingsScreen(
             )
             SettingsDivider()
             SettingsRow(
-                icon = IosIcons.TrendingUp,
+                icon = AriaIcons.TrendingUp,
                 iconBackground = PaletteSuccess,
                 title = "إحصائياتي",
                 subtitle = "وقت المشاهدة والحلقات والأعمال",
@@ -194,7 +193,7 @@ fun SettingsScreen(
             )
             SettingsDivider()
             SettingsRow(
-                icon = AppIcons.Star,
+                icon = AriaIcons.Star,
                 iconBackground = PaletteMutedRed,
                 title = "الأكثر إعجابًا",
                 subtitle = "من كل الحسابات",
@@ -207,7 +206,7 @@ fun SettingsScreen(
         Spacer(modifier = Modifier.height(8.dp))
         SettingsGroup {
             SettingsRow(
-                icon = IosIcons.Play,
+                icon = AriaIcons.Play,
                 iconBackground = PaletteAppleBlue,
                 title = "مصدر الأنمي الافتراضي",
                 value = com.aria.stream.data.SourcePreference.label(animeSourceKey),
@@ -215,7 +214,7 @@ fun SettingsScreen(
             )
             SettingsDivider()
             SettingsRow(
-                icon = IosIcons.PlayCircle,
+                icon = AriaIcons.PlayCircle,
                 iconBackground = PalettePrimary,
                 title = "مصدر المسلسلات والأفلام",
                 value = com.aria.stream.data.SourcePreference.label(otherSourceKey),
@@ -223,7 +222,7 @@ fun SettingsScreen(
             )
             SettingsDivider()
             SettingsRow(
-                icon = IosIcons.Download,
+                icon = AriaIcons.Download,
                 iconBackground = PaletteSuccess,
                 title = "أيقونة التحميلات النشطة",
                 subtitle = when {
@@ -295,7 +294,7 @@ fun SettingsScreen(
         Spacer(modifier = Modifier.height(8.dp))
         SettingsGroup {
             SettingsRow(
-                icon = IosIcons.PlayCircle,
+                icon = AriaIcons.PlayCircle,
                 iconBackground = PaletteSecondary,
                 title = "متابعة المشاهدة",
                 subtitle = "صف يعرض ما توقفت عنده",
@@ -309,7 +308,7 @@ fun SettingsScreen(
             )
             SettingsDivider()
             SettingsRow(
-                icon = IosIcons.Bookmark,
+                icon = AriaIcons.Bookmark,
                 iconBackground = PaletteAppleBlue,
                 title = "قائمتي",
                 subtitle = "صف يعرض المحفوظات",
@@ -565,7 +564,7 @@ private fun ProfileCard(
                 }
 
                 Icon(
-                    imageVector = IosIcons.ChevronLeft,
+                    imageVector = AriaIcons.ChevronLeft,
                     contentDescription = if (user == null) "تسجيل الدخول" else "تعديل الاسم",
                     tint = MaterialTheme.colorScheme.secondary,
                     modifier = Modifier.size(20.dp)
@@ -678,7 +677,7 @@ internal fun SettingsRow(
                         color = valueColor
                     )
                     Icon(
-                        imageVector = IosIcons.ChevronLeft,
+                        imageVector = AriaIcons.ChevronLeft,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
                         modifier = Modifier.size(18.dp)
@@ -687,7 +686,7 @@ internal fun SettingsRow(
             }
             onClick != null -> {
                 Icon(
-                    imageVector = IosIcons.ChevronLeft,
+                    imageVector = AriaIcons.ChevronLeft,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
                     modifier = Modifier.size(18.dp)
@@ -894,7 +893,7 @@ private fun LanguageOption(
 
             if (selected) {
                 Icon(
-                    imageVector = IosIcons.CheckmarkCircle,
+                    imageVector = AriaIcons.CheckmarkCircle,
                     contentDescription = "محدد",
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(20.dp)

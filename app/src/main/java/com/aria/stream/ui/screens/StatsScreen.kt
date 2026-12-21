@@ -1,5 +1,9 @@
 package com.aria.stream.ui.screens
 
+import com.aria.stream.ui.components.ShowRow
+
+import com.aria.stream.utils.formatWatchDuration
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -43,7 +47,7 @@ import com.aria.stream.data.local.DayWatch
 import com.aria.stream.data.local.TitleWatchStat
 import com.aria.stream.data.local.WatchStats
 import com.aria.stream.data.local.WatchStatsStore
-import com.aria.stream.ui.components.IosIcons
+import com.aria.stream.ui.components.AriaIcons
 import com.aria.stream.ui.theme.PaletteTertiary
 import java.util.Calendar
 
@@ -83,7 +87,7 @@ fun StatsScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = IosIcons.ChevronRight,
+                    imageVector = AriaIcons.ChevronRight,
                     contentDescription = "رجوع",
                     tint = MaterialTheme.colorScheme.onBackground,
                     modifier = Modifier.size(20.dp)
@@ -271,7 +275,7 @@ private fun TodayCard(stats: WatchStats) {
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = formatWatchTime(stats.todayWatchedMs),
+                    text = formatWatchDuration(stats.todayWatchedMs),
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -368,72 +372,28 @@ private fun StreakCard(streakDays: Int) {
 @Composable
 private fun TitleStatRow(title: TitleWatchStat, onClick: () -> Unit) {
     val openable = title.mediaKey.toIntOrNull() != null
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(MaterialTheme.colorScheme.surface)
-            .then(if (openable) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(44.dp, 62.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            MaterialTheme.colorScheme.surfaceVariant,
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
-                        )
-                    )
-                )
-        ) {
-            if (title.posterPath.isNotBlank()) {
-                SharedAsyncImage(
-                    raw = title.posterPath,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
+    ShowRow(
+        title = title.title,
+        posterRaw = title.posterPath,
+        subtitle = buildString {
+            append(if (title.mediaType == "tv") "مسلسل" else "فيلم")
+            if (title.episodes > 0) {
+                append(" · ")
+                append(com.aria.stream.utils.ArabicPlural.episodes(title.episodes))
             }
-        }
-
-        Column(modifier = Modifier.weight(1f)) {
+        },
+        onClick = if (openable) onClick else null,
+        trailing = {
             Text(
-                text = title.title,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onBackground,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(Modifier.height(3.dp))
-            Text(
-                text = buildString {
-                    append(if (title.mediaType == "tv") "مسلسل" else "فيلم")
-                    if (title.episodes > 0) {
-                        append(" · ")
-                        append(com.aria.stream.utils.ArabicPlural.episodes(title.episodes))
-                    }
-                },
-                fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                text = formatWatchDuration(title.watchedMs),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f)
             )
         }
-
-        Text(
-            text = formatWatchTime(title.watchedMs),
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f)
-        )
-    }
+    )
 }
+
 
 @Composable
 private fun MiniStat(value: String, label: String, modifier: Modifier = Modifier) {
@@ -465,7 +425,7 @@ private fun EmptyStats() {
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(
-                imageVector = IosIcons.Sparkles,
+                imageVector = AriaIcons.Sparkles,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
                 modifier = Modifier.size(30.dp)
@@ -495,17 +455,8 @@ private fun Card(content: @Composable ColumnScope.() -> Unit) {
 
 // --------------------------------------------------------------- formatting
 
-/** 3_960_000 -> "1 س 6 د" ; 300_000 -> "5 د". */
-fun formatWatchTime(ms: Long): String {
-    val totalMinutes = (ms / 60_000L).toInt()
-    val hours = totalMinutes / 60
-    val minutes = totalMinutes % 60
-    return when {
-        hours > 0 && minutes > 0 -> "$hours س $minutes د"
-        hours > 0 -> "$hours س"
-        else -> "$minutes د"
-    }
-}
+
+
 
 /** "2026-12-16" -> "الأربعاء" short form, for the week chart. */
 private fun weekdayShort(dayKey: String): String {

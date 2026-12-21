@@ -1,6 +1,6 @@
 package com.aria.stream.ui.components
 
-import com.aria.stream.ui.components.IosIcons
+import com.aria.stream.ui.components.AriaIcons
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -45,7 +45,7 @@ fun StatusPickerSheet(
             StatusOption(
                 label = "انوي مشاهدته",
                 subtitle = "أضفته للقائمة ولم تبدأ بعد",
-                icon = IosIcons.BookmarkFilled,
+                icon = AriaIcons.BookmarkFilled,
                 color = MaterialTheme.colorScheme.primary,
                 isDefault = currentDefault == "PLAN_TO_WATCH",
                 onClick = { onStatusSelected("PLAN_TO_WATCH") }
@@ -54,7 +54,7 @@ fun StatusPickerSheet(
             StatusOption(
                 label = "أشاهده",
                 subtitle = "بدأت المشاهدة ولم تنتهِ بعد",
-                icon = IosIcons.PlayCircle,
+                icon = AriaIcons.PlayCircle,
                 color = MaterialTheme.colorScheme.tertiary,
                 isDefault = currentDefault == "WATCHING",
                 onClick = { onStatusSelected("WATCHING") }
@@ -63,7 +63,7 @@ fun StatusPickerSheet(
             StatusOption(
                 label = "تم",
                 subtitle = "شاهدته بالكامل",
-                icon = IosIcons.CheckmarkCircle,
+                icon = AriaIcons.CheckmarkCircle,
                 color = Color(0xFF32A852),
                 isDefault = currentDefault == "COMPLETED",
                 onClick = { onStatusSelected("COMPLETED") }

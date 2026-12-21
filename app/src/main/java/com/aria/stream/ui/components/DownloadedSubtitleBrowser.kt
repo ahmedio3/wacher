@@ -49,7 +49,7 @@ fun DownloadedSubtitleBrowser(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = IosIcons.ClosedCaptions,
+                        imageVector = AriaIcons.ClosedCaptions,
                         contentDescription = null,
                         modifier = Modifier.size(36.dp),
                         tint = MaterialTheme.colorScheme.secondary

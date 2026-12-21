@@ -1,5 +1,7 @@
 package com.aria.stream.ui.components.downloads
 
+import com.aria.stream.utils.formatBytes
+
 import android.content.Context
 import android.net.Uri
 import androidx.compose.animation.*
@@ -30,7 +32,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import com.aria.stream.data.local.DownloadEntity
 import com.aria.stream.data.local.SeasonMetaEntity
 import com.aria.stream.data.remote.TmdbSeason

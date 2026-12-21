@@ -21,7 +21,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.aria.stream.data.local.MovieDatabase
 import com.aria.stream.data.local.SavedImageEntity
-import com.aria.stream.ui.components.IosIcons
+import com.aria.stream.ui.components.AriaIcons
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -107,7 +107,7 @@ fun ImageViewerScreen(
                     .background(Color.White.copy(alpha = 0.15f))
             ) {
                 Icon(
-                    imageVector = IosIcons.Close,
+                    imageVector = AriaIcons.Close,
                     contentDescription = "إغلاق",
                     tint = Color.White
                 )
@@ -142,7 +142,7 @@ fun ImageViewerScreen(
                         )
                     } else {
                         Icon(
-                            imageVector = IosIcons.Download,
+                            imageVector = AriaIcons.Download,
                             contentDescription = "حفظ الصورة",
                             tint = Color.White
                         )

@@ -1,6 +1,6 @@
 package com.aria.stream.ui.components.player
 
-import com.aria.stream.ui.components.IosIcons
+import com.aria.stream.ui.components.AriaIcons
 import androidx.compose.animation.*
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -32,7 +32,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aria.stream.ui.theme.JetBrainsMonoFontFamily
-import com.aria.stream.ui.theme.AppIcons
 import com.aria.stream.ui.viewmodel.SubtitleLine
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -225,7 +224,7 @@ fun PortraitPlayerBottomContent(
 
                 if (parsedSubtitles.isNotEmpty() && !isSubtitleHidden) {
                     Icon(
-                        imageVector = IosIcons.ClosedCaptions,
+                        imageVector = AriaIcons.ClosedCaptions,
                         contentDescription = "الترجمة مفعلة",
                         tint = Color(0xFF2E7D32),
                         modifier = Modifier.size(18.dp)
@@ -320,7 +319,7 @@ fun PortraitPlayerBottomContent(
                                             if (index == selectedQualityIndex) {
                                                 Spacer(modifier = Modifier.width(8.dp))
                                                 Icon(
-                                                    imageVector = IosIcons.Checkmark,
+                                                    imageVector = AriaIcons.Checkmark,
                                                     contentDescription = null,
                                                     tint = MaterialTheme.colorScheme.primary,
                                                     modifier = Modifier.size(16.dp)
@@ -351,7 +350,7 @@ fun PortraitPlayerBottomContent(
                                         if (q == selectedQuality) {
                                             Spacer(modifier = Modifier.width(8.dp))
                                             Icon(
-                                                imageVector = IosIcons.Checkmark,
+                                                imageVector = AriaIcons.Checkmark,
                                                 contentDescription = null,
                                                 tint = MaterialTheme.colorScheme.primary,
                                                 modifier = Modifier.size(16.dp)
@@ -375,7 +374,7 @@ fun PortraitPlayerBottomContent(
                 var sourceMenuExpanded by remember { mutableStateOf(false) }
                 Box(modifier = Modifier.weight(1f)) {
                     ActionPillButton(
-                        icon = IosIcons.Refresh,
+                        icon = AriaIcons.Refresh,
                         label = sourceLabel,
                         onClick = { sourceMenuExpanded = true },
                         modifier = Modifier.fillMaxWidth()
@@ -419,7 +418,7 @@ fun PortraitPlayerBottomContent(
 
             if (onDownloadClick != null) {
                 ActionPillButton(
-                    icon = IosIcons.Download,
+                    icon = AriaIcons.Download,
                     label = "تنزيل",
                     onClick = onDownloadClick,
                     modifier = Modifier.weight(1f)
@@ -494,7 +493,7 @@ fun PortraitPlayerBottomContent(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Icon(
-                                    imageVector = AppIcons.Library,
+                                    imageVector = AriaIcons.Library,
                                     contentDescription = null,
                                     tint = if (selectedTab == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(16.dp)
@@ -526,7 +525,7 @@ fun PortraitPlayerBottomContent(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Icon(
-                                    imageVector = IosIcons.ClosedCaptions,
+                                    imageVector = AriaIcons.ClosedCaptions,
                                     contentDescription = null,
                                     tint = if (selectedTab == 1) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(16.dp)
@@ -646,7 +645,7 @@ fun PortraitPlayerBottomContent(
                                     ) {
                                         if (isPlayingThis) {
                                             Icon(
-                                                imageVector = IosIcons.Play,
+                                                imageVector = AriaIcons.Play,
                                                 contentDescription = null,
                                                 tint = Color.White,
                                                 modifier = Modifier.size(22.dp)
@@ -891,7 +890,7 @@ fun PortraitPlayerBottomContent(
                         .height(48.dp)
                 ) {
                     Icon(
-                        imageVector = AppIcons.Search,
+                        imageVector = AriaIcons.Search,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(18.dp)

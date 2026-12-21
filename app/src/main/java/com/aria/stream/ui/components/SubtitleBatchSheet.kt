@@ -11,7 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.aria.stream.ui.theme.AppIcons
+import com.aria.stream.ui.components.AriaIcons
 import com.aria.stream.ui.theme.PaletteMutedRed
 import com.aria.stream.ui.viewmodel.SubtitleBatchGroup
 import java.text.SimpleDateFormat
@@ -69,7 +69,7 @@ fun SubtitleBatchSheet(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         IconButton(onClick = onDeleteAll, modifier = Modifier.size(36.dp)) {
                             Icon(
-                                imageVector = AppIcons.Trash,
+                                imageVector = AriaIcons.Trash,
                                 contentDescription = "حذف الكل",
                                 tint = PaletteMutedRed.copy(alpha = 0.8f),
                                 modifier = Modifier.size(20.dp)

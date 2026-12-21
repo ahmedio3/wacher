@@ -42,14 +42,7 @@ data class VideoFile(
     fun formattedSize(): String {
         if (sizeString.isNotEmpty()) return sizeString
         if (size <= 0) return ""
-        val units = arrayOf("B", "KB", "MB", "GB", "TB")
-        var v = size.toDouble()
-        var i = 0
-        while (v >= 1024 && i < units.lastIndex) {
-            v /= 1024
-            i++
-        }
-        return String.format("%.1f %s", v, units[i])
+        return com.aria.stream.utils.formatSizeWithUnit(size)
     }
 }
 

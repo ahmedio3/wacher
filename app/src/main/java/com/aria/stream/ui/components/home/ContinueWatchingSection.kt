@@ -1,5 +1,7 @@
 package com.aria.stream.ui.components.home
 
+import com.aria.stream.utils.formatClockTime
+
 import androidx.compose.material3.TextButton
 
 import androidx.compose.foundation.layout.Row
@@ -52,7 +54,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aria.stream.data.local.ContinueWatchingItem
-import com.aria.stream.ui.components.IosIcons
+import com.aria.stream.ui.components.AriaIcons
 import com.aria.stream.ui.components.SharedAsyncImage
 import com.aria.stream.ui.components.detail.AppActionsMenu
 import com.aria.stream.ui.components.detail.AppMenuAction
@@ -174,7 +176,7 @@ private fun ContinueWatchingCard(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = IosIcons.Play,
+                            imageVector = AriaIcons.Play,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(26.dp)
@@ -208,7 +210,7 @@ private fun ContinueWatchingCard(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = IosIcons.Play,
+                        imageVector = AriaIcons.Play,
                         contentDescription = "متابعة",
                         tint = Color.White,
                         modifier = Modifier
@@ -227,9 +229,9 @@ private fun ContinueWatchingCard(
                 ) {
                     Text(
                         text = if (item.durationMs > 0L) {
-                            "${formatWatchTime(item.positionMs)} / ${formatWatchTime(item.durationMs)}"
+                            "${formatClockTime(item.positionMs)} / ${formatClockTime(item.durationMs)}"
                         } else {
-                            formatWatchTime(item.positionMs)
+                            formatClockTime(item.positionMs)
                         },
                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                         style = MaterialTheme.typography.labelSmall.copy(
@@ -289,14 +291,5 @@ private fun ContinueWatchingCard(
     }
 }
 
-internal fun formatWatchTime(milliseconds: Long): String {
-    val totalSeconds = (milliseconds / 1000L).coerceAtLeast(0L)
-    val hours = totalSeconds / 3600L
-    val minutes = (totalSeconds % 3600L) / 60L
-    val seconds = totalSeconds % 60L
-    return if (hours > 0L) {
-        String.format(Locale.US, "%d:%02d:%02d", hours, minutes, seconds)
-    } else {
-        String.format(Locale.US, "%d:%02d", minutes, seconds)
-    }
-}
+
+

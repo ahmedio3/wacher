@@ -1,5 +1,7 @@
 package com.aria.stream.ui.components.detail
 
+import com.aria.stream.utils.formatCount
+
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -93,10 +95,7 @@ fun DetailLikeButton(
     }
 }
 
-/** 1248 -> "1.2k" so the number stays short. */
-fun formatCount(count: Int): String = if (count >= 1000) {
-    val text = String.format(java.util.Locale.US, "%.1f", count / 1000.0)
-    text.removeSuffix(".0") + "k"
-} else {
+
+ else {
     count.toString()
 }

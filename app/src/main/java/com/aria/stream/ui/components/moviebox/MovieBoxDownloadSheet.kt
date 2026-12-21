@@ -1,6 +1,8 @@
 package com.aria.stream.ui.components.moviebox
 
-import com.aria.stream.ui.components.IosIcons
+import com.aria.stream.utils.formatDecimalSize
+
+import com.aria.stream.ui.components.AriaIcons
 import com.aria.stream.data.remote.moviebox.crypto.MovieBoxSigner
 import android.content.Context
 import android.net.Uri
@@ -358,7 +360,7 @@ fun MovieBoxDownloadSheet(
                                 DropdownMenuItem(
                                     text = {
                                         Text(
-                                            text = if (qualitySize > 0L) "${q}p  ·  ${formatSize(qualitySize)}" else "${q}p",
+                                            text = if (qualitySize > 0L) "${q}p  ·  ${formatDecimalSize(qualitySize)}" else "${q}p",
                                             fontFamily = JetBrainsMonoFontFamily
                                         )
                                     },
@@ -567,12 +569,12 @@ fun MovieBoxDownloadSheet(
                                             shape = RoundedCornerShape(12.dp),
                                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)
                                         ) {
-                                            Icon(IosIcons.Download, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
+                                            Icon(AriaIcons.Download, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
                                             Text("تحميل المحدد (${validSelectedIds.size} / ${episodeIds.size})")
                                         }
                                         if (selectedTotalBytes > 0L) {
                                             Text(
-                                                text = "الحجم الكلي: ${formatSize(selectedTotalBytes)}",
+                                                text = "الحجم الكلي: ${formatDecimalSize(selectedTotalBytes)}",
                                                 style = MaterialTheme.typography.labelMedium,
                                                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                                                 textAlign = TextAlign.Center,
@@ -710,7 +712,7 @@ fun MovieBoxDownloadSheet(
                                                         val displaySize = if (isExact) getDisplaySize(exactFile, files) else 0L
                                                         Text(
                                                             text = if (isExact) {
-                                                                "${formatSize(displaySize)} · ${exactFile.resolution}p"
+                                                                "${formatDecimalSize(displaySize)} · ${exactFile.resolution}p"
                                                             } else {
                                                                 "غير متوفر بـ ${selectedQuality}p"
                                                             },
@@ -726,7 +728,7 @@ fun MovieBoxDownloadSheet(
                                                         if (isDownloadedHere) {
                                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                                 Icon(
-                                                                    IosIcons.CheckmarkCircle,
+                                                                    AriaIcons.CheckmarkCircle,
                                                                     "تم التحميل",
                                                                     tint = PaletteSuccess,
                                                                     modifier = Modifier.size(18.dp)
@@ -745,7 +747,7 @@ fun MovieBoxDownloadSheet(
                                                                 contentAlignment = Alignment.Center
                                                             ) {
                                                                 Icon(
-                                                                    IosIcons.Download,
+                                                                    AriaIcons.Download,
                                                                     "تحميل",
                                                                     tint = MaterialTheme.colorScheme.onPrimary,
                                                                     modifier = Modifier.size(18.dp)
@@ -943,7 +945,7 @@ private fun QualityItem(
             )
             val displaySize = getDisplaySize(videoFile, allFiles)
             Text(
-                text = formatSize(displaySize),
+                text = formatDecimalSize(displaySize),
                 fontSize = 14.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontFamily = JetBrainsMonoFontFamily
@@ -957,7 +959,7 @@ private fun QualityItem(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(8.dp)
         ) {
-            Icon(IosIcons.Download, contentDescription = "تحميل", modifier = Modifier.padding(end = 8.dp))
+            Icon(AriaIcons.Download, contentDescription = "تحميل", modifier = Modifier.padding(end = 8.dp))
             Text("تحميل الفيلم")
         }
     }
@@ -979,14 +981,8 @@ private fun getDisplaySize(file: VideoFile, allFiles: List<VideoFile>): Long {
     return file.size
 }
 
-private fun formatSize(size: Long): String {
-    if (size <= 0) return "0 B"
-    return if (size >= 1_000_000_000) {
-        String.format("%.1fGB", size / 1_000_000_000.0)
-    } else {
-        String.format("%dMB", size / 1_000_000)
-    }
-}
+
+
 
 @Composable
 private fun QualityBadge(resolution: Int, isAvailable: Boolean, onClick: () -> Unit) {

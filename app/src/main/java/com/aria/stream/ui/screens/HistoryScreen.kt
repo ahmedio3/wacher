@@ -1,6 +1,8 @@
 package com.aria.stream.ui.screens
 
-import com.aria.stream.ui.components.IosIcons
+import com.aria.stream.ui.components.ShowRow
+
+import com.aria.stream.ui.components.AriaIcons
 
 import androidx.compose.material3.Icon
 
@@ -143,7 +145,7 @@ fun HistoryScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = IosIcons.ChevronRight,
+                    imageVector = AriaIcons.ChevronRight,
                     contentDescription = "رجوع",
                     tint = MaterialTheme.colorScheme.onBackground,
                     modifier = Modifier.size(20.dp)
@@ -171,49 +173,18 @@ private fun EmptyLine(text: String) {
 
 @Composable
 private fun LikedShowRow(show: LikedShow, onClick: () -> Unit) {
-    val poster = show.posterPath
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surface)
-            .clickable(onClick = onClick)
-            .padding(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(width = 58.dp, height = 84.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant)
-        ) {
-            if (poster.isNotBlank()) {
-                SharedAsyncImage(
-                    raw = poster,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-        }
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                text = show.title,
-                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                fontSize = 14.sp
-            )
-            Text(
-                text = if (show.mediaType == "tv") "مسلسل" else "فيلم",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
-            )
-        }
-    }
+    ShowRow(
+        title = show.title,
+        posterRaw = show.posterPath,
+        subtitle = if (show.mediaType == "tv") "مسلسل" else "فيلم",
+        posterWidth = 58.dp,
+        posterHeight = 84.dp,
+        cornerRadius = 16.dp,
+        titleMaxLines = 2,
+        onClick = onClick
+    )
 }
+
 
 /** iOS-style capsule with a sliding selection pill. */
 @Composable

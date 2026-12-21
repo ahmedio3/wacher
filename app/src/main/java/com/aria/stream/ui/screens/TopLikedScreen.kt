@@ -1,5 +1,8 @@
 package com.aria.stream.ui.screens
 
+import com.aria.stream.ui.components.ShowRow
+import com.aria.stream.utils.formatCount
+
 import com.aria.stream.utils.userMessageFor
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -47,7 +50,7 @@ import androidx.compose.ui.unit.sp
 import com.aria.stream.ui.components.SharedAsyncImage
 import com.aria.stream.data.social.SocialRepository
 import com.aria.stream.data.social.TopLikedShow
-import com.aria.stream.ui.components.IosIcons
+import com.aria.stream.ui.components.AriaIcons
 import com.aria.stream.ui.components.SkeletonItem
 import com.aria.stream.ui.components.rememberDelayedSkeleton
 import com.aria.stream.ui.theme.PaletteMutedRed
@@ -101,7 +104,7 @@ fun TopLikedScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = IosIcons.ChevronRight,
+                    imageVector = AriaIcons.ChevronRight,
                     contentDescription = "رجوع",
                     tint = MaterialTheme.colorScheme.onBackground,
                     modifier = Modifier.size(20.dp)
@@ -224,83 +227,34 @@ private fun TopLikedSkeleton() {
 
 @Composable
 private fun TopLikedRow(show: TopLikedShow, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(MaterialTheme.colorScheme.surface)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(44.dp, 62.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            MaterialTheme.colorScheme.surfaceVariant,
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
-                        )
-                    )
+    ShowRow(
+        title = show.title,
+        posterRaw = show.posterPath ?: "",
+        subtitle = if (show.mediaType == "tv") "مسلسل" else "فيلم",
+        onClick = onClick,
+        trailing = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Text(
+                    text = formatCount(show.likeCount),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground
                 )
-        ) {
-            if (!show.posterPath.isNullOrBlank()) {
-                SharedAsyncImage(
-                    raw = show.posterPath ?: "",
+                Icon(
+                    imageVector = Icons.Filled.Favorite,
                     contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
+                    tint = PaletteMutedRed,
+                    modifier = Modifier.size(13.dp)
                 )
+                Spacer(modifier = Modifier.width(2.dp))
             }
         }
-
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = show.title,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onBackground,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = if (show.mediaType == "tv") "مسلسل" else "فيلم",
-                fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
-            )
-        }
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            Text(
-                text = formatLikeCount(show.likeCount),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground
-            )
-            Icon(
-                imageVector = Icons.Filled.Favorite,
-                contentDescription = null,
-                tint = PaletteMutedRed,
-                modifier = Modifier.size(13.dp)
-            )
-            Spacer(modifier = Modifier.width(2.dp))
-        }
-    }
+    )
 }
 
-/** 1248 -> "1.2k", keeps the row narrow. */
-fun formatLikeCount(count: Int): String = when {
-    count >= 1000 -> {
-        val thousands = count / 1000.0
-        val text = String.format(java.util.Locale.US, "%.1f", thousands)
-        text.removeSuffix(".0") + "k"
-    }
-    else -> count.toString()
-}
+
+
+

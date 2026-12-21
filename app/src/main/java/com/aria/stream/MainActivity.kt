@@ -66,13 +66,12 @@ import com.aria.stream.ui.navigation.slideOut
 import androidx.activity.compose.BackHandler
 import com.aria.stream.data.local.DownloadEntity
 import com.aria.stream.ui.screens.*
-import com.aria.stream.ui.components.IosIcons
+import com.aria.stream.ui.components.AriaIcons
 import com.aria.stream.ui.components.downloads.DownloadItemRow
 import com.aria.stream.ui.components.downloads.SeriesDetailPage
 import com.aria.stream.ui.components.navigation.FloatingBottomNavBar
 import com.aria.stream.ui.components.navigation.FloatingSearchOverlay
 import com.aria.stream.ui.components.navigation.NavigationTabItem
-import com.aria.stream.ui.theme.AppIcons
 import com.aria.stream.ui.theme.FLOATING_MENU_STYLE_KEY
 import com.aria.stream.ui.theme.FloatingMenuStyle
 import com.aria.stream.ui.theme.LocalFloatingMenuStyle
@@ -224,20 +223,20 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
         NavigationTabItem(
             route = "home",
             label = "الرئيسية",
-            filledIcon = AppIcons.HomeFilled,
-            outlinedIcon = AppIcons.HomeOutline
+            filledIcon = AriaIcons.HomeFilled,
+            outlinedIcon = AriaIcons.HomeOutline
         ),
         NavigationTabItem(
             route = "downloads",
             label = "التحميلات",
-            filledIcon = AppIcons.Library,
-            outlinedIcon = AppIcons.Library
+            filledIcon = AriaIcons.Library,
+            outlinedIcon = AriaIcons.Library
         ),
         NavigationTabItem(
             route = "settings",
             label = "الإعدادات",
-            filledIcon = AppIcons.SettingsFilled,
-            outlinedIcon = AppIcons.SettingsOutline
+            filledIcon = AriaIcons.SettingsFilled,
+            outlinedIcon = AriaIcons.SettingsOutline
         )
     )
 
@@ -368,7 +367,7 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                                 strokeWidth = 2.5.dp
                             )
                             Icon(
-                                imageVector = IosIcons.Download,
+                                imageVector = AriaIcons.Download,
                                 contentDescription = "التحميلات",
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(22.dp)

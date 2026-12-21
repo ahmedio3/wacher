@@ -52,9 +52,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
-import coil.compose.AsyncImage
 import com.aria.stream.data.remote.*
-import com.aria.stream.ui.components.IosIcons
+import com.aria.stream.ui.components.AriaIcons
 import com.aria.stream.ui.components.ShowShareSheet
 import com.aria.stream.ui.components.shareShow
 import com.aria.stream.ui.components.shareShowUrl
@@ -408,7 +407,7 @@ fun DetailScreen(
                             )
                     ) {
                         Icon(
-                            imageVector = IosIcons.ChevronRight,
+                            imageVector = AriaIcons.ChevronRight,
                             contentDescription = "رجوع",
                             tint = MaterialTheme.colorScheme.onBackground
                         )
@@ -455,7 +454,7 @@ fun DetailScreen(
                             .padding(horizontal = 16.dp, vertical = 10.dp)
                     ) {
                         DetailCapsuleAction(
-                            icon = IosIcons.Share,
+                            icon = AriaIcons.Share,
                             contentDescription = "مشاركة العرض",
                             tint = MaterialTheme.colorScheme.onBackground,
                             onClick = {
@@ -466,13 +465,13 @@ fun DetailScreen(
                             }
                         )
                         DetailCapsuleAction(
-                            icon = IosIcons.ClosedCaptions,
+                            icon = AriaIcons.ClosedCaptions,
                             contentDescription = "تحميل ترجمة",
                             tint = MaterialTheme.colorScheme.onBackground,
                             onClick = openSubtitleSheet
                         )
                         DetailCapsuleAction(
-                            icon = if (isFavorited) IosIcons.BookmarkFilled else IosIcons.Bookmark,
+                            icon = if (isFavorited) AriaIcons.BookmarkFilled else AriaIcons.Bookmark,
                             contentDescription = "قائمة المشاهدة",
                             tint = if (isFavorited) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground,
                             onClick = {

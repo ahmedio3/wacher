@@ -1,5 +1,7 @@
 package com.aria.stream.ui.components.home
 
+import com.aria.stream.utils.formatClockTime
+
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -132,9 +134,9 @@ internal fun ContinueWatchingRow(
                 ) {
                     Text(
                         text = if (item.durationMs > 0L) {
-                            "${formatWatchTime(item.positionMs)} / ${formatWatchTime(item.durationMs)}"
+                            "${formatClockTime(item.positionMs)} / ${formatClockTime(item.durationMs)}"
                         } else {
-                            formatWatchTime(item.positionMs)
+                            formatClockTime(item.positionMs)
                         },
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                         style = MaterialTheme.typography.labelSmall.copy(

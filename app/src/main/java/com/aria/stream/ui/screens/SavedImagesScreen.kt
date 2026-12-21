@@ -28,7 +28,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.aria.stream.data.local.MovieDatabase
 import com.aria.stream.data.local.SavedImageEntity
-import com.aria.stream.ui.components.IosIcons
+import com.aria.stream.ui.components.AriaIcons
 import com.aria.stream.ui.components.detail.AppActionsMenu
 import com.aria.stream.ui.components.detail.AppMenuAction
 import kotlinx.coroutines.launch
@@ -71,7 +71,7 @@ fun SavedImagesScreen(
                         .background(MaterialTheme.colorScheme.surface)
                 ) {
                     Icon(
-                        imageVector = IosIcons.ChevronRight,
+                        imageVector = AriaIcons.ChevronRight,
                         contentDescription = "رجوع",
                         tint = MaterialTheme.colorScheme.onBackground
                     )

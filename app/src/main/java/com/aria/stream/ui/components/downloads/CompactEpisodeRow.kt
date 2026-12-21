@@ -1,10 +1,12 @@
 package com.aria.stream.ui.components.downloads
 
+import com.aria.stream.ui.components.EpisodeRowBase
 import com.aria.stream.ui.components.SharedAsyncImage
+import com.aria.stream.utils.formatBytes
+import com.aria.stream.utils.formatClockTime
 
 import com.aria.stream.utils.userMessageFor
-import com.aria.stream.ui.theme.AppIcons
-import com.aria.stream.ui.components.IosIcons
+import com.aria.stream.ui.components.AriaIcons
 import android.content.Context
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
@@ -140,11 +142,6 @@ fun CompactEpisodeRow(
         if (item.posterPath.startsWith("http")) item.posterPath else "https://image.tmdb.org/t/p/w300${item.posterPath}"
     }
 
-    // Custom press effect (replaces default ripple) — subtle scale + alpha on touch-down
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val pressAlpha by animateFloatAsState(if (pressed) 0.92f else 1f, animationSpec = tween(150))
-    val pressScale by animateFloatAsState(if (isContextMenuTarget) 1f else if (pressed) 0.98f else 1f, animationSpec = tween(150))
 
     // Watch progress (durationSecs / fileSizeText are loaded async + cached above)
     val prefs = context.getSharedPreferences("player_prefs", android.content.Context.MODE_PRIVATE)
@@ -161,13 +158,10 @@ fun CompactEpisodeRow(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .scale(pressScale)
             .alpha(
-                pressAlpha * (
-                    if (isContextMenuTarget) 1f
-                    else if (!menuOpen && lastTargetId == item.id) 1f
-                    else dimAlpha
-                )
+                if (isContextMenuTarget) 1f
+                else if (!menuOpen && lastTargetId == item.id) 1f
+                else dimAlpha
             )
     ) {
         // Main content
@@ -175,36 +169,21 @@ fun CompactEpisodeRow(
             modifier = Modifier
                 .fillMaxWidth()
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .combinedClickable(
-                        interactionSource = interactionSource,
-                        indication = null,
-                        onClick = {
-                            if (isSelectionMode) {
-                                onCheckedChange(!isSelected)
-                            } else {
-                                if (isCompleted) onPlayClick(item.localFilePath)
-                                else if (isPaused) viewModel.resumeDownload(item.id)
-                                // A tap on a running row used to pause it. A finger
-                                // landing on the row a moment after the download
-                                // started therefore looked exactly like the download
-                                // failing at once. Only the button at the end of the
-                                // row pauses now.
-                            }
-                        },
-                        onLongClick = {
-                            if (isSelectionMode) {
-                                onCheckedChange(!isSelected)
-                            } else {
-                                onLongClick()
-                            }
-                        }
-                    )
-                    .padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            EpisodeRowBase(
+                onClick = {
+                    if (isSelectionMode) {
+                        onCheckedChange(!isSelected)
+                    } else {
+                        if (isCompleted) onPlayClick(item.localFilePath)
+                        else if (isPaused) viewModel.resumeDownload(item.id)
+                        // A tap on a running row used to pause it; only the
+                        // button at the end of the row pauses now.
+                    }
+                },
+                onLongClick = {
+                    if (isSelectionMode) onCheckedChange(!isSelected) else onLongClick()
+                },
+                modifier = Modifier.padding(vertical = 4.dp)
             ) {
                 // Circular selection indicator (replaces Checkbox) — animates in/out with selection mode
                 AnimatedVisibility(
@@ -259,7 +238,7 @@ fun CompactEpisodeRow(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = IosIcons.Play,
+                                    imageVector = AriaIcons.Play,
                                     contentDescription = "كمّل من هنا",
                                     tint = Color(0xFF2C241E),
                                     modifier = Modifier.size(13.dp)
@@ -416,7 +395,7 @@ fun CompactEpisodeRow(
                         if (progress > 0f) {
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = "${clockText(lastPos)} / ${clockText(playableDuration * 1000L)}",
+                                text = "${formatClockTime(lastPos)} / ${formatClockTime(playableDuration * 1000L)}",
                                 fontSize = 10.sp,
                                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
                                 fontFamily = JetBrainsMonoFontFamily
@@ -444,7 +423,7 @@ fun CompactEpisodeRow(
                         modifier = Modifier.size(36.dp)
                     ) {
                         Icon(
-                            imageVector = if (isPaused) IosIcons.Play else Icons.Default.Pause,
+                            imageVector = if (isPaused) AriaIcons.Play else Icons.Default.Pause,
                             contentDescription = if (isPaused) "استئناف" else "إيقاف مؤقت",
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(24.dp)
@@ -496,7 +475,7 @@ fun CompactEpisodeRow(
                     onClick = { onEnterMultiSelect() },
                     leadingIcon = {
                         Icon(
-                            IosIcons.CheckmarkCircle,
+                            AriaIcons.CheckmarkCircle,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(18.dp)
@@ -510,7 +489,7 @@ fun CompactEpisodeRow(
 }
 
 /** m:ss for the watched-time line. */
-private fun clockText(ms: Long): String {
+private fun formatClockTime(ms: Long): String {
     val total = (ms / 1000L).coerceAtLeast(0L)
     return "%d:%02d".format(total / 60, total % 60)
 }

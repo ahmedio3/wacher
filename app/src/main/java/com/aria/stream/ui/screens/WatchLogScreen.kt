@@ -1,5 +1,7 @@
 package com.aria.stream.ui.screens
 
+import com.aria.stream.utils.formatWatchDuration
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -38,7 +40,7 @@ import androidx.compose.ui.unit.sp
 import com.aria.stream.ui.components.SharedAsyncImage
 import com.aria.stream.data.local.WatchSession
 import com.aria.stream.data.local.WatchStatsStore
-import com.aria.stream.ui.components.IosIcons
+import com.aria.stream.ui.components.AriaIcons
 import java.util.Calendar
 
 /**
@@ -79,7 +81,7 @@ fun WatchLogScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = IosIcons.ChevronRight,
+                    imageVector = AriaIcons.ChevronRight,
                     contentDescription = "رجوع",
                     tint = MaterialTheme.colorScheme.onBackground,
                     modifier = Modifier.size(20.dp)
@@ -296,7 +298,7 @@ internal fun WatchSessionRow(session: WatchSession, showTitle: Boolean = true) {
             )
             if (session.completed) {
                 Icon(
-                    imageVector = IosIcons.Checkmark,
+                    imageVector = AriaIcons.Checkmark,
                     contentDescription = "خلصت",
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(12.dp)
@@ -358,5 +360,5 @@ internal fun formatClock(timestampMs: Long): String {
 internal fun formatSessionLength(ms: Long): String {
     if (ms <= 0L) return "0 د"
     if (ms < 60_000L) return "${(ms / 1000L).coerceAtLeast(1L)} ث"
-    return formatWatchTime(ms)
+    return formatWatchDuration(ms)
 }

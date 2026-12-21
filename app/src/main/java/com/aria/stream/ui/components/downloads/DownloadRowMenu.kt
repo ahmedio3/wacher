@@ -25,8 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.aria.stream.data.local.DownloadEntity
-import com.aria.stream.ui.components.IosIcons
-import com.aria.stream.ui.theme.AppIcons
+import com.aria.stream.ui.components.AriaIcons
 import com.aria.stream.ui.theme.PaletteMutedRed
 import com.aria.stream.ui.viewmodel.MovieViewModel
 import com.aria.stream.ui.viewmodel.SubtitleSources
@@ -83,7 +82,7 @@ fun DownloadRowMenu(
                         ).show()
                     }
                 },
-                leadingIcon = { Icon(IosIcons.Play, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                leadingIcon = { Icon(AriaIcons.Play, contentDescription = null, modifier = Modifier.size(18.dp)) }
             )
             DropdownMenuItem(
                 text = { Text(if (isPaused) "استئناف التحميل" else "إيقاف التحميل") },
@@ -93,7 +92,7 @@ fun DownloadRowMenu(
                 },
                 leadingIcon = {
                     Icon(
-                        if (isPaused) IosIcons.Download else Icons.Default.Pause,
+                        if (isPaused) AriaIcons.Download else Icons.Default.Pause,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp)
                     )
@@ -134,7 +133,7 @@ fun DownloadRowMenu(
                         ).show()
                     }
                 },
-                leadingIcon = { Icon(IosIcons.Share, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                leadingIcon = { Icon(AriaIcons.Share, contentDescription = null, modifier = Modifier.size(18.dp)) }
             )
         }
         DropdownMenuItem(
@@ -168,7 +167,7 @@ fun DownloadRowMenu(
                 if (isDownloadingSubtitle) {
                     CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                 } else {
-                    Icon(IosIcons.ClosedCaptions, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(AriaIcons.ClosedCaptions, contentDescription = null, modifier = Modifier.size(18.dp))
                 }
             }
         )
@@ -180,7 +179,7 @@ fun DownloadRowMenu(
             },
             leadingIcon = {
                 Icon(
-                    AppIcons.Trash,
+                    AriaIcons.Trash,
                     contentDescription = null,
                     tint = PaletteMutedRed,
                     modifier = Modifier.size(18.dp)

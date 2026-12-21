@@ -1,6 +1,8 @@
 package com.aria.stream.ui.components.detail
 
-import com.aria.stream.ui.theme.AppIcons
+import com.aria.stream.utils.formatRating
+
+import com.aria.stream.ui.components.AriaIcons
 import android.widget.Toast
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -38,7 +40,6 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.aria.stream.data.remote.TmdbMediaItem
 import com.aria.stream.data.remote.TmdbMovieDetails
-import com.aria.stream.ui.components.IosIcons
 import com.aria.stream.ui.theme.JetBrainsMonoFontFamily
 import com.aria.stream.ui.viewmodel.MovieViewModel
 import com.aria.stream.utils.isLatinText
@@ -136,14 +137,14 @@ fun MovieDetailContent(
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        imageVector = AppIcons.Star,
+                        imageVector = AriaIcons.Star,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.tertiary,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = String.format("%.1f", movie.voteAverage ?: 0.0),
+                        text = formatRating(movie.voteAverage ?: 0.0),
                         color = MaterialTheme.colorScheme.onBackground,
                         fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.bodyMedium.copy(
@@ -209,7 +210,7 @@ fun MovieDetailContent(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Icon(imageVector = IosIcons.PlayCircle, contentDescription = null, tint = Color.White)
+                        Icon(imageVector = AriaIcons.PlayCircle, contentDescription = null, tint = Color.White)
                         Text("مشاهدة الآن", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                     }
                 }
@@ -230,7 +231,7 @@ fun MovieDetailContent(
                         .background(MaterialTheme.colorScheme.surfaceVariant)
                 ) {
                     Icon(
-                        imageVector = IosIcons.Download,
+                        imageVector = AriaIcons.Download,
                         contentDescription = "تحميل المشاهدة أوفلاين",
                         tint = MaterialTheme.colorScheme.onBackground,
                         modifier = Modifier.size(22.dp)

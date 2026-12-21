@@ -1,15 +1,19 @@
 package com.aria.stream.ui.screens
 
+import com.aria.stream.utils.formatRating
+
+import com.aria.stream.ui.components.EpisodeRowBase
+import com.aria.stream.ui.components.EpisodeThumb
+
 import androidx.compose.foundation.clickable
 
 import androidx.activity.compose.BackHandler
 
 import com.aria.stream.utils.userMessageFor
-import com.aria.stream.ui.theme.AppIcons
+import com.aria.stream.ui.components.AriaIcons
 import com.aria.stream.ui.components.AppMenuItem
 import com.aria.stream.ui.components.AppMenuCapsule
 import com.aria.stream.ui.components.MenuDismissLayer
-import com.aria.stream.ui.components.IosIcons
 import com.aria.stream.ui.components.ShowShareSheet
 import com.aria.stream.ui.components.shareShow
 import android.widget.Toast
@@ -248,7 +252,7 @@ fun MovieBoxDetailScreen(
                             )
                     ) {
                         Icon(
-                            imageVector = IosIcons.ChevronRight,
+                            imageVector = AriaIcons.ChevronRight,
                             contentDescription = "رجوع",
                             tint = MaterialTheme.colorScheme.onBackground
                         )
@@ -298,13 +302,13 @@ fun MovieBoxDetailScreen(
                         .padding(horizontal = 16.dp, vertical = 10.dp)
                 ) {
                     DetailCapsuleAction(
-                        icon = IosIcons.Share,
+                        icon = AriaIcons.Share,
                         contentDescription = "مشاركة العرض",
                         tint = MaterialTheme.colorScheme.onBackground,
                         onClick = { showShareSheet = true }
                     )
                     DetailCapsuleAction(
-                        icon = if (isFavorited) IosIcons.BookmarkFilled else IosIcons.Bookmark,
+                        icon = if (isFavorited) AriaIcons.BookmarkFilled else AriaIcons.Bookmark,
                         contentDescription = "قائمة المشاهدة",
                         tint = if (isFavorited) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground,
                         onClick = {
@@ -424,14 +428,14 @@ fun MovieBoxDetailScreen(
                                 )
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Icon(
-                                        imageVector = AppIcons.Star,
+                                        imageVector = AriaIcons.Star,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.tertiary,
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text(
-                                        text = String.format("%.1f", itemDetail?.rating ?: 0.0),
+                                        text = formatRating(itemDetail?.rating ?: 0.0),
                                         color = MaterialTheme.colorScheme.onBackground,
                                         fontWeight = FontWeight.Bold,
                                         style = MaterialTheme.typography.bodyMedium.copy(
@@ -526,7 +530,7 @@ fun MovieBoxDetailScreen(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
-                                            Icon(imageVector = IosIcons.PlayCircle, contentDescription = null, tint = Color.White)
+                                            Icon(imageVector = AriaIcons.PlayCircle, contentDescription = null, tint = Color.White)
                                             Text("مشاهدة الآن", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                                         }
                                     }
@@ -540,7 +544,7 @@ fun MovieBoxDetailScreen(
                                         modifier = Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
                                     ) {
                                         Icon(
-                                            imageVector = IosIcons.Download,
+                                            imageVector = AriaIcons.Download,
                                             contentDescription = "تحميل المسلسل كاملًا",
                                             tint = MaterialTheme.colorScheme.primary
                                         )
@@ -565,7 +569,7 @@ fun MovieBoxDetailScreen(
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
-                                            imageVector = if (isFavorited) IosIcons.BookmarkFilled else IosIcons.Bookmark,
+                                            imageVector = if (isFavorited) AriaIcons.BookmarkFilled else AriaIcons.Bookmark,
                                             contentDescription = "قائمة المشاهدة",
                                             tint = if (isFavorited) Color.White else MaterialTheme.colorScheme.onBackground
                                         )
@@ -589,7 +593,7 @@ fun MovieBoxDetailScreen(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
-                                            Icon(imageVector = IosIcons.PlayCircle, contentDescription = null, tint = Color.White)
+                                            Icon(imageVector = AriaIcons.PlayCircle, contentDescription = null, tint = Color.White)
                                             Text("مشاهدة الآن", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                                         }
                                     }
@@ -613,7 +617,7 @@ fun MovieBoxDetailScreen(
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
-                                            imageVector = if (isFavorited) IosIcons.BookmarkFilled else IosIcons.Bookmark,
+                                            imageVector = if (isFavorited) AriaIcons.BookmarkFilled else AriaIcons.Bookmark,
                                             contentDescription = "قائمة المشاهدة",
                                             tint = if (isFavorited) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground
                                         )
@@ -627,7 +631,7 @@ fun MovieBoxDetailScreen(
                                         },
                                         modifier = Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
                                     ) {
-                                        Icon(imageVector = IosIcons.ArrowDownCircle, contentDescription = "تحميل المشاهدة أوفلاين", tint = MaterialTheme.colorScheme.primary)
+                                        Icon(imageVector = AriaIcons.ArrowDownCircle, contentDescription = "تحميل المشاهدة أوفلاين", tint = MaterialTheme.colorScheme.primary)
                                     }
                                 }
                             }
@@ -883,7 +887,6 @@ fun MovieBoxDetailScreen(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MovieBoxEpisodeRowCard(
     episodeNumber: Int,
@@ -892,51 +895,32 @@ private fun MovieBoxEpisodeRowCard(
     onPlayClick: (() -> Unit)? = null,
     onLongClick: () -> Unit
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val pressAlpha by animateFloatAsState(if (pressed) 0.91f else 1f, animationSpec = tween(150))
-    val pressScale by animateFloatAsState(if (pressed) 0.92f else 1f, animationSpec = tween(150))
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .scale(pressScale)
-            .alpha(pressAlpha)
-            .combinedClickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick,
-                onLongClick = onLongClick
-            )
-            .padding(vertical = 6.dp, horizontal = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically
+    EpisodeRowBase(
+        onClick = onClick,
+        onLongClick = onLongClick,
+        modifier = Modifier.padding(vertical = 6.dp, horizontal = 4.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .width(100.dp)
-                .height(64.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = episodeNumber.toString(),
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = JetBrainsMonoFontFamily
-                ),
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-            )
-        }
-
+        EpisodeThumb(
+            raw = "",
+            placeholder = {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(
+                        text = episodeNumber.toString(),
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = JetBrainsMonoFontFamily
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                    )
+                }
+            }
+        )
         Text(
             text = "الحلقة $episodeNumber",
             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
             color = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.weight(1f)
         )
-
         if (hasSubtitle) {
             Icon(
                 imageVector = Icons.Default.ClosedCaption,
@@ -946,7 +930,6 @@ private fun MovieBoxEpisodeRowCard(
             )
             Spacer(modifier = Modifier.width(6.dp))
         }
-
         if (onPlayClick != null) {
             Button(
                 onClick = onPlayClick,
@@ -966,7 +949,6 @@ private fun MovieBoxEpisodeRowCard(
             }
             Spacer(modifier = Modifier.width(6.dp))
         }
-
         Button(
             onClick = onClick,
             modifier = Modifier.height(36.dp).width(56.dp),
@@ -977,7 +959,8 @@ private fun MovieBoxEpisodeRowCard(
                 contentColor = MaterialTheme.colorScheme.primary
             )
         ) {
-            Icon(imageVector = IosIcons.ArrowDownCircle, contentDescription = "تحميل حلقة", modifier = Modifier.size(18.dp))
+            Icon(imageVector = AriaIcons.ArrowDownCircle, contentDescription = "تحميل حلقة", modifier = Modifier.size(18.dp))
         }
     }
 }
+

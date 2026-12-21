@@ -1,8 +1,7 @@
 package com.aria.stream.ui.components
 
 import com.aria.stream.ui.components.TouchTarget
-import com.aria.stream.ui.theme.AppIcons
-import com.aria.stream.ui.components.IosIcons
+import com.aria.stream.ui.components.AriaIcons
 import android.content.Context
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -98,7 +97,7 @@ fun ShowCardContextMenu(
             onClick = { onDismiss(); onToggleMyList() },
             leadingIcon = {
                 Icon(
-                    if (isInMyList) IosIcons.BookmarkFilled else IosIcons.Bookmark,
+                    if (isInMyList) AriaIcons.BookmarkFilled else AriaIcons.Bookmark,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp)
                 )
@@ -109,7 +108,7 @@ fun ShowCardContextMenu(
             onClick = { onDismiss(); onShare() },
             leadingIcon = {
                 Icon(
-                    IosIcons.Share,
+                    AriaIcons.Share,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp)
                 )
@@ -132,7 +131,6 @@ fun shareShowUrl(context: Context, title: String, url: String) {
     context.startActivity(android.content.Intent.createChooser(intent, "مشاركة العرض"))
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun WatchlistPosterCard(
     item: WatchlistEntity,
@@ -143,62 +141,23 @@ fun WatchlistPosterCard(
     onShare: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val posterUrl = if (item.posterPath.startsWith("http")) item.posterPath else "https://image.tmdb.org/t/p/w342${item.posterPath}"
-
-    val (interactionSource, pressed) = rememberPressState()
-    val pressAlpha by animateFloatAsState(if (pressed) 0.75f else 1f, animationSpec = tween(150))
-    val pressScale by animateFloatAsState(if (pressed) 0.97f else 1f, animationSpec = tween(150))
-
-    var menuExpanded by remember { mutableStateOf(false) }
-
     val (statusIcon, statusColor) = when (item.status) {
-        "WATCHING" -> Pair(IosIcons.PlayCircle, MaterialTheme.colorScheme.tertiary)
-        "COMPLETED" -> Pair(IosIcons.CheckmarkCircle, Color(0xFF32A852))
-        else -> Pair(IosIcons.BookmarkFilled, MaterialTheme.colorScheme.primary)
+        "WATCHING" -> Pair(AriaIcons.PlayCircle, MaterialTheme.colorScheme.tertiary)
+        "COMPLETED" -> Pair(AriaIcons.CheckmarkCircle, Color(0xFF32A852))
+        else -> Pair(AriaIcons.BookmarkFilled, MaterialTheme.colorScheme.primary)
     }
-
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .scale(pressScale)
-            .alpha(pressAlpha)
-            .clip(RoundedCornerShape(18.dp))
-            .combinedClickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick,
-                onLongClick = { menuExpanded = true }
-            )
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(0.71f)
-                .clip(RoundedCornerShape(18.dp))
-                .background(MaterialTheme.colorScheme.surface)
-        ) {
-            if (item.posterPath.isNotEmpty()) {
-                SharedAsyncImage(
-                    raw = posterUrl,
-                    contentDescription = item.title,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop
-                )
-            } else {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = item.title.take(2),
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 20.sp
-                    )
-                }
-            }
-
-            // Status badge (top-end)
+    PosterCard(
+        title = item.title,
+        posterRaw = item.posterPath,
+        cornerRadius = 18.dp,
+        titleAlign = TextAlign.Center,
+        isInMyList = isInMyList,
+        modifier = modifier,
+        onClick = onClick,
+        onToggleMyList = onToggleMyList ?: {},
+        onShare = onShare ?: {},
+        badges = {
+            // Status badge (top-end) replaces the rating pill here.
             Box(
                 modifier = Modifier
                     .padding(6.dp)
@@ -215,8 +174,6 @@ fun WatchlistPosterCard(
                     modifier = Modifier.size(16.dp)
                 )
             }
-
-            // Delete button
             if (onRemove != null) {
                 Box(
                     modifier = Modifier
@@ -225,12 +182,7 @@ fun WatchlistPosterCard(
                         .align(Alignment.TopStart),
                     contentAlignment = Alignment.Center
                 ) {
-                    // The whole 48dp corner is the hit area; the drawn chip stays 28dp.
-                    TouchTarget(
-                        width = 48.dp,
-                        height = 48.dp,
-                        onClick = { onRemove() }
-                    )
+                    TouchTarget(width = 48.dp, height = 48.dp, onClick = { onRemove() })
                     Box(
                         modifier = Modifier
                             .size(28.dp)
@@ -247,55 +199,11 @@ fun WatchlistPosterCard(
                     }
                 }
             }
-
-            // Rating badge
-            Box(
-                modifier = Modifier
-                    .padding(6.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(Color.Black.copy(alpha = 0.65f))
-                    .padding(horizontal = 6.dp, vertical = 2.dp)
-                    .align(Alignment.BottomStart)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = AppIcons.Star,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.tertiary,
-                        modifier = Modifier.size(10.dp)
-                    )
-                    Spacer(modifier = Modifier.width(3.dp))
-                    Text(
-                        text = String.format("%.1f", item.rating),
-                        color = Color.White,
-                        fontSize = 8.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-
-            ShowCardContextMenu(
-                expanded = menuExpanded,
-                onDismiss = { menuExpanded = false },
-                isInMyList = isInMyList,
-                onToggleMyList = { (onToggleMyList ?: {})() },
-                onShare = { (onShare ?: {})() }
-            )
+            RatingBadge(item.rating, alignment = Alignment.BottomStart)
         }
-
-        Spacer(modifier = Modifier.height(6.dp))
-
-        Text(
-            text = item.title,
-            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            color = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.fillMaxWidth(),
-            textAlign = TextAlign.Center
-        )
-    }
+    )
 }
+
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

@@ -1,6 +1,8 @@
 package com.aria.stream.ui.components.downloads
 
-import com.aria.stream.ui.theme.AppIcons
+import com.aria.stream.utils.formatBytes
+
+import com.aria.stream.ui.components.AriaIcons
 import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -385,7 +387,7 @@ fun LocalFilesTab(
                             }
                             // Remove button
                             IconButton(onClick = { removeFile(video.id) }) {
-                                Icon(AppIcons.Trash, contentDescription = "إزالة", tint = MaterialTheme.colorScheme.error)
+                                Icon(AriaIcons.Trash, contentDescription = "إزالة", tint = MaterialTheme.colorScheme.error)
                             }
                         }
                     }
