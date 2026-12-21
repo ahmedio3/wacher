@@ -124,29 +124,37 @@ internal fun ContinueWatchingRow(
                     )
                 }
 
-                // Watched time / duration, a full pill tucked inside the poster.
+                // Watched/total pill, bottom-left and fully inside the small
+                // poster, smaller than the home one to fit it.
                 Surface(
                     shape = RoundedCornerShape(percent = 50),
                     color = Color.Black.copy(alpha = 0.8f),
                     modifier = Modifier
-                        .align(AbsoluteAlignment.BottomRight)
-                        .offset(x = (-5).dp, y = (-9).dp)
+                        .align(AbsoluteAlignment.BottomLeft)
+                        .offset(x = 4.dp, y = (-9).dp)
                 ) {
-                    Text(
-                        text = if (item.durationMs > 0L) {
-                            "${formatClockTime(item.positionMs)} / ${formatClockTime(item.durationMs)}"
-                        } else {
-                            formatClockTime(item.positionMs)
-                        },
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.SemiBold
-                        ),
-                        color = Color.White,
-                        maxLines = 1
-                    )
+                    // Durations read left to right even inside the RTL layout:
+                    // watched first, then the total, e.g. 9:08/24:29.
+                    androidx.compose.runtime.CompositionLocalProvider(
+                        androidx.compose.ui.platform.LocalLayoutDirection provides
+                            androidx.compose.ui.unit.LayoutDirection.Ltr
+                    ) {
+                        Text(
+                            text = if (item.durationMs > 0L) {
+                                "${formatClockTime(item.positionMs)}/${formatClockTime(item.durationMs)}"
+                            } else {
+                                formatClockTime(item.positionMs)
+                            },
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontSize = 8.sp,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = Color.White,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
 

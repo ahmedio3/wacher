@@ -175,7 +175,12 @@ fun SettingsScreen(
                 title = "الصور المحفوظة",
                 onClick = onNavigateToSavedImages
             )
-            SettingsDivider()
+        }
+
+        Spacer(modifier = Modifier.height(24.dp))
+        SectionLabel(text = "استكشف")
+        Spacer(modifier = Modifier.height(8.dp))
+        SettingsGroup {
             SettingsRow(
                 icon = AriaIcons.History,
                 iconBackground = PalettePrimary,
@@ -628,8 +633,18 @@ internal fun SettingsRow(
         Box(
             modifier = Modifier
                 .size(32.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(iconBackground),
+                // Telegram-style tile: generously rounded (not a circle) with a
+                // vertical gradient, lighter at the top, deeper at the bottom.
+                .clip(RoundedCornerShape(10.dp))
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            androidx.compose.ui.graphics.lerp(iconBackground, Color.White, 0.38f),
+                            iconBackground,
+                            androidx.compose.ui.graphics.lerp(iconBackground, Color.Black, 0.12f)
+                        )
+                    )
+                ),
             contentAlignment = Alignment.Center
         ) {
             Icon(

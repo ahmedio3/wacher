@@ -148,7 +148,6 @@ private fun ContinueWatchingCard(
                 .width(210.dp)
                 .scale(pressScale)
                 .alpha(pressAlpha)
-                .clip(RoundedCornerShape(16.dp))
                 .combinedClickable(
                     interactionSource = interactionSource,
                     indication = null,
@@ -219,28 +218,36 @@ private fun ContinueWatchingCard(
                     )
                 }
 
-                // YouTube-style duration badge on thumbnail bottom-right
+                // Watched/total badge, bottom-left and fully inside the poster.
                 Surface(
                     shape = RoundedCornerShape(percent = 50),
                     color = Color.Black.copy(alpha = 0.8f),
                     modifier = Modifier
-                        .align(AbsoluteAlignment.BottomRight)
-                        .offset(x = (-6).dp, y = (-8).dp)
+                        .align(AbsoluteAlignment.BottomLeft)
+                        .offset(x = 6.dp, y = (-8).dp)
                 ) {
-                    Text(
-                        text = if (item.durationMs > 0L) {
-                            "${formatClockTime(item.positionMs)} / ${formatClockTime(item.durationMs)}"
-                        } else {
-                            formatClockTime(item.positionMs)
-                        },
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold
-                        ),
-                        color = Color.White
-                    )
+                    // Durations read left to right even inside the RTL layout:
+                    // watched first, then the total, e.g. 9:08/24:29.
+                    androidx.compose.runtime.CompositionLocalProvider(
+                        androidx.compose.ui.platform.LocalLayoutDirection provides
+                            androidx.compose.ui.unit.LayoutDirection.Ltr
+                    ) {
+                        Text(
+                            text = if (item.durationMs > 0L) {
+                                "${formatClockTime(item.positionMs)}/${formatClockTime(item.durationMs)}"
+                            } else {
+                                formatClockTime(item.positionMs)
+                            },
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = Color.White,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
 
