@@ -5,8 +5,19 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import com.aria.stream.data.remote.HttpClients
+import com.aria.stream.utils.UserMessageException
 import okhttp3.Request
 import org.json.JSONObject
+
+/**
+ * MovieBox answered, but with no links at all. Its upstream stopped
+ * serving resources to guest clients (hasResource=false for every
+ * title), which is a MovieBox outage, not the user's network. The
+ * message says so, and callers fall through to the other sources.
+ */
+class MovieBoxLinksUnavailableException : UserMessageException(
+    "خدمة MovieBox واقعة مؤقتًا ومش بتدّي روابط دلوقتي — المشكلة مش من النت عندك"
+)
 
 interface MovieBoxApi {
     suspend fun search(query: String, originalLanguage: String? = null, limit: Int = 8): Result<List<SearchResult>>
@@ -123,7 +134,16 @@ class MovieBoxApiImpl : MovieBoxApi {
                 val response = httpClient.newCall(request).execute()
 
                 if (!response.isSuccessful) {
-                    return@withContext Result.failure(Exception("HTTP error: ${response.code}"))
+                    // 404 here is the proxy saying "no links exist",
+                    // which since the upstream guest cut-off means
+                    // MovieBox itself is down for links.
+                    return@withContext Result.failure(
+                        if (response.code == 404) {
+                            MovieBoxLinksUnavailableException()
+                        } else {
+                            Exception("HTTP error: ${response.code}")
+                        }
+                    )
                 }
 
                 val bodyStr = response.body?.string() ?: ""
