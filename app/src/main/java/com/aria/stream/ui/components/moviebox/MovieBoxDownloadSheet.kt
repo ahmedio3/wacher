@@ -83,6 +83,10 @@ fun MovieBoxDownloadSheet(
 
     var minLoadedPage by remember { mutableIntStateOf(initialPage) }
     var maxLoadedPage by remember { mutableIntStateOf(initialPage) }
+    // Which subject/season/chunk the loader below has actually asked for.
+    // The link state is shared, so until this is set any Success in it is a
+    // leftover from an earlier sheet and must not be shown as this one's.
+    var linksLoadKey by remember { mutableStateOf<String?>(null) }
     var hasMorePages by remember { mutableStateOf(true) }
     var isLoadingMore by remember { mutableStateOf(false) }
     var isLoadingPrevious by remember { mutableStateOf(false) }
@@ -179,26 +183,50 @@ fun MovieBoxDownloadSheet(
             selectedSeason = seasonNumbers.first()
         }
     }
-    LaunchedEffect(selectedSeason, subjectId, initialSubjectId) {
+    // The one place that loads download links. It used to always load page 1
+    // while the search/open effects loaded the requested episode's page, so
+    // the two requests raced: an episode past 10 appeared for a moment, then
+    // the page-1 response landed on top of it and the sheet said the episode
+    // was not there until its chunk was loaded by hand. Now this effect loads
+    // the requested episode's own chunk straight away, and nothing else loads.
+    LaunchedEffect(selectedSeason, subjectId, initialSubjectId, overrideSubjectId) {
         val id = subjectId?.takeIf { it.isNotBlank() }
             ?: initialSubjectId?.takeIf { it.isNotBlank() }
+            ?: overrideSubjectId?.takeIf { it.isNotBlank() }
             ?: return@LaunchedEffect
+        val isTargetSeason = isTv && seasonInfo != null && seasonInfo > 0 && selectedSeason == seasonInfo
+        val page = if (isTargetSeason) initialPage else 1
+        linksLoadKey = "$id/$selectedSeason/$page"
         seasonLinkCache[selectedSeason]?.let { cached ->
-            viewModel.setDownloadLinks(cached)
-            return@LaunchedEffect
+            // A cached chunk that does not hold the requested episode is no
+            // use here: fall through and load that episode's chunk instead.
+            val holdsTarget = !isTargetSeason || episodeInfo == null || episodeInfo <= 0 ||
+                cached.any { it.episode == episodeInfo }
+            if (cached.isNotEmpty() && holdsTarget) {
+                val cachedEpisodes = cached.map { it.episode }.filter { it > 0 }
+                if (cachedEpisodes.isNotEmpty()) {
+                    minLoadedPage = ((cachedEpisodes.minOrNull() ?: 1) - 1) / 10 + 1
+                    maxLoadedPage = ((cachedEpisodes.maxOrNull() ?: 10) - 1) / 10 + 1
+                }
+                hasMorePages = true
+                viewModel.setDownloadLinks(cached)
+                return@LaunchedEffect
+            }
         }
-        minLoadedPage = 1
-        maxLoadedPage = 1
+        minLoadedPage = page
+        maxLoadedPage = page
         hasMorePages = true
         viewModel.getDownloadLinks(
             subjectId = id,
-            season = selectedSeason,
-            page = 1,
-            limit = 10
+            season = if (isTv) selectedSeason else null,
+            page = if (isTv) page else null,
+            limit = if (isTv) 10 else null
         )
     }
-    LaunchedEffect(subjectId, initialSubjectId) {
-        val id = subjectId?.takeIf { it.isNotBlank() } ?: initialSubjectId?.takeIf { it.isNotBlank() }
+    LaunchedEffect(subjectId, initialSubjectId, overrideSubjectId) {
+        val id = subjectId?.takeIf { it.isNotBlank() }
+            ?: initialSubjectId?.takeIf { it.isNotBlank() }
+            ?: overrideSubjectId?.takeIf { it.isNotBlank() }
         if (id != null) {
             val loaded = viewModel.seasonsFor(id)
             if (loaded.isNotEmpty()) allSeasons = loaded
@@ -210,10 +238,6 @@ fun MovieBoxDownloadSheet(
     val effectiveSubjectId = initialSubjectId?.takeIf { it.isNotBlank() }
         ?: overrideSubjectId?.takeIf { it.isNotBlank() }
 
-    val targetSeason = if (seasonInfo != null && seasonInfo > 0) seasonInfo else null
-    val targetPage = if (isTv) initialPage else null
-    val targetLimit = if (isTv) 10 else null
-
     // The MovieBox state is shared, so the failure check only starts once this
     // sheet's own request has had time to replace whatever was there before.
     var failureArmed by remember { mutableStateOf(false) }
@@ -221,14 +245,9 @@ fun MovieBoxDownloadSheet(
     LaunchedEffect(movieTitle, effectiveSubjectId, hasDirectLinks) {
         if (!hasDirectLinks && !searchInitiated) {
             searchInitiated = true
-            if (!effectiveSubjectId.isNullOrEmpty()) {
-                viewModel.getDownloadLinks(
-                    subjectId = effectiveSubjectId,
-                    season = targetSeason,
-                    page = targetPage,
-                    limit = targetLimit
-                )
-            } else {
+            // With a known subject the loader effect above fetches the links;
+            // loading here as well is what raced it. Only search when needed.
+            if (effectiveSubjectId.isNullOrEmpty()) {
                 viewModel.search(movieTitle)
             }
             delay(1200)
@@ -256,13 +275,9 @@ fun MovieBoxDownloadSheet(
             } ?: results.firstOrNull() // Fallback to first
 
             if (matchedResult != null) {
+                // Setting the subject is enough: the loader effect fetches the
+                // requested episode's chunk for it.
                 subjectId = matchedResult.subjectId
-                viewModel.getDownloadLinks(
-                    subjectId = matchedResult.subjectId,
-                    season = targetSeason,
-                    page = targetPage,
-                    limit = targetLimit
-                )
             } else {
                 Toast.makeText(context, "لم يتم العثور على نتائج في MovieBox", Toast.LENGTH_SHORT).show()
                 onTryOtherMethod()
@@ -387,7 +402,12 @@ fun MovieBoxDownloadSheet(
                 !hasDirectLinks && !effectiveSubjectId.isNullOrEmpty() && (downloadLinksState is MovieBoxState.Loading || downloadLinksState is MovieBoxState.Idle) -> {
                     DownloadLinksSkeleton(message = "جاري جلب روابط التحميل...")
                 }
-                !hasDirectLinks && searchState is MovieBoxState.Error -> {
+                !hasDirectLinks && linksLoadKey == null && searchState !is MovieBoxState.Error -> {
+                    // Nothing asked for yet in this sheet: whatever links are
+                    // in the shared state belong to an earlier one.
+                    DownloadLinksSkeleton(message = "جاري جلب روابط التحميل...")
+                }
+                !hasDirectLinks && effectiveSubjectId.isNullOrEmpty() && searchState is MovieBoxState.Error -> {
                     ErrorState(
                         message = (searchState as MovieBoxState.Error).message,
                         onTryOtherMethod = onTryOtherMethod
@@ -439,20 +459,11 @@ fun MovieBoxDownloadSheet(
                                                     )
                                                     .clickable {
                                                         if (selectedSeason != s) {
+                                                            // The loader effect fetches this
+                                                            // season (the requested episode's
+                                                            // chunk when coming back to it).
                                                             selectedSeason = s
                                                             setSelectedInSeason(s, emptySet())
-                                                            minLoadedPage = 1
-                                                            maxLoadedPage = 1
-                                                            hasMorePages = true
-                                                            val currentSubId = subjectId ?: initialSubjectId
-                                                            if (!currentSubId.isNullOrEmpty()) {
-                                                                viewModel.getDownloadLinks(
-                                                                    subjectId = currentSubId,
-                                                                    season = s,
-                                                                    page = 1,
-                                                                    limit = 10
-                                                                )
-                                                            }
                                                         }
                                                     }
                                                     .padding(horizontal = 16.dp, vertical = 9.dp),
@@ -611,7 +622,7 @@ fun MovieBoxDownloadSheet(
                                         item(key = "load_prev_button") {
                                             OutlinedButton(
                                                 onClick = {
-                                                    val currentSubId = subjectId ?: initialSubjectId ?: return@OutlinedButton
+                                                    val currentSubId = subjectId ?: initialSubjectId ?: overrideSubjectId ?: return@OutlinedButton
                                                     if (!isLoadingPrevious) {
                                                         isLoadingPrevious = true
                                                         val prevPage = minLoadedPage - 1
@@ -777,24 +788,27 @@ fun MovieBoxDownloadSheet(
                                     // Honest range: use the real episode count for this season
                                     // when the API told us, otherwise fall back to the pages loaded.
                                     val seasonTotalEps = allSeasons.firstOrNull { it.number == selectedSeason }?.episodeCount ?: 0
-                                    val loadedEps = episodeIds.size
                                     val distinctEpsInMaxPage = episodeIds.count { it in (maxLoadedPage - 1) * 10 + 1 .. maxLoadedPage * 10 }
+                                    // Keyed to the highest chunk loaded, not how many
+                                    // episodes are loaded: opening on episode 25
+                                    // loads chunk 3 alone, so "more" is 31+, and
+                                    // there is none once chunk 3 is the last chunk.
                                     val canHaveMore = episodeIds.isNotEmpty() && if (seasonTotalEps > 0) {
-                                        loadedEps < seasonTotalEps
+                                        maxLoadedPage * 10 < seasonTotalEps
                                     } else {
                                         hasMorePages && (distinctEpsInMaxPage >= 10)
                                     }
-                                    val loadMoreStart = loadedEps + 1
+                                    val loadMoreStart = maxLoadedPage * 10 + 1
                                     val loadMoreEnd = if (seasonTotalEps > 0) {
-                                        minOf(loadedEps + 10, seasonTotalEps)
+                                        minOf(loadMoreStart + 9, seasonTotalEps)
                                     } else {
-                                        loadedEps + 10
+                                        loadMoreStart + 9
                                     }
                                     if (canHaveMore) {
                                         item(key = "load_more_button") {
                                             Button(
                                                 onClick = {
-                                                    val currentSubId = subjectId ?: initialSubjectId ?: return@Button
+                                                    val currentSubId = subjectId ?: initialSubjectId ?: overrideSubjectId ?: return@Button
                                                     if (!isLoadingMore) {
                                                         isLoadingMore = true
                                                         val nextPage = maxLoadedPage + 1

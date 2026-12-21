@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aria.stream.data.remote.moviebox.models.*
 import com.aria.stream.data.remote.moviebox.repository.MovieBoxRepository
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -25,6 +27,12 @@ class MovieBoxViewModel(private val repository: MovieBoxRepository) : ViewModel(
 
     private val _downloadLinks = MutableStateFlow<MovieBoxState<List<VideoFile>>>(MovieBoxState.Idle)
     val downloadLinks: StateFlow<MovieBoxState<List<VideoFile>>> = _downloadLinks
+
+    // The in-flight links request. A new one cancels the old, so a slow
+    // earlier response can never land on top of a newer request's links
+    // (that is how a requested episode used to appear, then vanish).
+    private var downloadLinksJob: Job? = null
+    private var downloadLinksGeneration = 0
 
     private val _browseResults = MutableStateFlow<MovieBoxState<List<SearchResult>>>(MovieBoxState.Idle)
     val browseResults: StateFlow<MovieBoxState<List<SearchResult>>> = _browseResults
@@ -65,24 +73,37 @@ class MovieBoxViewModel(private val repository: MovieBoxRepository) : ViewModel(
         limit: Int? = null,
         forceRefresh: Boolean = false
     ) {
-        viewModelScope.launch {
-            _downloadLinks.value = MovieBoxState.Loading
+        downloadLinksJob?.cancel()
+        val generation = ++downloadLinksGeneration
+        _downloadLinks.value = MovieBoxState.Loading
+        downloadLinksJob = viewModelScope.launch {
             try {
                 val result = withTimeout(30_000L) {
                     repository.getDownloadLinks(subjectId, resolution, season, episode, page, limit, forceRefresh)
                 }
+                // A superseded request may still finish (the HTTP call is
+                // blocking); its result must not replace the newer one.
+                if (generation != downloadLinksGeneration) return@launch
                 result
                     .onSuccess { _downloadLinks.value = MovieBoxState.Success(it) }
                     .onFailure { _downloadLinks.value = MovieBoxState.Error(userMessageFor(it)) }
             } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
-                _downloadLinks.value = MovieBoxState.Error("انتهت مهلة تحميل الروابط. تحقق من شبكتك.")
+                if (generation == downloadLinksGeneration) {
+                    _downloadLinks.value = MovieBoxState.Error("انتهت مهلة تحميل الروابط. تحقق من شبكتك.")
+                }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                _downloadLinks.value = MovieBoxState.Error(userMessageFor(e, "حدث خطأ غير معروف"))
+                if (generation == downloadLinksGeneration) {
+                    _downloadLinks.value = MovieBoxState.Error(userMessageFor(e, "حدث خطأ غير معروف"))
+                }
             }
         }
     }
 
     fun setDownloadLinks(links: List<VideoFile>) {
+        downloadLinksJob?.cancel()
+        downloadLinksGeneration++
         _downloadLinks.value = MovieBoxState.Success(links)
     }
 
