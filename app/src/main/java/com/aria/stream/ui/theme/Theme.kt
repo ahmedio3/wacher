@@ -1,7 +1,6 @@
 package com.aria.stream.ui.theme
 
-import androidx.compose.foundation.Indication
-import androidx.compose.foundation.IndicationInstance
+import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -12,8 +11,10 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.node.DelegatableNode
+import androidx.compose.ui.node.DrawModifierNode
 
 private val ComfortBeigeColorScheme = lightColorScheme(
     primary = PalettePrimary,
@@ -90,20 +91,18 @@ fun MyApplicationTheme(
 }
 
 /**
- * An indication that draws nothing: the app's press feel is scale-and-fade.
- * The instance API is deprecated in favour of Modifier.Node factories, but
- * for a no-op it is still the smallest correct implementation.
+ * An indication that draws nothing: the app's press feel is the shared
+ * scale-and-fade, so the default indication must stay silent.
  */
-@Suppress("DEPRECATION")
-private val NoIndication = object : Indication {
-    @Composable
-    override fun rememberUpdatedInstance(
-        interactionSource: InteractionSource
-    ): IndicationInstance = remember {
-        object : IndicationInstance {
-            override fun ContentDrawScope.drawIndication() {
+private val NoIndication = object : IndicationNodeFactory() {
+    override fun create(interactionSource: InteractionSource): DelegatableNode =
+        object : Modifier.Node(), DrawModifierNode {
+            override fun ContentDrawScope.draw() {
                 drawContent()
             }
         }
-    }
+
+    override fun equals(other: Any?): Boolean = other === this
+
+    override fun hashCode(): Int = System.identityHashCode(this)
 }
