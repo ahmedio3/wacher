@@ -21,6 +21,15 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
+ * The network hold on the queue after a queue check: held only while the
+ * phone is actually offline. The flag used to be set by a download that
+ * ended offline and cleared only by the online collector, so if the network
+ * was already back when the flag was set, no new emission ever cleared it
+ * and the queue (manual resume included) waited forever.
+ */
+internal fun pausedForNetworkAfterCheck(isOnline: Boolean): Boolean = !isOnline
+
+/**
  * Single-queue (one at a time, FIFO) download manager: queueing, pause/resume/delete,
  * link refresh and progress persistence.
  *
@@ -347,11 +356,14 @@ class DownloadController private constructor(
     private fun processQueue() {
         scope.launch {
             // Nothing can start without a network, and starting it only turns a
-            // wait into a red row: hold the queue until it comes back.
-            if (!com.aria.stream.utils.NetworkMonitor.isOnline) {
-                pausedForNetwork = true
-                return@launch
-            }
+            // wait into a red row: hold the queue until it comes back. The
+            // check also releases a stale hold: a download that ended during
+            // a short outage set the flag after the network was already back,
+            // and the online collector would never emit again to clear it, so
+            // even a manual resume could not move the queue.
+            pausedForNetwork = pausedForNetworkAfterCheck(
+                com.aria.stream.utils.NetworkMonitor.isOnline
+            )
             if (pausedForNetwork) return@launch
             // Wi-Fi-only (1.4.3): on mobile data the queue waits, and the
             // waiting rows say so instead of looking stuck. The onWifi
