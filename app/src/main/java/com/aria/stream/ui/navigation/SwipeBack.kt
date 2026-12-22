@@ -1,6 +1,5 @@
 package com.aria.stream.ui.navigation
 
-import android.app.Activity
 import android.graphics.Bitmap
 import android.os.Build
 import android.os.Handler
@@ -36,7 +35,7 @@ import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
+import androidx.activity.compose.LocalActivity
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.IntOffset
@@ -89,7 +88,8 @@ private const val FLICK_VELOCITY_PX = 1200f
 fun EdgeSwipeBackBox(
     controller: SwipeBackController,
     canSwipeBack: Boolean,
-    depth: Int,
+    snapshotKey: String?,
+    previousSnapshotKey: String?,
     routeKey: String?,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
@@ -99,16 +99,16 @@ fun EdgeSwipeBackBox(
     val density = LocalDensity.current
     val haptics = rememberAriaHaptics()
     val scope = rememberCoroutineScope()
-    val activity = LocalContext.current as? Activity
+    val activity = LocalActivity.current
 
     // Travel toward the exit edge, always >= 0; sign applied at draw.
     val travel = remember { Animatable(0f) }
     var widthPx by remember { mutableIntStateOf(0) }
-    var snapshots by remember { mutableStateOf<Map<Int, ImageBitmap>>(emptyMap()) }
+    var snapshots by remember { mutableStateOf<Map<String, ImageBitmap>>(emptyMap()) }
 
     // Keep a snapshot of the screen on show, keyed by stack depth, so
     // the screen underneath is ready when a swipe reveals it.
-    LaunchedEffect(routeKey, depth) {
+    LaunchedEffect(routeKey, snapshotKey) {
         val window = activity?.window ?: return@LaunchedEffect
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return@LaunchedEffect
         if (routeKey?.startsWith("player") == true ||
@@ -139,8 +139,11 @@ fun EdgeSwipeBackBox(
                 (result.height / 2).coerceAtLeast(1),
                 true
             )
-            snapshots = (snapshots + (depth to scaled.asImageBitmap()))
-                .filterKeys { it >= depth - 1 }
+            val key = snapshotKey ?: return
+            // Keep the last few screens only; each snapshot is a
+            // downscaled full-screen bitmap.
+            snapshots = (snapshots + (key to scaled.asImageBitmap()))
+                .entries.toList().takeLast(4).associate { it.key to it.value }
         }
         delay(550)
         capture()
@@ -265,7 +268,7 @@ fun EdgeSwipeBackBox(
     ) {
         val dist = travel.value
         if (dist > 0.5f && widthPx > 0) {
-            val snapshot = snapshots[depth - 1]
+            val snapshot = previousSnapshotKey?.let { snapshots[it] }
             Box(
                 modifier = Modifier
                     .fillMaxSize()

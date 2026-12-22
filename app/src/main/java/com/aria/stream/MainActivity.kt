@@ -225,9 +225,15 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
 
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
-    val backStackDepth = navController.currentBackStack
-        .collectAsStateWithLifecycle().value.size
     val swipeBackController = rememberSwipeBackController()
+    // Snapshot keys for the swipe-back reveal: route plus arguments, so
+    // two detail pages for different titles never share a snapshot.
+    fun snapshotKeyOf(entry: androidx.navigation.NavBackStackEntry?): String? =
+        entry?.destination?.route?.let { route ->
+            route + "|" + (entry.arguments?.toString() ?: "")
+        }
+    val currentSnapshotKey = snapshotKeyOf(navBackStackEntry)
+    val previousSnapshotKey = snapshotKeyOf(navController.previousBackStackEntry)
 
     val isSearchActive by movieViewModel.isSearchActive.collectAsStateWithLifecycle()
     val searchQuery by movieViewModel.searchQuery.collectAsStateWithLifecycle()
@@ -408,12 +414,13 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                 // the leading edge drags the stack back with the finger.
                 EdgeSwipeBackBox(
                     controller = swipeBackController,
-                    canSwipeBack = backStackDepth > 1 &&
+                    canSwipeBack = previousSnapshotKey != null &&
                         !isTabRoute(currentRoute) &&
                         currentRoute?.startsWith("player") != true &&
                         currentRoute?.startsWith("offline_player") != true &&
                         !isSearchActive,
-                    depth = backStackDepth,
+                    snapshotKey = currentSnapshotKey,
+                    previousSnapshotKey = previousSnapshotKey,
                     routeKey = currentRoute,
                     onBack = { navController.popBackStack() }
                 ) {
