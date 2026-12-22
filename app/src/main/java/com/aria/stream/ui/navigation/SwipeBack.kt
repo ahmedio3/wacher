@@ -33,7 +33,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToDown
-import androidx.compose.ui.input.pointer.changedToUpOrCanceled
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.onSizeChanged
@@ -226,8 +225,7 @@ fun EdgeSwipeBackBox(
                                     crossed = false
                                 }
                             }
-                            if (change.changedToUpOrCanceled()) {
-                                cancelled = change.isCanceled
+                            if (!change.pressed && change.previousPressed) {
                                 finished = true
                             }
                         }

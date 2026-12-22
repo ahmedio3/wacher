@@ -433,11 +433,27 @@ fun SeriesDetailPage(
                 val activeState = seasonListStates[selectedSeasonNumber]
                 val onScreen = activeState?.layoutInfo?.visibleItemsInfo
                     ?.any { it.key == lastWatchedEpisodeId } == true
-                if (!onScreen) {
+                // Rises into place and sinks away (1.4.2), like the
+                // same capsule on the detail page.
+                AnimatedVisibility(
+                    visible = !onScreen,
+                    enter = slideInVertically(
+                        initialOffsetY = { it },
+                        animationSpec = androidx.compose.animation.core.spring(
+                            dampingRatio = 0.86f,
+                            stiffness = 320f
+                        )
+                    ) + fadeIn(androidx.compose.animation.core.tween(200)),
+                    exit = slideOutVertically(
+                        targetOffsetY = { it },
+                        animationSpec = androidx.compose.animation.core.tween(240)
+                    ) + fadeOut(androidx.compose.animation.core.tween(200)),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 18.dp)
+                ) {
                     Row(
                         modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = 18.dp)
                             .clip(RoundedCornerShape(50))
                             .background(MaterialTheme.colorScheme.primary)
                             .clickable {

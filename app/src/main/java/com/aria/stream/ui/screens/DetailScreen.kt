@@ -493,13 +493,32 @@ fun DetailScreen(
                     }
                 }
                 // Out of sight is exactly when it is useful: one tap moves the
-                // page to the episode he stopped on.
-                if (mediaType == "tv" && resumeItem != null) {
+                // page to the episode he stopped on. It rises into place
+                // and sinks away (1.4.2) instead of popping.
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = mediaType == "tv" && resumeItem != null,
+                    enter = androidx.compose.animation.slideInVertically(
+                        initialOffsetY = { it },
+                        animationSpec = androidx.compose.animation.core.spring(
+                            dampingRatio = 0.86f,
+                            stiffness = 320f
+                        )
+                    ) + androidx.compose.animation.fadeIn(
+                        androidx.compose.animation.core.tween(200)
+                    ),
+                    exit = androidx.compose.animation.slideOutVertically(
+                        targetOffsetY = { it },
+                        animationSpec = androidx.compose.animation.core.tween(240)
+                    ) + androidx.compose.animation.fadeOut(
+                        androidx.compose.animation.core.tween(200)
+                    ),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 22.dp)
+                        .zIndex(2f)
+                ) {
                     Row(
                         modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = 22.dp)
-                            .zIndex(2f)
                             .clip(RoundedCornerShape(50))
                             .background(MaterialTheme.colorScheme.primary)
                             .clickable {

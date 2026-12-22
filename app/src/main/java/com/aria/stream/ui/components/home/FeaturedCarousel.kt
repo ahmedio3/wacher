@@ -36,6 +36,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -71,8 +73,25 @@ fun FeaturedCarousel(
     val autoAdvanceScope = rememberCoroutineScope()
     var autoAdvanceJob by remember { mutableStateOf<Job?>(null) }
 
-    LaunchedEffect(items.size, pagerState.currentPage, pagerState.isScrollInProgress) {
-        if (items.size <= 1 || pagerState.isScrollInProgress) return@LaunchedEffect
+    // Auto-advance only while the carousel is actually on screen
+    // (1.4.2): scrolling past it or leaving the tab pauses the timer
+    // instead of turning pages nobody sees.
+    var onScreen by remember { mutableStateOf(true) }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    var resumed by remember { mutableStateOf(true) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            resumed = event == androidx.lifecycle.Lifecycle.Event.ON_RESUME ||
+                (resumed && event != androidx.lifecycle.Lifecycle.Event.ON_PAUSE)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(items.size, pagerState.currentPage, pagerState.isScrollInProgress, onScreen, resumed) {
+        if (items.size <= 1 || pagerState.isScrollInProgress || !onScreen || !resumed) {
+            return@LaunchedEffect
+        }
 
         val pageToAdvance = pagerState.currentPage
         delay(FEATURED_AUTO_ADVANCE_MS)
@@ -90,7 +109,15 @@ fun FeaturedCarousel(
     }
 
     Column(
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .androidx.compose.ui.layout.onGloballyPositioned { coordinates ->
+                val position = coordinates.positionInWindow()
+                val windowHeight = coordinates.findRootCoordinates().size.height
+                val visible = position.y + coordinates.size.height > 0 &&
+                    position.y < windowHeight
+                if (visible != onScreen) onScreen = visible
+            }
     ) {
         Row(
             modifier = Modifier
@@ -117,6 +144,7 @@ fun FeaturedCarousel(
             val item = items[page]
             FeaturedBackdropCard(
                 item = item,
+                pageOffset = pagerState.getOffsetDistanceInPages(page),
                 onClick = { onItemClick(item) }
             )
         }
@@ -163,6 +191,7 @@ fun FeaturedCarousel(
 @Composable
 fun FeaturedBackdropCard(
     item: TmdbMediaItem,
+    pageOffset: Float = 0f,
     onClick: () -> Unit
 ) {
     val backdropUrl = remember(item) {
@@ -190,10 +219,18 @@ fun FeaturedBackdropCard(
             )
     ) {
         if (backdropUrl.isNotEmpty()) {
+            // Light parallax (1.4.2): the backdrop drifts against the
+            // page travel, scaled a touch so its edges never show.
             SharedAsyncImage(
                 raw = backdropUrl,
                 contentDescription = item.title ?: item.name,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .androidx.compose.ui.graphics.graphicsLayer {
+                        translationX = pageOffset * 36.dp.toPx()
+                        scaleX = 1.08f
+                        scaleY = 1.08f
+                    },
                 contentScale = ContentScale.Crop
             )
         } else {
