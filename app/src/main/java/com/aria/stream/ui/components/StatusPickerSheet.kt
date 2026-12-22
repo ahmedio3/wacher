@@ -25,8 +25,7 @@ fun StatusPickerSheet(
 ) {
 
     AriaSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState
+        onDismissRequest = onDismiss
     ) {
         Column(
             modifier = Modifier
