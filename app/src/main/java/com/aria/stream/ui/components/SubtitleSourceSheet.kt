@@ -35,6 +35,7 @@ import com.aria.stream.ui.components.AriaIcons
 import com.aria.stream.ui.viewmodel.SubtitleHelper
 import com.aria.stream.ui.viewmodel.SubtitleDownloader
 import com.aria.stream.ui.viewmodel.SubtitleMatching
+import com.aria.stream.ui.viewmodel.SubtitleProviderMemory
 import com.aria.stream.ui.viewmodel.SubtitleSources
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -87,7 +88,49 @@ fun SubtitleSourceSheet(
     // switch off another provider's spinner or download marker.
     val loadingBySource = remember { mutableStateMapOf<String, Boolean>() }
     val downloadingBySource = remember { mutableStateMapOf<String, String?>() }
-    var currentSubPage by remember { mutableIntStateOf(initialPage) }
+    // Per-title provider memory (1.4.3): a title that already has a
+    // provider opens straight on it; a new title starts at the picker,
+    // where the most recently used provider is marked instead.
+    var rememberedProvider by remember(tmdbId) {
+        mutableStateOf(SubtitleProviderMemory.forWork(context, tmdbId))
+    }
+    var lastUsedProvider by remember(tmdbId) {
+        mutableStateOf(SubtitleProviderMemory.lastUsed(context))
+    }
+    var rememberedPreview by remember(tmdbId) {
+        mutableStateOf(SubtitleProviderMemory.previewFor(context, tmdbId))
+    }
+    // The file a download just produced, held until its batch completes so
+    // the memory records the provider only on a real success.
+    var pendingDownloadFile by remember { mutableStateOf<File?>(null) }
+    var currentSubPage by remember {
+        mutableIntStateOf(
+            if (initialPage == 0) {
+                rememberedProvider?.let { SubtitleProviderMemory.pageOf(it) } ?: 0
+            } else {
+                initialPage
+            }
+        )
+    }
+
+    // Wraps the caller's callbacks for one provider page: a completed
+    // batch makes that provider this title's remembered provider.
+    fun loadedFor(provider: String): (File, String, String, String, String, Int, String) -> Unit =
+        { file, language, languageCode, source, name, matchedEpisode, batchId ->
+            if (pendingDownloadFile == null) pendingDownloadFile = file
+            onSubtitleLoaded(file, language, languageCode, source, name, matchedEpisode, batchId)
+        }
+    fun batchFor(provider: String): (String, Int, String) -> Unit =
+        { batchId, count, releaseName ->
+            if (count > 0) {
+                SubtitleProviderMemory.remember(context, tmdbId, provider, pendingDownloadFile)
+                rememberedProvider = provider
+                lastUsedProvider = provider
+                rememberedPreview = SubtitleProviderMemory.previewFor(context, tmdbId)
+            }
+            pendingDownloadFile = null
+            onBatchComplete(batchId, count, releaseName)
+        }
     var downloadError by remember { mutableStateOf<String?>(null) }
     var subdlError by remember { mutableStateOf<String?>(null) }
     var openSubError by remember { mutableStateOf<String?>(null) }
@@ -289,6 +332,38 @@ fun SubtitleSourceSheet(
                                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
                             )
 
+                            // What the remembered provider last delivered for
+                            // this title, in its own first lines, so the
+                            // choice is made on the text itself.
+                            if (rememberedProvider != null && rememberedPreview.isNotBlank()) {
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
+                                    ),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Text(
+                                            text = "آخر ترجمة نجحت لهذا العمل من ${SubtitleProviderMemory.label(rememberedProvider!!)}:",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        Text(
+                                            text = rememberedPreview,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f)
+                                        )
+                                    }
+                                }
+                            }
+
                             // iOS Grouped Container
                             Surface(
                                 shape = RoundedCornerShape(20.dp),
@@ -304,6 +379,11 @@ fun SubtitleSourceSheet(
                                         icon = AriaIcons.MovieBox,
                                         iconTint = MaterialTheme.colorScheme.primary,
                                         iconBg = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                                        badge = when {
+                                            rememberedProvider == "moviebox" -> "محفوظ لهذا العمل"
+                                            rememberedProvider == null && lastUsedProvider == "moviebox" -> "آخر استخدام"
+                                            else -> null
+                                        },
                                         onClick = { currentSubPage = 1 }
                                     )
 
@@ -320,6 +400,11 @@ fun SubtitleSourceSheet(
                                         icon = AriaIcons.ClosedCaptions,
                                         iconTint = Color(0xFF4A90D9),
                                         iconBg = Color(0xFF4A90D9).copy(alpha = 0.12f),
+                                        badge = when {
+                                            rememberedProvider == "subdl" -> "محفوظ لهذا العمل"
+                                            rememberedProvider == null && lastUsedProvider == "subdl" -> "آخر استخدام"
+                                            else -> null
+                                        },
                                         onClick = { currentSubPage = 2 }
                                     )
 
@@ -336,6 +421,11 @@ fun SubtitleSourceSheet(
                                         icon = AriaIcons.ClosedCaptions,
                                         iconTint = Color(0xFF7CB342),
                                         iconBg = Color(0xFF7CB342).copy(alpha = 0.12f),
+                                        badge = when {
+                                            rememberedProvider == "opensubtitles" -> "محفوظ لهذا العمل"
+                                            rememberedProvider == null && lastUsedProvider == "opensubtitles" -> "آخر استخدام"
+                                            else -> null
+                                        },
                                         onClick = { currentSubPage = 3 }
                                     )
 
@@ -352,6 +442,11 @@ fun SubtitleSourceSheet(
                                         icon = AriaIcons.ClosedCaptions,
                                         iconTint = Color(0xFF8E7CC3),
                                         iconBg = Color(0xFF8E7CC3).copy(alpha = 0.12f),
+                                        badge = when {
+                                            rememberedProvider == "tsdb" -> "محفوظ لهذا العمل"
+                                            rememberedProvider == null && lastUsedProvider == "tsdb" -> "آخر استخدام"
+                                            else -> null
+                                        },
                                         onClick = { currentSubPage = 4 }
                                     )
 
@@ -368,6 +463,11 @@ fun SubtitleSourceSheet(
                                         icon = AriaIcons.ClosedCaptions,
                                         iconTint = Color(0xFFE07A5F),
                                         iconBg = Color(0xFFE07A5F).copy(alpha = 0.12f),
+                                        badge = when {
+                                            rememberedProvider == "subf2m" -> "محفوظ لهذا العمل"
+                                            rememberedProvider == null && lastUsedProvider == "subf2m" -> "آخر استخدام"
+                                            else -> null
+                                        },
                                         onClick = { currentSubPage = 5 }
                                     )
 
@@ -384,6 +484,11 @@ fun SubtitleSourceSheet(
                                         icon = AriaIcons.ClosedCaptions,
                                         iconTint = Color(0xFF3E8E7E),
                                         iconBg = Color(0xFF3E8E7E).copy(alpha = 0.12f),
+                                        badge = when {
+                                            rememberedProvider == "mirai" -> "محفوظ لهذا العمل"
+                                            rememberedProvider == null && lastUsedProvider == "mirai" -> "آخر استخدام"
+                                            else -> null
+                                        },
                                         onClick = { currentSubPage = 6 }
                                     )
 
@@ -436,8 +541,9 @@ fun SubtitleSourceSheet(
                         },
                         downloadFn = downloadFn,
                         onDownloadError = { downloadError = it },
-                        onSubtitleLoaded = onSubtitleLoaded,
-                        onBatchComplete = onBatchComplete
+                        videoFps = videoFps,
+                        onSubtitleLoaded = loadedFor("moviebox"),
+                        onBatchComplete = batchFor("moviebox")
                     )
 
                     // ===== PAGE 2: Subdl Results =====
@@ -468,8 +574,9 @@ fun SubtitleSourceSheet(
                         },
                         downloadFn = downloadFn,
                         onDownloadError = { downloadError = it },
-                        onSubtitleLoaded = onSubtitleLoaded,
-                        onBatchComplete = onBatchComplete
+                        videoFps = videoFps,
+                        onSubtitleLoaded = loadedFor("subdl"),
+                        onBatchComplete = batchFor("subdl")
                     )
 
                     // ===== PAGE 4: TheSubtitleDB Results =====
@@ -500,8 +607,9 @@ fun SubtitleSourceSheet(
                         },
                         downloadFn = downloadFn,
                         onDownloadError = { downloadError = it },
-                        onSubtitleLoaded = onSubtitleLoaded,
-                        onBatchComplete = onBatchComplete
+                        videoFps = videoFps,
+                        onSubtitleLoaded = loadedFor("tsdb"),
+                        onBatchComplete = batchFor("tsdb")
                     )
 
                     // ===== PAGE 5: subf2m Results =====
@@ -532,8 +640,9 @@ fun SubtitleSourceSheet(
                         },
                         downloadFn = downloadFn,
                         onDownloadError = { downloadError = it },
-                        onSubtitleLoaded = onSubtitleLoaded,
-                        onBatchComplete = onBatchComplete
+                        videoFps = videoFps,
+                        onSubtitleLoaded = loadedFor("subf2m"),
+                        onBatchComplete = batchFor("subf2m")
                     )
 
                     // ===== PAGE 6: Mirai Anime Results =====
@@ -564,8 +673,9 @@ fun SubtitleSourceSheet(
                         },
                         downloadFn = downloadFn,
                         onDownloadError = { downloadError = it },
-                        onSubtitleLoaded = onSubtitleLoaded,
-                        onBatchComplete = onBatchComplete
+                        videoFps = videoFps,
+                        onSubtitleLoaded = loadedFor("mirai"),
+                        onBatchComplete = batchFor("mirai")
                     )
 
                     // ===== PAGE 3: OpenSubtitles Results =====
@@ -584,8 +694,9 @@ fun SubtitleSourceSheet(
                         fetch = { onError -> loadOpenSubtitles(onError) },
                         downloadFn = downloadFn,
                         onDownloadError = { downloadError = it },
-                        onSubtitleLoaded = onSubtitleLoaded,
-                        onBatchComplete = onBatchComplete,
+                        videoFps = videoFps,
+                        onSubtitleLoaded = loadedFor("opensubtitles"),
+                        onBatchComplete = batchFor("opensubtitles"),
                         downloadKeyOf = { it.fileId ?: it.url },
                         resolveDownloadUrl = { sub, onError ->
                             if (sub.fileId != null)
@@ -631,6 +742,8 @@ private fun SubtitleSourcePage(
     fetch: suspend (onError: (SubtitleHelper.SubtitleError) -> Unit) -> List<SubtitleHelper.SubtitleItem>,
     downloadFn: suspend (downloadUrl: String, onError: (SubtitleHelper.SubtitleError) -> Unit) -> List<Pair<File, Int>>,
     onDownloadError: (String?) -> Unit,
+    /** Frame rate of the video being subtitled, for the match badge. */
+    videoFps: Double? = null,
     onSubtitleLoaded: (file: File, language: String, languageCode: String, source: String, name: String, matchedEpisode: Int, batchId: String) -> Unit,
     onBatchComplete: (batchId: String, count: Int, releaseName: String) -> Unit,
     downloadKeyOf: (SubtitleHelper.SubtitleItem) -> String = { it.url },
@@ -699,6 +812,7 @@ private fun SubtitleSourcePage(
         Spacer(modifier = Modifier.height(6.dp))
 
         SubtitleResultsSection(
+            videoFps = videoFps,
             subs = subs,
             loadingText = loadingText,
             emptyText = emptyText,
@@ -733,6 +847,8 @@ private fun SourceOptionRow(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     iconTint: Color,
     iconBg: Color,
+    /** "محفوظ لهذا العمل" / "آخر استخدام" pill, or null for no pill. */
+    badge: String? = null,
     onClick: () -> Unit
 ) {
     Row(
@@ -762,12 +878,33 @@ private fun SourceOptionRow(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Text(
-                text = title,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onBackground
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = title,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                if (badge != null) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                    ) {
+                        Text(
+                            text = badge,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
             Text(
                 text = subtitle,
                 fontSize = 11.sp,
@@ -836,6 +973,7 @@ private suspend fun runSubtitleDownload(
  */
 @Composable
 private fun SubtitleResultsSection(
+    videoFps: Double? = null,
     subs: List<SubtitleHelper.SubtitleItem>?,
     loadingText: String,
     emptyText: String,
@@ -870,6 +1008,7 @@ private fun SubtitleResultsSection(
             itemsByKey(subs, id = { it.url }) { sub ->
                 val key = downloadKeyOf(sub)
                 SourceSubtitleCard(
+                    videoFps = videoFps,
                     item = sub,
                     isDownloading = downloadingUrl == key,
                     onDownload = { onDownload(sub, key) }

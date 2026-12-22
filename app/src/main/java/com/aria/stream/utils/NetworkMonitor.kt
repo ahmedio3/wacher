@@ -30,6 +30,19 @@ object NetworkMonitor {
     /** The same answer, for code that cannot collect a flow. */
     val isOnline: Boolean get() = _online.value
 
+    private val _onWifi = MutableStateFlow(false)
+
+    /**
+     * True while the default network is Wi-Fi (or wired ethernet, which is
+     * likewise unmetered). The download queue reads this for the
+     * "التنزيل عبر الواي فاي فقط" setting: mobile data holds the queue,
+     * Wi-Fi lets it run.
+     */
+    val onWifi: StateFlow<Boolean> = _onWifi.asStateFlow()
+
+    /** The same answer, for code that cannot collect a flow. */
+    val isOnWifi: Boolean get() = _onWifi.value
+
     /** How long the guard may hold calls after the last real attempt. */
     private const val ATTEMPT_WINDOW_MS = 30_000L
 
@@ -81,6 +94,7 @@ object NetworkMonitor {
         val manager = context.applicationContext
             .getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
         _online.value = hasNetwork(manager)
+        _onWifi.value = hasWifi(manager)
         val callback = object : ConnectivityManager.NetworkCallback() {
             // A network appearing is not a network that works: a captive portal
             // answers onAvailable before it has passed validation. Only the
@@ -88,6 +102,7 @@ object NetworkMonitor {
 
             override fun onLost(network: Network) {
                 _online.value = hasNetwork(manager)
+                _onWifi.value = hasWifi(manager)
             }
 
             override fun onCapabilitiesChanged(
@@ -96,6 +111,7 @@ object NetworkMonitor {
             ) {
                 _online.value =
                     capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                _onWifi.value = capabilities.isWifiLike()
             }
         }
         // A device that refuses the callback (rare, and some OEM builds do)
@@ -108,6 +124,16 @@ object NetworkMonitor {
         val capabilities = manager.getNetworkCapabilities(network) ?: return false
         return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
     }
+
+    private fun hasWifi(manager: ConnectivityManager): Boolean {
+        val network = manager.activeNetwork ?: return false
+        val capabilities = manager.getNetworkCapabilities(network) ?: return false
+        return capabilities.isWifiLike()
+    }
+
+    private fun NetworkCapabilities.isWifiLike(): Boolean =
+        hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+            hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
 }
 
 /**

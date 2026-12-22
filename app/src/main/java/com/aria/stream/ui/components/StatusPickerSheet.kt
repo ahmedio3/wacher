@@ -21,7 +21,13 @@ fun StatusPickerSheet(
     currentDefault: String,
     onDismiss: () -> Unit,
     onStatusSelected: (String) -> Unit,
-    onSetAsDefault: (String) -> Unit
+    onSetAsDefault: (String) -> Unit = {},
+    /**
+     * False when changing one title's status from the list (1.4.3): the
+     * sheet then marks the title's current status and offers no
+     * "make default" action, which would mean nothing there.
+     */
+    showDefaultOption: Boolean = true
 ) {
 
     AriaSheet(
@@ -35,7 +41,7 @@ fun StatusPickerSheet(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
-                text = "اختر حالة المشاهدة",
+                text = if (showDefaultOption) "اختر حالة المشاهدة" else "حالة العمل",
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                 modifier = Modifier.padding(bottom = 8.dp)
             )
@@ -46,6 +52,7 @@ fun StatusPickerSheet(
                 icon = AriaIcons.BookmarkFilled,
                 color = MaterialTheme.colorScheme.primary,
                 isDefault = currentDefault == "PLAN_TO_WATCH",
+                showDefaultOption = showDefaultOption,
                 onClick = { onStatusSelected("PLAN_TO_WATCH") },
                 onSetAsDefault = { onSetAsDefault("PLAN_TO_WATCH") }
             )
@@ -56,6 +63,7 @@ fun StatusPickerSheet(
                 icon = AriaIcons.PlayCircle,
                 color = MaterialTheme.colorScheme.tertiary,
                 isDefault = currentDefault == "WATCHING",
+                showDefaultOption = showDefaultOption,
                 onClick = { onStatusSelected("WATCHING") },
                 onSetAsDefault = { onSetAsDefault("WATCHING") }
             )
@@ -66,17 +74,20 @@ fun StatusPickerSheet(
                 icon = AriaIcons.CheckmarkCircle,
                 color = Color(0xFF32A852),
                 isDefault = currentDefault == "COMPLETED",
+                showDefaultOption = showDefaultOption,
                 onClick = { onStatusSelected("COMPLETED") },
                 onSetAsDefault = { onSetAsDefault("COMPLETED") }
             )
 
-            Spacer(modifier = Modifier.height(4.dp))
+            if (showDefaultOption) {
+                Spacer(modifier = Modifier.height(4.dp))
 
-            Text(
-                text = "الحالة الافتراضية تُستخدم عند الحفظ السريع في قائمتي.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
-            )
+                Text(
+                    text = "الحالة الافتراضية تُستخدم عند الحفظ السريع في قائمتي.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
+                )
+            }
         }
     }
 }
@@ -88,6 +99,7 @@ private fun StatusOption(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     color: androidx.compose.ui.graphics.Color,
     isDefault: Boolean,
+    showDefaultOption: Boolean = true,
     onClick: () -> Unit,
     onSetAsDefault: () -> Unit
 ) {
@@ -129,12 +141,12 @@ private fun StatusOption(
             }
             if (isDefault) {
                 Text(
-                    text = "افتراضي",
+                    text = if (showDefaultOption) "افتراضي" else "الحالية",
                     style = MaterialTheme.typography.labelSmall,
                     color = color,
                     fontWeight = FontWeight.Bold
                 )
-            } else {
+            } else if (showDefaultOption) {
                 // Wired for real (1.4.1): sets the default without picking
                 // the status for this title or closing the sheet.
                 AriaTextButton(onClick = onSetAsDefault) {

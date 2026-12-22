@@ -44,6 +44,18 @@ object PrefsKeys {
     const val HAS_FETCHED_SUBTITLE_ONCE = "has_fetched_subtitle_once"
     const val WATCH_STATS = "watch_stats_v1"
 
+    // Playback and download settings (1.4.3). Read and written only through
+    // PlaybackSettings, so the defaults live in one place too.
+    const val DEFAULT_PLAYBACK_SPEED = "default_playback_speed"
+    const val WIFI_ONLY_DOWNLOADS = "wifi_only_downloads"
+    const val AUTO_PLAY_NEXT_EPISODE = "auto_play_next_episode"
+    const val AUTO_SKIP_INTRO = "auto_skip_intro"
+
+    // Subtitle provider memory (1.4.3): the last provider that worked for
+    // each title, plus the last one used anywhere. Per-title entries are
+    // built by subtitleProviderFor below.
+    const val SUBTITLE_PROVIDER_LAST = "subtitle_provider_last"
+
     // Phase D (1.3.98): one flag per store, set only after its JSON data was
     // written to Room and read back verified. While a flag is unset the JSON
     // key above is the source; once set, Room is, and the JSON key becomes a
@@ -79,6 +91,11 @@ object PrefsKeys {
     fun subtitleHidden(itemId: String): String = "sub_hidden_$itemId"
     fun aniapiMatch(tmdbId: Int, season: Int, provider: String): String =
         "$tmdbId:$season:$provider"
+    fun defaultQuality(source: String): String = "default_quality_$source"
+    fun subtitleProviderFor(workId: String): String =
+        "subtitle_provider_${workId.replace(Regex("[^A-Za-z0-9_-]"), "_")}"
+    fun subtitlePreviewFor(workId: String): String =
+        "subtitle_preview_${workId.replace(Regex("[^A-Za-z0-9_-]"), "_")}"
 }
 
 /**

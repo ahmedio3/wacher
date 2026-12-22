@@ -246,7 +246,11 @@ fun OfflinePlayerScreen(
     val currentPositionState = remember { mutableLongStateOf(0L) }
     val totalDurationState = remember { mutableLongStateOf(0L) }
     val bufferedPositionState = remember { mutableLongStateOf(0L) }
-    var playbackSpeed by remember { mutableFloatStateOf(1f) }
+    // Starts at the speed chosen in Settings (1.4.3); the speed button
+    // still cycles it for this playback only.
+    var playbackSpeed by remember {
+        mutableFloatStateOf(com.aria.stream.utils.PlaybackSettings.defaultSpeed(context))
+    }
     var isSpeedUp by remember { mutableStateOf(false) }
     var wasLongPress by remember { mutableStateOf(false) }
 
@@ -386,6 +390,25 @@ fun OfflinePlayerScreen(
     val isTv = activeTvInfo != null
     val currentSeason = activeTvInfo?.season ?: 1
     val currentEpisode = activeTvInfo?.episode ?: 1
+
+    // Opening the subtitle drawer goes straight to this title's
+    // remembered provider (1.4.3); a new title starts at the picker.
+    // Drawer pages: 1 MovieBox, 2 Subdl, 3 OpenSubtitles, 7 TSDB,
+    // 8 subf2m, 9 Mirai (the sheet's own pages differ for the last three).
+    fun openSubtitleDrawer() {
+        subtitlePage = when (
+            com.aria.stream.ui.viewmodel.SubtitleProviderMemory.forWork(context, parentTmdbId)
+        ) {
+            "moviebox" -> 1
+            "subdl" -> 2
+            "opensubtitles" -> 3
+            "tsdb" -> 7
+            "subf2m" -> 8
+            "mirai" -> 9
+            else -> 0
+        }
+        showSubtitleDrawer = true
+    }
 
     // A download started from the player must carry the same poster/still
     // a MovieBox download from the detail page carries, or it lands in
@@ -953,6 +976,41 @@ fun OfflinePlayerScreen(
         selectedVideoFile = null
     }
 
+    // Auto-play the next episode (1.4.3 setting): the same switch the
+    // next-episode button makes, fired by STATE_ENDED when the setting is
+    // on. Kept in rememberUpdatedState because the player listener below
+    // is registered once and would otherwise capture a stale episode list.
+    var autoNextFiredFor by remember { mutableStateOf<String?>(null) }
+    val latestAutoPlayNext by rememberUpdatedState {
+        if (isTv &&
+            com.aria.stream.utils.PlaybackSettings.autoPlayNextEpisode(context) &&
+            autoNextFiredFor != activeId
+        ) {
+            val fromList = episodesList
+                .filter { it.episode > currentEpisode && it.season == currentSeason }
+                .minByOrNull { it.episode }
+            val nextEp = fromList ?: seriesEpisodes
+                .filter { it.episode > currentEpisode && it.season == currentSeason }
+                .minByOrNull { it.episode }
+                ?.let { dl ->
+                    PlayerEpisodeItem(
+                        id = dl.id,
+                        season = dl.season,
+                        episode = dl.episode,
+                        title = dl.title,
+                        localFilePath = dl.localFilePath,
+                        isDownloaded = true
+                    )
+                }
+            if (nextEp != null) {
+                autoNextFiredFor = activeId
+                val baseSeriesTitle = activeTitle.substringBefore(" - ")
+                val newTitle = "$baseSeriesTitle - الموسم ${nextEp.season} الحلقة ${nextEp.episode}"
+                switchEpisode(nextEp.id, newTitle, nextEp.localFilePath)
+            }
+        }
+    }
+
     // --- Pause on app background via lifecycle ---
     DisposableEffect(lifecycleOwner, exoPlayer) {
         val observer = LifecycleEventObserver { _, event ->
@@ -968,6 +1026,9 @@ fun OfflinePlayerScreen(
     DisposableEffect(exoPlayer) {
         val listener = object : androidx.media3.common.Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == androidx.media3.common.Player.STATE_ENDED) {
+                    latestAutoPlayNext()
+                }
                 isBuffering = (playbackState == androidx.media3.common.Player.STATE_BUFFERING)
                 if (playbackState == androidx.media3.common.Player.STATE_READY &&
                     playRequestedAt > 0L
@@ -1439,13 +1500,17 @@ fun OfflinePlayerScreen(
                     listOf("animeify", "hianime")
                 ) videoList else videoList.sortedByDescending { it.resolution }
 
-                // Default to 480p as requested, then 720p, then 1080p if a
-                // quality is missing or fails. A 4K entry is never the
+                // Start at this source's default quality from Settings
+                // (1.4.3; 480p until one is chosen), or the nearest quality
+                // the source actually offers. A 4K entry is never the
                 // automatic pick on a phone: it is a multi-gigabyte file.
-                val chosenQuality = videoList.firstOrNull { it.resolution == 480 }
-                    ?: videoList.firstOrNull { it.resolution == 720 }
-                    ?: videoList.firstOrNull { it.resolution == 1080 }
-                    ?: videoList.filter { it.resolution in 1..1440 }.maxByOrNull { it.resolution }
+                val preferredQuality =
+                    com.aria.stream.utils.PlaybackSettings.playbackQuality(context, streamOrigin)
+                val chosenResolution = com.aria.stream.utils.PlaybackSettings.chooseResolution(
+                    videoList.map { it.resolution },
+                    preferredQuality
+                )
+                val chosenQuality = videoList.firstOrNull { it.resolution == chosenResolution }
                     ?: videoList.firstOrNull()
 
                 if (chosenQuality != null) {
@@ -1803,6 +1868,7 @@ fun OfflinePlayerScreen(
                         exoPlayer.seekTo(target)
                         currentPositionState.longValue = target
                     },
+                    autoSkipIntro = com.aria.stream.utils.PlaybackSettings.autoSkipIntro(context),
                     bottomPadding = if (isPortrait) 84.dp else 96.dp,
                     endPadding = 14.dp
                 )
@@ -2514,7 +2580,11 @@ fun OfflinePlayerScreen(
                             // Subtitle Button
                             AriaIconButton(
                                 onClick = {
-                                    showSubtitleDrawer = !showSubtitleDrawer
+                                    if (showSubtitleDrawer) {
+                                        showSubtitleDrawer = false
+                                    } else {
+                                        openSubtitleDrawer()
+                                    }
                                     showEpisodesDrawer = false
                                 },
                                 modifier = Modifier
@@ -2810,9 +2880,7 @@ fun OfflinePlayerScreen(
                 onSubtitleWeightChange = { w -> subtitleWeight = w },
                 isSubtitleHidden = isSubtitleHidden,
                 onToggleSubtitleHidden = { isSubtitleHidden = !isSubtitleHidden },
-                onOpenSubtitleSourceSheet = {
-                    showSubtitleDrawer = true
-                },
+                onOpenSubtitleSourceSheet = { openSubtitleDrawer() },
                 // One row per quality: several files can share a height
                 // (different hosts), and listing each one repeats the row.
                 qualityLabels = availableVideoFiles.distinctBy { it.resolution }.map { file ->
@@ -3033,6 +3101,44 @@ fun OfflinePlayerScreen(
                                                 Spacer(modifier = Modifier.height(12.dp))
                                             }
 
+                                            // This title's remembered provider and the
+                                            // first lines it last delivered (1.4.3).
+                                            val rememberedSubProvider =
+                                                com.aria.stream.ui.viewmodel.SubtitleProviderMemory
+                                                    .forWork(context, parentTmdbId)
+                                            if (rememberedSubProvider != null) {
+                                                val preview =
+                                                    com.aria.stream.ui.viewmodel.SubtitleProviderMemory
+                                                        .previewFor(context, parentTmdbId)
+                                                Surface(
+                                                    shape = RoundedCornerShape(14.dp),
+                                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
+                                                    modifier = Modifier.fillMaxWidth()
+                                                ) {
+                                                    Column(
+                                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = "المزوّد المحفوظ لهذا العمل: " +
+                                                                com.aria.stream.ui.viewmodel.SubtitleProviderMemory
+                                                                    .label(rememberedSubProvider),
+                                                            style = MaterialTheme.typography.labelMedium,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            color = MaterialTheme.colorScheme.primary
+                                                        )
+                                                        if (preview.isNotBlank()) {
+                                                            Text(
+                                                                text = preview,
+                                                                style = MaterialTheme.typography.bodySmall,
+                                                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                                Spacer(modifier = Modifier.height(12.dp))
+                                            }
+
                                             // Navigation buttons section
                                             val scope = rememberCoroutineScope()
 
@@ -3169,6 +3275,30 @@ fun OfflinePlayerScreen(
 
                                             Spacer(modifier = Modifier.height(8.dp))
 
+                                            // subf2m button → page 8 (sheet page 5)
+                                            AriaOutlinedButton(
+                                                onClick = { subtitlePage = 8 },
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Icon(AriaIcons.ClosedCaptions, contentDescription = null, modifier = Modifier.size(18.dp), tint = Color(0xFFE07A5F))
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text("subf2m", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFFE07A5F))
+                                            }
+
+                                            Spacer(modifier = Modifier.height(8.dp))
+
+                                            // Mirai button → page 9 (sheet page 6)
+                                            AriaOutlinedButton(
+                                                onClick = { subtitlePage = 9 },
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Icon(AriaIcons.ClosedCaptions, contentDescription = null, modifier = Modifier.size(18.dp), tint = Color(0xFF3E8E7E))
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text("Mirai", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF3E8E7E))
+                                            }
+
+                                            Spacer(modifier = Modifier.height(8.dp))
+
                                             // ترجمات محملة button → page 4
                                             AriaOutlinedButton(
                                                 onClick = { subtitlePage = 4 },
@@ -3195,8 +3325,8 @@ fun OfflinePlayerScreen(
                                         }
                                     }
 
-                                    // ===== PAGES 1, 2, 3, 7: SubtitleSourceSheet (shared component) =====
-                                    1, 2, 3, 7 -> {
+                                    // ===== PAGES 1, 2, 3, 7, 8, 9: SubtitleSourceSheet (shared component) =====
+                                    1, 2, 3, 7, 8, 9 -> {
                                         val seasonNum = if (isTv) currentSeason else 0
                                         val episodeNum = if (isTv) currentEpisode else 0
 
@@ -3209,7 +3339,12 @@ fun OfflinePlayerScreen(
                                             season = seasonNum,
                                             episode = episodeNum,
                                             titleFallback = activeTitle,
-                                            initialPage = if (page == 7) 4 else page,
+                                            initialPage = when (page) {
+                                                7 -> 4
+                                                8 -> 5
+                                                9 -> 6
+                                                else -> page
+                                            },
                                             videoFilePath = resolvedLocalVideoPath,
                                             videoFileName = resolvedLocalVideoPath.substringAfterLast('/'),
                                             onNavigateBack = { subtitlePage = 0 },
@@ -3968,8 +4103,20 @@ fun SectionHeader(title: String, count: Int, color: Color) {
 fun SourceSubtitleCard(
     item: SubtitleHelper.SubtitleItem,
     isDownloading: Boolean,
-    onDownload: () -> Unit
+    onDownload: () -> Unit,
+    /** Frame rate of the video, when known, for the match badge. */
+    videoFps: Double? = null
 ) {
+    // A match badge a person can act on (1.4.3): exact file match first,
+    // then a frame rate that agrees with the video, then the frame rate
+    // alone so a mismatch is visible before downloading.
+    val matchBadge: String? = when {
+        item.hashMatch -> "مطابقة دقيقة لملف الفيديو"
+        item.fps != null && videoFps != null &&
+            kotlin.math.abs(item.fps - videoFps) < 0.01 -> "معدل إطارات مطابق للفيديو"
+        item.fps != null -> "معدل الإطارات ${item.fps}"
+        else -> null
+    }
     // Tapping anywhere on the card except the download button expands it to
     // the full release name plus whatever details the source provided;
     // tapping again folds it back to the one-line name.
@@ -4024,6 +4171,34 @@ fun SourceSubtitleCard(
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
                             fontSize = 10.sp
                         )
+                    }
+                    if (matchBadge != null) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(
+                                    if (item.hashMatch) {
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+                                    }
+                                )
+                                .padding(horizontal = 7.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = matchBadge,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (item.hashMatch) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
+                                },
+                                fontSize = 10.sp,
+                                maxLines = 1
+                            )
+                        }
                     }
                     Spacer(modifier = Modifier.width(4.dp))
                     Icon(

@@ -95,6 +95,10 @@ fun SettingsScreen(
     var showMenuStyleSheet by remember { mutableStateOf(false) }
     var showAnimeSourceSheet by remember { mutableStateOf(false) }
     var showOtherSourceSheet by remember { mutableStateOf(false) }
+    var showSpeedSheet by remember { mutableStateOf(false) }
+    // Which source's default-quality sheet is open, by source key.
+    var qualitySheetSource by remember { mutableStateOf<String?>(null) }
+    var showClearCacheDialog by remember { mutableStateOf(false) }
 
     val isDarkMode by viewModel.isDarkMode.collectAsStateWithLifecycle()
     val isArabicPosters by viewModel.isArabicPosters.collectAsStateWithLifecycle()
@@ -115,6 +119,42 @@ fun SettingsScreen(
     }
     var otherSourceKey by remember {
         mutableStateOf(com.aria.stream.data.SourcePreference.getOther(context))
+    }
+
+    // Playback and download settings (1.4.3). Every value here is written
+    // through PlaybackSettings and read back by the player, the download
+    // queue and the download sheet, so a row is never decoration.
+    var defaultSpeed by remember {
+        mutableFloatStateOf(com.aria.stream.utils.PlaybackSettings.defaultSpeed(context))
+    }
+    val qualityBySource = remember {
+        mutableStateMapOf<String, Int>().apply {
+            com.aria.stream.utils.PlaybackSettings.qualitySources.forEach { source ->
+                put(source, com.aria.stream.utils.PlaybackSettings.playbackQuality(context, source))
+            }
+        }
+    }
+    var wifiOnlyDownloads by remember {
+        mutableStateOf(com.aria.stream.utils.PlaybackSettings.wifiOnlyDownloads(context))
+    }
+    var autoPlayNext by remember {
+        mutableStateOf(com.aria.stream.utils.PlaybackSettings.autoPlayNextEpisode(context))
+    }
+    var autoSkipIntro by remember {
+        mutableStateOf(com.aria.stream.utils.PlaybackSettings.autoSkipIntro(context))
+    }
+    // Storage sizes are read off the disk; null until the first read lands.
+    var downloadsSize by remember { mutableStateOf<Long?>(null) }
+    var cacheSize by remember { mutableStateOf<Long?>(null) }
+    var clearingCache by remember { mutableStateOf(false) }
+    val settingsScope = rememberCoroutineScope()
+    LaunchedEffect(downloadList.size) {
+        val (downloads, cache) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.aria.stream.utils.PlaybackSettings.downloadsSize(context) to
+                com.aria.stream.utils.PlaybackSettings.cacheSize(context)
+        }
+        downloadsSize = downloads
+        cacheSize = cache
     }
 
     DisposableEffect(Unit) {
@@ -245,6 +285,102 @@ fun SettingsScreen(
             )
             SettingsDivider()
             SettingsRow(
+                icon = Icons.Default.Speed,
+                iconBackground = PaletteTertiary,
+                title = "سرعة التشغيل الافتراضية",
+                subtitle = "السرعة التي يبدأ بها كل تشغيل",
+                value = com.aria.stream.utils.PlaybackSettings.speedLabel(defaultSpeed),
+                onClick = { showSpeedSheet = true }
+            )
+            // One default quality per stream source: AFY anime and a
+            // MovieBox film rarely offer the same ladder, so each source
+            // keeps its own starting point.
+            com.aria.stream.utils.PlaybackSettings.qualitySources.forEach { source ->
+                SettingsDivider()
+                SettingsRow(
+                    icon = Icons.Default.HighQuality,
+                    iconBackground = PaletteSecondary,
+                    title = "جودة ${com.aria.stream.utils.PlaybackSettings.sourceName(source)} الافتراضية",
+                    value = "${qualityBySource[source] ?: 480}p",
+                    onClick = { qualitySheetSource = source }
+                )
+            }
+            SettingsDivider()
+            SettingsRow(
+                icon = Icons.Default.SkipNext,
+                iconBackground = PaletteAppleBlue,
+                title = "تشغيل الحلقة التالية تلقائيًا",
+                subtitle = "عند انتهاء الحلقة تبدأ التي بعدها",
+                onClick = {
+                    val next = !autoPlayNext
+                    com.aria.stream.utils.PlaybackSettings.setAutoPlayNextEpisode(context, next)
+                    autoPlayNext = next
+                },
+                trailing = {
+                    AriaSwitch(
+                        checked = autoPlayNext,
+                        onCheckedChange = {
+                            com.aria.stream.utils.PlaybackSettings.setAutoPlayNextEpisode(context, it)
+                            autoPlayNext = it
+                        }
+                    )
+                }
+            )
+            SettingsDivider()
+            SettingsRow(
+                icon = Icons.Default.FastForward,
+                iconBackground = PalettePrimary,
+                title = "تخطي المقدمة تلقائيًا",
+                subtitle = "من دون الضغط على زر التخطي",
+                onClick = {
+                    val next = !autoSkipIntro
+                    com.aria.stream.utils.PlaybackSettings.setAutoSkipIntro(context, next)
+                    autoSkipIntro = next
+                },
+                trailing = {
+                    AriaSwitch(
+                        checked = autoSkipIntro,
+                        onCheckedChange = {
+                            com.aria.stream.utils.PlaybackSettings.setAutoSkipIntro(context, it)
+                            autoSkipIntro = it
+                        }
+                    )
+                }
+            )
+        }
+        Text(
+            text = "اختيار المصدر أو الجودة أو السرعة من المشغل بيكون للتشغيل الحالي بس، ومبيغيرش الافتراضي هنا. الجودة الافتراضية تُستخدم عند بدء التشغيل وعند فتح التنزيل.",
+            modifier = Modifier.padding(start = 4.dp, top = 8.dp),
+            fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
+        )
+
+        Spacer(modifier = Modifier.height(16.dp))
+        SettingsGroup {
+            SettingsRow(
+                icon = Icons.Default.Wifi,
+                iconBackground = PaletteAppleBlue,
+                title = "التنزيل عبر الواي فاي فقط",
+                subtitle = "على بيانات الهاتف تنتظر التنزيلات حتى يعود الواي فاي",
+                onClick = {
+                    val next = !wifiOnlyDownloads
+                    com.aria.stream.utils.PlaybackSettings.setWifiOnlyDownloads(context, next)
+                    wifiOnlyDownloads = next
+                    com.aria.stream.ui.viewmodel.DownloadController.current()?.applyWifiPolicy()
+                },
+                trailing = {
+                    AriaSwitch(
+                        checked = wifiOnlyDownloads,
+                        onCheckedChange = {
+                            com.aria.stream.utils.PlaybackSettings.setWifiOnlyDownloads(context, it)
+                            wifiOnlyDownloads = it
+                            com.aria.stream.ui.viewmodel.DownloadController.current()?.applyWifiPolicy()
+                        }
+                    )
+                }
+            )
+            SettingsDivider()
+            SettingsRow(
                 icon = AriaIcons.Download,
                 iconBackground = PaletteSuccess,
                 title = "أيقونة التنزيلات النشطة",
@@ -270,13 +406,35 @@ fun SettingsScreen(
                     )
                 }
             )
+            SettingsDivider()
+            SettingsRow(
+                icon = Icons.Default.Storage,
+                iconBackground = PaletteSecondary,
+                title = "حجم التنزيلات",
+                subtitle = "الفيديوهات والترجمات المنزلة على الجهاز",
+                value = downloadsSize?.let {
+                    com.aria.stream.utils.formatSizeWithUnit(it)
+                } ?: "…"
+            )
+            SettingsDivider()
+            SettingsRow(
+                icon = Icons.Default.Cached,
+                iconBackground = PaletteTertiary,
+                title = "حجم الكاش",
+                subtitle = "صور وملفات مؤقتة يعيد التطبيق تحميلها عند الحاجة",
+                value = cacheSize?.let {
+                    com.aria.stream.utils.formatSizeWithUnit(it)
+                } ?: "…"
+            )
+            SettingsDivider()
+            SettingsRow(
+                icon = AriaIcons.Trash,
+                iconBackground = PaletteMutedRed,
+                title = "مسح الكاش",
+                subtitle = if (clearingCache) "جاري المسح…" else "لا يمس التنزيلات ولا الإعدادات",
+                onClick = { if (!clearingCache) showClearCacheDialog = true }
+            )
         }
-        Text(
-            text = "اختيار المصدر من المشغل بيكون للتشغيل الحالي بس، ومبيغيرش الافتراضي هنا.",
-            modifier = Modifier.padding(start = 4.dp, top = 8.dp),
-            fontSize = 11.sp,
-            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
-        )
 
         Spacer(modifier = Modifier.height(24.dp))
         SectionLabel(text = "المظهر")
@@ -446,6 +604,93 @@ fun SettingsScreen(
         )
     }
 
+    if (showSpeedSheet) {
+        PlaybackOptionSheet(
+            title = "سرعة التشغيل الافتراضية",
+            subtitle = "السرعة التي يبدأ بها كل تشغيل. تغييرها من المشغل يخص التشغيل الحالي فقط.",
+            options = com.aria.stream.utils.PlaybackSettings.speedOptions.map {
+                com.aria.stream.utils.PlaybackSettings.speedLabel(it)
+            },
+            selectedIndex = com.aria.stream.utils.PlaybackSettings.speedOptions
+                .indexOf(defaultSpeed).coerceAtLeast(0),
+            onSelect = { index ->
+                val speed = com.aria.stream.utils.PlaybackSettings.speedOptions[index]
+                com.aria.stream.utils.PlaybackSettings.setDefaultSpeed(context, speed)
+                defaultSpeed = speed
+                showSpeedSheet = false
+            },
+            onDismiss = { showSpeedSheet = false }
+        )
+    }
+
+    qualitySheetSource?.let { source ->
+        PlaybackOptionSheet(
+            title = "جودة ${com.aria.stream.utils.PlaybackSettings.sourceName(source)} الافتراضية",
+            subtitle = "الجودة التي يبدأ بها التشغيل من هذا المصدر، وتظهر عند فتح التنزيل. إن لم تتوفر اختار التطبيق أقرب جودة متاحة.",
+            options = com.aria.stream.utils.PlaybackSettings.qualityOptions.map { "${it}p" },
+            selectedIndex = com.aria.stream.utils.PlaybackSettings.qualityOptions
+                .indexOf(qualityBySource[source] ?: 480).coerceAtLeast(0),
+            onSelect = { index ->
+                val quality = com.aria.stream.utils.PlaybackSettings.qualityOptions[index]
+                com.aria.stream.utils.PlaybackSettings.setQuality(context, source, quality)
+                qualityBySource[source] = quality
+                qualitySheetSource = null
+            },
+            onDismiss = { qualitySheetSource = null }
+        )
+    }
+
+    if (showClearCacheDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearCacheDialog = false },
+            shape = RoundedCornerShape(22.dp),
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = {
+                Text(
+                    text = "مسح الكاش؟",
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+            },
+            text = {
+                Text(
+                    text = "سيتم حذف الصور والملفات المؤقتة (${cacheSize?.let { com.aria.stream.utils.formatSizeWithUnit(it) } ?: ""}). التنزيلات والإعدادات وقائمتك لن تتأثر، وسيعيد التطبيق تحميل الصور عند الحاجة.",
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
+                )
+            },
+            confirmButton = {
+                AriaTextButton(onClick = {
+                    showClearCacheDialog = false
+                    clearingCache = true
+                    settingsScope.launch {
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            com.aria.stream.utils.PlaybackSettings.clearCache(context)
+                        }
+                        cacheSize = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            com.aria.stream.utils.PlaybackSettings.cacheSize(context)
+                        }
+                        clearingCache = false
+                    }
+                }) {
+                    Text(
+                        text = "مسح الكاش",
+                        fontWeight = FontWeight.Bold,
+                        color = PaletteMutedRed
+                    )
+                }
+            },
+            dismissButton = {
+                AriaTextButton(onClick = { showClearCacheDialog = false }) {
+                    Text(
+                        text = "إلغاء",
+                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
+                    )
+                }
+            }
+        )
+    }
+
     if (showLogoutDialog) {
         LogoutConfirmDialog(
             onDismiss = { showLogoutDialog = false },
@@ -454,6 +699,56 @@ fun SettingsScreen(
                 showLogoutDialog = false
             }
         )
+    }
+}
+
+/**
+ * One-choice sheet for the playback settings (speed, per-source quality),
+ * in the same shape as the source and language sheets.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun PlaybackOptionSheet(
+    title: String,
+    subtitle: String,
+    options: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AriaSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        dragHandle = { BottomSheetDefaults.DragHandle() }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = title,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Text(
+                text = subtitle,
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
+            )
+            options.forEachIndexed { index, label ->
+                LanguageOption(
+                    label = label,
+                    subtitle = if (index == selectedIndex) "الاختيار الحالي" else "",
+                    selected = index == selectedIndex,
+                    onClick = { onSelect(index) }
+                )
+            }
+        }
     }
 }
 
@@ -738,12 +1033,16 @@ internal fun SettingsRow(
                         fontWeight = FontWeight.SemiBold,
                         color = valueColor
                     )
-                    Icon(
-                        imageVector = AriaIcons.ChevronLeft,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
-                        modifier = Modifier.size(18.dp)
-                    )
+                    // A value with nowhere to go (a size, say) gets no
+                    // chevron: the arrow promises a page behind the row.
+                    if (onClick != null) {
+                        Icon(
+                            imageVector = AriaIcons.ChevronLeft,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
             onClick != null -> {

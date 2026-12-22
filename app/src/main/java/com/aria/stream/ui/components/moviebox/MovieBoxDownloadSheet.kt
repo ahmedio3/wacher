@@ -132,7 +132,14 @@ fun MovieBoxDownloadSheet(
     // Quality + batch-selection state hoisted to the sheet level so the header quality
     // dropdown and the episodes list share it (and selection can be cleared on change).
     val standardQualities = listOf(1080, 720, 480, 360)
-    val savedQuality = qualityPrefs.getInt(PrefsKeys.quality(movieTitle), 1080)
+    // This title's own last quality wins; before it has one, the MovieBox
+    // default quality from Settings (1.4.3) applies, and 1080p when the
+    // user never chose one there either.
+    val savedQuality = if (qualityPrefs.contains(PrefsKeys.quality(movieTitle))) {
+        qualityPrefs.getInt(PrefsKeys.quality(movieTitle), 1080)
+    } else {
+        com.aria.stream.utils.PlaybackSettings.chosenQuality(context, "moviebox") ?: 1080
+    }
     var selectedQuality by remember { mutableIntStateOf(if (savedQuality in standardQualities) savedQuality else 1080) }
     val haptics = rememberAriaHaptics()
     var qualityMenuExpanded by remember { mutableStateOf(false) }

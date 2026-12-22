@@ -40,7 +40,7 @@ import com.aria.stream.ui.viewmodel.MovieViewModel
 import com.aria.stream.ui.theme.IBMPlexSansArabicFontFamily
 
 /** A segment that covers the playhead right now, with the words for its button. */
-private data class ActiveSkip(val label: String, val targetMs: Long)
+private data class ActiveSkip(val label: String, val targetMs: Long, val autoSkippable: Boolean)
 
 /**
  * The "skip intro / skip recap / skip credits" pill.
@@ -60,6 +60,8 @@ fun SkipSegmentOverlay(
     durationState: State<Long>,
     viewModel: MovieViewModel,
     onSeekTo: (Long) -> Unit,
+    /** Skip intro/recap without a tap (the 1.4.3 setting); credits stay manual. */
+    autoSkipIntro: Boolean = false,
     bottomPadding: Dp = 84.dp,
     endPadding: Dp = 14.dp,
     modifier: Modifier = Modifier
@@ -76,6 +78,16 @@ fun SkipSegmentOverlay(
     val active = remember(markers, positionMs, durationMs) {
         activeSkip(markers, positionMs, durationMs)
     } ?: return
+
+    // Auto-skip (1.4.3): intro and recap jump on their own, once per
+    // segment; the pill never draws for them. Credits keep their button,
+    // so the end of an episode is never skipped by surprise.
+    if (autoSkipIntro && active.autoSkippable) {
+        LaunchedEffect(tmdbId, season, episode, active.targetMs) {
+            onSeekTo(active.targetMs)
+        }
+        return
+    }
 
     // A popup, not a box drawn in the player's layout: the player puts a
     // full-screen gesture layer over the video, and anything drawn inside that
@@ -129,15 +141,15 @@ private fun activeSkip(
         if (end <= start) return@firstNotNullOfOrNull null
         if (positionMs in start until (end - TAIL_GUARD_MS)) end else null
     }
-    inside(markers.recap)?.let { return ActiveSkip("تخطي الملخص", it) }
-    inside(markers.intro)?.let { return ActiveSkip("تخطي المقدمة", it) }
+    inside(markers.recap)?.let { return ActiveSkip("تخطي الملخص", it, autoSkippable = true) }
+    inside(markers.intro)?.let { return ActiveSkip("تخطي المقدمة", it, autoSkippable = true) }
     val credits = markers.credits?.firstOrNull { segment ->
         val start = segment.startMs ?: return@firstOrNull false
         positionMs >= start && positionMs < (segment.endMs ?: durationMs) - TAIL_GUARD_MS
     }
     if (credits != null) {
         val target = credits.endMs ?: durationMs
-        if (target > positionMs) return ActiveSkip("تخطي النهاية", target)
+        if (target > positionMs) return ActiveSkip("تخطي النهاية", target, autoSkippable = false)
     }
     return null
 }

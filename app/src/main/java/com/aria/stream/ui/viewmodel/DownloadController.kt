@@ -48,6 +48,62 @@ class DownloadController private constructor(
                 }
             }
         }
+        // The same for the Wi-Fi-only setting (1.4.3): leaving Wi-Fi holds
+        // the running download where it is, coming back resumes the queue.
+        scope.launch {
+            com.aria.stream.utils.NetworkMonitor.onWifi.collect { onWifi ->
+                if (!com.aria.stream.utils.PlaybackSettings.wifiOnlyDownloads(application)) {
+                    return@collect
+                }
+                if (onWifi) {
+                    if (pausedForWifi) {
+                        pausedForWifi = false
+                        processQueue()
+                    }
+                } else {
+                    holdForWifi()
+                }
+            }
+        }
+    }
+
+    /**
+     * Holds the running download because Wi-Fi-only is on and the phone
+     * left Wi-Fi. The row goes back to queued (not paused: the user did
+     * not pause it) and says what it is waiting for.
+     */
+    private fun holdForWifi() {
+        val running = currentDownloadId ?: run {
+            pausedForWifi = true
+            return
+        }
+        pausedForWifi = true
+        com.aria.stream.utils.MultiThreadDownloader.pauseDownload(running)
+        currentDownloadId = null
+        scope.launch {
+            val entity = repository.getDownload(running) ?: return@launch
+            if (entity.status == "downloading" || entity.status == "queued") {
+                repository.addDownload(
+                    entity.copy(status = "queued", downloadSpeed = "في انتظار الواي فاي")
+                )
+            }
+        }
+    }
+
+    /**
+     * Re-reads the Wi-Fi-only setting after Settings changes it: turning
+     * it off releases a held queue at once, turning it on while a download
+     * runs on mobile data holds that download.
+     */
+    fun applyWifiPolicy() {
+        if (com.aria.stream.utils.PlaybackSettings.wifiOnlyDownloads(application) &&
+            !com.aria.stream.utils.NetworkMonitor.isOnWifi
+        ) {
+            holdForWifi()
+        } else {
+            pausedForWifi = false
+            processQueue()
+        }
     }
 
     // DOWNLOAD OPERATIONS - Single queue (one at a time, FIFO)
@@ -61,6 +117,9 @@ class DownloadController private constructor(
     /** True while the queue is held because the phone has no network. A row
      *  that stopped for that reason waits; it is not a failure. */
     private var pausedForNetwork = false
+
+    /** True while the queue is held by the Wi-Fi-only setting (1.4.3). */
+    private var pausedForWifi = false
 
     private var queuedCount = 0
     private var lastPublishedAt = 0L
@@ -281,6 +340,21 @@ class DownloadController private constructor(
                 return@launch
             }
             if (pausedForNetwork) return@launch
+            // Wi-Fi-only (1.4.3): on mobile data the queue waits, and the
+            // waiting rows say so instead of looking stuck. The onWifi
+            // collector releases this the moment Wi-Fi returns.
+            if (com.aria.stream.utils.PlaybackSettings.wifiOnlyDownloads(application) &&
+                !com.aria.stream.utils.NetworkMonitor.isOnWifi
+            ) {
+                pausedForWifi = true
+                repository.downloads.first()
+                    .filter { it.status == "queued" && it.downloadSpeed != "في انتظار الواي فاي" }
+                    .forEach {
+                        repository.addDownload(it.copy(downloadSpeed = "في انتظار الواي فاي"))
+                    }
+                return@launch
+            }
+            pausedForWifi = false
             // If something is already downloading, return
             if (currentDownloadId != null) {
                 val cur = currentDownloadId?.let { repository.getDownload(it) }
@@ -529,6 +603,21 @@ class DownloadController private constructor(
                     // notification either: the row waits and the queue stops.
                     val offlineEnd = !com.aria.stream.utils.NetworkMonitor.isOnline ||
                         com.aria.stream.utils.DownloadTrace.hasNoNetwork(downloadId)
+                    // Leaving Wi-Fi with Wi-Fi-only on is the same kind of
+                    // wait: the row stays queued for Wi-Fi, never an error.
+                    val wifiHoldEnd = !success &&
+                        com.aria.stream.utils.PlaybackSettings.wifiOnlyDownloads(application) &&
+                        !com.aria.stream.utils.NetworkMonitor.isOnWifi
+                    if (current != null && wifiHoldEnd && current.status != "paused" &&
+                        current.status != "completed"
+                    ) {
+                        pausedForWifi = true
+                        repository.addDownload(current.copy(
+                            status = "queued",
+                            downloadSpeed = "في انتظار الواي فاي"
+                        ))
+                        return@withLock
+                    }
                     if (current != null && offlineEnd && current.status != "paused" &&
                         current.status != "completed"
                     ) {

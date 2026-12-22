@@ -115,6 +115,8 @@ fun WatchlistPosterCard(
     isInMyList: Boolean = true,
     onToggleMyList: (() -> Unit)? = null,
     onShare: (() -> Unit)? = null,
+    /** Tapping the status badge changes the status (1.4.3, list screen). */
+    onStatusClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val (statusIcon, statusColor) = when (item.status) {
@@ -133,23 +135,43 @@ fun WatchlistPosterCard(
         onToggleMyList = onToggleMyList ?: onRemove,
         onShare = onShare,
         badges = {
-            // Status badge (top-end) replaces the rating pill here.
+            // Status badge (top-end) replaces the rating pill here. Where
+            // the screen allows it, tapping the badge changes the status.
             Box(
                 modifier = Modifier
                     .padding(6.dp)
                     .size(28.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(statusColor.copy(alpha = 0.85f))
                     .align(Alignment.TopEnd),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = statusIcon,
-                    contentDescription = com.aria.stream.utils.watchStatusLabel(item.status),
-                    tint = if (item.status == "WATCHING" || item.status == "COMPLETED") Color.White
-                        else MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.size(16.dp)
-                )
+                val badge: @androidx.compose.runtime.Composable () -> Unit = {
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(statusColor.copy(alpha = 0.85f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = statusIcon,
+                            contentDescription = if (onStatusClick != null) {
+                                "تغيير الحالة: ${com.aria.stream.utils.watchStatusLabel(item.status)}"
+                            } else {
+                                com.aria.stream.utils.watchStatusLabel(item.status)
+                            },
+                            tint = if (item.status == "WATCHING" || item.status == "COMPLETED") Color.White
+                                else MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+                if (onStatusClick != null) {
+                    TouchTarget(width = 48.dp, height = 48.dp, onClick = onStatusClick) {
+                        badge()
+                    }
+                } else {
+                    badge()
+                }
             }
             if (onRemove != null) {
                 Box(
