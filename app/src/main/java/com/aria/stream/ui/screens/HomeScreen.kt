@@ -33,7 +33,6 @@ import com.aria.stream.utils.itemsByKey
 
 data class PendingShare(val title: String, val id: String, val mediaType: String)
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     viewModel: MovieViewModel,
@@ -105,47 +104,6 @@ fun HomeScreen(
     var showShareSheet by remember { mutableStateOf(false) }
     var pendingShare by remember { mutableStateOf<PendingShare?>(null) }
 
-    // Pull-to-refresh (1.4.2): the spinner stays until both rails settle,
-    // with a ceiling so a dead network never leaves it turning.
-    var refreshing by remember { mutableStateOf(false) }
-    val latestMoviesState by rememberUpdatedState(trendingMoviesState)
-    val latestTvState by rememberUpdatedState(trendingTvState)
-    LaunchedEffect(refreshing) {
-        if (refreshing) {
-            // The fetch keeps loaded rails as Success while it runs, so
-            // the spinner runs a minimum beat, then waits for any rail
-            // still loading, with a ceiling for a dead network.
-            kotlinx.coroutines.delay(1_200)
-            var waited = 0
-            while ((latestMoviesState is RequestState.Loading ||
-                    latestTvState is RequestState.Loading) && waited < 10_000
-            ) {
-                kotlinx.coroutines.delay(200)
-                waited += 200
-            }
-            refreshing = false
-        }
-    }
-    val pullState = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
-
-    androidx.compose.material3.pulltorefresh.PullToRefreshBox(
-        isRefreshing = refreshing,
-        onRefresh = {
-            refreshing = true
-            retryHome()
-        },
-        state = pullState,
-        indicator = {
-            androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator(
-                state = pullState,
-                isRefreshing = refreshing,
-                modifier = Modifier.align(Alignment.TopCenter),
-                containerColor = MaterialTheme.colorScheme.surface,
-                color = MaterialTheme.colorScheme.primary
-            )
-        },
-        modifier = Modifier.fillMaxSize()
-    ) {
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -439,7 +397,6 @@ fun HomeScreen(
         )
 
         Spacer(modifier = Modifier.height(100.dp))
-    }
     }
 
     pendingShare?.let { shareItem: PendingShare ->

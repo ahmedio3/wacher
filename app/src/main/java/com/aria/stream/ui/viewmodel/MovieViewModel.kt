@@ -425,32 +425,6 @@ class MovieViewModel(
     fun forgetLike(mediaKey: String) = likedShowsStore.remove(mediaKey)
 
     /**
-     * Swipe-to-delete in "أعجبني": removes the like locally at once and
-     * from the account mirror behind it, so the cloud copy cannot bring
-     * the row back on the next sync. A failed write restores the row.
-     */
-    fun unlikeShow(show: LikedShow) {
-        forgetLike(show.mediaKey)
-        if (!SocialRepository.isSignedIn()) return
-        viewModelScope.launch {
-            try {
-                SocialRepository.setLiked(
-                    mediaKey = show.mediaKey,
-                    tmdbId = show.tmdbId,
-                    mediaType = show.mediaType,
-                    title = show.title,
-                    posterPath = show.posterPath,
-                    liked = false
-                )
-            } catch (caught: Exception) {
-                if (caught is kotlinx.coroutines.CancellationException &&
-                    caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
-                likedShowsStore.put(show)
-            }
-        }
-    }
-
-    /**
      * Keeps "أعجبني" in step with the account's cloud mirror: the local list is
      * only a cache, the mirror under users/{uid}/likedShows is the truth. The
      * pre-mirror likes of this device are pushed up once, and the local copy is
@@ -881,11 +855,7 @@ class MovieViewModel(
     private fun searchMedia(query: String) = performSearch(query)
 
     private suspend fun fetchTrendingMovies() {
-        // A refresh over already-loaded rails keeps them on screen; only
-        // a first load (or a retry from an error) shows the skeleton.
-        if (_trendingMovies.value !is RequestState.Success) {
-            _trendingMovies.value = RequestState.Loading
-        }
+        _trendingMovies.value = RequestState.Loading
         try {
             val response = repository.getTrendingMovies(language = currentLang)
             val list = response.results?.map { it.copy(mediaType = "movie") } ?: emptyList()
@@ -893,16 +863,12 @@ class MovieViewModel(
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException &&
                 e !is kotlinx.coroutines.TimeoutCancellationException) throw e
-            if (_trendingMovies.value !is RequestState.Success) {
-                _trendingMovies.value = RequestState.Error(userMessageFor(e, "خطأ"))
-            }
+            _trendingMovies.value = RequestState.Error(userMessageFor(e, "خطأ"))
         }
     }
 
     private suspend fun fetchTrendingTv() {
-        if (_trendingTv.value !is RequestState.Success) {
-            _trendingTv.value = RequestState.Loading
-        }
+        _trendingTv.value = RequestState.Loading
         try {
             val response = repository.getTrendingTv(language = currentLang)
             val list = response.results?.map { it.copy(mediaType = "tv") } ?: emptyList()
@@ -910,9 +876,7 @@ class MovieViewModel(
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException &&
                 e !is kotlinx.coroutines.TimeoutCancellationException) throw e
-            if (_trendingTv.value !is RequestState.Success) {
-                _trendingTv.value = RequestState.Error(userMessageFor(e, "خطأ"))
-            }
+            _trendingTv.value = RequestState.Error(userMessageFor(e, "خطأ"))
         }
     }
 

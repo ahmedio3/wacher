@@ -41,29 +41,7 @@ template, and they are the reason it feels calm instead of busy.
   grows, and layout does not move.
 - The dock capsule glides on a calm spring (damping 0.86, stiffness 170):
   slower, with barely any overshoot.
-- Navigation is an iOS stack (1.4.2): a push slides the new screen over
-  the old one, which drifts only 30% and dims; a pop reverses it. Tabs
-  crossfade — they are siblings, not a stack. The curve is the iOS one
-  (`IosNavEasing`, 380ms). Dragging from the leading edge (22dp strip)
-  pulls the stack back with the finger, previous screen parallaxing
-  underneath, tick at 35%, spring back if released short; the player
-  never takes this gesture.
-- Long-pressing a show card lifts it into the iOS context menu
-  (`IosContextMenu`): card grows slightly over a dim, actions under it.
-  The options are the card's existing ones; only the presentation is
-  shared.
-- Rows and grid cards delete by swiping toward the leading edge
-  (`SwipeToDelete`): short swipe snaps the red action open, long swipe
-  deletes with a tick at the threshold; bulk deletes (a whole series)
-  require the explicit tap. List neighbours glide with `animateItem`
-  (`AriaItemPlacementSpec`) instead of snapping.
-- Pull-to-refresh only where a refresh means something (home rails,
-  re-verifying download files); local Room lists update themselves.
-- The image viewer follows iOS Photos: swipe down to dismiss with the
-  finger, tap hides the chrome, pinch zooms at the touch point with
-  rubber-band bounds, saved images page sideways.
-- The featured carousel parallaxes lightly and its auto-advance pauses
-  off-screen or in the background.
+- Every navigation slides in the reading direction.
 - Expanding actions use a capsule that grows in place, not a dropdown menu.
   Animate its width with `animateContentSize` on a no-bounce spring
   (`DampingRatioNoBouncy`, `StiffnessMediumLow`) and let the icons fade and

@@ -66,14 +66,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import com.aria.stream.ui.navigation.EdgeSwipeBackBox
-import com.aria.stream.ui.navigation.isTabRoute
-import com.aria.stream.ui.navigation.isTabSwitch
-import com.aria.stream.ui.navigation.rememberSwipeBackController
+import com.aria.stream.ui.navigation.isForwardNavigation
 import com.aria.stream.ui.navigation.slideIn
 import com.aria.stream.ui.navigation.slideOut
-import com.aria.stream.ui.navigation.tabFadeIn
-import com.aria.stream.ui.navigation.tabFadeOut
 import androidx.activity.compose.BackHandler
 import com.aria.stream.data.local.DownloadEntity
 import com.aria.stream.ui.screens.*
@@ -225,15 +220,6 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
 
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
-    val swipeBackController = rememberSwipeBackController()
-    // Snapshot keys for the swipe-back reveal: route plus arguments, so
-    // two detail pages for different titles never share a snapshot.
-    fun snapshotKeyOf(entry: androidx.navigation.NavBackStackEntry?): String? =
-        entry?.destination?.route?.let { route ->
-            route + "|" + (entry.arguments?.toString() ?: "")
-        }
-    val currentSnapshotKey = snapshotKeyOf(navBackStackEntry)
-    val previousSnapshotKey = snapshotKeyOf(navController.previousBackStackEntry)
 
     val isSearchActive by movieViewModel.isSearchActive.collectAsStateWithLifecycle()
     val searchQuery by movieViewModel.searchQuery.collectAsStateWithLifecycle()
@@ -409,69 +395,28 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
         ) { innerPadding ->
             val layoutDirection = LocalLayoutDirection.current
             Box(modifier = Modifier.fillMaxSize()) {
-                // iOS stack motion (1.4.2): pushes slide over a 30%
-                // parallax drift, pops reverse it, tabs crossfade, and
-                // the leading edge drags the stack back with the finger.
-                EdgeSwipeBackBox(
-                    controller = swipeBackController,
-                    canSwipeBack = previousSnapshotKey != null &&
-                        !isTabRoute(currentRoute) &&
-                        currentRoute?.startsWith("player") != true &&
-                        currentRoute?.startsWith("offline_player") != true &&
-                        !isSearchActive,
-                    snapshotKey = currentSnapshotKey,
-                    previousSnapshotKey = previousSnapshotKey,
-                    routeKey = currentRoute,
-                    onBack = { navController.popBackStack() }
-                ) {
                 NavHost(
                     navController = navController,
                     startDestination = "home",
                     modifier = Modifier.fillMaxSize(),
                 enterTransition = {
-                    if (isTabSwitch(
-                            initialState.destination.route,
-                            targetState.destination.route
-                        )
-                    ) {
-                        tabFadeIn()
-                    } else {
-                        slideIn(true, layoutDirection)
-                    }
+                    val forward = isForwardNavigation(
+                        initialState.destination.route,
+                        targetState.destination.route,
+                        isPopTransition = false
+                    )
+                    slideIn(forward, layoutDirection)
                 },
                 exitTransition = {
-                    if (isTabSwitch(
-                            initialState.destination.route,
-                            targetState.destination.route
-                        )
-                    ) {
-                        tabFadeOut()
-                    } else {
-                        slideOut(true, layoutDirection)
-                    }
+                    val forward = isForwardNavigation(
+                        initialState.destination.route,
+                        targetState.destination.route,
+                        isPopTransition = false
+                    )
+                    slideOut(forward, layoutDirection)
                 },
-                popEnterTransition = {
-                    when {
-                        swipeBackController.suppressPopTransition ->
-                            EnterTransition.None
-                        isTabSwitch(
-                            initialState.destination.route,
-                            targetState.destination.route
-                        ) -> tabFadeIn()
-                        else -> slideIn(false, layoutDirection)
-                    }
-                },
-                popExitTransition = {
-                    when {
-                        swipeBackController.suppressPopTransition ->
-                            ExitTransition.None
-                        isTabSwitch(
-                            initialState.destination.route,
-                            targetState.destination.route
-                        ) -> tabFadeOut()
-                        else -> slideOut(false, layoutDirection)
-                    }
-                }
+                popEnterTransition = { EnterTransition.None },
+                popExitTransition = { slideOut(false, layoutDirection) }
             ) {
             composable("home") {
                 HomeScreen(
@@ -525,7 +470,25 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                 )
             }
 
-            composable(route = "downloads") {
+            composable(
+                route = "downloads",
+                enterTransition = {
+                    val forward = isForwardNavigation(
+                        initialState.destination.route,
+                        targetState.destination.route,
+                        isPopTransition = false
+                    )
+                    slideIn(forward, layoutDirection)
+                },
+                exitTransition = {
+                    val forward = isForwardNavigation(
+                        initialState.destination.route,
+                        targetState.destination.route,
+                        isPopTransition = false
+                    )
+                    slideOut(forward, layoutDirection)
+                }
+            ) {
                 DownloadsScreen(
                     viewModel = movieViewModel,
                     onNavigateToPlayer = { id, title, localPath ->
@@ -558,34 +521,6 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
 
             composable(
                 route = "image_viewer?imageUrl={imageUrl}&title={title}&kind={kind}&localPath={localPath}",
-                enterTransition = {
-                    androidx.compose.animation.fadeIn(
-                        androidx.compose.animation.core.tween(
-                            320,
-                            easing = com.aria.stream.ui.navigation.IosNavEasing
-                        )
-                    ) + androidx.compose.animation.scaleIn(
-                        initialScale = 0.94f,
-                        animationSpec = androidx.compose.animation.core.tween(
-                            320,
-                            easing = com.aria.stream.ui.navigation.IosNavEasing
-                        )
-                    )
-                },
-                exitTransition = { fadeOut() },
-                popEnterTransition = { fadeIn() },
-                popExitTransition = {
-                    if (swipeBackController.suppressPopTransition) {
-                        ExitTransition.None
-                    } else {
-                        androidx.compose.animation.fadeOut(
-                            androidx.compose.animation.core.tween(240)
-                        ) + androidx.compose.animation.scaleOut(
-                            targetScale = 0.96f,
-                            animationSpec = androidx.compose.animation.core.tween(240)
-                        )
-                    }
-                },
                 arguments = listOf(
                     navArgument("imageUrl") { type = NavType.StringType; defaultValue = "" },
                     navArgument("title") { type = NavType.StringType; defaultValue = "" },
@@ -772,7 +707,8 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
             route = "series_downloads/{seriesId}",
             arguments = listOf(
                 navArgument("seriesId") { type = NavType.StringType }
-            )
+            ),
+            popExitTransition = { ExitTransition.None }
         ) { backStackEntry ->
             val seriesId = backStackEntry.arguments?.getString("seriesId") ?: ""
             SeriesDetailPage(
@@ -836,8 +772,6 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                 route = "offline_player/{mediaId}/{title}?localFilePath={localFilePath}",
                 enterTransition = { fadeIn() },
                 exitTransition = { fadeOut() },
-                popEnterTransition = { fadeIn() },
-                popExitTransition = { fadeOut() },
                 arguments = listOf(
                     navArgument("mediaId") { type = NavType.StringType },
                     navArgument("title") { type = NavType.StringType },
@@ -865,7 +799,6 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
 
 
         }
-                }
 
         AnimatedVisibility(
             visible = isSearchActive && !isDetailRoute,

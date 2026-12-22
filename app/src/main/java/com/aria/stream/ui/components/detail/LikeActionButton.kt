@@ -7,6 +7,7 @@ import com.aria.stream.ui.components.AriaHaptic
 import com.aria.stream.utils.formatCount
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -26,11 +27,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,28 +56,11 @@ fun DetailLikeButton(
     onLongPress: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // A pulse, not a new size: the heart pops and settles back to rest,
-    // bigger on liking than on unliking. The first composition (opening
-    // an already-liked title) does not pulse.
-    val scale = remember { androidx.compose.animation.core.Animatable(1f) }
-    var firstComposition by remember { mutableStateOf(true) }
-    LaunchedEffect(liked) {
-        if (firstComposition) {
-            firstComposition = false
-            return@LaunchedEffect
-        }
-        scale.animateTo(
-            if (liked) 1.38f else 0.82f,
-            tween(130, easing = androidx.compose.animation.core.FastOutSlowInEasing)
-        )
-        scale.animateTo(
-            1f,
-            androidx.compose.animation.core.spring(
-                dampingRatio = 0.55f,
-                stiffness = 420f
-            )
-        )
-    }
+    val scale by animateFloatAsState(
+        targetValue = if (liked) 1.16f else 1f,
+        animationSpec = tween(180),
+        label = "likeScale"
+    )
     val tint = if (liked) PaletteMutedRed else MaterialTheme.colorScheme.onBackground
     val haptics = rememberAriaHaptics()
 
@@ -108,8 +88,8 @@ fun DetailLikeButton(
             modifier = Modifier
                 .size(20.dp)
                 .graphicsLayer {
-                    scaleX = scale.value
-                    scaleY = scale.value
+                    scaleX = scale
+                    scaleY = scale
                 }
         )
         Spacer(modifier = Modifier.width(5.dp))

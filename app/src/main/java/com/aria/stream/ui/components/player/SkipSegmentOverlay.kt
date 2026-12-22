@@ -75,21 +75,7 @@ fun SkipSegmentOverlay(
     val positionMs = positionState.value
     val active = remember(markers, positionMs, durationMs) {
         activeSkip(markers, positionMs, durationMs)
-    }
-
-    // The pill slides in from its edge and slides back out (1.4.2)
-    // instead of popping into existence; the last segment is kept
-    // around while the exit runs.
-    var shown by remember { mutableStateOf<ActiveSkip?>(null) }
-    LaunchedEffect(active) {
-        if (active != null) {
-            shown = active
-        } else {
-            kotlinx.coroutines.delay(320)
-            shown = null
-        }
-    }
-    val current = shown ?: return
+    } ?: return
 
     // A popup, not a box drawn in the player's layout: the player puts a
     // full-screen gesture layer over the video, and anything drawn inside that
@@ -105,47 +91,25 @@ fun SkipSegmentOverlay(
         ),
         properties = PopupProperties(focusable = false, dismissOnClickOutside = false, dismissOnBackPress = false)
     ) {
-        androidx.compose.animation.AnimatedVisibility(
-            visible = active != null,
-            enter = androidx.compose.animation.slideInHorizontally(
-                initialOffsetX = { it },
-                animationSpec = androidx.compose.animation.core.spring(
-                    dampingRatio = 0.86f,
-                    stiffness = 320f
-                )
-            ) + androidx.compose.animation.fadeIn(
-                androidx.compose.animation.core.tween(200)
-            ),
-            exit = androidx.compose.animation.slideOutHorizontally(
-                targetOffsetX = { it },
-                animationSpec = androidx.compose.animation.core.tween(
-                    260,
-                    easing = androidx.compose.animation.core.FastOutSlowInEasing
-                )
-            ) + androidx.compose.animation.fadeOut(
-                androidx.compose.animation.core.tween(220)
-            )
+        Box(
+            modifier = modifier
+                .heightIn(min = 44.dp)
+                .clip(RoundedCornerShape(50))
+                .background(Color.Black.copy(alpha = 0.62f))
+                .pressable(tier = PressTier.Medium, onClick = {
+                    haptics(AriaHaptic.SkipIntro)
+                    onSeekTo(active.targetMs)
+                })
+                .padding(horizontal = 18.dp, vertical = 10.dp),
+            contentAlignment = Alignment.Center
         ) {
-            Box(
-                modifier = modifier
-                    .heightIn(min = 44.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(Color.Black.copy(alpha = 0.62f))
-                    .pressable(tier = PressTier.Medium, onClick = {
-                        haptics(AriaHaptic.SkipIntro)
-                        onSeekTo(current.targetMs)
-                    })
-                    .padding(horizontal = 18.dp, vertical = 10.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = current.label,
-                    color = Color.White,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    fontFamily = IBMPlexSansArabicFontFamily
-                )
-            }
+            Text(
+                text = active.label,
+                color = Color.White,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontFamily = IBMPlexSansArabicFontFamily
+            )
         }
     }
 }

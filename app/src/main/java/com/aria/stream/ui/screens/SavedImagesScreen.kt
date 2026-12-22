@@ -52,10 +52,8 @@ import coil.compose.AsyncImage
 import com.aria.stream.data.local.MovieDatabase
 import com.aria.stream.data.local.SavedImageEntity
 import com.aria.stream.ui.components.AriaIcons
-import com.aria.stream.ui.components.AppMenuItem
-import com.aria.stream.ui.components.IosContextMenu
-import com.aria.stream.ui.components.SwipeToDelete
-import com.aria.stream.ui.components.rememberCardAnchor
+import com.aria.stream.ui.components.detail.AppActionsMenu
+import com.aria.stream.ui.components.detail.AppMenuAction
 import kotlinx.coroutines.launch
 import java.io.File
 import com.aria.stream.utils.itemsByKey
@@ -106,34 +104,19 @@ fun SavedImagesScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     itemsByKey(images, id = { it.id }) { item ->
-                        SwipeToDelete(
+                        SavedImageCard(
+                            item = item,
+                            onClick = {
+                                onViewImage(item.sourceUrl, item.title, item.kind, item.localFilePath)
+                            },
                             onDelete = {
                                 scope.launch {
                                     db.movieDao.deleteSavedImageById(item.id)
                                     File(item.localFilePath).delete()
                                     Toast.makeText(context, "تم حذف الصورة", Toast.LENGTH_SHORT).show()
                                 }
-                            },
-                            cornerRadius = 12.dp,
-                            modifier = Modifier.animateItem(
-                                placementSpec = com.aria.stream.ui.components.AriaItemPlacementSpec,
-                                fadeOutSpec = com.aria.stream.ui.components.AriaItemFadeOutSpec
-                            )
-                        ) {
-                            SavedImageCard(
-                                item = item,
-                                onClick = {
-                                    onViewImage(item.sourceUrl, item.title, item.kind, item.localFilePath)
-                                },
-                                onDelete = {
-                                    scope.launch {
-                                        db.movieDao.deleteSavedImageById(item.id)
-                                        File(item.localFilePath).delete()
-                                        Toast.makeText(context, "تم حذف الصورة", Toast.LENGTH_SHORT).show()
-                                    }
-                                }
-                            )
-                        }
+                            }
+                        )
                     }
                 }
             }
@@ -154,14 +137,12 @@ private fun SavedImageCard(
     onClick: () -> Unit,
     onDelete: () -> Unit
 ) {
-    // Long-press lifts the image into the iOS context menu (1.4.2).
+    // Long-press opens the shared menu with the delete action (no overlay button).
     var showMenu by remember { mutableStateOf(false) }
     val haptics = rememberAriaHaptics()
-    val anchor = rememberCardAnchor()
     Box(
         modifier = Modifier
             .aspectRatio(2f / 3f)
-            .then(anchor.modifier())
             .clip(RoundedCornerShape(12.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .combinedClickable(
@@ -178,29 +159,12 @@ private fun SavedImageCard(
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize()
         )
+        AppActionsMenu(
+            expanded = showMenu,
+            onDismiss = { showMenu = false },
+            actions = listOf(
+                AppMenuAction("حذف الصورة", Icons.Outlined.Delete, onDelete, destructive = true)
+            )
+        )
     }
-    IosContextMenu(
-        expanded = showMenu,
-        anchor = anchor,
-        items = listOf(
-            AppMenuItem("حذف الصورة", Icons.Outlined.Delete, onDelete, destructive = true)
-        ),
-        onDismiss = { showMenu = false },
-        preview = {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(2f / 3f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-            ) {
-                AsyncImage(
-                    model = File(item.localFilePath),
-                    contentDescription = item.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-        }
-    )
 }

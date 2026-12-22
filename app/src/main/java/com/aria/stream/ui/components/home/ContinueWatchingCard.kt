@@ -52,9 +52,8 @@ import androidx.compose.ui.unit.sp
 import com.aria.stream.data.local.ContinueWatchingItem
 import com.aria.stream.ui.components.AriaIcons
 import com.aria.stream.ui.components.SharedAsyncImage
-import com.aria.stream.ui.components.AppMenuItem
-import com.aria.stream.ui.components.IosContextMenu
-import com.aria.stream.ui.components.rememberCardAnchor
+import com.aria.stream.ui.components.detail.AppActionsMenu
+import com.aria.stream.ui.components.detail.AppMenuAction
 import com.aria.stream.ui.components.pressFeedback
 import com.aria.stream.ui.components.rememberPressState
 import com.aria.stream.ui.theme.JetBrainsMonoFontFamily
@@ -90,183 +89,137 @@ internal fun ContinueWatchingCard(
     val (interactionSource, pressed) = rememberPressState()
     val haptics = rememberAriaHaptics()
     var showMenu by remember { mutableStateOf(false) }
-    val anchor = rememberCardAnchor()
 
-    Box(modifier = anchor.modifier()) {
-        ContinueWatchingCardContent(
-            item = item,
-            poster = poster,
-            progress = progress,
-            isTv = isTv,
-            layout = layout,
-            pressed = pressed,
-            interactionSource = interactionSource,
-            onClick = onClick,
-            onLongClick = {
-                haptics(AriaHaptic.LongPress)
-                showMenu = true
-            }
-        )
-    }
-
-    // Long press lifts the card into the iOS context menu with the same
-    // options it always had: open the show, view the poster, delete.
-    IosContextMenu(
-        expanded = showMenu,
-        anchor = anchor,
-        items = listOf(
-            AppMenuItem("فتح صفحة العرض", Icons.Outlined.Info, onOpenDetails),
-            AppMenuItem(
-                if (isTv) "عرض بوستر الحلقة" else "عرض البوستر",
-                Icons.Outlined.Image,
-                onViewPoster
-            ),
-            AppMenuItem(
-                "حذف من سجل المشاهدة",
-                Icons.Outlined.Delete,
-                onRemove,
-                destructive = true
-            )
-        ),
-        onDismiss = { showMenu = false },
-        preview = {
-            ContinueWatchingCardContent(
-                item = item,
-                poster = poster,
-                progress = progress,
-                isTv = isTv,
-                layout = layout,
-                pressed = false,
-                interactionSource = null,
-                onClick = null,
-                onLongClick = null
-            )
-        }
-    )
-}
-
-/** The card's face in both layouts; [onClick] null renders the preview. */
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-@Composable
-private fun ContinueWatchingCardContent(
-    item: ContinueWatchingItem,
-    poster: String,
-    progress: Float,
-    isTv: Boolean,
-    layout: ContinueWatchingLayout,
-    pressed: Boolean,
-    interactionSource: androidx.compose.foundation.interaction.MutableInteractionSource?,
-    onClick: (() -> Unit)?,
-    onLongClick: (() -> Unit)?
-) {
-    val clickable = if (onClick != null && interactionSource != null) {
-        Modifier.combinedClickable(
-            interactionSource = interactionSource,
-            indication = null,
-            onClick = onClick,
-            onLongClick = onLongClick
-        )
-    } else {
-        Modifier
-    }
-    when (layout) {
-        ContinueWatchingLayout.Shelf -> Column(
-            modifier = Modifier
-                .width(210.dp)
-                .pressFeedback(pressed)
-                .then(clickable)
-        ) {
-            ContinueWatchingPoster(item, poster, progress, layout)
-
-            Spacer(modifier = Modifier.height(7.dp))
-
-            Text(
-                text = item.title,
+    Box {
+        when (layout) {
+            ContinueWatchingLayout.Shelf -> Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 2.dp),
-                style = MaterialTheme.typography.titleSmall.copy(
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 13.sp
-                ),
-                color = MaterialTheme.colorScheme.onBackground,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            Spacer(modifier = Modifier.height(2.dp))
-
-            Text(
-                text = if (isTv) {
-                    buildString {
-                        append("الموسم ${item.season} • الحلقة ${item.episode}")
-                        if (item.episodeTitle.isNotBlank()) append(" • ${item.episodeTitle}")
-                    }
-                } else {
-                    "فيلم"
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 2.dp),
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-
-        ContinueWatchingLayout.Row -> Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .pressFeedback(pressed)
-                .clip(RoundedCornerShape(16.dp))
-                .background(MaterialTheme.colorScheme.surface)
-                .then(clickable)
-                .padding(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            ContinueWatchingPoster(item, poster, progress, layout)
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                    .width(210.dp)
+                    .pressFeedback(pressed)
+                    .combinedClickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        onClick = onClick,
+                        onLongClick = {
+                            haptics(AriaHaptic.LongPress)
+                            showMenu = true
+                        }
+                    )
             ) {
+                ContinueWatchingPoster(item, poster, progress, layout)
+
+                Spacer(modifier = Modifier.height(7.dp))
+
                 Text(
                     text = item.title,
-                    style = MaterialTheme.typography.bodyMedium.copy(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 2.dp),
+                    style = MaterialTheme.typography.titleSmall.copy(
                         fontWeight = FontWeight.Bold,
-                        fontFamily = JetBrainsMonoFontFamily
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontSize = 13.sp
                     ),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    fontSize = 14.sp
-                )
-                Text(
-                    text = if (isTv && item.episode > 0) {
-                        "الموسم ${item.season} • الحلقة ${item.episode}"
-                    } else {
-                        "فيلم"
-                    },
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
+                    color = MaterialTheme.colorScheme.onBackground,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                // The row the progress bar used to waste: the episode title.
-                if (item.episodeTitle.isNotBlank()) {
+
+                Spacer(modifier = Modifier.height(2.dp))
+
+                Text(
+                    text = if (isTv) {
+                        buildString {
+                            append("الموسم ${item.season} • الحلقة ${item.episode}")
+                            if (item.episodeTitle.isNotBlank()) append(" • ${item.episodeTitle}")
+                        }
+                    } else {
+                        "فيلم"
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 2.dp),
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            ContinueWatchingLayout.Row -> Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .pressFeedback(pressed)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.surface)
+                    .combinedClickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        onClick = onClick,
+                        onLongClick = {
+                            haptics(AriaHaptic.LongPress)
+                            showMenu = true
+                        }
+                    )
+                    .padding(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                ContinueWatchingPoster(item, poster, progress, layout)
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     Text(
-                        text = item.episodeTitle,
+                        text = item.title,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = JetBrainsMonoFontFamily
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        fontSize = 14.sp
+                    )
+                    Text(
+                        text = if (isTv && item.episode > 0) {
+                            "الموسم ${item.season} • الحلقة ${item.episode}"
+                        } else {
+                            "فيلم"
+                        },
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    // The row the progress bar used to waste: the episode title.
+                    if (item.episodeTitle.isNotBlank()) {
+                        Text(
+                            text = item.episodeTitle,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }
+
+        AppActionsMenu(
+            expanded = showMenu,
+            onDismiss = { showMenu = false },
+            actions = listOf(
+                AppMenuAction("فتح صفحة العرض", Icons.Outlined.Info, onOpenDetails),
+                AppMenuAction(
+                    if (isTv) "عرض بوستر الحلقة" else "عرض البوستر",
+                    Icons.Outlined.Image,
+                    onViewPoster
+                ),
+                AppMenuAction("حذف من سجل المشاهدة", Icons.Outlined.Delete, onRemove, destructive = true)
+            )
+        )
     }
 }
 

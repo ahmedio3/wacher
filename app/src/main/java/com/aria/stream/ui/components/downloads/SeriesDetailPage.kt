@@ -1,9 +1,6 @@
 package com.aria.stream.ui.components.downloads
 
-import com.aria.stream.ui.components.AriaItemFadeOutSpec
-import com.aria.stream.ui.components.AriaItemPlacementSpec
 import com.aria.stream.ui.components.AriaMenu
-import com.aria.stream.ui.components.SwipeToDelete
 import com.aria.stream.ui.components.AriaMenuRow
 
 import com.aria.stream.ui.components.rememberAriaHaptics
@@ -376,15 +373,6 @@ fun SeriesDetailPage(
                             posterPath = rawItem.posterPath.ifBlank { posterPath },
                             stillPath = rawItem.stillPath.ifBlank { tmdbStill }
                         )
-                        SwipeToDelete(
-                            onDelete = { viewModel.deleteDownload(item.id) },
-                            cornerRadius = 14.dp,
-                            enabled = !selectionMode,
-                            modifier = Modifier.animateItem(
-                                placementSpec = AriaItemPlacementSpec,
-                                fadeOutSpec = AriaItemFadeOutSpec
-                            )
-                        ) {
                         CompactEpisodeRow(
                             fillerKind = fillerByAbsolute[episodesBeforeSeason + item.episode],
                             isLastWatched = item.id == lastWatchedEpisodeId,
@@ -419,7 +407,6 @@ fun SeriesDetailPage(
                                 selectedIds = setOf(item.id)
                             }
                         )
-                        }
                     }
                 }
             }
@@ -433,30 +420,49 @@ fun SeriesDetailPage(
                 val activeState = seasonListStates[selectedSeasonNumber]
                 val onScreen = activeState?.layoutInfo?.visibleItemsInfo
                     ?.any { it.key == lastWatchedEpisodeId } == true
-                ResumeCapsule(
-                    visible = !onScreen,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 18.dp),
-                    onClick = {
-                        resumeScope.launch {
-                            if (selectedSeasonNumber != lastWatchedSeason) {
-                                selectedSeasonNumber = lastWatchedSeason
-                                kotlinx.coroutines.delay(360)
+                if (!onScreen) {
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 18.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(MaterialTheme.colorScheme.primary)
+                            .clickable {
+                                resumeScope.launch {
+                                    if (selectedSeasonNumber != lastWatchedSeason) {
+                                        selectedSeasonNumber = lastWatchedSeason
+                                        kotlinx.coroutines.delay(360)
+                                    }
+                                    val seasonEpisodes = downloadedEpisodes
+                                        .filter { it.season == lastWatchedSeason }
+                                        .sortedBy { it.episode }
+                                    val index = seasonEpisodes
+                                        .indexOfFirst { it.id == lastWatchedEpisodeId }
+                                    if (index >= 0) {
+                                        seasonListStates
+                                            .getOrPut(lastWatchedSeason) { LazyListState() }
+                                            .animateScrollToItem(index)
+                                    }
+                                }
                             }
-                            val seasonEpisodes = downloadedEpisodes
-                                .filter { it.season == lastWatchedSeason }
-                                .sortedBy { it.episode }
-                            val index = seasonEpisodes
-                                .indexOfFirst { it.id == lastWatchedEpisodeId }
-                            if (index >= 0) {
-                                seasonListStates
-                                    .getOrPut(lastWatchedSeason) { LazyListState() }
-                                    .animateScrollToItem(index)
-                            }
-                        }
+                            .padding(horizontal = 18.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.KeyboardArrowDown,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = "أكمل من حيث توقفت",
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
-                )
+                }
             }
         }
 
@@ -639,59 +645,6 @@ fun SeriesDetailPage(
                 dismissButton = {
                     TextButton(onClick = { showSeasonDeleteConfirm = null }) { Text("إلغاء") }
                 }
-            )
-        }
-    }
-}
-
-/**
- * The "أكمل من حيث توقفت" capsule. Its own composable so the
- * AnimatedVisibility resolves to the top-level one, not the
- * ColumnScope extension of the page layout around it. It rises into
- * place and sinks away (1.4.2), like the same capsule on the detail
- * page.
- */
-@Composable
-private fun ResumeCapsule(
-    visible: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    AnimatedVisibility(
-        visible = visible,
-        enter = slideInVertically(
-            initialOffsetY = { it },
-            animationSpec = androidx.compose.animation.core.spring(
-                dampingRatio = 0.86f,
-                stiffness = 320f
-            )
-        ) + fadeIn(androidx.compose.animation.core.tween(200)),
-        exit = slideOutVertically(
-            targetOffsetY = { it },
-            animationSpec = androidx.compose.animation.core.tween(240)
-        ) + fadeOut(androidx.compose.animation.core.tween(200)),
-        modifier = modifier
-    ) {
-        Row(
-            modifier = Modifier
-                .clip(RoundedCornerShape(50))
-                .background(MaterialTheme.colorScheme.primary)
-                .clickable(onClick = onClick)
-                .padding(horizontal = 18.dp, vertical = 11.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Default.KeyboardArrowDown,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onPrimary,
-                modifier = Modifier.size(18.dp)
-            )
-            Text(
-                text = "أكمل من حيث توقفت",
-                color = MaterialTheme.colorScheme.onPrimary,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold
             )
         }
     }
