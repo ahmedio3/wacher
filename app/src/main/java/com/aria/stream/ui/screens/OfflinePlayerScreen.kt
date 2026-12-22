@@ -160,6 +160,15 @@ private val SUBTITLE_EXTENSIONS = listOf(".srt", ".vtt", ".ass", ".ssa")
 private fun mediaHost(url: String): String =
     runCatching { java.net.URI(url).host }.getOrNull().orEmpty()
 
+/**
+ * The screen stays awake only while something is actually playing or
+ * buffering. The flag used to be set once when the player opened and cleared
+ * only on exit, so pausing and forgetting the phone left the screen lit
+ * until the battery died.
+ */
+internal fun keepScreenOn(isPlaying: Boolean, isBuffering: Boolean): Boolean =
+    isPlaying || isBuffering
+
 @OptIn(ExperimentalMaterial3Api::class)
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
@@ -178,10 +187,9 @@ fun OfflinePlayerScreen(
     // straight into landscape, which was not what he expected from a player.
     var isPortrait by remember { mutableStateOf(true) }
 
-    // Keep Screen On & Reset Orientation on dispose
+    // Reset orientation on dispose. Keeping the screen on is tied to
+    // playback below, not to the player merely being open.
     DisposableEffect(Unit) {
-        val window = activity?.window
-        window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         onDispose {
             activity?.let { act ->
                 act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
@@ -239,6 +247,17 @@ fun OfflinePlayerScreen(
     var landscapeQualityMenuExpanded by remember { mutableStateOf(false) }
     var isPlaying by remember { mutableStateOf(true) }
     var isBuffering by remember { mutableStateOf(false) }
+    // Awake while playing or buffering, allowed to sleep while paused: a
+    // paused player forgotten on the table must not burn the battery down.
+    // The dispose effect above still clears the flag on exit.
+    LaunchedEffect(isPlaying, isBuffering) {
+        val window = activity?.window ?: return@LaunchedEffect
+        if (keepScreenOn(isPlaying, isBuffering)) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
     // Position and duration live in state holders the screen itself never
     // reads while composing: only the seek bar, the time labels, the subtitle
     // overlay and the skip pill read them, so the playback ticker recomposes
