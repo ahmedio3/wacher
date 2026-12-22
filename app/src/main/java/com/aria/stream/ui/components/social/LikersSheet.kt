@@ -171,7 +171,7 @@ fun LikersSheet(
                                 AriaTextButton(
                                     enabled = !isLoadingMore,
                                     onClick = {
-                                        val current = cursor ?: return@TextButton
+                                        val current = cursor ?: return@AriaTextButton
                                         isLoadingMore = true
                                         scope.launch {
                                             try {

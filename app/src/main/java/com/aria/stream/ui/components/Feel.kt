@@ -23,13 +23,12 @@ import androidx.compose.material3.CardElevation
 import androidx.compose.material3.CheckboxColors
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChipColors
+import androidx.compose.material3.SelectableChipColors
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.FloatingActionButtonElevation
 import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.SelectableChipBorder
 import androidx.compose.material3.SwitchColors
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Button as MaterialButton
@@ -542,9 +541,9 @@ fun AriaFilterChip(
     leadingIcon: (@Composable () -> Unit)? = null,
     trailingIcon: (@Composable () -> Unit)? = null,
     shape: Shape = FilterChipDefaults.shape,
-    colors: FilterChipColors = FilterChipDefaults.filterChipColors(),
+    colors: SelectableChipColors = FilterChipDefaults.filterChipColors(),
     elevation: androidx.compose.material3.SelectableChipElevation? = null,
-    border: SelectableChipBorder? = FilterChipDefaults.filterChipBorder(
+    border: BorderStroke? = FilterChipDefaults.filterChipBorder(
         enabled = enabled,
         selected = selected
     )

@@ -631,7 +631,7 @@ fun MovieBoxDownloadSheet(
                                         item(key = "load_prev_button") {
                                             AriaOutlinedButton(
                                                 onClick = {
-                                                    val currentSubId = subjectId ?: initialSubjectId ?: overrideSubjectId ?: return@OutlinedButton
+                                                    val currentSubId = subjectId ?: initialSubjectId ?: overrideSubjectId ?: return@AriaOutlinedButton
                                                     if (!isLoadingPrevious) {
                                                         isLoadingPrevious = true
                                                         val prevPage = minLoadedPage - 1
@@ -817,7 +817,7 @@ fun MovieBoxDownloadSheet(
                                         item(key = "load_more_button") {
                                             AriaButton(
                                                 onClick = {
-                                                    val currentSubId = subjectId ?: initialSubjectId ?: overrideSubjectId ?: return@Button
+                                                    val currentSubId = subjectId ?: initialSubjectId ?: overrideSubjectId ?: return@AriaButton
                                                     if (!isLoadingMore) {
                                                         isLoadingMore = true
                                                         val nextPage = maxLoadedPage + 1

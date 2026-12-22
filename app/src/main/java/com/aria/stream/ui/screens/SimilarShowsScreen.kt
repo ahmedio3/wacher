@@ -248,7 +248,7 @@ fun SimilarShowsScreen(
                             AriaTextButton(
                                 enabled = !loadingMore,
                                 onClick = {
-                                    if (loadingMore) return@TextButton
+                                    if (loadingMore) return@AriaTextButton
                                     loadingMore = true
                                     loadMoreFailed = false
                                     com.aria.stream.utils.NetworkMonitor.requestRetry()
