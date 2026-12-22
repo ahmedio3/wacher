@@ -1,5 +1,7 @@
 package com.aria.stream.ui.components.downloads
 
+import com.aria.stream.utils.PrefsKeys
+
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 import com.aria.stream.utils.formatBytes
@@ -86,11 +88,11 @@ fun SeriesDetailPage(
     val durationCache = remember { mutableMapOf<String, Long>() }
     val sizeCache = remember { mutableMapOf<String, String>() }
 
-    val seasonPrefs = context.getSharedPreferences("series_season_prefs", Context.MODE_PRIVATE)
-    var selectedSeasonNumber by remember { mutableIntStateOf(seasonPrefs.getInt("season_$seriesId", 1)) }
+    val seasonPrefs = context.getSharedPreferences(PrefsKeys.FILE_SERIES_SEASON, Context.MODE_PRIVATE)
+    var selectedSeasonNumber by remember { mutableIntStateOf(seasonPrefs.getInt(PrefsKeys.season(seriesId), 1)) }
 
     val mainPrefs = com.aria.stream.utils.AriaPrefs.get(context)
-    var hasFetchedSubtitleOnce by remember { mutableStateOf(mainPrefs.getBoolean("has_fetched_subtitle_once", false)) }
+    var hasFetchedSubtitleOnce by remember { mutableStateOf(mainPrefs.getBoolean(PrefsKeys.HAS_FETCHED_SUBTITLE_ONCE, false)) }
 
     var showDownloadNewSheet by remember { mutableStateOf(false) }
     var selectedForContextMenu by remember { mutableStateOf<String?>(null) }
@@ -246,7 +248,7 @@ fun SeriesDetailPage(
                                 indication = null,
                                 onClick = {
                                     selectedSeasonNumber = s.seasonNumber
-                                    seasonPrefs.edit().putInt("season_$seriesId", s.seasonNumber).apply()
+                                    seasonPrefs.edit().putInt(PrefsKeys.season(seriesId), s.seasonNumber).apply()
                                 },
                                 onLongClick = { seasonMenuSeason = s.seasonNumber }
                             )

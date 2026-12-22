@@ -51,7 +51,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aria.stream.ui.components.SharedAsyncImage
 import com.aria.stream.data.local.ContinueWatchingItem
-import com.aria.stream.ui.components.home.ContinueWatchingRow
+import com.aria.stream.ui.components.home.ContinueWatchingCard
+import com.aria.stream.ui.components.home.ContinueWatchingLayout
 import com.aria.stream.ui.viewmodel.LikedShow
 import com.aria.stream.ui.viewmodel.MovieViewModel
 import com.aria.stream.utils.itemsByKey
@@ -96,8 +97,9 @@ fun HistoryScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     itemsByKey(watching, id = { it.id }) { item ->
-                        ContinueWatchingRow(
+                        ContinueWatchingCard(
                             item = item,
+                            layout = ContinueWatchingLayout.Row,
                             onClick = { onResume(item) },
                             onOpenDetails = { onOpenDetails(item) },
                             onViewPoster = { onViewPoster(item) },

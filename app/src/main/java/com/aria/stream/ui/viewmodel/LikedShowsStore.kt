@@ -1,5 +1,7 @@
 package com.aria.stream.ui.viewmodel
 
+import com.aria.stream.utils.PrefsKeys
+
 import android.content.SharedPreferences
 import com.aria.stream.utils.JsonPrefsBackup
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,7 +34,7 @@ class LikedShowsStore(private val sharedPrefs: SharedPreferences) {
     val liked: StateFlow<List<LikedShow>> = _liked.asStateFlow()
 
     private fun load(): List<LikedShow> {
-        val raw = sharedPrefs.getString("liked_shows_v1", "[]") ?: "[]"
+        val raw = sharedPrefs.getString(PrefsKeys.LIKED_SHOWS, "[]") ?: "[]"
         return try {
             val arr = JSONArray(raw)
             val list = mutableListOf<LikedShow>()
@@ -55,7 +57,7 @@ class LikedShowsStore(private val sharedPrefs: SharedPreferences) {
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException &&
                 e !is kotlinx.coroutines.TimeoutCancellationException) throw e
-            JsonPrefsBackup.preserveCorrupt(sharedPrefs, "liked_shows_v1", raw, e)
+            JsonPrefsBackup.preserveCorrupt(sharedPrefs, PrefsKeys.LIKED_SHOWS, raw, e)
             emptyList()
         }
     }
@@ -74,7 +76,7 @@ class LikedShowsStore(private val sharedPrefs: SharedPreferences) {
                 }
             )
         }
-        sharedPrefs.edit().putString("liked_shows_v1", arr.toString()).apply()
+        sharedPrefs.edit().putString(PrefsKeys.LIKED_SHOWS, arr.toString()).apply()
         _liked.value = list
     }
 
@@ -95,9 +97,9 @@ class LikedShowsStore(private val sharedPrefs: SharedPreferences) {
     fun all(): List<LikedShow> = _liked.value
 
     /** True once this device has pushed its pre-mirror likes up to the account. */
-    fun hasMigrated(uid: String): Boolean = sharedPrefs.getBoolean("likes_migrated_$uid", false)
+    fun hasMigrated(uid: String): Boolean = sharedPrefs.getBoolean(PrefsKeys.likesMigrated(uid), false)
 
     fun markMigrated(uid: String) {
-        sharedPrefs.edit().putBoolean("likes_migrated_$uid", true).apply()
+        sharedPrefs.edit().putBoolean(PrefsKeys.likesMigrated(uid), true).apply()
     }
 }

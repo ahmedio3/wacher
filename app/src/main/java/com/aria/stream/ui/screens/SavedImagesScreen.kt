@@ -1,5 +1,7 @@
 package com.aria.stream.ui.screens
 
+import com.aria.stream.ui.components.EmptyState
+
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 import android.widget.Toast
@@ -86,26 +88,13 @@ fun SavedImagesScreen(
             }
 
             if (images.isEmpty()) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(32.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Text(
-                        text = "لا توجد صور محفوظة بعد",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "من صفحة تفاصيل أي فيلم أو مسلسل افتح قائمة النقاط في الأعلى ثم \"عرض البوستر\" أو \"عرض الغلاف\" واضغط زر الحفظ.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
-                        textAlign = TextAlign.Center
-                    )
-                }
+                EmptyState(
+                    message = "من صفحة تفاصيل أي فيلم أو مسلسل افتح قائمة النقاط في الأعلى ثم \"عرض البوستر\" أو \"عرض الغلاف\" واضغط زر الحفظ.",
+                    title = "لا توجد صور محفوظة بعد",
+                    messageStyle = MaterialTheme.typography.bodyMedium,
+                    messageColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
+                    titleMessageSpacing = 8.dp
+                )
             } else {
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(3),

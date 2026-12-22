@@ -1,5 +1,7 @@
 package com.aria.stream.ui.viewmodel
 
+import com.aria.stream.utils.PrefsKeys
+
 import com.aria.stream.utils.userMessageFor
 import android.Manifest
 import android.app.Application
@@ -69,46 +71,46 @@ class MovieViewModel(
     private val sharedPrefs = com.aria.stream.utils.AriaPrefs.get(application)
 
     // Arabic vs English posters
-    private val _isArabicPosters = MutableStateFlow(sharedPrefs.getBoolean("arabic_posters", false))
+    private val _isArabicPosters = MutableStateFlow(sharedPrefs.getBoolean(PrefsKeys.ARABIC_POSTERS, false))
     val isArabicPosters: StateFlow<Boolean> = _isArabicPosters.asStateFlow()
 
     // Default watch status (used by tap in DetailScreen)
-    private val _defaultWatchStatus = MutableStateFlow(sharedPrefs.getString("default_watch_status", "PLAN_TO_WATCH") ?: "PLAN_TO_WATCH")
+    private val _defaultWatchStatus = MutableStateFlow(sharedPrefs.getString(PrefsKeys.DEFAULT_WATCH_STATUS, "PLAN_TO_WATCH") ?: "PLAN_TO_WATCH")
     val defaultWatchStatus: StateFlow<String> = _defaultWatchStatus.asStateFlow()
 
     fun setDefaultWatchStatus(status: String) {
-        sharedPrefs.edit().putString("default_watch_status", status).apply()
+        sharedPrefs.edit().putString(PrefsKeys.DEFAULT_WATCH_STATUS, status).apply()
         _defaultWatchStatus.value = status
     }
 
     // Which shelves the home screen shows
-    private val _showContinueWatching = MutableStateFlow(sharedPrefs.getBoolean("home_show_continue", true))
+    private val _showContinueWatching = MutableStateFlow(sharedPrefs.getBoolean(PrefsKeys.HOME_SHOW_CONTINUE, true))
     val showContinueWatching: StateFlow<Boolean> = _showContinueWatching.asStateFlow()
 
     fun setShowContinueWatching(enabled: Boolean) {
-        sharedPrefs.edit().putBoolean("home_show_continue", enabled).apply()
+        sharedPrefs.edit().putBoolean(PrefsKeys.HOME_SHOW_CONTINUE, enabled).apply()
         _showContinueWatching.value = enabled
     }
 
-    private val _showMyList = MutableStateFlow(sharedPrefs.getBoolean("home_show_mylist", true))
+    private val _showMyList = MutableStateFlow(sharedPrefs.getBoolean(PrefsKeys.HOME_SHOW_MY_LIST, true))
     val showMyList: StateFlow<Boolean> = _showMyList.asStateFlow()
 
     fun setShowMyList(enabled: Boolean) {
-        sharedPrefs.edit().putBoolean("home_show_mylist", enabled).apply()
+        sharedPrefs.edit().putBoolean(PrefsKeys.HOME_SHOW_MY_LIST, enabled).apply()
         _showMyList.value = enabled
     }
 
     // Dark mode toggle
-    private val _isDarkMode = MutableStateFlow(sharedPrefs.getBoolean("dark_mode", false))
+    private val _isDarkMode = MutableStateFlow(sharedPrefs.getBoolean(PrefsKeys.DARK_MODE, false))
     val isDarkMode: StateFlow<Boolean> = _isDarkMode.asStateFlow()
 
     fun setDarkMode(enabled: Boolean) {
-        sharedPrefs.edit().putBoolean("dark_mode", enabled).apply()
+        sharedPrefs.edit().putBoolean(PrefsKeys.DARK_MODE, enabled).apply()
         _isDarkMode.value = enabled
     }
 
     fun setArabicPosters(enabled: Boolean) {
-        sharedPrefs.edit().putBoolean("arabic_posters", enabled).apply()
+        sharedPrefs.edit().putBoolean(PrefsKeys.ARABIC_POSTERS, enabled).apply()
         _isArabicPosters.value = enabled
         // Clear detail caches so they refresh with new language
         details.clearLanguageCaches()
@@ -153,8 +155,8 @@ class MovieViewModel(
             viewModelScope,
             { currentLang },
             { addRecentSearch(it) },
-            initialQuery = sharedPrefs.getString("search_query", "") ?: "",
-            initialMode = sharedPrefs.getString("search_mode", "tmdb") ?: "tmdb"
+            initialQuery = sharedPrefs.getString(PrefsKeys.SEARCH_QUERY, "") ?: "",
+            initialMode = sharedPrefs.getString(PrefsKeys.SEARCH_MODE, "tmdb") ?: "tmdb"
         )
     }
 
@@ -392,12 +394,12 @@ class MovieViewModel(
         // it becomes a write.
         viewModelScope.launch {
             search.searchQuery.debounce(400).collect { query ->
-                sharedPrefs.edit().putString("search_query", query).apply()
+                sharedPrefs.edit().putString(PrefsKeys.SEARCH_QUERY, query).apply()
             }
         }
         viewModelScope.launch {
             search.searchMode.collect { mode ->
-                sharedPrefs.edit().putString("search_mode", mode).apply()
+                sharedPrefs.edit().putString(PrefsKeys.SEARCH_MODE, mode).apply()
             }
         }
     }

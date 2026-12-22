@@ -23,9 +23,8 @@ fun StatusPickerSheet(
     onStatusSelected: (String) -> Unit,
     onSetAsDefault: (String) -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    ModalBottomSheet(
+    AriaSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState
     ) {

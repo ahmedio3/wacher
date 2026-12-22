@@ -1,5 +1,7 @@
 package com.aria.stream.ui.screens
 
+import com.aria.stream.ui.components.EmptyState
+
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 import androidx.compose.material3.OutlinedButton
@@ -220,20 +222,14 @@ fun SimilarShowsScreen(
             enter = fadeIn(),
             exit = fadeOut()
         ) {
-            Box(
+            EmptyState(
+                message = "لا توجد عروض مشابهة متاحة لهذا العمل حالياً.",
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(200.dp)
                     .padding(horizontal = 32.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "لا توجد عروض مشابهة متاحة لهذا العمل حالياً.",
-                    fontSize = 13.sp,
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
-                )
-            }
+                messageStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 13.sp)
+            )
         }
 
         AnimatedVisibility(

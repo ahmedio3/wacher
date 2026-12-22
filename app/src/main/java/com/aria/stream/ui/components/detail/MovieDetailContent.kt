@@ -4,7 +4,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aria.stream.ui.components.ShowShareSheet
 import com.aria.stream.ui.components.shareShowUrl
 import com.aria.stream.ui.screens.PendingShare
-import com.aria.stream.utils.formatRating
 
 import com.aria.stream.ui.components.AriaIcons
 import android.widget.Toast
@@ -62,142 +61,23 @@ fun MovieDetailContent(
     onOpenSimilar: () -> Unit = {},
     likeAction: (@Composable () -> Unit)? = null
 ) {
-    val clipboardManager = LocalClipboardManager.current
     val context = LocalContext.current
     val watchlistItems by viewModel.watchlist.collectAsStateWithLifecycle()
     var pendingSimilarShare by remember { mutableStateOf<PendingShare?>(null) }
     val backupUrl = "https://image.tmdb.org/t/p/w780${movie.backdropPath ?: movie.posterPath}"
 
     Column {
-        if (!isPlayerPlaying) {
-            // Full-width backdrop; the gradient is functional, keeping the title readable.
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(290.dp)
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-            ) {
-                AsyncImage(
-                    model = backupUrl,
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(Color.Transparent, MaterialTheme.colorScheme.background)
-                            )
-                        )
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // Titles and Meta row
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+        DetailHeader(
+            backdropUrl = backupUrl,
+            title = movie.title ?: "فيلم سينمائي",
+            copyText = movie.title ?: "",
+            year = movie.releaseDate?.take(4),
+            rating = movie.voteAverage ?: 0.0,
+            metaText = com.aria.stream.utils.ArabicPlural.minutes(movie.runtime ?: 120),
+            certification = certification,
+            genres = (movie.genres ?: emptyList()).map { it.name ?: "" },
+            showBackdrop = !isPlayerPlaying
         ) {
-            Text(
-                text = movie.title ?: "فيلم سينمائي",
-                modifier = Modifier.combinedClickable(
-                    onClick = {},
-                    onLongClick = {
-                        clipboardManager.setText(AnnotatedString(movie.title ?: ""))
-                        Toast.makeText(context, "تم نسخ الاسم", Toast.LENGTH_SHORT).show()
-                    }
-                ),
-                style = MaterialTheme.typography.displaySmall.copy(
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = if (isLatinText(movie.title ?: "")) JetBrainsMonoFontFamily else null,
-                    textDirection = if (isLatinText(movie.title ?: "")) TextDirection.Ltr else TextDirection.Unspecified
-                ),
-                color = MaterialTheme.colorScheme.onBackground,
-                textAlign = TextAlign.Center
-            )
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            // Badges row: Year | Rating | Duration | Certification
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text(
-                    text = movie.releaseDate?.take(4) ?: "مجهول",
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontFamily = if (isLatinText(movie.releaseDate?.take(4) ?: "")) JetBrainsMonoFontFamily else null,
-                        textDirection = if (isLatinText(movie.releaseDate?.take(4) ?: "")) TextDirection.Ltr else TextDirection.Unspecified
-                    )
-                )
-                Text(
-                    text = "•",
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = AriaIcons.Star,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.tertiary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = formatRating(movie.voteAverage ?: 0.0),
-                        color = MaterialTheme.colorScheme.onBackground,
-                        fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontFamily = JetBrainsMonoFontFamily,
-                            textDirection = TextDirection.Ltr
-                        )
-                    )
-                }
-                Text(
-                    text = "•",
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
-                )
-                Text(
-                    text = com.aria.stream.utils.ArabicPlural.minutes(movie.runtime ?: 120),
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                if (certification != null) {
-                    Text(
-                        text = "•",
-                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
-                    )
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    ) {
-                            Text(
-                                text = certification,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 11.sp,
-                                fontFamily = JetBrainsMonoFontFamily,
-                                style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr)
-                            )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Genre chips
-            FlowGenresRow(genres = movie.genres ?: emptyList())
-
-            Spacer(modifier = Modifier.height(20.dp))
-
             // iOS Play and Download Button Bars
             Row(
                 modifier = Modifier.fillMaxWidth(),

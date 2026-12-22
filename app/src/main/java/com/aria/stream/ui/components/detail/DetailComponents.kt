@@ -30,7 +30,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.aria.stream.data.remote.TmdbCast
-import com.aria.stream.data.remote.TmdbGenre
 import com.aria.stream.data.remote.TmdbMediaItem
 import com.aria.stream.ui.components.PosterCard
 import com.aria.stream.ui.components.rememberPressState
@@ -64,36 +63,6 @@ fun SimilarShowsChip(onClick: () -> Unit) {
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(14.dp)
         )
-    }
-}
-
-@Composable
-fun FlowGenresRow(genres: List<TmdbGenre>) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
-    ) {
-        genres.forEach { genre ->
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f), RoundedCornerShape(8.dp))
-                    .background(MaterialTheme.colorScheme.surface)
-                    .padding(horizontal = 10.dp, vertical = 4.dp)
-            ) {
-                Text(
-                    text = genre.name ?: "",
-                    color = MaterialTheme.colorScheme.primary,
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontWeight = FontWeight.Medium,
-                        fontFamily = if (isLatinText(genre.name ?: "")) JetBrainsMonoFontFamily else null,
-                        textDirection = if (isLatinText(genre.name ?: "")) TextDirection.Ltr else TextDirection.Unspecified
-                    )
-                )
-            }
-        }
     }
 }
 

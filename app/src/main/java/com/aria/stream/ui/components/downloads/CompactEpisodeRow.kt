@@ -1,5 +1,7 @@
 package com.aria.stream.ui.components.downloads
 
+import com.aria.stream.utils.PrefsKeys
+
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 import com.aria.stream.ui.components.EpisodeRowBase
@@ -149,12 +151,12 @@ fun CompactEpisodeRow(
 
 
     // Watch progress (durationSecs / fileSizeText are loaded async + cached above)
-    val prefs = context.getSharedPreferences("player_prefs", android.content.Context.MODE_PRIVATE)
-    val lastPos = prefs.getLong("pos_${item.id}", 0L)
+    val prefs = context.getSharedPreferences(PrefsKeys.FILE_PLAYER, android.content.Context.MODE_PRIVATE)
+    val lastPos = prefs.getLong(PrefsKeys.playerPosition(item.id), 0L)
     // A DASH download is an .mpd plus chunks, so the file itself carries no length
     // the retriever can read. The player now records the duration it knows, and
     // that is what brings the bar back.
-    val savedDurationSecs = prefs.getLong("dur_${item.id}", 0L) / 1000L
+    val savedDurationSecs = prefs.getLong(PrefsKeys.playerDuration(item.id), 0L) / 1000L
     val playableDuration = if (durationSecs > 0) durationSecs else savedDurationSecs
     val progress = if (isCompleted && playableDuration > 0 && lastPos > 0) {
         (lastPos.toFloat() / 1000f / playableDuration.toFloat()).coerceIn(0f, 1f)

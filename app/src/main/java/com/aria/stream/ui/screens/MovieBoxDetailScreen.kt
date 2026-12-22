@@ -1,8 +1,11 @@
 package com.aria.stream.ui.screens
 
+import com.aria.stream.ui.components.AriaSheet
+import com.aria.stream.ui.components.detail.DetailBackButton
+import com.aria.stream.ui.components.detail.DetailHeader
+
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
-import com.aria.stream.utils.formatRating
 
 import com.aria.stream.ui.components.EpisodeRowBase
 import com.aria.stream.ui.components.EpisodeThumb
@@ -84,7 +87,6 @@ fun MovieBoxDetailScreen(
     onViewImage: (String, String, String) -> Unit = { _, _, _ -> }
 ) {
     val appContext = LocalContext.current.applicationContext as android.app.Application
-    val clipboardManager = LocalClipboardManager.current
     val movieBoxViewModel: MovieBoxViewModel = viewModel(factory = ViewModelFactory(appContext))
 
     val decodedTitle = remember(titleParams) { titleParams.replace("+", " ") }
@@ -255,33 +257,15 @@ fun MovieBoxDetailScreen(
                     .fillMaxSize()
                     .background(MaterialTheme.colorScheme.background)
             ) {
-                // Floating back button — same placement and border as the TMDB detail header.
-                Box(
+                // Floating back button over the backdrop, shared with the other detail page.
+                DetailBackButton(
+                    onClick = onBackClick,
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .zIndex(1f)
                         .statusBarsPadding()
                         .padding(horizontal = 16.dp, vertical = 10.dp)
-                ) {
-                    IconButton(
-                        onClick = onBackClick,
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surface)
-                            .border(
-                                width = 1.dp,
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                                shape = CircleShape
-                            )
-                    ) {
-                        Icon(
-                            imageVector = AriaIcons.ChevronRight,
-                            contentDescription = "رجوع",
-                            tint = MaterialTheme.colorScheme.onBackground
-                        )
-                    }
-                }
+                )
 
                 // Floating action capsule top-left (like TMDB): watchlist + three-dots image menu.
                 AppMenuCapsule(
@@ -388,155 +372,26 @@ fun MovieBoxDetailScreen(
                             retryTrigger++
                         })
                     } else {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(264.dp)
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                        DetailHeader(
+                            backdropUrl = com.aria.stream.utils.fullQualityImageUrl(displayPoster),
+                            title = displayTitle,
+                            year = itemDetail?.year?.takeIf { it.isNotBlank() },
+                            rating = itemDetail?.rating ?: 0.0,
+                            metaText = if (isTv) {
+                                com.aria.stream.utils.ArabicPlural.seasons(
+                                    itemDetail?.seasonsCount?.takeIf { it > 0 }
+                                        ?: videoLinks.map { it.season }.distinct().size
+                                )
+                            } else {
+                                com.aria.stream.utils.ArabicPlural.minutes(
+                                    (itemDetail?.durationSeconds ?: 0) / 60
+                                )
+                            },
+                            genres = itemDetail?.genre ?: emptyList(),
+                            backdropHeight = 264.dp,
+                            centerPosterUrl = com.aria.stream.utils.fullQualityImageUrl(displayPoster),
+                            genresCentered = false
                         ) {
-                            AsyncImage(
-                                model = com.aria.stream.utils.fullQualityImageUrl(displayPoster),
-                                contentDescription = null,
-                                modifier = Modifier.fillMaxSize(),
-                                contentScale = ContentScale.Crop
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(
-                                        Brush.verticalGradient(
-                                            colors = listOf(Color.Transparent, MaterialTheme.colorScheme.background)
-                                        )
-                                    )
-                            )
-                            AsyncImage(
-                                model = com.aria.stream.utils.fullQualityImageUrl(displayPoster),
-                                contentDescription = displayTitle,
-                                modifier = Modifier
-                                    .width(110.dp)
-                                    .height(160.dp)
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .border(2.dp, Color.White, RoundedCornerShape(16.dp))
-                                    .align(Alignment.BottomCenter),
-                                contentScale = ContentScale.Crop
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 20.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(
-                                text = displayTitle,
-                                modifier = Modifier.combinedClickable(
-                                    onClick = {},
-                                    onLongClick = {
-                                        clipboardManager.setText(AnnotatedString(displayTitle))
-                                        Toast.makeText(appContext, "تم نسخ الاسم", Toast.LENGTH_SHORT).show()
-                                    }
-                                ),
-                                style = MaterialTheme.typography.displaySmall.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = if (isLatinText(displayTitle)) JetBrainsMonoFontFamily else null,
-                                    textDirection = if (isLatinText(displayTitle)) TextDirection.Ltr else TextDirection.Unspecified
-                                ),
-                                color = MaterialTheme.colorScheme.onBackground,
-                                textAlign = TextAlign.Center
-                            )
-
-                            Spacer(modifier = Modifier.height(6.dp))
-
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                val year = itemDetail?.year?.takeIf { it.isNotBlank() }
-                                Text(
-                                    text = year ?: "مجهول",
-                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
-                                    style = MaterialTheme.typography.bodyMedium.copy(
-                                        fontFamily = if (isLatinText(year ?: "")) JetBrainsMonoFontFamily else null,
-                                        textDirection = if (isLatinText(year ?: "")) TextDirection.Ltr else TextDirection.Unspecified
-                                    )
-                                )
-                                Text(
-                                    text = "•",
-                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
-                                )
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = AriaIcons.Star,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.tertiary,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(
-                                        text = formatRating(itemDetail?.rating ?: 0.0),
-                                        color = MaterialTheme.colorScheme.onBackground,
-                                        fontWeight = FontWeight.Bold,
-                                        style = MaterialTheme.typography.bodyMedium.copy(
-                                            fontFamily = JetBrainsMonoFontFamily,
-                                            textDirection = TextDirection.Ltr
-                                        )
-                                    )
-                                }
-                                Text(
-                                    text = "•",
-                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
-                                )
-                                if (isTv) {
-                                    val s = itemDetail?.seasonsCount?.takeIf { it > 0 } ?: videoLinks.map { it.season }.distinct().size
-                                    Text(
-                                        text = com.aria.stream.utils.ArabicPlural.seasons(s),
-                                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
-                                        style = MaterialTheme.typography.bodyMedium
-                                    )
-                                } else {
-                                    val seconds = itemDetail?.durationSeconds ?: 0
-                                    Text(
-                                        text = com.aria.stream.utils.ArabicPlural.minutes(seconds / 60),
-                                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
-                                        style = MaterialTheme.typography.bodyMedium
-                                    )
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(16.dp))
-
-                            val genres = itemDetail?.genre ?: emptyList()
-                            if (genres.isNotEmpty()) {
-                                LazyRow(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End)
-                                ) {
-                                    items(genres) { genre ->
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f), RoundedCornerShape(8.dp))
-                                                .background(MaterialTheme.colorScheme.surface)
-                                                .padding(horizontal = 10.dp, vertical = 4.dp)
-                                        ) {
-                                            Text(
-                                                text = genre,
-                                                color = MaterialTheme.colorScheme.primary,
-                                                style = MaterialTheme.typography.bodySmall.copy(
-                                                    fontWeight = FontWeight.Medium,
-                                                    fontFamily = if (isLatinText(genre)) JetBrainsMonoFontFamily else null,
-                                                    textDirection = if (isLatinText(genre)) TextDirection.Ltr else TextDirection.Unspecified
-                                                )
-                                            )
-                                        }
-                                    }
-                                }
-                                Spacer(modifier = Modifier.height(20.dp))
-                            }
-
                             if (isTv) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -939,7 +794,7 @@ fun MovieBoxDetailScreen(
         }
 
         if (showSubtitleSheet && subtitleFiles.isNotEmpty()) {
-            ModalBottomSheet(
+            AriaSheet(
                 onDismissRequest = { showSubtitleSheet = false },
                 containerColor = MaterialTheme.colorScheme.surface
             ) {

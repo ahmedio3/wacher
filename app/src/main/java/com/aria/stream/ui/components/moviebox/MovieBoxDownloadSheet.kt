@@ -1,5 +1,9 @@
 package com.aria.stream.ui.components.moviebox
 
+import com.aria.stream.ui.components.AriaSheet
+
+import com.aria.stream.utils.PrefsKeys
+
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 import com.aria.stream.utils.formatDecimalSize
@@ -112,12 +116,12 @@ fun MovieBoxDownloadSheet(
         }
     }
 
-    val qualityPrefs = context.getSharedPreferences("quality_prefs", Context.MODE_PRIVATE)
+    val qualityPrefs = context.getSharedPreferences(PrefsKeys.FILE_QUALITY, Context.MODE_PRIVATE)
 
     // Quality + batch-selection state hoisted to the sheet level so the header quality
     // dropdown and the episodes list share it (and selection can be cleared on change).
     val standardQualities = listOf(1080, 720, 480, 360)
-    val savedQuality = qualityPrefs.getInt("q_${movieTitle.replace(" ", "_")}", 1080)
+    val savedQuality = qualityPrefs.getInt(PrefsKeys.quality(movieTitle), 1080)
     var selectedQuality by remember { mutableIntStateOf(if (savedQuality in standardQualities) savedQuality else 1080) }
     var qualityMenuExpanded by remember { mutableStateOf(false) }
     // A tick belongs to a season: episode numbers repeat in every season, so the
@@ -159,7 +163,7 @@ fun MovieBoxDownloadSheet(
     }
 
     LaunchedEffect(selectedQuality) {
-        qualityPrefs.edit().putInt("q_${movieTitle.replace(" ", "_")}", selectedQuality).apply()
+        qualityPrefs.edit().putInt(PrefsKeys.quality(movieTitle), selectedQuality).apply()
     }
 
     var subjectId by remember { mutableStateOf<String?>(initialSubjectId) }
@@ -307,11 +311,9 @@ fun MovieBoxDownloadSheet(
         perQuality
     }
 
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
 
-    ModalBottomSheet(
+    AriaSheet(
         modifier = Modifier,
-        sheetState = sheetState,
         onDismissRequest = onDismissRequest,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
         containerColor = MaterialTheme.colorScheme.surface

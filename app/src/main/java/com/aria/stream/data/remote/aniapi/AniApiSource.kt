@@ -1,5 +1,7 @@
 package com.aria.stream.data.remote.aniapi
 
+import com.aria.stream.utils.PrefsKeys
+
 import android.content.Context
 import com.aria.stream.data.remote.HttpClients
 import com.aria.stream.data.remote.moviebox.models.VideoFile
@@ -100,8 +102,8 @@ object AniApiSource {
         episodeCount: Int? = null,
         forcedAnimeId: String? = null
     ): Outcome = withContext(Dispatchers.IO) {
-        val prefs = context.getSharedPreferences("aniapi_matches", Context.MODE_PRIVATE)
-        val cacheKey = if (tmdbId != null) "$tmdbId:$season:$provider" else null
+        val prefs = context.getSharedPreferences(PrefsKeys.FILE_ANIAPI_MATCHES, Context.MODE_PRIVATE)
+        val cacheKey = if (tmdbId != null) PrefsKeys.aniapiMatch(tmdbId, season, provider) else null
 
         var lastFailure = Outcome.Failed(
             "${displayName(provider)}: مفيش روابط للحلقة دي"
@@ -205,8 +207,8 @@ object AniApiSource {
     /** Remember a manual pick so the same title never asks twice. */
     fun rememberMatch(context: Context, tmdbId: Int?, season: Int, provider: String, animeId: String) {
         if (tmdbId == null) return
-        context.getSharedPreferences("aniapi_matches", Context.MODE_PRIVATE)
-            .edit().putString("$tmdbId:$season:$provider", animeId).apply()
+        context.getSharedPreferences(PrefsKeys.FILE_ANIAPI_MATCHES, Context.MODE_PRIVATE)
+            .edit().putString(PrefsKeys.aniapiMatch(tmdbId, season, provider), animeId).apply()
     }
 
     // ------------------------------------------------------------------ http

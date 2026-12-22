@@ -93,7 +93,7 @@ class WatchStatsStore(private val prefs: SharedPreferences) {
     companion object {
         /** The day rolls over at 06:00 local time, not at midnight. */
         const val DAY_START_HOUR = 6
-        private const val KEY = "watch_stats_v1"
+        private const val KEY = com.aria.stream.utils.PrefsKeys.WATCH_STATS
         private const val KEEP_DAYS = 400
         /** A gap larger than this is a seek, not playback. */
         private const val MAX_STEP_MS = 120_000L

@@ -1,5 +1,9 @@
 package com.aria.stream
 
+import com.aria.stream.ui.components.AriaSheet
+
+import com.aria.stream.utils.PrefsKeys
+
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 import android.os.Build
@@ -98,7 +102,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val context = applicationContext
             val prefs = com.aria.stream.utils.AriaPrefs.get(context)
-            var isDarkMode by remember { mutableStateOf(prefs.getBoolean("dark_mode", false)) }
+            var isDarkMode by remember { mutableStateOf(prefs.getBoolean(PrefsKeys.DARK_MODE, false)) }
             var floatingMenuStyle by remember {
                 mutableStateOf(
                     FloatingMenuStyle.fromKey(
@@ -111,7 +115,7 @@ class MainActivity : ComponentActivity() {
             DisposableEffect(Unit) {
                 val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
                     when (key) {
-                        "dark_mode" -> isDarkMode = prefs.getBoolean("dark_mode", false)
+                        PrefsKeys.DARK_MODE -> isDarkMode = prefs.getBoolean(PrefsKeys.DARK_MODE, false)
                         FLOATING_MENU_STYLE_KEY -> floatingMenuStyle = FloatingMenuStyle.fromKey(
                             prefs.getString(FLOATING_MENU_STYLE_KEY, FloatingMenuStyle.White.key)
                         )
@@ -128,7 +132,9 @@ class MainActivity : ComponentActivity() {
 
             MyApplicationTheme(darkTheme = isDarkMode) {
                 CompositionLocalProvider(LocalFloatingMenuStyle provides floatingMenuStyle) {
-                    MainAppContainer(deepLinkState = deepLinkState)
+                    com.aria.stream.ui.components.ShimmerAnimationHost {
+                        MainAppContainer(deepLinkState = deepLinkState)
+                    }
                 }
             }
         }
@@ -257,16 +263,16 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
 
     // Position + visibility of the floating downloads button, kept across launches.
     val fabPrefs = remember { com.aria.stream.utils.AriaPrefs.get(context) }
-    var showDownloadFab by remember { mutableStateOf(fabPrefs.getBoolean("show_dl_fab", true)) }
+    var showDownloadFab by remember { mutableStateOf(fabPrefs.getBoolean(PrefsKeys.SHOW_DOWNLOAD_FAB, true)) }
     DisposableEffect(Unit) {
         val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == "show_dl_fab") showDownloadFab = fabPrefs.getBoolean("show_dl_fab", true)
+            if (key == PrefsKeys.SHOW_DOWNLOAD_FAB) showDownloadFab = fabPrefs.getBoolean(PrefsKeys.SHOW_DOWNLOAD_FAB, true)
         }
         fabPrefs.registerOnSharedPreferenceChangeListener(listener)
         onDispose { fabPrefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
-    var fabOffsetX by remember { mutableFloatStateOf(fabPrefs.getFloat("fab_x", 0f)) }
-    var fabOffsetY by remember { mutableFloatStateOf(fabPrefs.getFloat("fab_y", 0f)) }
+    var fabOffsetX by remember { mutableFloatStateOf(fabPrefs.getFloat(PrefsKeys.FAB_X, 0f)) }
+    var fabOffsetY by remember { mutableFloatStateOf(fabPrefs.getFloat(PrefsKeys.FAB_Y, 0f)) }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         if (showActiveDownloadsSheet) {
@@ -346,8 +352,8 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                                 detectDragGestures(
                                     onDragEnd = {
                                         fabPrefs.edit()
-                                            .putFloat("fab_x", fabOffsetX)
-                                            .putFloat("fab_y", fabOffsetY)
+                                            .putFloat(PrefsKeys.FAB_X, fabOffsetX)
+                                            .putFloat(PrefsKeys.FAB_Y, fabOffsetY)
                                             .apply()
                                     }
                                 ) { change, dragAmount ->
@@ -819,7 +825,7 @@ private fun ActiveDownloadsSheet(
     val activeDownloads = viewModel.downloads.collectAsStateWithLifecycle().value.filter {
         it.status == "downloading" || it.status == "paused" || it.status == "queued"
     }
-    ModalBottomSheet(
+    AriaSheet(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surface,
         tonalElevation = 8.dp

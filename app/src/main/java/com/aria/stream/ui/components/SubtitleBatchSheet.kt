@@ -30,12 +30,10 @@ fun SubtitleBatchSheet(
     onDeleteOne: (Int) -> Unit,
     onClickOne: ((Int) -> Unit)? = null
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     if (batchGroup != null) {
-        ModalBottomSheet(
+        AriaSheet(
             onDismissRequest = onDismiss,
-            sheetState = sheetState,
             shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
             containerColor = MaterialTheme.colorScheme.surface
         ) {

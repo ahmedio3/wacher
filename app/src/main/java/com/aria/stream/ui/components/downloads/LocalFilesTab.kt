@@ -1,5 +1,11 @@
 package com.aria.stream.ui.components.downloads
 
+import com.aria.stream.ui.components.EmptyState
+
+import com.aria.stream.ui.components.AriaSheet
+
+import com.aria.stream.utils.PrefsKeys
+
 import com.aria.stream.utils.formatBytes
 
 import com.aria.stream.ui.components.AriaIcons
@@ -40,7 +46,7 @@ fun LocalFilesTab(
     onNavigateToPlayer: (String, String, String) -> Unit
 ) {
     // Scan /storage/emulated/0/Movies/ for video files + user-picked files
-    val prefs = context.getSharedPreferences("local_videos", android.content.Context.MODE_PRIVATE)
+    val prefs = context.getSharedPreferences(PrefsKeys.FILE_LOCAL_VIDEOS, android.content.Context.MODE_PRIVATE)
     var localFiles by remember { mutableStateOf<List<com.aria.stream.data.local.LocalVideoFile>>(emptyList()) }
     var selectedVideoForPlaylist by remember { mutableStateOf<String?>(null) }
     var playlists by remember { mutableStateOf<List<com.aria.stream.data.local.LocalPlaylist>>(emptyList()) }
@@ -51,7 +57,7 @@ fun LocalFilesTab(
 
     // Load user-picked files from prefs
     fun loadUserPickedFiles(): List<String> {
-        val json = prefs.getString("picked_files", "[]") ?: "[]"
+        val json = prefs.getString(PrefsKeys.PICKED_FILES, "[]") ?: "[]"
         return try {
             com.aria.stream.data.local.UserPickedFileList.fromJson(json)
         } catch (e: Exception) {
@@ -61,10 +67,10 @@ fun LocalFilesTab(
         }
     }
     fun saveUserPickedFiles(files: List<String>) {
-        prefs.edit().putString("picked_files", com.aria.stream.data.local.UserPickedFileList.toJson(files)).apply()
+        prefs.edit().putString(PrefsKeys.PICKED_FILES, com.aria.stream.data.local.UserPickedFileList.toJson(files)).apply()
     }
     fun loadPlaylists(): List<com.aria.stream.data.local.LocalPlaylist> {
-        val json = prefs.getString("playlists", "[]") ?: "[]"
+        val json = prefs.getString(PrefsKeys.PLAYLISTS, "[]") ?: "[]"
         return try {
             com.aria.stream.data.local.LocalPlaylistList.fromJson(json)
         } catch (e: Exception) {
@@ -74,7 +80,7 @@ fun LocalFilesTab(
         }
     }
     fun savePlaylists(pl: List<com.aria.stream.data.local.LocalPlaylist>) {
-        prefs.edit().putString("playlists", com.aria.stream.data.local.LocalPlaylistList.toJson(pl)).apply()
+        prefs.edit().putString(PrefsKeys.PLAYLISTS, com.aria.stream.data.local.LocalPlaylistList.toJson(pl)).apply()
     }
 
     // Scan Movies directory on first composition
@@ -252,7 +258,7 @@ fun LocalFilesTab(
 
         openPlaylist?.let { playlist ->
             val playlistVideos = playlist.videoIds.mapNotNull { id -> localFiles.find { it.id == id } }
-            ModalBottomSheet(
+            AriaSheet(
                 onDismissRequest = { openPlaylist = null },
                 containerColor = MaterialTheme.colorScheme.surface
             ) {
@@ -337,13 +343,7 @@ fun LocalFilesTab(
 
         // Video list
         if (localFiles.isEmpty()) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(
-                    text = "لا توجد فيديوهات. اضغط + لإضافة فيديو",
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
-                    textAlign = TextAlign.Center
-                )
-            }
+            EmptyState(message = "لا توجد فيديوهات. اضغط + لإضافة فيديو")
         } else {
             LazyColumn(
                 modifier = Modifier.weight(1f),

@@ -1,5 +1,7 @@
 package com.aria.stream.ui.viewmodel
 
+import com.aria.stream.utils.PrefsKeys
+
 import android.content.SharedPreferences
 import com.aria.stream.utils.JsonPrefsBackup
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,7 +29,7 @@ class MovieBoxOverrideStore(private val sharedPrefs: SharedPreferences) {
     val overrides: StateFlow<Map<String, MovieBoxOverride>> = _overrides.asStateFlow()
 
     private fun load(): Map<String, MovieBoxOverride> {
-        val json = sharedPrefs.getString("moviebox_overrides_v1", "{}") ?: "{}"
+        val json = sharedPrefs.getString(PrefsKeys.MOVIEBOX_OVERRIDES, "{}") ?: "{}"
         return try {
             val root = org.json.JSONObject(json)
             val map = mutableMapOf<String, MovieBoxOverride>()
@@ -51,7 +53,7 @@ class MovieBoxOverrideStore(private val sharedPrefs: SharedPreferences) {
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException &&
                 e !is kotlinx.coroutines.TimeoutCancellationException) throw e
-            JsonPrefsBackup.preserveCorrupt(sharedPrefs, "moviebox_overrides_v1", json, e)
+            JsonPrefsBackup.preserveCorrupt(sharedPrefs, PrefsKeys.MOVIEBOX_OVERRIDES, json, e)
             emptyMap()
         }
     }
@@ -70,7 +72,7 @@ class MovieBoxOverrideStore(private val sharedPrefs: SharedPreferences) {
                 obj.put("createdAt", item.createdAt)
                 root.put(key, obj)
             }
-            sharedPrefs.edit().putString("moviebox_overrides_v1", root.toString()).apply()
+            sharedPrefs.edit().putString(PrefsKeys.MOVIEBOX_OVERRIDES, root.toString()).apply()
         } catch (caught: Exception) {
             if (caught is kotlinx.coroutines.CancellationException &&
                 caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught

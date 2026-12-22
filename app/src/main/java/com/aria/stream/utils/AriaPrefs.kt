@@ -4,6 +4,72 @@ import android.content.Context
 import android.content.SharedPreferences
 
 /**
+ * Every SharedPreferences file name and key the app uses, in one place.
+ *
+ * The values are the exact strings earlier builds already wrote to disk, so
+ * renaming a constant here is safe but changing a value would orphan the
+ * data stored under the old name. Keys that embed an id are built by the
+ * functions at the bottom, again producing the exact historical string.
+ */
+object PrefsKeys {
+
+    // Preference files.
+    const val FILE_MAIN = "aria_prefs"
+    const val FILE_LEGACY_MAIN = "watchera_prefs"
+    const val FILE_PLAYER = "player_prefs"
+    const val FILE_QUALITY = "quality_prefs"
+    const val FILE_SERIES_SEASON = "series_season_prefs"
+    const val FILE_LOCAL_VIDEOS = "local_videos"
+    const val FILE_ANIAPI_MATCHES = "aniapi_matches"
+
+    // Keys in FILE_MAIN.
+    const val LEGACY_COPIED = "legacy_prefs_copied"
+    const val DARK_MODE = "dark_mode"
+    const val FLOATING_MENU_STYLE = "floating_menu_style"
+    const val SHOW_DOWNLOAD_FAB = "show_dl_fab"
+    const val FAB_X = "fab_x"
+    const val FAB_Y = "fab_y"
+    const val ARABIC_POSTERS = "arabic_posters"
+    const val DEFAULT_WATCH_STATUS = "default_watch_status"
+    const val HOME_SHOW_CONTINUE = "home_show_continue"
+    const val HOME_SHOW_MY_LIST = "home_show_mylist"
+    const val SEARCH_QUERY = "search_query"
+    const val SEARCH_MODE = "search_mode"
+    const val LIKED_SHOWS = "liked_shows_v1"
+    const val MOVIEBOX_OVERRIDES = "moviebox_overrides_v1"
+    const val RECENT_SEARCH_QUERIES = "recent_search_queries"
+    const val RECENT_VIEWED_SHOWS = "recent_viewed_shows"
+    const val CONTINUE_WATCHING = "continue_watching_v1"
+    const val HAS_FETCHED_SUBTITLE_ONCE = "has_fetched_subtitle_once"
+    const val WATCH_STATS = "watch_stats_v1"
+
+    // Keys in FILE_PLAYER.
+    const val STREAM_SOURCE_ANIME = "stream_source_anime"
+    const val STREAM_SOURCE_OTHER = "stream_source_other"
+    // Pre-1.3.3 single app-wide choice, read once as a migration hint.
+    const val STREAM_SOURCE_LEGACY = "stream_source"
+    const val SUBTITLE_Y_OFFSET = "sub_y"
+    const val SUBTITLE_SIZE = "sub_size"
+    const val SUBTITLE_WEIGHT = "sub_weight"
+    const val SUBTITLE_TREE_URI = "subtitle_tree_uri"
+
+    // Keys in FILE_LOCAL_VIDEOS.
+    const val PICKED_FILES = "picked_files"
+    const val PLAYLISTS = "playlists"
+
+    // Keys that embed an id, exactly as earlier builds formed them.
+    fun likesMigrated(uid: String): String = "likes_migrated_$uid"
+    fun season(seriesId: String): String = "season_$seriesId"
+    fun quality(movieTitle: String): String = "q_${movieTitle.replace(" ", "_")}"
+    fun playerPosition(itemId: String): String = "pos_$itemId"
+    fun playerDuration(itemId: String): String = "dur_$itemId"
+    fun subtitleOffset(itemId: String): String = "sub_offset_$itemId"
+    fun subtitleHidden(itemId: String): String = "sub_hidden_$itemId"
+    fun aniapiMatch(tmdbId: Int, season: Int, provider: String): String =
+        "$tmdbId:$season:$provider"
+}
+
+/**
  * The app's preferences file, under its own name now.
  *
  * A phone that ran the previous build keeps its settings: the old file is read
@@ -13,23 +79,20 @@ import android.content.SharedPreferences
  */
 object AriaPrefs {
 
-    const val NAME = "aria_prefs"
-
-    private const val LEGACY_NAME = "watchera_prefs"
-    private const val LEGACY_COPIED = "legacy_prefs_copied"
+    const val NAME = PrefsKeys.FILE_MAIN
 
     fun get(context: Context): SharedPreferences {
         val prefs = context.getSharedPreferences(NAME, Context.MODE_PRIVATE)
-        if (!prefs.getBoolean(LEGACY_COPIED, false)) {
+        if (!prefs.getBoolean(PrefsKeys.LEGACY_COPIED, false)) {
             copyLegacy(context, prefs)
-            prefs.edit().putBoolean(LEGACY_COPIED, true).apply()
+            prefs.edit().putBoolean(PrefsKeys.LEGACY_COPIED, true).apply()
         }
         return prefs
     }
 
     private fun copyLegacy(context: Context, prefs: SharedPreferences) {
         try {
-            val legacy = context.getSharedPreferences(LEGACY_NAME, Context.MODE_PRIVATE)
+            val legacy = context.getSharedPreferences(PrefsKeys.FILE_LEGACY_MAIN, Context.MODE_PRIVATE)
             val values = legacy.all
             if (values.isEmpty()) return
             prefs.edit().apply {

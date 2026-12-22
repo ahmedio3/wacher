@@ -1,5 +1,8 @@
 package com.aria.stream.ui.screens
 
+import com.aria.stream.ui.components.AriaSheet
+import com.aria.stream.ui.components.detail.DetailBackButton
+
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 import androidx.compose.foundation.clickable
@@ -391,33 +394,15 @@ fun DetailScreen(
                     .fillMaxSize()
                     .background(MaterialTheme.colorScheme.background)
             ) {
-                // Floating back button — same refined border as the seePlus top bar
-                Box(
+                // Floating back button over the backdrop, shared with the other detail page.
+                DetailBackButton(
+                    onClick = onBackClick,
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .zIndex(1f)
                         .statusBarsPadding()
                         .padding(horizontal = 16.dp, vertical = 10.dp)
-                ) {
-                    IconButton(
-                        onClick = onBackClick,
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surface)
-                            .border(
-                                width = 1.dp,
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                                shape = CircleShape
-                            )
-                    ) {
-                        Icon(
-                            imageVector = AriaIcons.ChevronRight,
-                            contentDescription = "رجوع",
-                            tint = MaterialTheme.colorScheme.onBackground
-                        )
-                    }
-                }
+                )
 
                 // Floating action capsule: share / subtitles / favorite
                 if (watchlistTarget != null && shareTarget != null) {
@@ -799,12 +784,8 @@ fun DetailScreen(
 
         // SUBTITLE DOWNLOAD BOTTOM SHEET
         if (showSubtitleSheet) {
-            val sheetState = rememberModalBottomSheetState(
-                skipPartiallyExpanded = true
-            )
-            ModalBottomSheet(
+            AriaSheet(
                 onDismissRequest = { showSubtitleSheet = false },
-                sheetState = sheetState,
                 dragHandle = null,  // Remove default drag handle to avoid scroll conflicts
                 containerColor = MaterialTheme.colorScheme.background
             ) {

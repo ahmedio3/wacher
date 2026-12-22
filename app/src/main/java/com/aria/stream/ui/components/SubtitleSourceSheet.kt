@@ -75,9 +75,10 @@ fun SubtitleSourceSheet(
     var searchSubsOffline by remember { mutableStateOf(false) }
     var subdlSources by remember { mutableStateOf<List<SubtitleHelper.SubtitleItem>?>(null) }
     var openSubSources by remember { mutableStateOf<List<SubtitleHelper.SubtitleItem>?>(null) }
-    var currentlyDownloadingUrl by remember { mutableStateOf<String?>(null) }
-    var currentlyDownloadingSourceUrl by remember { mutableStateOf<String?>(null) }
-    var isLoadingSources by remember { mutableStateOf(false) }
+    // Loading and downloading, per source: one provider finishing must not
+    // switch off another provider's spinner or download marker.
+    val loadingBySource = remember { mutableStateMapOf<String, Boolean>() }
+    val downloadingBySource = remember { mutableStateMapOf<String, String?>() }
     var currentSubPage by remember { mutableIntStateOf(initialPage) }
     var downloadError by remember { mutableStateOf<String?>(null) }
     var subdlError by remember { mutableStateOf<String?>(null) }
@@ -388,103 +389,58 @@ fun SubtitleSourceSheet(
                     }
 
                     // ===== PAGE 1: MovieBox Search Results =====
-                    1 -> {
-                        val movieScope = rememberCoroutineScope()
-
-                        LaunchedEffect(tmdbId, isTv, season, episode, videoFilePath) {
-                            if (searchSubsList != null && loadedProviderInputs["moviebox"] == providerInputsKey) return@LaunchedEffect
-                            currentlyDownloadingUrl = "__loading__"
+                    1 -> SubtitleSourcePage(
+                        sourceKey = "moviebox",
+                        subs = searchSubsList,
+                        onSubsChange = { searchSubsList = it },
+                        onErrorChange = {},
+                        loadingBySource = loadingBySource,
+                        downloadingBySource = downloadingBySource,
+                        inputsKey = providerInputsKey,
+                        loadedInputs = loadedProviderInputs,
+                        statusText = when {
+                            searchSubsOffline -> "تعذر البحث"
+                            searchSubsList != null -> "${searchSubsList?.size ?: 0} ترجمة متاحة"
+                            else -> "جاري البحث..."
+                        },
+                        loadingText = "جاري البحث في MovieBox...",
+                        emptyText = "لا توجد ترجمات متاحة من MovieBox لهذا المحتوى.",
+                        offlineText = if (searchSubsOffline) {
+                            com.aria.stream.utils.NetworkMonitor.OFFLINE_MESSAGE
+                        } else null,
+                        clearOnLoad = false,
+                        refreshBlockedByDownload = true,
+                        onBeforeRefresh = {
+                            com.aria.stream.utils.NetworkMonitor.requestRetry()
+                        },
+                        fetch = {
                             val result = withContext(Dispatchers.IO) {
                                 SubtitleSources.fetchSubtitles(tmdbId, isTv, season, episode, titleFallback)
                             }
-                            searchSubsOffline = result is SubtitleSources.SubtitleFetch.NoNetwork
-                            searchSubsList = result.itemsOrEmpty()
-                            currentlyDownloadingUrl = null
-                            loadedProviderInputs["moviebox"] = providerInputsKey
-                        }
-
-                        Column(modifier = Modifier.fillMaxSize()) {
-                            // Top action bar: sleek iOS refresh pill
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 4.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = when {
-                                        searchSubsOffline -> "تعذر البحث"
-                                        searchSubsList != null -> "${searchSubsList?.size ?: 0} ترجمة متاحة"
-                                        else -> "جاري البحث..."
-                                    },
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
-                                )
-
-                                TextButton(
-                                    onClick = {
-                                        movieScope.launch {
-                                            com.aria.stream.utils.NetworkMonitor.requestRetry()
-                                            currentlyDownloadingUrl = "__loading__"
-                                            val result = withContext(Dispatchers.IO) {
-                                                SubtitleSources.fetchSubtitles(tmdbId, isTv, season, episode, titleFallback)
-                                            }
-                                            searchSubsOffline =
-                                                result is SubtitleSources.SubtitleFetch.NoNetwork
-                                            searchSubsList = result.itemsOrEmpty()
-                                            currentlyDownloadingUrl = null
-                                        }
-                                    },
-                                    enabled = currentlyDownloadingUrl == null,
-                                    shape = RoundedCornerShape(10.dp)
-                                ) {
-                                    if (currentlyDownloadingUrl == "__loading__") {
-                                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                                    } else {
-                                        Icon(AriaIcons.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text("إعادة البحث", fontSize = 12.sp)
-                                    }
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(6.dp))
-
-                            SubtitleResultsSection(
-                                subs = searchSubsList,
-                                loadingText = "جاري البحث في MovieBox...",
-                                emptyText = "لا توجد ترجمات متاحة من MovieBox لهذا المحتوى.",
-                                offlineText = if (searchSubsOffline) {
-                                    com.aria.stream.utils.NetworkMonitor.OFFLINE_MESSAGE
-                                } else null,
-                                downloadingUrl = currentlyDownloadingUrl,
-                                onDownload = { sub, key ->
-                                    movieScope.launch {
-                                        runSubtitleDownload(
-                                            sub = sub,
-                                            downloadKey = key,
-                                            downloadFn = downloadFn,
-                                            setDownloading = { currentlyDownloadingUrl = it },
-                                            setError = { downloadError = it },
-                                            onSubtitleLoaded = onSubtitleLoaded,
-                                            onBatchComplete = onBatchComplete
-                                        )
-                                    }
-                                }
-                            )
-                        }
-                    }
+                            searchSubsOffline =
+                                result is SubtitleSources.SubtitleFetch.NoNetwork
+                            result.itemsOrEmpty()
+                        },
+                        downloadFn = downloadFn,
+                        onDownloadError = { downloadError = it },
+                        onSubtitleLoaded = onSubtitleLoaded,
+                        onBatchComplete = onBatchComplete
+                    )
 
                     // ===== PAGE 2: Subdl Results =====
-                    2 -> {
-                        LaunchedEffect(tmdbId, isTv, season, episode, videoFilePath) {
-                            if (subdlSources != null && loadedProviderInputs["subdl"] == providerInputsKey) return@LaunchedEffect
-                            isLoadingSources = true
-                            subdlSources = null
-                            subdlError = null
-                            var fetchError: String? = null
-                            val result = withContext(Dispatchers.IO) {
+                    2 -> SubtitleSourcePage(
+                        sourceKey = "subdl",
+                        subs = subdlSources,
+                        onSubsChange = { subdlSources = it },
+                        onErrorChange = { subdlError = it },
+                        loadingBySource = loadingBySource,
+                        downloadingBySource = downloadingBySource,
+                        inputsKey = providerInputsKey,
+                        loadedInputs = loadedProviderInputs,
+                        loadingText = "جاري تحميل ترجمات Subdl...",
+                        emptyText = "لا توجد ترجمات متاحة من Subdl.",
+                        fetch = { onError ->
+                            withContext(Dispatchers.IO) {
                                 SubtitleSources.fetchSubdlSubtitles(
                                     tmdbId = tmdbId,
                                     isTv = isTv,
@@ -492,99 +448,30 @@ fun SubtitleSourceSheet(
                                     episode = episode,
                                     videoFileName = effectiveVideoFileName,
                                     videoFps = videoFps,
-                                    onError = { error -> fetchError = error.userMessage }
+                                    onError = onError
                                 )
                             }
-                            subdlSources = result
-                            subdlError = fetchError
-                            isLoadingSources = false
-                            loadedProviderInputs["subdl"] = providerInputsKey
-                        }
-
-                        val sourceScope = rememberCoroutineScope()
-                        Column(modifier = Modifier.fillMaxSize()) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 4.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = if (subdlSources != null) "${subdlSources?.size ?: 0} ترجمة متاحة" else "جاري التحميل...",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
-                                )
-
-                                TextButton(
-                                    onClick = {
-                                        sourceScope.launch {
-                                            isLoadingSources = true
-                                            subdlSources = null
-                                            subdlError = null
-                                            var fetchError: String? = null
-                                            val result = withContext(Dispatchers.IO) {
-                                                SubtitleSources.fetchSubdlSubtitles(
-                                                    tmdbId = tmdbId,
-                                                    isTv = isTv,
-                                                    season = season,
-                                                    episode = episode,
-                                                    videoFileName = effectiveVideoFileName,
-                                                    videoFps = videoFps,
-                                                    onError = { error -> fetchError = error.userMessage }
-                                                )
-                                            }
-                                            subdlSources = result
-                                            subdlError = fetchError
-                                            isLoadingSources = false
-                                        }
-                                    },
-                                    enabled = !isLoadingSources,
-                                    shape = RoundedCornerShape(10.dp)
-                                ) {
-                                    if (isLoadingSources) {
-                                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                                    } else {
-                                        Icon(AriaIcons.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text("إعادة البحث", fontSize = 12.sp)
-                                    }
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(6.dp))
-
-                            SubtitleResultsSection(
-                                subs = subdlSources,
-                                loadingText = "جاري تحميل ترجمات Subdl...",
-                                emptyText = "لا توجد ترجمات متاحة من Subdl.",
-                                downloadingUrl = currentlyDownloadingSourceUrl,
-                                onDownload = { sub, key ->
-                                    sourceScope.launch {
-                                        runSubtitleDownload(
-                                            sub = sub,
-                                            downloadKey = key,
-                                            downloadFn = downloadFn,
-                                            setDownloading = { currentlyDownloadingSourceUrl = it },
-                                            setError = { downloadError = it },
-                                            onSubtitleLoaded = onSubtitleLoaded,
-                                            onBatchComplete = onBatchComplete
-                                        )
-                                    }
-                                }
-                            )
-                        }
-                    }
+                        },
+                        downloadFn = downloadFn,
+                        onDownloadError = { downloadError = it },
+                        onSubtitleLoaded = onSubtitleLoaded,
+                        onBatchComplete = onBatchComplete
+                    )
 
                     // ===== PAGE 4: TheSubtitleDB Results =====
-                    4 -> {
-                        LaunchedEffect(tmdbId, isTv, season, episode, videoFilePath) {
-                            if (tsdbSources != null && loadedProviderInputs["tsdb"] == providerInputsKey) return@LaunchedEffect
-                            isLoadingSources = true
-                            tsdbSources = null
-                            tsdbError = null
-                            var fetchError: String? = null
-                            val result = withContext(Dispatchers.IO) {
+                    4 -> SubtitleSourcePage(
+                        sourceKey = "tsdb",
+                        subs = tsdbSources,
+                        onSubsChange = { tsdbSources = it },
+                        onErrorChange = { tsdbError = it },
+                        loadingBySource = loadingBySource,
+                        downloadingBySource = downloadingBySource,
+                        inputsKey = providerInputsKey,
+                        loadedInputs = loadedProviderInputs,
+                        loadingText = "جاري تحميل ترجمات TSDB...",
+                        emptyText = "لا توجد ترجمات عربية من TSDB لهذا العنوان.",
+                        fetch = { onError ->
+                            withContext(Dispatchers.IO) {
                                 SubtitleSources.fetchTsdbSubtitles(
                                     tmdbId = tmdbId,
                                     isTv = isTv,
@@ -592,99 +479,30 @@ fun SubtitleSourceSheet(
                                     episode = episode,
                                     videoFileName = effectiveVideoFileName,
                                     videoFps = videoFps,
-                                    onError = { error -> fetchError = error.userMessage }
+                                    onError = onError
                                 )
                             }
-                            tsdbSources = result
-                            loadedProviderInputs["tsdb"] = providerInputsKey
-                            tsdbError = fetchError
-                            isLoadingSources = false
-                        }
-
-                        val tsdbScope = rememberCoroutineScope()
-                        Column(modifier = Modifier.fillMaxSize()) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 4.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = if (tsdbSources != null) "${tsdbSources?.size ?: 0} ترجمة متاحة" else "جاري التحميل...",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
-                                )
-
-                                TextButton(
-                                    onClick = {
-                                        tsdbScope.launch {
-                                            isLoadingSources = true
-                                            tsdbSources = null
-                                            tsdbError = null
-                                            var fetchError: String? = null
-                                            val result = withContext(Dispatchers.IO) {
-                                                SubtitleSources.fetchTsdbSubtitles(
-                                                    tmdbId = tmdbId,
-                                                    isTv = isTv,
-                                                    season = season,
-                                                    episode = episode,
-                                                    videoFileName = effectiveVideoFileName,
-                                                    videoFps = videoFps,
-                                                    onError = { error -> fetchError = error.userMessage }
-                                                )
-                                            }
-                                            tsdbSources = result
-                                            tsdbError = fetchError
-                                            isLoadingSources = false
-                                        }
-                                    },
-                                    enabled = !isLoadingSources,
-                                    shape = RoundedCornerShape(10.dp)
-                                ) {
-                                    if (isLoadingSources) {
-                                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                                    } else {
-                                        Icon(AriaIcons.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text("إعادة البحث", fontSize = 12.sp)
-                                    }
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(6.dp))
-
-                            SubtitleResultsSection(
-                                subs = tsdbSources,
-                                loadingText = "جاري تحميل ترجمات TSDB...",
-                                emptyText = "لا توجد ترجمات عربية من TSDB لهذا العنوان.",
-                                downloadingUrl = currentlyDownloadingSourceUrl,
-                                onDownload = { sub, key ->
-                                    tsdbScope.launch {
-                                        runSubtitleDownload(
-                                            sub = sub,
-                                            downloadKey = key,
-                                            downloadFn = downloadFn,
-                                            setDownloading = { currentlyDownloadingSourceUrl = it },
-                                            setError = { downloadError = it },
-                                            onSubtitleLoaded = onSubtitleLoaded,
-                                            onBatchComplete = onBatchComplete
-                                        )
-                                    }
-                                }
-                            )
-                        }
-                    }
+                        },
+                        downloadFn = downloadFn,
+                        onDownloadError = { downloadError = it },
+                        onSubtitleLoaded = onSubtitleLoaded,
+                        onBatchComplete = onBatchComplete
+                    )
 
                     // ===== PAGE 5: subf2m Results =====
-                    5 -> {
-                        LaunchedEffect(tmdbId, isTv, season, episode, videoFilePath) {
-                            if (subf2mSources != null && loadedProviderInputs["subf2m"] == providerInputsKey) return@LaunchedEffect
-                            isLoadingSources = true
-                            subf2mSources = null
-                            subf2mError = null
-                            var fetchError: String? = null
-                            val result = withContext(Dispatchers.IO) {
+                    5 -> SubtitleSourcePage(
+                        sourceKey = "subf2m",
+                        subs = subf2mSources,
+                        onSubsChange = { subf2mSources = it },
+                        onErrorChange = { subf2mError = it },
+                        loadingBySource = loadingBySource,
+                        downloadingBySource = downloadingBySource,
+                        inputsKey = providerInputsKey,
+                        loadedInputs = loadedProviderInputs,
+                        loadingText = "جاري تحميل ترجمات subf2m...",
+                        emptyText = "لا توجد ترجمات عربية من subf2m لهذا العنوان.",
+                        fetch = { onError ->
+                            withContext(Dispatchers.IO) {
                                 SubtitleSources.fetchSubf2mSubtitles(
                                     title = titleFallback,
                                     isTv = isTv,
@@ -692,99 +510,30 @@ fun SubtitleSourceSheet(
                                     episode = episode,
                                     videoFileName = effectiveVideoFileName,
                                     videoFps = videoFps,
-                                    onError = { error -> fetchError = error.userMessage }
+                                    onError = onError
                                 )
                             }
-                            subf2mSources = result
-                            loadedProviderInputs["subf2m"] = providerInputsKey
-                            subf2mError = fetchError
-                            isLoadingSources = false
-                        }
-
-                        val subf2mScope = rememberCoroutineScope()
-                        Column(modifier = Modifier.fillMaxSize()) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 4.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = if (subf2mSources != null) "${subf2mSources?.size ?: 0} ترجمة متاحة" else "جاري التحميل...",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
-                                )
-
-                                TextButton(
-                                    onClick = {
-                                        subf2mScope.launch {
-                                            isLoadingSources = true
-                                            subf2mSources = null
-                                            subf2mError = null
-                                            var fetchError: String? = null
-                                            val result = withContext(Dispatchers.IO) {
-                                                SubtitleSources.fetchSubf2mSubtitles(
-                                                    title = titleFallback,
-                                                    isTv = isTv,
-                                                    season = season,
-                                                    episode = episode,
-                                                    videoFileName = effectiveVideoFileName,
-                                                    videoFps = videoFps,
-                                                    onError = { error -> fetchError = error.userMessage }
-                                                )
-                                            }
-                                            subf2mSources = result
-                                            subf2mError = fetchError
-                                            isLoadingSources = false
-                                        }
-                                    },
-                                    enabled = !isLoadingSources,
-                                    shape = RoundedCornerShape(10.dp)
-                                ) {
-                                    if (isLoadingSources) {
-                                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                                    } else {
-                                        Icon(AriaIcons.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text("إعادة البحث", fontSize = 12.sp)
-                                    }
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(6.dp))
-
-                            SubtitleResultsSection(
-                                subs = subf2mSources,
-                                loadingText = "جاري تحميل ترجمات subf2m...",
-                                emptyText = "لا توجد ترجمات عربية من subf2m لهذا العنوان.",
-                                downloadingUrl = currentlyDownloadingSourceUrl,
-                                onDownload = { sub, key ->
-                                    subf2mScope.launch {
-                                        runSubtitleDownload(
-                                            sub = sub,
-                                            downloadKey = key,
-                                            downloadFn = downloadFn,
-                                            setDownloading = { currentlyDownloadingSourceUrl = it },
-                                            setError = { downloadError = it },
-                                            onSubtitleLoaded = onSubtitleLoaded,
-                                            onBatchComplete = onBatchComplete
-                                        )
-                                    }
-                                }
-                            )
-                        }
-                    }
+                        },
+                        downloadFn = downloadFn,
+                        onDownloadError = { downloadError = it },
+                        onSubtitleLoaded = onSubtitleLoaded,
+                        onBatchComplete = onBatchComplete
+                    )
 
                     // ===== PAGE 6: Mirai Anime Results =====
-                    6 -> {
-                        LaunchedEffect(tmdbId, isTv, season, episode, videoFilePath) {
-                            if (miraiSources != null && loadedProviderInputs["mirai"] == providerInputsKey) return@LaunchedEffect
-                            isLoadingSources = true
-                            miraiSources = null
-                            miraiError = null
-                            var fetchError: String? = null
-                            val result = withContext(Dispatchers.IO) {
+                    6 -> SubtitleSourcePage(
+                        sourceKey = "mirai",
+                        subs = miraiSources,
+                        onSubsChange = { miraiSources = it },
+                        onErrorChange = { miraiError = it },
+                        loadingBySource = loadingBySource,
+                        downloadingBySource = downloadingBySource,
+                        inputsKey = providerInputsKey,
+                        loadedInputs = loadedProviderInputs,
+                        loadingText = "جاري تحميل ترجمات Mirai...",
+                        emptyText = "لا توجد ترجمات عربية من Mirai لهذا العنوان.",
+                        fetch = { onError ->
+                            withContext(Dispatchers.IO) {
                                 SubtitleSources.fetchMiraiSubtitles(
                                     title = titleFallback,
                                     isTv = isTv,
@@ -792,183 +541,169 @@ fun SubtitleSourceSheet(
                                     episode = episode,
                                     videoFileName = effectiveVideoFileName,
                                     videoFps = videoFps,
-                                    onError = { error -> fetchError = error.userMessage }
+                                    onError = onError
                                 )
                             }
-                            miraiSources = result
-                            loadedProviderInputs["mirai"] = providerInputsKey
-                            miraiError = fetchError
-                            isLoadingSources = false
-                        }
-
-                        val miraiScope = rememberCoroutineScope()
-                        Column(modifier = Modifier.fillMaxSize()) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 4.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = if (miraiSources != null) "${miraiSources?.size ?: 0} ترجمة متاحة" else "جاري التحميل...",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
-                                )
-
-                                TextButton(
-                                    onClick = {
-                                        miraiScope.launch {
-                                            isLoadingSources = true
-                                            miraiSources = null
-                                            miraiError = null
-                                            var fetchError: String? = null
-                                            val result = withContext(Dispatchers.IO) {
-                                                SubtitleSources.fetchMiraiSubtitles(
-                                                    title = titleFallback,
-                                                    isTv = isTv,
-                                                    season = season,
-                                                    episode = episode,
-                                                    videoFileName = effectiveVideoFileName,
-                                                    videoFps = videoFps,
-                                                    onError = { error -> fetchError = error.userMessage }
-                                                )
-                                            }
-                                            miraiSources = result
-                                            miraiError = fetchError
-                                            isLoadingSources = false
-                                        }
-                                    },
-                                    enabled = !isLoadingSources,
-                                    shape = RoundedCornerShape(10.dp)
-                                ) {
-                                    if (isLoadingSources) {
-                                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                                    } else {
-                                        Icon(AriaIcons.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text("إعادة البحث", fontSize = 12.sp)
-                                    }
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(6.dp))
-
-                            SubtitleResultsSection(
-                                subs = miraiSources,
-                                loadingText = "جاري تحميل ترجمات Mirai...",
-                                emptyText = "لا توجد ترجمات عربية من Mirai لهذا العنوان.",
-                                downloadingUrl = currentlyDownloadingSourceUrl,
-                                onDownload = { sub, key ->
-                                    miraiScope.launch {
-                                        runSubtitleDownload(
-                                            sub = sub,
-                                            downloadKey = key,
-                                            downloadFn = downloadFn,
-                                            setDownloading = { currentlyDownloadingSourceUrl = it },
-                                            setError = { downloadError = it },
-                                            onSubtitleLoaded = onSubtitleLoaded,
-                                            onBatchComplete = onBatchComplete
-                                        )
-                                    }
-                                }
-                            )
-                        }
-                    }
+                        },
+                        downloadFn = downloadFn,
+                        onDownloadError = { downloadError = it },
+                        onSubtitleLoaded = onSubtitleLoaded,
+                        onBatchComplete = onBatchComplete
+                    )
 
                     // ===== PAGE 3: OpenSubtitles Results =====
-                    3 -> {
-                        LaunchedEffect(tmdbId, isTv, season, episode, videoFilePath) {
-                            if (openSubSources != null && loadedProviderInputs["opensubtitles"] == providerInputsKey) return@LaunchedEffect
-                            isLoadingSources = true
-                            openSubSources = null
-                            openSubError = null
-                            var fetchError: String? = null
-                            val result = loadOpenSubtitles { error ->
-                                fetchError = error.userMessage
-                            }
-                            openSubSources = result
-                            loadedProviderInputs["opensubtitles"] = providerInputsKey
-                            openSubError = fetchError
-                            isLoadingSources = false
-                        }
-
-                        val sourceScope = rememberCoroutineScope()
-                        Column(modifier = Modifier.fillMaxSize()) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 4.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = if (openSubSources != null) "${openSubSources?.size ?: 0} ترجمة متاحة" else "جاري التحميل...",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
-                                )
-
-                                TextButton(
-                                    onClick = {
-                                        sourceScope.launch {
-                                            isLoadingSources = true
-                                            openSubSources = null
-                                            openSubError = null
-                                            var fetchError: String? = null
-                                            val result = loadOpenSubtitles { error ->
-                                                fetchError = error.userMessage
-                                            }
-                                            openSubSources = result
-                                            openSubError = fetchError
-                                            isLoadingSources = false
-                                        }
-                                    },
-                                    enabled = !isLoadingSources,
-                                    shape = RoundedCornerShape(10.dp)
-                                ) {
-                                    if (isLoadingSources) {
-                                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                                    } else {
-                                        Icon(AriaIcons.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text("إعادة البحث", fontSize = 12.sp)
-                                    }
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(6.dp))
-
-                            SubtitleResultsSection(
-                                subs = openSubSources,
-                                loadingText = "جاري تحميل ترجمات OpenSubtitles...",
-                                emptyText = "لا توجد ترجمات متاحة من OpenSubtitles.",
-                                downloadingUrl = currentlyDownloadingSourceUrl,
-                                downloadKeyOf = { it.fileId ?: it.url },
-                                onDownload = { sub, key ->
-                                    sourceScope.launch {
-                                        runSubtitleDownload(
-                                            sub = sub,
-                                            downloadKey = key,
-                                            downloadFn = downloadFn,
-                                            setDownloading = { currentlyDownloadingSourceUrl = it },
-                                            setError = { downloadError = it },
-                                            onSubtitleLoaded = onSubtitleLoaded,
-                                            onBatchComplete = onBatchComplete,
-                                            resolveDownloadUrl = { onError ->
-                                                if (sub.fileId != null)
-                                                    SubtitleSources.getOpenSubtitleDownloadUrl(sub.fileId, onError) ?: sub.url
-                                                else sub.url
-                                            },
-                                            resolveFailureMessage = "تعذر الحصول على رابط التنزيل من OpenSubtitles.",
-                                        )
-                                    }
-                                }
-                            )
-                        }
-                    }
+                    3 -> SubtitleSourcePage(
+                        sourceKey = "opensubtitles",
+                        subs = openSubSources,
+                        onSubsChange = { openSubSources = it },
+                        onErrorChange = { openSubError = it },
+                        loadingBySource = loadingBySource,
+                        downloadingBySource = downloadingBySource,
+                        inputsKey = providerInputsKey,
+                        loadedInputs = loadedProviderInputs,
+                        loadingText = "جاري تحميل ترجمات OpenSubtitles...",
+                        emptyText = "لا توجد ترجمات متاحة من OpenSubtitles.",
+                        fetch = { onError -> loadOpenSubtitles(onError) },
+                        downloadFn = downloadFn,
+                        onDownloadError = { downloadError = it },
+                        onSubtitleLoaded = onSubtitleLoaded,
+                        onBatchComplete = onBatchComplete,
+                        downloadKeyOf = { it.fileId ?: it.url },
+                        resolveDownloadUrl = { sub, onError ->
+                            if (sub.fileId != null)
+                                SubtitleSources.getOpenSubtitleDownloadUrl(sub.fileId, onError) ?: sub.url
+                            else sub.url
+                        },
+                        resolveFailureMessage = "تعذر الحصول على رابط التنزيل من OpenSubtitles."
+                    )
                 }
             }
         }
+    }
+}
+
+/**
+ * One subtitle source page, shared by all six providers: load once per set
+ * of inputs, the count-and-refresh bar, and the results area. Loading and
+ * downloading are tracked per source in [loadingBySource] and
+ * [downloadingBySource] — they used to be one shared flag and one shared
+ * url for every provider, so one source finishing its load switched off
+ * another source's spinner while it was still loading (both pages are
+ * composed together during the page-switch animation).
+ */
+@Composable
+private fun SubtitleSourcePage(
+    sourceKey: String,
+    subs: List<SubtitleHelper.SubtitleItem>?,
+    onSubsChange: (List<SubtitleHelper.SubtitleItem>?) -> Unit,
+    onErrorChange: (String?) -> Unit,
+    loadingBySource: MutableMap<String, Boolean>,
+    downloadingBySource: MutableMap<String, String?>,
+    inputsKey: String,
+    loadedInputs: MutableMap<String, String>,
+    loadingText: String,
+    emptyText: String,
+    statusText: String? = null,
+    offlineText: String? = null,
+    /** MovieBox keeps its previous results on screen while re-searching. */
+    clearOnLoad: Boolean = true,
+    refreshBlockedByDownload: Boolean = false,
+    onBeforeRefresh: () -> Unit = {},
+    fetch: suspend (onError: (SubtitleHelper.SubtitleError) -> Unit) -> List<SubtitleHelper.SubtitleItem>,
+    downloadFn: suspend (downloadUrl: String, onError: (SubtitleHelper.SubtitleError) -> Unit) -> List<Pair<File, Int>>,
+    onDownloadError: (String?) -> Unit,
+    onSubtitleLoaded: (file: File, language: String, languageCode: String, source: String, name: String, matchedEpisode: Int, batchId: String) -> Unit,
+    onBatchComplete: (batchId: String, count: Int, releaseName: String) -> Unit,
+    downloadKeyOf: (SubtitleHelper.SubtitleItem) -> String = { it.url },
+    resolveDownloadUrl: (suspend (SubtitleHelper.SubtitleItem, (SubtitleHelper.SubtitleError) -> Unit) -> String)? = null,
+    resolveFailureMessage: String = ""
+) {
+    val loading = loadingBySource[sourceKey] == true
+    val downloadingUrl = downloadingBySource[sourceKey]
+    val scope = rememberCoroutineScope()
+
+    suspend fun load() {
+        loadingBySource[sourceKey] = true
+        if (clearOnLoad) onSubsChange(null)
+        onErrorChange(null)
+        var fetchError: String? = null
+        try {
+            val result = fetch { error -> fetchError = error.userMessage }
+            onSubsChange(result)
+            onErrorChange(fetchError)
+            loadedInputs[sourceKey] = inputsKey
+        } finally {
+            loadingBySource[sourceKey] = false
+        }
+    }
+
+    LaunchedEffect(inputsKey) {
+        if (subs != null && loadedInputs[sourceKey] == inputsKey) return@LaunchedEffect
+        load()
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = statusText
+                    ?: if (subs != null) "${subs.size} ترجمة متاحة" else "جاري التحميل...",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
+            )
+
+            TextButton(
+                onClick = {
+                    scope.launch {
+                        onBeforeRefresh()
+                        load()
+                    }
+                },
+                enabled = !loading && (!refreshBlockedByDownload || downloadingUrl == null),
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                if (loading) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                } else {
+                    Icon(AriaIcons.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("إعادة البحث", fontSize = 12.sp)
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        SubtitleResultsSection(
+            subs = subs,
+            loadingText = loadingText,
+            emptyText = emptyText,
+            offlineText = offlineText,
+            downloadingUrl = downloadingUrl,
+            downloadKeyOf = downloadKeyOf,
+            onDownload = { sub, key ->
+                scope.launch {
+                    runSubtitleDownload(
+                        sub = sub,
+                        downloadKey = key,
+                        downloadFn = downloadFn,
+                        setDownloading = { downloadingBySource[sourceKey] = it },
+                        setError = onDownloadError,
+                        onSubtitleLoaded = onSubtitleLoaded,
+                        onBatchComplete = onBatchComplete,
+                        resolveDownloadUrl = resolveDownloadUrl?.let { resolve ->
+                            { onError -> resolve(sub, onError) }
+                        },
+                        resolveFailureMessage = resolveFailureMessage
+                    )
+                }
+            }
+        )
     }
 }
 
@@ -1104,13 +839,10 @@ private fun SubtitleResultsSection(
             }
         }
     } else if (subs.isEmpty()) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(
-                text = offlineText ?: emptyText,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
-                style = MaterialTheme.typography.bodyMedium
-            )
-        }
+        EmptyState(
+            message = offlineText ?: emptyText,
+            messageColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
+        )
     } else {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),

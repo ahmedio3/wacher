@@ -1,5 +1,7 @@
 package com.aria.stream.ui.components.moviebox
 
+import com.aria.stream.ui.components.AriaSheet
+
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 import android.widget.Toast
@@ -138,10 +140,8 @@ fun MovieBoxOverrideSheet(
     }
 
     val starredId = current?.subjectId ?: autoSubjectId
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    ModalBottomSheet(
-        sheetState = sheetState,
+    AriaSheet(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
         containerColor = MaterialTheme.colorScheme.surface
@@ -413,10 +413,8 @@ fun MovieBoxOverrideInfoSheet(
     val context = LocalContext.current
     val overrides by viewModel.movieBoxOverrides.collectAsStateWithLifecycle()
     val current = overrides[parentTmdbId] ?: return
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    ModalBottomSheet(
-        sheetState = sheetState,
+    AriaSheet(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
         containerColor = MaterialTheme.colorScheme.surface

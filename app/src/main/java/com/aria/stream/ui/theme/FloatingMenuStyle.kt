@@ -19,7 +19,7 @@ enum class FloatingMenuStyle(val key: String, val label: String) {
     }
 }
 
-const val FLOATING_MENU_STYLE_KEY = "floating_menu_style"
+const val FLOATING_MENU_STYLE_KEY = com.aria.stream.utils.PrefsKeys.FLOATING_MENU_STYLE
 
 val LocalFloatingMenuStyle = compositionLocalOf { FloatingMenuStyle.White }
 

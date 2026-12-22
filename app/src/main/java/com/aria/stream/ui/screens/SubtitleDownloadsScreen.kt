@@ -1,5 +1,7 @@
 package com.aria.stream.ui.screens
 
+import com.aria.stream.ui.components.EmptyState
+
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 import android.content.Intent
@@ -191,13 +193,7 @@ fun SubtitleDownloadsScreen(
 
 @Composable
 private fun EmptySubtitles() {
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Text(
-            text = "لا توجد ترجمات محملة بعد.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
-        )
-    }
+    EmptyState(message = "لا توجد ترجمات محملة بعد.")
 }
 
 @OptIn(ExperimentalFoundationApi::class)

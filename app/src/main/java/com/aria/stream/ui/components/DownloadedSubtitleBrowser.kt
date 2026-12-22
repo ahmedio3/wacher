@@ -33,44 +33,12 @@ fun DownloadedSubtitleBrowser(
     activeFilePath: String? = null
 ) {
     if (batchGroups.isEmpty()) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(
-                modifier = Modifier.padding(32.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(76.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.12f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = AriaIcons.ClosedCaptions,
-                        contentDescription = null,
-                        modifier = Modifier.size(36.dp),
-                        tint = MaterialTheme.colorScheme.secondary
-                    )
-                }
-                Spacer(Modifier.height(16.dp))
-                Text(
-                    text = "لا توجد ترجمات محملة بعد",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = "قم بتنزيل الترجمات لأي فيلم أو حلقة من شاشة التفاصيل أو مشغل الفيديو لتظهر هنا.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
-                    textAlign = TextAlign.Center,
-                    lineHeight = 20.sp
-                )
-            }
-        }
+        EmptyState(
+            message = "قم بتنزيل الترجمات لأي فيلم أو حلقة من شاشة التفاصيل أو مشغل الفيديو لتظهر هنا.",
+            title = "لا توجد ترجمات محملة بعد",
+            icon = AriaIcons.ClosedCaptions,
+            iconSize = 36.dp
+        )
         return
     }
 

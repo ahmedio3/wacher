@@ -1,5 +1,9 @@
 package com.aria.stream.ui.screens
 
+import com.aria.stream.ui.components.AriaSheet
+
+import com.aria.stream.utils.PrefsKeys
+
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 import com.aria.stream.utils.userMessageFor
@@ -94,7 +98,7 @@ fun SettingsScreen(
     val pausedDownloads = downloadList.count { it.status == "paused" }
 
     val prefs = remember { com.aria.stream.utils.AriaPrefs.get(context) }
-    var showDownloadFab by remember { mutableStateOf(prefs.getBoolean("show_dl_fab", true)) }
+    var showDownloadFab by remember { mutableStateOf(prefs.getBoolean(PrefsKeys.SHOW_DOWNLOAD_FAB, true)) }
     var floatingMenuStyle by remember { mutableStateOf(readFloatingMenuStyle(context)) }
     var animeSourceKey by remember {
         mutableStateOf(com.aria.stream.data.SourcePreference.getAnime(context))
@@ -243,14 +247,14 @@ fun SettingsScreen(
                 },
                 onClick = {
                     val next = !showDownloadFab
-                    prefs.edit().putBoolean("show_dl_fab", next).apply()
+                    prefs.edit().putBoolean(PrefsKeys.SHOW_DOWNLOAD_FAB, next).apply()
                     showDownloadFab = next
                 },
                 trailing = {
                     Switch(
                         checked = showDownloadFab,
                         onCheckedChange = {
-                            prefs.edit().putBoolean("show_dl_fab", it).apply()
+                            prefs.edit().putBoolean(PrefsKeys.SHOW_DOWNLOAD_FAB, it).apply()
                             showDownloadFab = it
                         }
                     )
@@ -445,7 +449,7 @@ internal fun SourceSheet(
     onSelect: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
-    ModalBottomSheet(
+    AriaSheet(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surface,
         dragHandle = { BottomSheetDefaults.DragHandle() }
@@ -764,7 +768,7 @@ internal fun LanguageSheet(
     onSelectArabic: (Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
-    ModalBottomSheet(
+    AriaSheet(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surface,
         dragHandle = { BottomSheetDefaults.DragHandle() }
@@ -814,7 +818,7 @@ internal fun FloatingMenuStyleSheet(
     onSelect: (FloatingMenuStyle) -> Unit,
     onDismiss: () -> Unit
 ) {
-    ModalBottomSheet(
+    AriaSheet(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surface,
         dragHandle = { BottomSheetDefaults.DragHandle() }
@@ -947,7 +951,7 @@ internal fun AuthSheet(
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    ModalBottomSheet(
+    AriaSheet(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surface,
         dragHandle = { BottomSheetDefaults.DragHandle() }

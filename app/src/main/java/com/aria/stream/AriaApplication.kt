@@ -63,10 +63,10 @@ class AriaApplication : Application(), ImageLoaderFactory {
         /** Preference files the screens open; warmed once at startup on IO. */
         private val PREFS_READ_BY_SCREENS = listOf(
             com.aria.stream.utils.AriaPrefs.NAME,
-            "series_season_prefs",
-            "local_videos",
-            "player_prefs",
-            "quality_prefs"
+            com.aria.stream.utils.PrefsKeys.FILE_SERIES_SEASON,
+            com.aria.stream.utils.PrefsKeys.FILE_LOCAL_VIDEOS,
+            com.aria.stream.utils.PrefsKeys.FILE_PLAYER,
+            com.aria.stream.utils.PrefsKeys.FILE_QUALITY
         )
     }
 

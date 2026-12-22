@@ -1,5 +1,7 @@
 package com.aria.stream.ui.components.downloads
 
+import com.aria.stream.ui.components.EmptyState
+
 import com.aria.stream.ui.components.SharedAsyncImage
 
 import androidx.compose.foundation.BorderStroke
@@ -172,42 +174,10 @@ fun PlaylistFolderCard(
 
 @Composable
 fun EmptyDownloadsView(message: String) {
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(
-            modifier = Modifier.padding(32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(76.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.12f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = AriaIcons.ArrowDownCircle,
-                    contentDescription = null,
-                    modifier = Modifier.size(38.dp),
-                    tint = MaterialTheme.colorScheme.secondary
-                )
-            }
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(
-                text = "لا توجد تنزيلات",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onBackground
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
-                textAlign = TextAlign.Center,
-                lineHeight = 20.sp
-            )
-        }
-    }
+    EmptyState(
+        message = message,
+        title = "لا توجد تنزيلات",
+        icon = AriaIcons.ArrowDownCircle,
+        iconSize = 38.dp
+    )
 }

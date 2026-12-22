@@ -1,5 +1,7 @@
 package com.aria.stream.ui.components.downloads
 
+import com.aria.stream.utils.PrefsKeys
+
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.size
@@ -145,7 +147,7 @@ fun DownloadRowMenu(
                 onSubtitleStateChange(true)
                 onSubtitleFetched()
                 com.aria.stream.utils.AriaPrefs.get(context)
-                    .edit().putBoolean("has_fetched_subtitle_once", true).apply()
+                    .edit().putBoolean(PrefsKeys.HAS_FETCHED_SUBTITLE_ONCE, true).apply()
                 scope.launch {
                     val tmdbId = if (item.mediaType == "tv") item.mediaId.substringBefore("-s") else item.mediaId
                     val file = SubtitleSources.fetchAndSaveMovieBoxSubtitle(

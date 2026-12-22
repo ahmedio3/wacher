@@ -1,5 +1,7 @@
 package com.aria.stream.ui.components.downloads
 
+import com.aria.stream.utils.PrefsKeys
+
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 import com.aria.stream.ui.components.EpisodeRowBase
@@ -267,8 +269,8 @@ fun DownloadItemRow(
                 }
             } else {
                 // Last watched time (real from SharedPreferences)
-                val prefs = context.getSharedPreferences("player_prefs", android.content.Context.MODE_PRIVATE)
-                val lastPos = prefs.getLong("pos_${item.id}", 0L)
+                val prefs = context.getSharedPreferences(PrefsKeys.FILE_PLAYER, android.content.Context.MODE_PRIVATE)
+                val lastPos = prefs.getLong(PrefsKeys.playerPosition(item.id), 0L)
                 val hasProgress = lastPos > 0
                 
                 // Get video duration from MediaMetadataRetriever (cached via File length estimate)

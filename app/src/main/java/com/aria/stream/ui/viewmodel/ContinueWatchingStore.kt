@@ -1,5 +1,7 @@
 package com.aria.stream.ui.viewmodel
 
+import com.aria.stream.utils.PrefsKeys
+
 import android.content.SharedPreferences
 import com.aria.stream.data.local.ContinueWatchingItem
 import com.aria.stream.utils.JsonPrefsBackup
@@ -14,7 +16,7 @@ class ContinueWatchingStore(private val sharedPrefs: SharedPreferences) {
     val continueWatching: StateFlow<List<ContinueWatchingItem>> = _continueWatching.asStateFlow()
 
     private fun loadContinueWatching(): List<ContinueWatchingItem> {
-        val json = sharedPrefs.getString("continue_watching_v1", "[]") ?: "[]"
+        val json = sharedPrefs.getString(PrefsKeys.CONTINUE_WATCHING, "[]") ?: "[]"
         return try {
             val arr = org.json.JSONArray(json)
             val list = mutableListOf<ContinueWatchingItem>()
@@ -60,7 +62,7 @@ class ContinueWatchingStore(private val sharedPrefs: SharedPreferences) {
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException &&
                 e !is kotlinx.coroutines.TimeoutCancellationException) throw e
-            JsonPrefsBackup.preserveCorrupt(sharedPrefs, "continue_watching_v1", json, e)
+            JsonPrefsBackup.preserveCorrupt(sharedPrefs, PrefsKeys.CONTINUE_WATCHING, json, e)
             emptyList()
         }
     }
@@ -86,7 +88,7 @@ class ContinueWatchingStore(private val sharedPrefs: SharedPreferences) {
                 obj.put("isMovieBox", item.isMovieBox)
                 arr.put(obj)
             }
-            sharedPrefs.edit().putString("continue_watching_v1", arr.toString()).apply()
+            sharedPrefs.edit().putString(PrefsKeys.CONTINUE_WATCHING, arr.toString()).apply()
         } catch (caught: Exception) {
             if (caught is kotlinx.coroutines.CancellationException &&
                 caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught

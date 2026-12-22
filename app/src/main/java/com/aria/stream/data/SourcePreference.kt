@@ -1,6 +1,7 @@
 package com.aria.stream.data
 
 import android.content.Context
+import com.aria.stream.utils.PrefsKeys
 
 /**
  * Default stream source per kind of title, changeable in Settings:
@@ -15,11 +16,6 @@ object SourcePreference {
     const val STREMIO = "stremio"
     const val MOVIEBOX = "moviebox"
 
-    private const val FILE = "player_prefs"
-    private const val KEY_ANIME = "stream_source_anime"
-    private const val KEY_OTHER = "stream_source_other"
-    // Pre-1.3.3 single app-wide choice, read once as a migration hint.
-    private const val KEY_LEGACY = "stream_source"
 
     /** Pickable defaults for anime, in display order. */
     val animeOptions: List<String> = listOf(ANIMEIFY, HIANIME, STREMIO, MOVIEBOX)
@@ -28,7 +24,7 @@ object SourcePreference {
     val otherOptions: List<String> = listOf(MOVIEBOX, STREMIO)
 
     private fun prefs(context: Context) =
-        context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        context.getSharedPreferences(PrefsKeys.FILE_PLAYER, Context.MODE_PRIVATE)
 
     private fun safe(value: String?, options: List<String>, fallback: String): String =
         if (value != null && value in options) value else fallback
@@ -36,7 +32,7 @@ object SourcePreference {
     fun getAnime(context: Context): String {
         val p = prefs(context)
         return safe(
-            p.getString(KEY_ANIME, null) ?: p.getString(KEY_LEGACY, null),
+            p.getString(PrefsKeys.STREAM_SOURCE_ANIME, null) ?: p.getString(PrefsKeys.STREAM_SOURCE_LEGACY, null),
             animeOptions,
             ANIMEIFY
         )
@@ -45,7 +41,7 @@ object SourcePreference {
     fun getOther(context: Context): String {
         val p = prefs(context)
         return safe(
-            p.getString(KEY_OTHER, null) ?: p.getString(KEY_LEGACY, null),
+            p.getString(PrefsKeys.STREAM_SOURCE_OTHER, null) ?: p.getString(PrefsKeys.STREAM_SOURCE_LEGACY, null),
             otherOptions,
             MOVIEBOX
         )
@@ -56,13 +52,13 @@ object SourcePreference {
 
     fun setAnime(context: Context, value: String) {
         prefs(context).edit()
-            .putString(KEY_ANIME, safe(value, animeOptions, ANIMEIFY))
+            .putString(PrefsKeys.STREAM_SOURCE_ANIME, safe(value, animeOptions, ANIMEIFY))
             .apply()
     }
 
     fun setOther(context: Context, value: String) {
         prefs(context).edit()
-            .putString(KEY_OTHER, safe(value, otherOptions, MOVIEBOX))
+            .putString(PrefsKeys.STREAM_SOURCE_OTHER, safe(value, otherOptions, MOVIEBOX))
             .apply()
     }
 
