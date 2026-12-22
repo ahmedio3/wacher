@@ -142,7 +142,8 @@ object RulesCatalog {
             runCatching {
                 if (cacheFile.isFile && cacheFile.length() in 1..MAX_INDEX_BYTES.toLong()) {
                     parseIndex(cacheFile.readText())?.let { cached ->
-                        if (current == null || cached.first >= current.first) current = cached
+                        val snapshot = current
+                        if (snapshot == null || cached.first >= snapshot.first) current = cached
                     }
                 }
             }
@@ -463,7 +464,8 @@ object RulesEngine {
         runCatching {
             if (cacheFile.isFile && cacheFile.length() in 1..MAX_RULES_BYTES.toLong()) {
                 parseRules(cacheFile.readText(), source.id)?.let { cached ->
-                    if (current == null || cached.version >= current.version) current = cached
+                    val snapshot = current
+                    if (snapshot == null || cached.version >= snapshot.version) current = cached
                 }
             }
         }
@@ -488,7 +490,8 @@ object RulesEngine {
                     val body = readLimited(response, MAX_RULES_BYTES) ?: return@use
                     val remote = parseRules(body, source.id) ?: return@use
                     prefs.edit().putLong("fetched_at", now).apply()
-                    if (current == null || remote.version >= current.version) {
+                    val snapshot = current
+                    if (snapshot == null || remote.version >= snapshot.version) {
                         cacheFile.parentFile?.mkdirs()
                         val tmp = File(cacheFile.parentFile, "${source.id}.json.tmp")
                         tmp.writeText(body)
