@@ -1,5 +1,11 @@
 package com.aria.stream.ui.components.detail
 
+import com.aria.stream.ui.components.rememberAriaHaptics
+
+import com.aria.stream.ui.components.AriaHaptic
+
+import com.aria.stream.ui.components.AriaChip
+
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 
@@ -157,18 +163,21 @@ fun TvDetailContent(
                     // The season object itself is not a Bundle-compatible key.
                     items(validSeasons, key = { it.seasonNumber }) { s ->
                         val selected = selectedSeasonNumber == s.seasonNumber
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
-                                .clickable { onSeasonSelected(s.seasonNumber) }
-                                .padding(horizontal = 14.dp, vertical = 8.dp)
+                        val haptics = rememberAriaHaptics()
+                        AriaChip(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                            onClick = {
+                                if (!selected) haptics(AriaHaptic.SeasonSwitch)
+                                onSeasonSelected(s.seasonNumber)
+                            }
                         ) {
                             Text(
                                 text = "الموسم ${s.seasonNumber}",
                                 color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onBackground,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                fontSize = 13.sp
+                                fontSize = 13.sp,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
                             )
                         }
                     }

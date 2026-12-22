@@ -1,5 +1,19 @@
 package com.aria.stream.ui.screens
 
+import com.aria.stream.ui.components.rememberAriaHaptics
+
+import com.aria.stream.ui.components.AriaHaptic
+
+import com.aria.stream.ui.components.touchTargetAtLeast
+
+import com.aria.stream.ui.components.rememberPressState
+
+import com.aria.stream.ui.components.pressFeedback
+
+import com.aria.stream.ui.components.floatingMaterial
+
+import com.aria.stream.ui.components.PressTier
+
 import com.aria.stream.ui.components.EmptyState
 
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -67,12 +81,19 @@ fun SavedImagesScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                val (backInteraction, backPressed) = rememberPressState()
                 IconButton(
+                    interactionSource = backInteraction,
                     onClick = onBackClick,
                     modifier = Modifier
                         .size(40.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surface)
+                        .pressFeedback(backPressed, PressTier.Small)
+                        .floatingMaterial(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surface,
+                            borderColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+                        )
+                        .touchTargetAtLeast(44.dp)
                 ) {
                     Icon(
                         imageVector = AriaIcons.ChevronRight,
@@ -133,6 +154,7 @@ private fun SavedImageCard(
 ) {
     // Long-press opens the shared menu with the delete action (no overlay button).
     var showMenu by remember { mutableStateOf(false) }
+    val haptics = rememberAriaHaptics()
     Box(
         modifier = Modifier
             .aspectRatio(2f / 3f)
@@ -140,7 +162,10 @@ private fun SavedImageCard(
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .combinedClickable(
                 onClick = onClick,
-                onLongClick = { showMenu = true }
+                onLongClick = {
+                    haptics(AriaHaptic.LongPress)
+                    showMenu = true
+                }
             )
     ) {
         AsyncImage(
@@ -153,7 +178,7 @@ private fun SavedImageCard(
             expanded = showMenu,
             onDismiss = { showMenu = false },
             actions = listOf(
-                AppMenuAction("حذف الصورة", Icons.Outlined.Delete, onDelete)
+                AppMenuAction("حذف الصورة", Icons.Outlined.Delete, onDelete, destructive = true)
             )
         )
     }

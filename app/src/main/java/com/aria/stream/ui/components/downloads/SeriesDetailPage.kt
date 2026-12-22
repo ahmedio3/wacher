@@ -1,5 +1,11 @@
 package com.aria.stream.ui.components.downloads
 
+import com.aria.stream.ui.components.rememberAriaHaptics
+
+import com.aria.stream.ui.components.AriaHaptic
+
+import com.aria.stream.ui.components.AriaChip
+
 import com.aria.stream.utils.PrefsKeys
 
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -239,22 +245,19 @@ fun SeriesDetailPage(
                 }
 
                 Box {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                            .combinedClickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = {
-                                    selectedSeasonNumber = s.seasonNumber
-                                    seasonPrefs.edit().putInt(PrefsKeys.season(seriesId), s.seasonNumber).apply()
-                                },
-                                onLongClick = { seasonMenuSeason = s.seasonNumber }
-                            )
-                            .padding(horizontal = 14.dp, vertical = 8.dp)
+                    val haptics = rememberAriaHaptics()
+                    AriaChip(
+                        shape = RoundedCornerShape(20.dp),
+                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        onClick = {
+                            if (!isSelected) haptics(AriaHaptic.SeasonSwitch)
+                            selectedSeasonNumber = s.seasonNumber
+                            seasonPrefs.edit().putInt(PrefsKeys.season(seriesId), s.seasonNumber).apply()
+                        },
+                        onLongClick = { seasonMenuSeason = s.seasonNumber }
                     ) {
                         Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
@@ -596,6 +599,7 @@ fun SeriesDetailPage(
             )
         }
 
+        val deleteHaptics = rememberAriaHaptics()
         // Batch delete confirmation dialog
         if (showBatchDeleteConfirm) {
             AlertDialog(
@@ -605,6 +609,7 @@ fun SeriesDetailPage(
                 confirmButton = {
                     TextButton(
                         onClick = {
+                            deleteHaptics(AriaHaptic.Delete)
                             selectedIds.forEach { id -> viewModel.deleteDownload(id) }
                             showBatchDeleteConfirm = false
                             selectionMode = false
@@ -630,6 +635,7 @@ fun SeriesDetailPage(
                 confirmButton = {
                     TextButton(
                         onClick = {
+                            deleteHaptics(AriaHaptic.Delete)
                             downloadedEpisodes.filter { it.season == seasonNo }.forEach { viewModel.deleteDownload(it.id) }
                             showSeasonDeleteConfirm = null
                         },

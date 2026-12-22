@@ -1,5 +1,9 @@
 package com.aria.stream.ui.components.downloads
 
+import com.aria.stream.ui.components.rememberAriaHaptics
+
+import com.aria.stream.ui.components.AriaHaptic
+
 import com.aria.stream.ui.components.EmptyState
 
 import com.aria.stream.ui.components.AriaSheet
@@ -399,7 +403,11 @@ fun LocalFilesTab(
                                 Icon(Icons.Default.PlaylistAdd, contentDescription = "إضافة لقائمة تشغيل", tint = MaterialTheme.colorScheme.secondary)
                             }
                             // Remove button
-                            IconButton(onClick = { removeFile(video.id) }) {
+                            val haptics = rememberAriaHaptics()
+                            IconButton(onClick = {
+                                haptics(AriaHaptic.Delete)
+                                removeFile(video.id)
+                            }) {
                                 Icon(AriaIcons.Trash, contentDescription = "إزالة", tint = MaterialTheme.colorScheme.error)
                             }
                         }

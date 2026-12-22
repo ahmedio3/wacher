@@ -1,5 +1,7 @@
 package com.aria.stream.ui.components.player
 
+import com.aria.stream.ui.components.touchTargetAtLeast
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -21,6 +23,7 @@ fun PortraitPlayerVideoOverlay(
     isLoading: Boolean,
     positionState: State<Long>,
     durationState: State<Long>,
+    bufferedState: State<Long>? = null,
     onPlayPause: () -> Unit,
     onSeek: (Long) -> Unit,
     onBack: () -> Unit,
@@ -50,7 +53,9 @@ fun PortraitPlayerVideoOverlay(
                 ) {
                     IconButton(
                         onClick = onBack,
-                        modifier = Modifier.size(36.dp)
+                        modifier = Modifier
+                            .size(36.dp)
+                            .touchTargetAtLeast(44.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.ArrowBack,
@@ -95,6 +100,7 @@ fun PortraitPlayerVideoOverlay(
                 PlayerSeekBar(
                     positionState = positionState,
                     durationState = durationState,
+                    bufferedState = bufferedState,
                     onSeek = onSeek,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -117,7 +123,9 @@ fun PortraitPlayerVideoOverlay(
                     // Expand to Landscape Fullscreen Button
                     IconButton(
                         onClick = onExpandToLandscape,
-                        modifier = Modifier.size(28.dp)
+                        modifier = Modifier
+                            .size(28.dp)
+                            .touchTargetAtLeast(44.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Fullscreen,

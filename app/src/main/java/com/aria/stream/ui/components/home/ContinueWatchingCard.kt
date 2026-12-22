@@ -1,5 +1,9 @@
 package com.aria.stream.ui.components.home
 
+import com.aria.stream.ui.components.rememberAriaHaptics
+
+import com.aria.stream.ui.components.AriaHaptic
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -83,6 +87,7 @@ internal fun ContinueWatchingCard(
 
     // Same press feedback as the rest of the app: scale down + fade, no ripple.
     val (interactionSource, pressed) = rememberPressState()
+    val haptics = rememberAriaHaptics()
     var showMenu by remember { mutableStateOf(false) }
 
     Box {
@@ -95,7 +100,10 @@ internal fun ContinueWatchingCard(
                         interactionSource = interactionSource,
                         indication = null,
                         onClick = onClick,
-                        onLongClick = { showMenu = true }
+                        onLongClick = {
+                            haptics(AriaHaptic.LongPress)
+                            showMenu = true
+                        }
                     )
             ) {
                 ContinueWatchingPoster(item, poster, progress, layout)
@@ -148,7 +156,10 @@ internal fun ContinueWatchingCard(
                         interactionSource = interactionSource,
                         indication = null,
                         onClick = onClick,
-                        onLongClick = { showMenu = true }
+                        onLongClick = {
+                            haptics(AriaHaptic.LongPress)
+                            showMenu = true
+                        }
                     )
                     .padding(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -206,7 +217,7 @@ internal fun ContinueWatchingCard(
                     Icons.Outlined.Image,
                     onViewPoster
                 ),
-                AppMenuAction("حذف من سجل المشاهدة", Icons.Outlined.Delete, onRemove)
+                AppMenuAction("حذف من سجل المشاهدة", Icons.Outlined.Delete, onRemove, destructive = true)
             )
         )
     }

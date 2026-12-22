@@ -1,5 +1,9 @@
 package com.aria.stream.ui.components.downloads
 
+import com.aria.stream.ui.components.rememberAriaHaptics
+
+import com.aria.stream.ui.components.AriaHaptic
+
 import com.aria.stream.utils.PrefsKeys
 
 import android.content.Context
@@ -194,6 +198,7 @@ fun DownloadRowMenu(
     }
 
     // A file can take an hour on a slow line, so a stray tap must not lose it.
+    val haptics = rememberAriaHaptics()
     if (showDeleteConfirm) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
@@ -202,6 +207,7 @@ fun DownloadRowMenu(
             confirmButton = {
                 TextButton(
                     onClick = {
+                        haptics(AriaHaptic.Delete)
                         showDeleteConfirm = false
                         viewModel.deleteDownload(item.id)
                     },

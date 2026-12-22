@@ -1,8 +1,14 @@
 package com.aria.stream.ui.components.player
 
+import com.aria.stream.ui.components.rememberAriaHaptics
+
+import com.aria.stream.ui.components.pressable
+
+import com.aria.stream.ui.components.PressTier
+
+import com.aria.stream.ui.components.AriaHaptic
+
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -76,6 +82,7 @@ fun SkipSegmentOverlay(
     // layout loses every touch to it. A popup has its own window, so a tap lands
     // on the pill and nowhere else; taps outside it still reach the player.
     val density = LocalDensity.current
+    val haptics = rememberAriaHaptics()
     Popup(
         alignment = Alignment.BottomEnd,
         offset = IntOffset(
@@ -89,10 +96,10 @@ fun SkipSegmentOverlay(
                 .heightIn(min = 44.dp)
                 .clip(RoundedCornerShape(50))
                 .background(Color.Black.copy(alpha = 0.62f))
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null
-                ) { onSeekTo(active.targetMs) }
+                .pressable(tier = PressTier.Medium, onClick = {
+                    haptics(AriaHaptic.SkipIntro)
+                    onSeekTo(active.targetMs)
+                })
                 .padding(horizontal = 18.dp, vertical = 10.dp),
             contentAlignment = Alignment.Center
         ) {

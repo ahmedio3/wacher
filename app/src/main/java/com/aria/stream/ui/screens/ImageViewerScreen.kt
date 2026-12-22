@@ -1,5 +1,9 @@
 package com.aria.stream.ui.screens
 
+import com.aria.stream.ui.components.touchTargetAtLeast
+
+import com.aria.stream.ui.components.floatingMaterial
+
 import android.graphics.BitmapFactory
 import android.widget.Toast
 import androidx.compose.foundation.Image
@@ -230,8 +234,12 @@ fun ImageViewerScreen(
                 onClick = onBackClick,
                 modifier = Modifier
                     .size(40.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.15f))
+                    .floatingMaterial(
+                        shape = CircleShape,
+                        color = Color.White.copy(alpha = 0.15f),
+                        borderColor = Color.White.copy(alpha = 0.25f)
+                    )
+                    .touchTargetAtLeast(44.dp)
             ) {
                 Icon(
                     imageVector = AriaIcons.Close,
@@ -260,8 +268,12 @@ fun ImageViewerScreen(
                     },
                     modifier = Modifier
                         .size(40.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.15f))
+                        .floatingMaterial(
+                            shape = CircleShape,
+                            color = Color.White.copy(alpha = 0.15f),
+                            borderColor = Color.White.copy(alpha = 0.25f)
+                        )
+                        .touchTargetAtLeast(44.dp)
                 ) {
                     if (saving) {
                         CircularProgressIndicator(

@@ -5,12 +5,9 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
@@ -20,10 +17,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -42,7 +36,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavHostController
 import com.aria.stream.ui.components.rememberPressState
+import com.aria.stream.ui.components.AriaHaptic
 import com.aria.stream.ui.components.AriaIcons
+import com.aria.stream.ui.components.FloatingHairline
+import com.aria.stream.ui.components.FloatingShadowElevation
+import com.aria.stream.ui.components.PressTier
+import com.aria.stream.ui.components.pressFeedback
+import com.aria.stream.ui.components.pressable
+import com.aria.stream.ui.components.rememberAriaHaptics
+import com.aria.stream.ui.components.touchTargetAtLeast
 import kotlinx.coroutines.delay
 
 data class NavigationTabItem(
@@ -68,11 +70,11 @@ fun FloatingBottomNavBar(
     val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val navBarBg = if (isDark) Color(0xFF141416) else Color(0xFFFFFFFF)
     val navBarBorder = if (isDark) Color(0xFF28282D) else Color(0xFFE2DDD5)
-    val shadowColor = if (isDark) Color.Black.copy(alpha = 0.5f) else Color.Black.copy(alpha = 0.12f)
     val activeCapsuleBg = if (isDark) Color(0xFF24242A) else Color(0xFFE8E3DA)
     val inputBg = if (isDark) Color(0xFF222226) else Color(0xFFF2EFE9)
     val primaryText = if (isDark) Color.White else Color(0xFF1C1C1E)
 
+    val haptics = rememberAriaHaptics()
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
 
@@ -101,17 +103,11 @@ fun FloatingBottomNavBar(
                     shape = CircleShape,
                     color = navBarBg,
                     tonalElevation = 0.dp,
-                    shadowElevation = 14.dp,
-                    border = BorderStroke(1.dp, navBarBorder),
+                    shadowElevation = FloatingShadowElevation,
+                    border = BorderStroke(FloatingHairline, navBarBorder),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(58.dp)
-                        .shadow(
-                            elevation = 16.dp,
-                            shape = CircleShape,
-                            ambientColor = shadowColor,
-                            spotColor = shadowColor
-                        )
                 ) {
                     val focusRequester = remember { FocusRequester() }
                     LaunchedEffect(Unit) {
@@ -134,11 +130,12 @@ fun FloatingBottomNavBar(
                             modifier = Modifier
                                 .size(40.dp)
                                 .clip(CircleShape)
-                                .clickable {
+                                .touchTargetAtLeast(44.dp)
+                                .pressable(tier = PressTier.Small, onClick = {
                                     keyboardController?.hide()
                                     focusManager.clearFocus()
                                     onCloseSearch()
-                                },
+                                }),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
@@ -209,7 +206,10 @@ fun FloatingBottomNavBar(
                                     TouchTarget(
                                         width = 44.dp,
                                         height = 48.dp,
-                                        onClick = { onSearchQueryChange("") }
+                                        onClick = {
+                                            haptics(AriaHaptic.Selection)
+                                            onSearchQueryChange("")
+                                        }
                                     )
                                     Box(
                                         modifier = Modifier
@@ -238,33 +238,16 @@ fun FloatingBottomNavBar(
                 ) {
                     // 1. CIRCULAR SEARCH BUTTON (First item in RTL Row -> Renders on the RIGHT!)
                     val (searchInteractionSource, searchPressed) = rememberPressState()
-                    val searchScale by animateFloatAsState(
-                        targetValue = if (searchPressed) 0.88f else 1.0f,
-                        animationSpec = tween(120),
-                        label = "search_press_scale"
-                    )
-                    val searchAlpha by animateFloatAsState(
-                        targetValue = if (searchPressed) 0.65f else 1.0f,
-                        animationSpec = tween(120),
-                        label = "search_press_alpha"
-                    )
 
                     Surface(
                         shape = CircleShape,
                         color = navBarBg,
                         tonalElevation = 0.dp,
-                        shadowElevation = 14.dp,
-                        border = BorderStroke(1.dp, navBarBorder),
+                        shadowElevation = FloatingShadowElevation,
+                        border = BorderStroke(FloatingHairline, navBarBorder),
                         modifier = Modifier
                             .size(58.dp)
-                            .scale(searchScale)
-                            .alpha(searchAlpha)
-                            .shadow(
-                                elevation = 16.dp,
-                                shape = CircleShape,
-                                ambientColor = shadowColor,
-                                spotColor = shadowColor
-                            )
+                            .pressFeedback(searchPressed, PressTier.Small)
                             .clickable(
                                 interactionSource = searchInteractionSource,
                                 indication = null,
@@ -287,9 +270,11 @@ fun FloatingBottomNavBar(
                     val selectedIndex = tabs.indexOfFirst { it.route == currentRoute }.coerceAtLeast(0)
                     val animatedIndex by animateFloatAsState(
                         targetValue = selectedIndex.toFloat(),
+                        // Calm iOS-like glide: slower, with only a whisper
+                        // of overshoot instead of the old strong bounce.
                         animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                            stiffness = Spring.StiffnessMediumLow
+                            dampingRatio = 0.86f,
+                            stiffness = 170f
                         ),
                         label = "tab_pill_slide"
                     )
@@ -298,16 +283,10 @@ fun FloatingBottomNavBar(
                         shape = CircleShape,
                         color = navBarBg,
                         tonalElevation = 0.dp,
-                        shadowElevation = 14.dp,
-                        border = BorderStroke(1.dp, navBarBorder),
+                        shadowElevation = FloatingShadowElevation,
+                        border = BorderStroke(FloatingHairline, navBarBorder),
                         modifier = Modifier
                             .height(58.dp)
-                            .shadow(
-                                elevation = 16.dp,
-                                shape = CircleShape,
-                                ambientColor = shadowColor,
-                                spotColor = shadowColor
-                            )
                     ) {
                         Box(
                             modifier = Modifier
@@ -349,11 +328,11 @@ fun FloatingBottomNavBar(
                                         modifier = Modifier
                                             .size(width = slotWidth, height = slotHeight)
                                             .clip(CircleShape)
-                                            .clickable(
-                                                interactionSource = remember { MutableInteractionSource() },
-                                                indication = null,
+                                            .pressable(
+                                                tier = PressTier.Medium,
                                                 onClick = {
                                                     if (currentRoute != tab.route) {
+                                                        haptics(AriaHaptic.TabSwitch)
                                                         if (tab.route == "home") {
                                                             navController.navigate("home") {
                                                                 popUpTo(0) { saveState = true }

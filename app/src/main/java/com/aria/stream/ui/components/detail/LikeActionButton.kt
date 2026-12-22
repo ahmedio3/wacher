@@ -1,5 +1,9 @@
 package com.aria.stream.ui.components.detail
 
+import com.aria.stream.ui.components.rememberAriaHaptics
+
+import com.aria.stream.ui.components.AriaHaptic
+
 import com.aria.stream.utils.formatCount
 
 import androidx.compose.animation.animateContentSize
@@ -58,6 +62,7 @@ fun DetailLikeButton(
         label = "likeScale"
     )
     val tint = if (liked) PaletteMutedRed else MaterialTheme.colorScheme.onBackground
+    val haptics = rememberAriaHaptics()
 
     Row(
         modifier = modifier
@@ -66,7 +71,13 @@ fun DetailLikeButton(
             .animateContentSize()
             .clip(RoundedCornerShape(14.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
-            .combinedClickable(onClick = onToggle, onLongClick = onLongPress)
+            .combinedClickable(
+                onClick = onToggle,
+                onLongClick = {
+                    haptics(AriaHaptic.LongPress)
+                    onLongPress()
+                }
+            )
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

@@ -1,5 +1,11 @@
 package com.aria.stream.ui.components.navigation
 
+import com.aria.stream.ui.components.rememberAriaHaptics
+
+import com.aria.stream.ui.components.AriaHaptic
+
+import com.aria.stream.ui.components.AriaChip
+
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 import com.aria.stream.ui.components.PosterCard
@@ -63,6 +69,7 @@ fun FloatingSearchOverlay(
     val cardBg = MaterialTheme.colorScheme.surface
     val chipBg = if (isDark) Color(0xFF1A1D24) else Color(0xFFFFFFFF)
     val chipBorder = if (isDark) Color(0xFF2A2E39) else Color(0xFFDFD9CF)
+    val haptics = rememberAriaHaptics()
 
     // The phone itself says there is no network: search says that, instead of a
     // generic failure, and it says it before a socket has time to die.
@@ -150,11 +157,14 @@ fun FloatingSearchOverlay(
                 // are the owner's own and ride in the bundled monospace face.
                 Box {
                     var modeMenuExpanded by remember { mutableStateOf(false) }
-                    Surface(
+                    AriaChip(
                         shape = CircleShape,
                         color = if (isMovieBoxSearch) MaterialTheme.colorScheme.primary else chipBg,
-                        border = BorderStroke(1.dp, if (isMovieBoxSearch) Color.Transparent else chipBorder),
-                        modifier = Modifier.clickable { modeMenuExpanded = true }
+                        borderColor = if (isMovieBoxSearch) Color.Transparent else chipBorder,
+                        onClick = {
+                            haptics(AriaHaptic.MenuOpen)
+                            modeMenuExpanded = true
+                        }
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
@@ -214,11 +224,12 @@ fun FloatingSearchOverlay(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     itemsByKey(searchSuggestions, id = { it }) { suggestion ->
-                        Surface(
+                        AriaChip(
                             shape = CircleShape,
                             color = chipBg,
-                            border = BorderStroke(1.dp, chipBorder),
-                            modifier = Modifier.clickable {
+                            borderColor = chipBorder,
+                            onClick = {
+                                haptics(AriaHaptic.Selection)
                                 viewModel.applySearchSuggestion(suggestion.text)
                             }
                         ) {
@@ -287,11 +298,12 @@ fun FloatingSearchOverlay(
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     itemsByKey(popular.everyoneSearch, id = { it }) { query ->
-                                        Surface(
+                                        AriaChip(
                                             shape = CircleShape,
                                             color = chipBg,
-                                            border = BorderStroke(1.dp, chipBorder),
-                                            modifier = Modifier.clickable {
+                                            borderColor = chipBorder,
+                                            onClick = {
+                                                haptics(AriaHaptic.Selection)
                                                 viewModel.applySearchSuggestion(query)
                                             }
                                         ) {
@@ -341,7 +353,10 @@ fun FloatingSearchOverlay(
                                 )
                             }
                             TextButton(
-                                onClick = { viewModel.clearRecentSearches() },
+                                onClick = {
+                                    haptics(AriaHaptic.Delete)
+                                    viewModel.clearRecentSearches()
+                                },
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                             ) {
                                 Text(
@@ -361,11 +376,12 @@ fun FloatingSearchOverlay(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             itemsByKey(recentSearches, id = { it }) { query ->
-                                Surface(
+                                AriaChip(
                                     shape = CircleShape,
                                     color = chipBg,
-                                    border = BorderStroke(1.dp, chipBorder),
-                                    modifier = Modifier.clickable {
+                                    borderColor = chipBorder,
+                                    onClick = {
+                                        haptics(AriaHaptic.Selection)
                                         viewModel.setSearchQueryOnly(query)
                                         viewModel.triggerSearch()
                                     }
@@ -394,7 +410,10 @@ fun FloatingSearchOverlay(
                                             TouchTarget(
                                                 width = 28.dp,
                                                 height = 48.dp,
-                                                onClick = { viewModel.removeRecentSearch(query) }
+                                                onClick = {
+                                                    haptics(AriaHaptic.Delete)
+                                                    viewModel.removeRecentSearch(query)
+                                                }
                                             )
                                             Icon(
                                                 imageVector = AriaIcons.Close,

@@ -100,6 +100,9 @@ fun SettingsScreen(
     val prefs = remember { com.aria.stream.utils.AriaPrefs.get(context) }
     var showDownloadFab by remember { mutableStateOf(prefs.getBoolean(PrefsKeys.SHOW_DOWNLOAD_FAB, true)) }
     var floatingMenuStyle by remember { mutableStateOf(readFloatingMenuStyle(context)) }
+    var hapticsEnabled by remember {
+        mutableStateOf(prefs.getBoolean(PrefsKeys.HAPTICS_ENABLED, true))
+    }
     var animeSourceKey by remember {
         mutableStateOf(com.aria.stream.data.SourcePreference.getAnime(context))
     }
@@ -299,6 +302,27 @@ fun SettingsScreen(
                 title = "لون القوائم العائمة",
                 value = floatingMenuStyle.label,
                 onClick = { showMenuStyleSheet = true }
+            )
+            SettingsDivider()
+            SettingsRow(
+                icon = Icons.Default.Vibration,
+                iconBackground = PaletteSecondary,
+                title = "الاهتزاز اللمسي",
+                subtitle = "اهتزاز خفيف عند الضغط المطول وتبديل التابات",
+                onClick = {
+                    val next = !hapticsEnabled
+                    prefs.edit().putBoolean(PrefsKeys.HAPTICS_ENABLED, next).apply()
+                    hapticsEnabled = next
+                },
+                trailing = {
+                    Switch(
+                        checked = hapticsEnabled,
+                        onCheckedChange = {
+                            prefs.edit().putBoolean(PrefsKeys.HAPTICS_ENABLED, it).apply()
+                            hapticsEnabled = it
+                        }
+                    )
+                }
             )
         }
 

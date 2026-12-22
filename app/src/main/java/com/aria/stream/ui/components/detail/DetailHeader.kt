@@ -1,5 +1,19 @@
 package com.aria.stream.ui.components.detail
 
+import com.aria.stream.ui.components.rememberAriaHaptics
+
+import com.aria.stream.ui.components.AriaHaptic
+
+import com.aria.stream.ui.components.touchTargetAtLeast
+
+import com.aria.stream.ui.components.rememberPressState
+
+import com.aria.stream.ui.components.pressFeedback
+
+import com.aria.stream.ui.components.floatingMaterial
+
+import com.aria.stream.ui.components.PressTier
+
 import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -80,6 +94,7 @@ fun DetailHeader(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val clipboardManager = LocalClipboardManager.current
+    val haptics = rememberAriaHaptics()
     val context = LocalContext.current
 
     if (showBackdrop) {
@@ -135,6 +150,7 @@ fun DetailHeader(
             modifier = Modifier.combinedClickable(
                 onClick = {},
                 onLongClick = {
+                    haptics(AriaHaptic.LongPress)
                     clipboardManager.setText(AnnotatedString(copyText))
                     Toast.makeText(context, "تم نسخ الاسم", Toast.LENGTH_SHORT).show()
                 }
@@ -276,17 +292,19 @@ internal fun GenreChip(name: String) {
 @Composable
 fun DetailBackButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     Box(modifier = modifier) {
+        val (backInteraction, backPressed) = rememberPressState()
         IconButton(
+            interactionSource = backInteraction,
             onClick = onClick,
             modifier = Modifier
                 .size(40.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surface)
-                .border(
-                    width = 1.dp,
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                    shape = CircleShape
+                .pressFeedback(backPressed, PressTier.Small)
+                .floatingMaterial(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surface,
+                    borderColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
                 )
+                .touchTargetAtLeast(44.dp)
         ) {
             Icon(
                 imageVector = AriaIcons.ChevronRight,

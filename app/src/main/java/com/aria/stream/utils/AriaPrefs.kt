@@ -26,6 +26,7 @@ object PrefsKeys {
     const val LEGACY_COPIED = "legacy_prefs_copied"
     const val DARK_MODE = "dark_mode"
     const val FLOATING_MENU_STYLE = "floating_menu_style"
+    const val HAPTICS_ENABLED = "haptics_enabled"
     const val SHOW_DOWNLOAD_FAB = "show_dl_fab"
     const val FAB_X = "fab_x"
     const val FAB_Y = "fab_y"

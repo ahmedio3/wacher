@@ -1,5 +1,17 @@
 package com.aria.stream.ui.components.player
 
+import com.aria.stream.ui.components.touchTargetAtLeast
+
+import com.aria.stream.ui.components.pressable
+
+import com.aria.stream.ui.components.PressTier
+
+import com.aria.stream.ui.components.rememberAriaHaptics
+
+import com.aria.stream.ui.components.AriaHaptic
+
+import com.aria.stream.ui.components.AriaChip
+
 import com.aria.stream.ui.components.AriaIcons
 import androidx.compose.animation.*
 import androidx.compose.animation.core.Spring
@@ -243,6 +255,7 @@ fun PortraitPlayerBottomContent(
         ) {
             // Quality Dropdown Menu Pill
             var qualityMenuExpanded by remember { mutableStateOf(false) }
+            val haptics = rememberAriaHaptics()
 
             Box(modifier = Modifier.weight(1f)) {
                 Surface(
@@ -253,9 +266,17 @@ fun PortraitPlayerBottomContent(
                         .fillMaxWidth()
                         .height(38.dp)
                         .clip(CircleShape)
-                        .clickable(enabled = isStream && availableQualities.isNotEmpty()) {
-                            qualityMenuExpanded = true
-                        }
+                        .touchTargetAtLeast(44.dp)
+                        .then(
+                            if (isStream && availableQualities.isNotEmpty()) {
+                                Modifier.pressable(tier = PressTier.Medium, onClick = {
+                                    haptics(AriaHaptic.MenuOpen)
+                                    qualityMenuExpanded = true
+                                })
+                            } else {
+                                Modifier
+                            }
+                        )
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp),
@@ -328,6 +349,7 @@ fun PortraitPlayerBottomContent(
                                         }
                                     },
                                     onClick = {
+                                        haptics(AriaHaptic.QualitySelect)
                                         qualityMenuExpanded = false
                                         onSelectQualityIndex(index)
                                     }
@@ -359,6 +381,7 @@ fun PortraitPlayerBottomContent(
                                     }
                                 },
                                 onClick = {
+                                    haptics(AriaHaptic.QualitySelect)
                                     qualityMenuExpanded = false
                                     onSelectQuality?.invoke(q)
                                 }
@@ -450,8 +473,8 @@ fun PortraitPlayerBottomContent(
                 val animatedTabOffset by animateFloatAsState(
                     targetValue = selectedTab.toFloat(),
                     animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                        stiffness = Spring.StiffnessMediumLow
+                        dampingRatio = 0.86f,
+                        stiffness = 170f
                     ),
                     label = "capsule_slide"
                 )
@@ -481,11 +504,10 @@ fun PortraitPlayerBottomContent(
                                 .weight(1f)
                                 .fillMaxHeight()
                                 .clip(CircleShape)
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null,
-                                    onClick = { selectedTab = 0 }
-                                ),
+                                .pressable(tier = PressTier.Medium, onClick = {
+                                    if (selectedTab != 0) haptics(AriaHaptic.TabSwitch)
+                                    selectedTab = 0
+                                }),
                             contentAlignment = Alignment.Center
                         ) {
                             Row(
@@ -513,11 +535,10 @@ fun PortraitPlayerBottomContent(
                                 .weight(1f)
                                 .fillMaxHeight()
                                 .clip(CircleShape)
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null,
-                                    onClick = { selectedTab = 1 }
-                                ),
+                                .pressable(tier = PressTier.Medium, onClick = {
+                                    if (selectedTab != 1) haptics(AriaHaptic.TabSwitch)
+                                    selectedTab = 1
+                                }),
                             contentAlignment = Alignment.Center
                         ) {
                             Row(
@@ -559,10 +580,14 @@ fun PortraitPlayerBottomContent(
                     ) {
                         itemsByKey(availableSeasons, id = { it }) { seasonNum ->
                             val isSelected = seasonNum == selectedSeason
-                            Surface(
+                            val haptics = rememberAriaHaptics()
+                            AriaChip(
                                 shape = CircleShape,
                                 color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                                modifier = Modifier.clickable { onSelectSeason(seasonNum) }
+                                onClick = {
+                                    if (!isSelected) haptics(AriaHaptic.SeasonSwitch)
+                                    onSelectSeason(seasonNum)
+                                }
                             ) {
                                 Text(
                                     text = "الموسم $seasonNum",
@@ -922,7 +947,8 @@ private fun ActionPillButton(
         modifier = modifier
             .height(38.dp)
             .clip(CircleShape)
-            .clickable(onClick = onClick)
+            .touchTargetAtLeast(44.dp)
+            .pressable(tier = PressTier.Medium, onClick = onClick)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp),

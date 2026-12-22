@@ -1,10 +1,14 @@
 package com.aria.stream.ui.theme
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 
 private val ComfortBeigeColorScheme = lightColorScheme(
     primary = PalettePrimary,
@@ -56,6 +60,7 @@ private val ComfortDarkColorScheme = darkColorScheme(
     onError = DarkOnPrimary
 )
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MyApplicationTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
@@ -65,7 +70,15 @@ fun MyApplicationTheme(
 
     MaterialTheme(
         colorScheme = colorScheme,
-        typography = Typography,
-        content = content
-    )
+        typography = Typography
+    ) {
+        // No ripple anywhere (1.4.0): press feedback is the shared
+        // scale-and-fade from ui/components/Feel.kt, for foundation
+        // clickables and Material components alike.
+        CompositionLocalProvider(
+            LocalIndication provides null,
+            LocalRippleConfiguration provides null,
+            content = content
+        )
+    }
 }

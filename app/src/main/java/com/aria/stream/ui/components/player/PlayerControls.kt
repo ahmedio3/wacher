@@ -1,13 +1,16 @@
 package com.aria.stream.ui.components.player
 
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -45,7 +48,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aria.stream.ui.components.PressTier
+import com.aria.stream.ui.components.pressFeedback
+import com.aria.stream.ui.components.touchTargetAtLeast
 import com.aria.stream.ui.theme.IBMPlexSansArabicFontFamily
+import com.aria.stream.ui.theme.JetBrainsMonoFontFamily
 import com.aria.stream.utils.formatPlayerTime
 
 /**
@@ -78,6 +85,7 @@ fun PlayerSeekBar(
     thumbRadius: Dp = 5.dp,
     inactiveAlpha: Float = 0.35f,
     previewOffsetY: Dp = (-34).dp,
+    bufferedState: State<Long>? = null,
     onDraggingChanged: (Boolean) -> Unit = {}
 ) {
     var isDragging by remember { mutableStateOf(false) }
@@ -93,8 +101,22 @@ fun PlayerSeekBar(
     }
     val trackColor = MaterialTheme.colorScheme.primary
     val inactiveColor = Color.White.copy(alpha = inactiveAlpha)
+    val bufferedFraction = if (totalDuration > 0) {
+        ((bufferedState?.value ?: 0L).toFloat() / totalDuration.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+    // The thumb and track swell while scrubbing, then settle back.
+    val animatedThumbRadius by animateDpAsState(
+        targetValue = if (isDragging) thumbRadius * 1.7f else thumbRadius,
+        label = "seek_thumb_radius"
+    )
+    val animatedTrackHeight by animateDpAsState(
+        targetValue = if (isDragging) 5.dp else 3.dp,
+        label = "seek_track_height"
+    )
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .pointerInput(Unit) {
                 detectTapGestures { offset ->
@@ -136,8 +158,8 @@ fun PlayerSeekBar(
             }
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val trackHeight = 3.dp.toPx()
-            val thumbPx = thumbRadius.toPx()
+            val trackHeight = animatedTrackHeight.toPx()
+            val thumbPx = animatedThumbRadius.toPx()
             val centerY = size.height / 2
             drawRoundRect(
                 color = inactiveColor,
@@ -145,6 +167,16 @@ fun PlayerSeekBar(
                 size = Size(size.width, trackHeight),
                 cornerRadius = CornerRadius(trackHeight / 2)
             )
+            // Buffered-ahead portion, brighter than the empty track.
+            val bufferedWidth = size.width * bufferedFraction
+            if (bufferedWidth > 0f) {
+                drawRoundRect(
+                    color = Color.White.copy(alpha = 0.55f),
+                    topLeft = Offset(0f, centerY - trackHeight / 2),
+                    size = Size(bufferedWidth, trackHeight),
+                    cornerRadius = CornerRadius(trackHeight / 2)
+                )
+            }
             val activeWidth = size.width * progress
             if (activeWidth > 0f) {
                 drawRoundRect(
@@ -164,17 +196,22 @@ fun PlayerSeekBar(
 
         if (isDragging && totalDuration > 0) {
             val previewPos = (dragFraction * totalDuration).toLong()
+            // The preview rides above the finger, clamped to the bar.
+            val previewX = (maxWidth * dragFraction - 30.dp)
+                .coerceIn(0.dp, (maxWidth - 60.dp).coerceAtLeast(0.dp))
             Text(
                 text = formatPlayerTime(previewPos),
                 modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .offset(y = previewOffsetY)
+                    .align(Alignment.TopStart)
+                    .offset(x = previewX, y = previewOffsetY)
                     .clip(RoundedCornerShape(8.dp))
                     .background(Color.Black.copy(alpha = 0.75f))
                     .padding(horizontal = 10.dp, vertical = 3.dp),
                 color = Color.White,
                 fontSize = 12.sp,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                fontFamily = JetBrainsMonoFontFamily,
+                style = TextStyle(fontFeatureSettings = "tnum")
             )
         }
     }
@@ -191,6 +228,8 @@ fun PlayerElapsedDurationText(
         text = "${formatPlayerTime(positionState.value)} / ${formatPlayerTime(durationState.value)}",
         color = Color.White,
         fontSize = 11.sp,
+        fontFamily = JetBrainsMonoFontFamily,
+        style = TextStyle(fontFeatureSettings = "tnum"),
         modifier = modifier
     )
 }
@@ -209,12 +248,18 @@ fun PlayerTimeRow(
         Text(
             formatPlayerTime(positionState.value),
             color = Color.White,
-            style = MaterialTheme.typography.labelMedium
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontFamily = JetBrainsMonoFontFamily,
+                fontFeatureSettings = "tnum"
+            )
         )
         Text(
             formatPlayerTime(durationState.value),
             color = Color.White,
-            style = MaterialTheme.typography.labelMedium
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontFamily = JetBrainsMonoFontFamily,
+                fontFeatureSettings = "tnum"
+            )
         )
     }
 }
@@ -236,12 +281,16 @@ fun PlayerPlayPauseButton(
     loadingColor: Color = Color.White,
     loadingSize: Dp = 36.dp
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
     Box(
         modifier = modifier
+            .touchTargetAtLeast(44.dp)
+            .pressFeedback(pressed, PressTier.Medium)
             .clip(CircleShape)
             .background(if (isLoading) loadingContainerColor else containerColor)
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = interactionSource,
                 indication = null,
                 enabled = !isLoading,
                 onClick = onClick

@@ -120,8 +120,11 @@ fun AppMenuCapsule(
         Row(
             modifier = Modifier
                 .height(44.dp)
-                .clip(pill)
-                .background(menuSurface),
+                .floatingMaterial(
+                    shape = pill,
+                    color = menuSurface,
+                    borderColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+                ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
@@ -167,26 +170,23 @@ fun AppMenuCapsule(
 private fun AppMenuTrigger(expanded: Boolean, onClick: () -> Unit) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.86f else 1f,
-        animationSpec = spring(dampingRatio = 0.55f, stiffness = 900f),
-        label = "app_menu_trigger_press"
-    )
+    val haptics = rememberAriaHaptics()
     Box(
         modifier = Modifier
             .size(40.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
+            .pressFeedback(pressed, PressTier.Small)
             .clip(CircleShape)
             .background(
                 if (pressed) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f) else Color.Transparent
             )
+            .touchTargetAtLeast(44.dp)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
-                onClick = onClick
+                onClick = {
+                    haptics(AriaHaptic.MenuOpen)
+                    onClick()
+                }
             ),
         contentAlignment = Alignment.Center
     ) {
@@ -210,6 +210,8 @@ fun AppMenuPopup(
     items: List<AppMenuItem>
 ) {
     if (!expanded) return
+    val haptics = rememberAriaHaptics()
+    androidx.compose.runtime.LaunchedEffect(Unit) { haptics(AriaHaptic.MenuOpen) }
     val onDarkSurface = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val menuSurface = if (onDarkSurface) MenuSurfaceDark else MenuSurfaceLight
     val destructiveColor =
@@ -235,6 +237,7 @@ fun AppMenuRow(
     destructiveColor: Color,
     onDismiss: () -> Unit
 ) {
+    val haptics = rememberAriaHaptics()
     val labelColor = if (item.destructive) destructiveColor else MaterialTheme.colorScheme.onSurface
     Row(
         modifier = Modifier
@@ -244,6 +247,7 @@ fun AppMenuRow(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null
             ) {
+                if (item.destructive) haptics(AriaHaptic.Delete)
                 onDismiss()
                 item.onClick()
             }

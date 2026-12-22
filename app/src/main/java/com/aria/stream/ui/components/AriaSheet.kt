@@ -8,6 +8,7 @@ import androidx.compose.material3.contentColorFor
 import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -35,6 +36,8 @@ fun AriaSheet(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val haptics = rememberAriaHaptics()
+    LaunchedEffect(Unit) { haptics(AriaHaptic.SheetOpen) }
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         modifier = modifier,

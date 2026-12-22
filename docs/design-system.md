@@ -23,8 +23,24 @@ template, and they are the reason it feels calm instead of busy.
 
 ## Motion
 - Gentle, short, spring-based: 150-250 ms fades and scales, springs on press.
-- Press feedback, exactly: scale to 0.88-0.90 and opacity to 0.65-0.70 over
-  120 ms, with `indication = null` so no ripple is drawn.
+- No ripple anywhere: the theme provides a null indication and a null ripple
+  configuration, so every press is the shared scale-and-fade instead.
+- Press feedback has three tiers by control size (`PressTier` in
+  `ui/components/Feel.kt`): small round buttons scale to 0.88 / fade to 0.65,
+  chips and tabs to 0.94 / 0.75, cards to 0.97 / 0.82. Pressing is a 120 ms
+  tween; releasing springs back with a soft overshoot.
+- Haptics are light and rare (`AriaHaptic` in `Feel.kt`): long press, menu or
+  sheet opening, tab/season switching, hitting a volume/brightness limit,
+  delete, skip-intro and quality choice. Nothing else vibrates, and the
+  settings toggle «الاهتزاز اللمسي» silences all of it.
+- Floating surfaces share one material (`floatingMaterial`): solid fill (no
+  blur, no glass), a 0.5dp hairline border and one light 10dp shadow — never
+  two stacked shadows. The bottom dock keeps its own fill colours.
+- Touch targets are at least 44dp even when the drawn control is smaller
+  (`touchTargetAtLeast`, `AriaChip`): the shape stays small, the hit area
+  grows, and layout does not move.
+- The dock capsule glides on a calm spring (damping 0.86, stiffness 170):
+  slower, with barely any overshoot.
 - Every navigation slides in the reading direction.
 - Expanding actions use a capsule that grows in place, not a dropdown menu.
   Animate its width with `animateContentSize` on a no-bounce spring

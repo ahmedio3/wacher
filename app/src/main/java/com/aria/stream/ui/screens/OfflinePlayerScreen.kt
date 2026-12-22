@@ -1,5 +1,15 @@
 package com.aria.stream.ui.screens
 
+import com.aria.stream.ui.components.touchTargetAtLeast
+
+import com.aria.stream.ui.components.rememberAriaHaptics
+
+import com.aria.stream.ui.components.AriaHaptic
+
+import androidx.compose.ui.graphics.Brush
+
+import android.provider.Settings
+
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 import com.aria.stream.utils.CrashReporter
@@ -164,6 +174,11 @@ fun OfflinePlayerScreen(
         onDispose {
             activity?.let { act ->
                 act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                // Hand brightness back to the system; the player's level
+                // must not leak into the rest of the app.
+                act.window.attributes = act.window.attributes.apply {
+                    screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                }
                 act.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 val insetsController = WindowInsetsControllerCompat(act.window, act.window.decorView)
                 insetsController.show(WindowInsetsCompat.Type.systemBars())
@@ -203,6 +218,8 @@ fun OfflinePlayerScreen(
     }
 
     val prefs = context.getSharedPreferences("player_prefs", android.content.Context.MODE_PRIVATE)
+    val haptics = rememberAriaHaptics()
+    val latestHaptics by rememberUpdatedState(haptics)
 
     var showControls by remember { mutableStateOf(true) }
     // Where the subtitle now playing came from (source, its name, manual or automatic).
@@ -217,6 +234,7 @@ fun OfflinePlayerScreen(
     // those small leaves instead of this whole screen.
     val currentPositionState = remember { mutableLongStateOf(0L) }
     val totalDurationState = remember { mutableLongStateOf(0L) }
+    val bufferedPositionState = remember { mutableLongStateOf(0L) }
     var playbackSpeed by remember { mutableFloatStateOf(1f) }
     var isSpeedUp by remember { mutableStateOf(false) }
     var wasLongPress by remember { mutableStateOf(false) }
@@ -226,7 +244,20 @@ fun OfflinePlayerScreen(
     val maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
     var currentVolume by remember { mutableStateOf(audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)) }
     var volumeFraction by remember { mutableFloatStateOf(audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVolume.toFloat()) }
-    val initialBrightness = activity?.window?.attributes?.screenBrightness?.let { if (it < 0f) 0.5f else it } ?: 0.5f
+    // Start from the brightness the phone is actually at: the window
+    // override if one is set, otherwise the system setting itself.
+    val initialBrightness = activity?.window?.attributes?.screenBrightness
+        ?.takeIf { it >= 0f }
+        ?: try {
+            Settings.System.getInt(
+                context.contentResolver,
+                Settings.System.SCREEN_BRIGHTNESS
+            ) / 255f
+        } catch (caught: Exception) {
+            if (caught is kotlinx.coroutines.CancellationException &&
+                caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
+            0.5f
+        }
     var currentBrightness by remember { mutableFloatStateOf(initialBrightness) }
     // Unified volume/brightness overlay state
     // mode == null means "overlay not shown"; AdjustMode.VOLUME/BRIGHTNESS picks icon + bar fill source
@@ -1517,6 +1548,7 @@ fun OfflinePlayerScreen(
             if (exoPlayer.isPlaying) {
                 val position = exoPlayer.currentPosition
                 currentPositionState.longValue = position
+                bufferedPositionState.longValue = exoPlayer.bufferedPosition
                 val dur = exoPlayer.duration
                 if (dur > 0) totalDurationState.longValue = dur
                 if (position > 0 &&
@@ -1718,6 +1750,7 @@ fun OfflinePlayerScreen(
                                     val speedJob = scope.launch {
                                         delay(350)
                                         isLong = true
+                                        latestHaptics(AriaHaptic.LongPress)
                                         exoPlayer.setPlaybackSpeed(2f)
                                         isSpeedUp = true
                                         showControls = false
@@ -1782,6 +1815,7 @@ fun OfflinePlayerScreen(
                         isLoading = isStreamLoading || isBuffering,
                         positionState = currentPositionState,
                         durationState = totalDurationState,
+                        bufferedState = bufferedPositionState,
                         onPlayPause = {
                             if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
                             isPlaying = exoPlayer.isPlaying
@@ -1934,6 +1968,7 @@ fun OfflinePlayerScreen(
                                 val elapsedMs = (System.nanoTime() - startNanos) / 1_000_000L
                                 if (elapsedMs > longPressMs) {
                                     gestureKind = "LONG_PRESS"
+                                    latestHaptics(AriaHaptic.LongPress)
                                     exoPlayer.setPlaybackSpeed(2f)
                                     isSpeedUp = true
                                     showControls = false
@@ -1962,6 +1997,7 @@ fun OfflinePlayerScreen(
                                     // Long-press: finger stayed still for ~400ms
                                     if (elapsedMs > longPressMs && totalDist < touchSlop) {
                                         gestureKind = "LONG_PRESS"
+                                        latestHaptics(AriaHaptic.LongPress)
                                         exoPlayer.setPlaybackSpeed(2f)
                                         isSpeedUp = true
                                         showControls = false
@@ -2004,7 +2040,13 @@ fun OfflinePlayerScreen(
                                     if (abs(dragDy) > 0f) {
                                         lastY = change.position.y
                                         // FIX 2: continuous Float accumulator, no per-frame truncation
-                                        volumeFraction = (volumeFraction - dragDy / size.height).coerceIn(0f, 1f)
+                                        val rawVolume = volumeFraction - dragDy / size.height
+                                        if ((rawVolume > 1f && volumeFraction < 1f) ||
+                                            (rawVolume < 0f && volumeFraction > 0f)
+                                        ) {
+                                            latestHaptics(AriaHaptic.LimitHit)
+                                        }
+                                        volumeFraction = rawVolume.coerceIn(0f, 1f)
                                         val newVol = (volumeFraction * maxVolume).roundToInt().coerceIn(0, maxVolume)
                                         currentVolume = newVol
 
@@ -2027,7 +2069,13 @@ fun OfflinePlayerScreen(
                                     if (abs(dragDy) > 0f) {
                                         lastY = change.position.y
                                         val delta = -dragDy / size.height
-                                        val newB = (currentBrightness + delta).coerceIn(0f, 1f)
+                                        val rawBrightness = currentBrightness + delta
+                                        if ((rawBrightness > 1f && currentBrightness < 1f) ||
+                                            (rawBrightness < 0f && currentBrightness > 0f)
+                                        ) {
+                                            latestHaptics(AriaHaptic.LimitHit)
+                                        }
+                                        val newB = rawBrightness.coerceIn(0f, 1f)
                                         currentBrightness = newB
                                         activity?.window?.let { w ->
                                             w.attributes = w.attributes.apply { screenBrightness = newB }
@@ -2113,6 +2161,7 @@ fun OfflinePlayerScreen(
 
                                         if (elapsed2 > longPressMs && dist2 < ts) {
                                             secondKind = "LONG_PRESS"
+                                            latestHaptics(AriaHaptic.LongPress)
                                             exoPlayer.setPlaybackSpeed(2f)
                                             isSpeedUp = true
                                             showControls = false
@@ -2153,7 +2202,13 @@ fun OfflinePlayerScreen(
                                         if (abs(dragDy2) > 0f) {
                                             secondLastY = change.position.y
                                             // FIX 2: continuous Float accumulator
-                                            volumeFraction = (volumeFraction - dragDy2 / size.height).coerceIn(0f, 1f)
+                                            val rawVolume2 = volumeFraction - dragDy2 / size.height
+                                            if ((rawVolume2 > 1f && volumeFraction < 1f) ||
+                                                (rawVolume2 < 0f && volumeFraction > 0f)
+                                            ) {
+                                                latestHaptics(AriaHaptic.LimitHit)
+                                            }
+                                            volumeFraction = rawVolume2.coerceIn(0f, 1f)
                                             val newVol2 = (volumeFraction * maxVolume).roundToInt().coerceIn(0, maxVolume)
                                             currentVolume = newVol2
                                             val now = System.nanoTime()
@@ -2174,7 +2229,13 @@ fun OfflinePlayerScreen(
                                         if (abs(dragDy2) > 0f) {
                                             secondLastY = change.position.y
                                             val delta = -dragDy2 / size.height
-                                            val newB2 = (currentBrightness + delta).coerceIn(0f, 1f)
+                                            val rawBrightness2 = currentBrightness + delta
+                                            if ((rawBrightness2 > 1f && currentBrightness < 1f) ||
+                                                (rawBrightness2 < 0f && currentBrightness > 0f)
+                                            ) {
+                                                latestHaptics(AriaHaptic.LimitHit)
+                                            }
+                                            val newB2 = rawBrightness2.coerceIn(0f, 1f)
                                             currentBrightness = newB2
                                             activity?.window?.let { w ->
                                                 w.attributes = w.attributes.apply { screenBrightness = newB2 }
@@ -2226,6 +2287,36 @@ fun OfflinePlayerScreen(
                     .fillMaxSize()
                     .background(if (showEpisodesDrawer || showSubtitleDrawer) Color.Black.copy(alpha = 0.5f) else Color.Transparent)
             ) {
+                // Soft dark gradients behind the top and bottom controls,
+                // so white icons and times stay readable over bright scenes.
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .height(110.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.Black.copy(alpha = 0.55f),
+                                    Color.Transparent
+                                )
+                            )
+                        )
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(150.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    Color.Black.copy(alpha = 0.6f)
+                                )
+                            )
+                        )
+                )
                 // Top Bar
                 if (!isSpeedUp) {
                     Row(
@@ -2240,7 +2331,12 @@ fun OfflinePlayerScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             // In landscape this returns to portrait; it never leaves the episode.
-                            IconButton(onClick = { isPortrait = true }, modifier = Modifier.size(40.dp)) {
+                            IconButton(
+                                onClick = { isPortrait = true },
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .touchTargetAtLeast(44.dp)
+                            ) {
                                 Icon(
                                     imageVector = Icons.Default.ScreenRotation,
                                     contentDescription = "الوضع الرأسي",
@@ -2351,7 +2447,10 @@ fun OfflinePlayerScreen(
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Box {
                                     IconButton(
-                                        onClick = { landscapeQualityMenuExpanded = true },
+                                        onClick = {
+                                            haptics(AriaHaptic.MenuOpen)
+                                            landscapeQualityMenuExpanded = true
+                                        },
                                         modifier = Modifier
                                             .clip(CircleShape)
                                             .background(Color.White.copy(alpha = 0.2f))
@@ -2395,6 +2494,7 @@ fun OfflinePlayerScreen(
                                                     }
                                                 },
                                                 onClick = {
+                                                    haptics(AriaHaptic.QualitySelect)
                                                     landscapeQualityMenuExpanded = false
                                                     val targetFile = availableVideoFiles.find { it.resolution == q }
                                                     if (targetFile != null && targetFile != selectedVideoFile) {
@@ -2486,6 +2586,7 @@ fun OfflinePlayerScreen(
                         PlayerSeekBar(
                             positionState = currentPositionState,
                             durationState = totalDurationState,
+                            bufferedState = bufferedPositionState,
                             onSeek = { targetMs ->
                                 exoPlayer.seekTo(targetMs)
                                 currentPositionState.longValue = targetMs
@@ -2554,7 +2655,9 @@ fun OfflinePlayerScreen(
                                                 val newTitle = "$baseSeriesTitle - الموسم ${nextEp.season} الحلقة ${nextEp.episode}"
                                                 switchEpisode(nextEp.id, newTitle, nextEp.localFilePath)
                                             },
-                                            modifier = Modifier.size(32.dp)
+                                            modifier = Modifier
+                                                .size(32.dp)
+                                                .touchTargetAtLeast(44.dp)
                                         ) {
                                             Icon(
                                                 Icons.Default.SkipNext,
@@ -2572,7 +2675,9 @@ fun OfflinePlayerScreen(
                                 onClick = {
                                     isPortrait = true
                                 },
-                                modifier = Modifier.size(36.dp)
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .touchTargetAtLeast(44.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.StayCurrentPortrait,

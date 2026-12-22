@@ -53,7 +53,12 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import com.aria.stream.ui.components.AppMenuItem
+import com.aria.stream.ui.components.AriaHaptic
 import com.aria.stream.ui.components.AriaIcons
+import com.aria.stream.ui.components.PressTier
+import com.aria.stream.ui.components.pressable
+import com.aria.stream.ui.components.rememberAriaHaptics
+import com.aria.stream.ui.components.touchTargetAtLeast
 
 /**
  * One circular action inside the floating capsule at the top of detail pages.
@@ -72,7 +77,9 @@ fun DetailCapsuleAction(
         modifier = Modifier
             .size(40.dp)
             .clip(CircleShape)
-            .combinedClickable(
+            .touchTargetAtLeast(44.dp)
+            .pressable(
+                tier = PressTier.Small,
                 onClick = onClick,
                 onLongClick = onLongClick
             ),
@@ -103,6 +110,10 @@ fun AppActionsMenu(
     } else {
         MenuSurfaceLight
     }
+    val haptics = rememberAriaHaptics()
+    androidx.compose.runtime.LaunchedEffect(expanded) {
+        if (expanded) haptics(AriaHaptic.MenuOpen)
+    }
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
@@ -115,7 +126,11 @@ fun AppActionsMenu(
         actions.forEach { action ->
             DropdownMenuItem(
                 text = { Text(action.text) },
-                onClick = { onDismiss(); action.onClick() },
+                onClick = {
+                    if (action.destructive) haptics(AriaHaptic.Delete)
+                    onDismiss()
+                    action.onClick()
+                },
                 leadingIcon = {
                     Icon(
                         action.icon,
@@ -134,6 +149,7 @@ fun AppActionsMenu(
 data class AppMenuAction(
     val text: String,
     val icon: ImageVector,
-    val onClick: () -> Unit
+    val onClick: () -> Unit,
+    val destructive: Boolean = false
 )
 

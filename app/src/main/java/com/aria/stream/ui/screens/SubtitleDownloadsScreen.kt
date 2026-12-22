@@ -1,5 +1,15 @@
 package com.aria.stream.ui.screens
 
+import com.aria.stream.ui.components.touchTargetAtLeast
+
+import com.aria.stream.ui.components.rememberPressState
+
+import com.aria.stream.ui.components.pressFeedback
+
+import com.aria.stream.ui.components.floatingMaterial
+
+import com.aria.stream.ui.components.PressTier
+
 import com.aria.stream.ui.components.EmptyState
 
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -125,17 +135,19 @@ fun SubtitleDownloadsScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                val (backInteraction, backPressed) = rememberPressState()
                 IconButton(
+                    interactionSource = backInteraction,
                     onClick = onBackClick,
                     modifier = Modifier
                         .size(40.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surface)
-                        .border(
-                            width = 1.dp,
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                            shape = CircleShape
+                        .pressFeedback(backPressed, PressTier.Small)
+                        .floatingMaterial(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surface,
+                            borderColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
                         )
+                        .touchTargetAtLeast(44.dp)
                 ) {
                     Icon(
                         imageVector = AriaIcons.ChevronRight,

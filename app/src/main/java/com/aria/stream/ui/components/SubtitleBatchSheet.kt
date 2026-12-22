@@ -65,7 +65,16 @@ fun SubtitleBatchSheet(
                         )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        IconButton(onClick = onDeleteAll, modifier = Modifier.size(36.dp)) {
+                        val haptics = rememberAriaHaptics()
+                        IconButton(
+                            onClick = {
+                                haptics(AriaHaptic.Delete)
+                                onDeleteAll()
+                            },
+                            modifier = Modifier
+                                .size(36.dp)
+                                .touchTargetAtLeast(44.dp)
+                        ) {
                             Icon(
                                 imageVector = AriaIcons.Trash,
                                 contentDescription = "حذف الكل",

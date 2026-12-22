@@ -160,6 +160,7 @@ fun SubtitleBatchCard(
         }
     }
 
+    val haptics = rememberAriaHaptics()
     if (showDeleteAllConfirm) {
         AlertDialog(
             onDismissRequest = { showDeleteAllConfirm = false },
@@ -176,6 +177,7 @@ fun SubtitleBatchCard(
             confirmButton = {
                 TextButton(
                     onClick = {
+                        haptics(AriaHaptic.Delete)
                         onDeleteAll()
                         showDeleteAllConfirm = false
                     }

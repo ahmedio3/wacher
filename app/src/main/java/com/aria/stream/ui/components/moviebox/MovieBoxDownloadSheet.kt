@@ -1,5 +1,9 @@
 package com.aria.stream.ui.components.moviebox
 
+import com.aria.stream.ui.components.rememberAriaHaptics
+
+import com.aria.stream.ui.components.AriaHaptic
+
 import com.aria.stream.ui.components.AriaSheet
 
 import com.aria.stream.utils.PrefsKeys
@@ -123,6 +127,7 @@ fun MovieBoxDownloadSheet(
     val standardQualities = listOf(1080, 720, 480, 360)
     val savedQuality = qualityPrefs.getInt(PrefsKeys.quality(movieTitle), 1080)
     var selectedQuality by remember { mutableIntStateOf(if (savedQuality in standardQualities) savedQuality else 1080) }
+    val haptics = rememberAriaHaptics()
     var qualityMenuExpanded by remember { mutableStateOf(false) }
     // A tick belongs to a season: episode numbers repeat in every season, so the
     // selection is stored as season/episode pairs. Saved as "season:episode"
@@ -384,6 +389,7 @@ fun MovieBoxDownloadSheet(
                                         )
                                     },
                                     onClick = {
+                                        haptics(AriaHaptic.QualitySelect)
                                         selectedQuality = q
                                         qualityMenuExpanded = false
                                         selectedEpisodes = emptySet()

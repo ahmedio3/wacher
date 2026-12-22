@@ -1,7 +1,5 @@
 package com.aria.stream.ui.components
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -31,7 +29,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -53,13 +50,7 @@ import com.aria.stream.utils.formatRating
  * menu and the shared local poster ([SharedAsyncImage]).
  */
 
-/** Home card press feel: scale to 0.97, fade to 0.8, 150ms, no ripple. */
-@Composable
-fun Modifier.pressFeedback(pressed: Boolean): Modifier {
-    val pressAlpha by animateFloatAsState(if (pressed) 0.8f else 1f, animationSpec = tween(150))
-    val pressScale by animateFloatAsState(if (pressed) 0.97f else 1f, animationSpec = tween(150))
-    return this.scale(pressScale).alpha(pressAlpha)
-}
+// Press feedback lives in Feel.kt (three tiers, spring on release).
 
 /** The gold rating pill drawn on posters everywhere. */
 @Composable
@@ -127,6 +118,7 @@ fun PosterCard(
     badges: @Composable BoxScope.() -> Unit = {}
 ) {
     val (interactionSource, pressed) = rememberPressState()
+    val haptics = rememberAriaHaptics()
     var menuExpanded by remember { mutableStateOf(false) }
     val hasMenu = onToggleMyList != null || onShare != null
 
@@ -139,8 +131,14 @@ fun PosterCard(
                 indication = null,
                 onClick = onClick,
                 onLongClick = when {
-                    onLongClick != null -> onLongClick
-                    hasMenu -> ({ menuExpanded = true })
+                    onLongClick != null -> ({
+                        haptics(AriaHaptic.LongPress)
+                        onLongClick()
+                    })
+                    hasMenu -> ({
+                        haptics(AriaHaptic.LongPress)
+                        menuExpanded = true
+                    })
                     else -> null
                 }
             )
@@ -244,6 +242,7 @@ fun ShowRow(
     trailing: @Composable RowScope.() -> Unit = {}
 ) {
     val (interactionSource, pressed) = rememberPressState()
+    val haptics = rememberAriaHaptics()
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -256,7 +255,12 @@ fun ShowRow(
                         interactionSource = interactionSource,
                         indication = null,
                         onClick = onClick,
-                        onLongClick = onLongClick
+                        onLongClick = onLongClick?.let { longClick ->
+                            {
+                                haptics(AriaHaptic.LongPress)
+                                longClick()
+                            }
+                        }
                     )
                 } else {
                     Modifier
@@ -351,6 +355,7 @@ fun EpisodeRowBase(
     content: @Composable RowScope.() -> Unit
 ) {
     val (interactionSource, pressed) = rememberPressState()
+    val haptics = rememberAriaHaptics()
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -362,7 +367,12 @@ fun EpisodeRowBase(
                         interactionSource = interactionSource,
                         indication = null,
                         onClick = onClick,
-                        onLongClick = onLongClick
+                        onLongClick = onLongClick?.let { longClick ->
+                            {
+                                haptics(AriaHaptic.LongPress)
+                                longClick()
+                            }
+                        }
                     )
                 } else {
                     Modifier

@@ -1,5 +1,15 @@
 package com.aria.stream.ui.components.downloads
 
+import com.aria.stream.ui.components.touchTargetAtLeast
+
+import com.aria.stream.ui.components.rememberPressState
+
+import com.aria.stream.ui.components.pressFeedback
+
+import com.aria.stream.ui.components.floatingMaterial
+
+import com.aria.stream.ui.components.PressTier
+
 import com.aria.stream.ui.components.EmptyState
 
 import com.aria.stream.ui.components.SharedAsyncImage
@@ -44,12 +54,19 @@ fun PillHeader(
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         // Back button (right side in RTL) — circular, surface background
+        val (backInteraction, backPressed) = rememberPressState()
         IconButton(
+            interactionSource = backInteraction,
             onClick = onBack,
             modifier = Modifier
                 .size(40.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surface)
+                .pressFeedback(backPressed, PressTier.Small)
+                .floatingMaterial(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surface,
+                    borderColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+                )
+                .touchTargetAtLeast(44.dp)
                 .then(
                     Modifier.padding(0.dp)
                 )

@@ -1,5 +1,13 @@
 package com.aria.stream.ui.screens
 
+import com.aria.stream.ui.components.touchTargetAtLeast
+
+import com.aria.stream.ui.components.pressable
+
+import com.aria.stream.ui.components.floatingMaterial
+
+import com.aria.stream.ui.components.PressTier
+
 import com.aria.stream.utils.formatWatchDuration
 
 import androidx.compose.foundation.background
@@ -75,9 +83,13 @@ fun WatchLogScreen(
                 modifier = Modifier
                     .align(Alignment.CenterStart)
                     .size(40.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surface)
-                    .clickable(onClick = onBackClick),
+                    .floatingMaterial(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surface,
+                    borderColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+                )
+                    .touchTargetAtLeast(44.dp)
+                    .pressable(tier = PressTier.Small, onClick = onBackClick),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(

@@ -103,6 +103,9 @@ class MainActivity : ComponentActivity() {
             val context = applicationContext
             val prefs = com.aria.stream.utils.AriaPrefs.get(context)
             var isDarkMode by remember { mutableStateOf(prefs.getBoolean(PrefsKeys.DARK_MODE, false)) }
+            var hapticsEnabled by remember {
+                mutableStateOf(prefs.getBoolean(PrefsKeys.HAPTICS_ENABLED, true))
+            }
             var floatingMenuStyle by remember {
                 mutableStateOf(
                     FloatingMenuStyle.fromKey(
@@ -116,6 +119,8 @@ class MainActivity : ComponentActivity() {
                 val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
                     when (key) {
                         PrefsKeys.DARK_MODE -> isDarkMode = prefs.getBoolean(PrefsKeys.DARK_MODE, false)
+                        PrefsKeys.HAPTICS_ENABLED -> hapticsEnabled =
+                            prefs.getBoolean(PrefsKeys.HAPTICS_ENABLED, true)
                         FLOATING_MENU_STYLE_KEY -> floatingMenuStyle = FloatingMenuStyle.fromKey(
                             prefs.getString(FLOATING_MENU_STYLE_KEY, FloatingMenuStyle.White.key)
                         )
@@ -131,7 +136,10 @@ class MainActivity : ComponentActivity() {
             }
 
             MyApplicationTheme(darkTheme = isDarkMode) {
-                CompositionLocalProvider(LocalFloatingMenuStyle provides floatingMenuStyle) {
+                CompositionLocalProvider(
+                    LocalFloatingMenuStyle provides floatingMenuStyle,
+                    com.aria.stream.ui.components.LocalHapticsEnabled provides hapticsEnabled
+                ) {
                     com.aria.stream.ui.components.ShimmerAnimationHost {
                         MainAppContainer(deepLinkState = deepLinkState)
                     }

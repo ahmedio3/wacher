@@ -82,6 +82,7 @@ fun SubtitleDownloadEpisodeRow(
         }
     }
 
+    val haptics = rememberAriaHaptics()
     if (showDeleteConfirm) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
@@ -98,6 +99,7 @@ fun SubtitleDownloadEpisodeRow(
             confirmButton = {
                 TextButton(
                     onClick = {
+                        haptics(AriaHaptic.Delete)
                         onDelete()
                         showDeleteConfirm = false
                     }
