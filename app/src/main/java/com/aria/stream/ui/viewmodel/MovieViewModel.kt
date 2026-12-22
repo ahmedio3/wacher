@@ -155,6 +155,7 @@ class MovieViewModel(
     // Search state and logic (owned by SearchController, created before init so init can start it)
     private val search: SearchController by lazy {
         SearchController(
+            getApplication(),
             repository,
             movieBoxRepository,
             viewModelScope,
@@ -181,6 +182,9 @@ class MovieViewModel(
 
     val movieBoxSearchResults: StateFlow<RequestState<List<com.aria.stream.data.remote.moviebox.models.SearchResult>>>
         get() = search.movieBoxSearchResults
+
+    val ruleSearchResults: StateFlow<RequestState<List<com.aria.stream.data.remote.rules.RuleItem>>>
+        get() = search.ruleSearchResults
 
     val searchSuggestions: StateFlow<List<SearchSuggestion>>
         get() = search.searchSuggestions

@@ -100,6 +100,12 @@ fun SettingsScreen(
     var qualitySheetSource by remember { mutableStateOf<String?>(null) }
     var showClearCacheDialog by remember { mutableStateOf(false) }
 
+    // Rule-driven sources join the source lists from the remote catalog.
+    val ruleSources by com.aria.stream.data.remote.rules.RulesCatalog.sources
+        .collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) {
+        com.aria.stream.data.remote.rules.RulesCatalog.load(context)
+    }
     val isDarkMode by viewModel.isDarkMode.collectAsStateWithLifecycle()
     val isArabicPosters by viewModel.isArabicPosters.collectAsStateWithLifecycle()
     val showContinueWatching by viewModel.showContinueWatching.collectAsStateWithLifecycle()
@@ -127,12 +133,16 @@ fun SettingsScreen(
     var defaultSpeed by remember {
         mutableFloatStateOf(com.aria.stream.utils.PlaybackSettings.defaultSpeed(context))
     }
-    val qualityBySource = remember {
-        mutableStateMapOf<String, Int>().apply {
-            com.aria.stream.utils.PlaybackSettings.qualitySources.forEach { source ->
-                put(source, com.aria.stream.utils.PlaybackSettings.playbackQuality(context, source))
+    val qualityBySource = remember { mutableStateMapOf<String, Int>() }
+    LaunchedEffect(ruleSources) {
+        com.aria.stream.utils.PlaybackSettings.qualitySources.forEach { source ->
+            if (source !in qualityBySource) {
+                qualityBySource[source] =
+                    com.aria.stream.utils.PlaybackSettings.playbackQuality(context, source)
             }
         }
+        animeSourceKey = com.aria.stream.data.SourcePreference.getAnime(context)
+        otherSourceKey = com.aria.stream.data.SourcePreference.getOther(context)
     }
     var wifiOnlyDownloads by remember {
         mutableStateOf(com.aria.stream.utils.PlaybackSettings.wifiOnlyDownloads(context))
@@ -805,13 +815,7 @@ internal fun SourceSheet(
             options.forEach { key ->
                 LanguageOption(
                     label = com.aria.stream.data.SourcePreference.label(key),
-                    subtitle = when (key) {
-                        com.aria.stream.data.SourcePreference.ANIMEIFY -> "Animeify • ترجمة عربية"
-                        com.aria.stream.data.SourcePreference.ANIME3RB -> "Anime3rb • ترجمة عربية"
-                        com.aria.stream.data.SourcePreference.HIANIME -> "HiAnime • ترجمة إنجليزية"
-                        com.aria.stream.data.SourcePreference.STREMIO -> "Stremio"
-                        else -> "MovieBox"
-                    },
+                    subtitle = com.aria.stream.data.SourcePreference.description(key),
                     selected = selected == key,
                     onClick = { onSelect(key) }
                 )

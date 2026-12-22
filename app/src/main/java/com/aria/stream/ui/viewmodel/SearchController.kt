@@ -15,6 +15,7 @@ import kotlinx.coroutines.launch
  * popular searches). Owned by [MovieViewModel].
  */
 class SearchController(
+    private val appContext: android.content.Context,
     private val repository: MovieRepository,
     private val movieBoxRepository: MovieBoxRepository,
     private val scope: CoroutineScope,
@@ -23,7 +24,7 @@ class SearchController(
     /** What was in the box when the app last closed, so a killed process does
      *  not put the empty search screen back. */
     initialQuery: String = "",
-    /** "tmdb" or "moviebox": the entry that was chosen. */
+    /** "tmdb", "moviebox", or "rules:<sourceId>": the entry that was chosen. */
     initialMode: String = "tmdb"
 ) {
 
@@ -39,12 +40,17 @@ class SearchController(
     private val _isMovieBoxSearchMode = MutableStateFlow(initialMode == "moviebox")
     val isMovieBoxSearchMode: StateFlow<Boolean> = _isMovieBoxSearchMode.asStateFlow()
 
-    /** "tmdb" | "moviebox": the two entries of the search picker. */
-    private val _searchMode = MutableStateFlow(if (initialMode == "moviebox") "moviebox" else "tmdb")
+    /** "tmdb" | "moviebox" | "rules:<sourceId>": entries of the search picker. */
+    private val _searchMode = MutableStateFlow(
+        if (initialMode == "moviebox" || initialMode.startsWith("rules:")) initialMode else "tmdb"
+    )
     val searchMode: StateFlow<String> = _searchMode.asStateFlow()
 
     private val _movieBoxSearchResults = MutableStateFlow<RequestState<List<com.aria.stream.data.remote.moviebox.models.SearchResult>>>(RequestState.Idle)
     val movieBoxSearchResults: StateFlow<RequestState<List<com.aria.stream.data.remote.moviebox.models.SearchResult>>> = _movieBoxSearchResults.asStateFlow()
+
+    private val _ruleSearchResults = MutableStateFlow<RequestState<List<com.aria.stream.data.remote.rules.RuleItem>>>(RequestState.Idle)
+    val ruleSearchResults: StateFlow<RequestState<List<com.aria.stream.data.remote.rules.RuleItem>>> = _ruleSearchResults.asStateFlow()
 
     // Autocomplete suggestions from MovieBox `/suggest`
     private val _searchSuggestions = MutableStateFlow<List<SearchSuggestion>>(emptyList())
@@ -88,10 +94,13 @@ class SearchController(
     fun updateSearchMode(isMovieBox: Boolean) =
         updateSearchMode(if (isMovieBox) "moviebox" else "tmdb")
 
-    /** Switches the search entry: "tmdb" or "moviebox". */
+    /** Switches the search entry: "tmdb", "moviebox", or "rules:<sourceId>". */
     fun updateSearchMode(mode: String) {
-        val safe = when (mode) {
-            "moviebox" -> mode
+        val safe = when {
+            mode == "moviebox" -> mode
+            mode.startsWith("rules:") &&
+                com.aria.stream.data.remote.rules.RulesCatalog
+                    .source(mode.removePrefix("rules:")) != null -> mode
             else -> "tmdb"
         }
         _searchMode.value = safe
@@ -120,6 +129,7 @@ class SearchController(
             suggestionsJob?.cancel()
             _searchResults.value = RequestState.Idle
             _movieBoxSearchResults.value = RequestState.Idle
+            _ruleSearchResults.value = RequestState.Idle
             _searchSuggestions.value = emptyList()
             _searchV2Tabs.value = emptyList()
             _searchV2Groups.value = emptyList()
@@ -196,6 +206,7 @@ class SearchController(
             activeSearchJob?.cancel()
             _searchResults.value = RequestState.Idle
             _movieBoxSearchResults.value = RequestState.Idle
+            _ruleSearchResults.value = RequestState.Idle
             _searchSuggestions.value = emptyList()
             _searchV2Groups.value = emptyList()
             return
@@ -210,8 +221,30 @@ class SearchController(
         activeSearchJob = scope.launch {
             _searchResults.value = RequestState.Loading
             _movieBoxSearchResults.value = RequestState.Loading
+            _ruleSearchResults.value = RequestState.Loading
             _searchV2Groups.value = emptyList()
-            if (_isMovieBoxSearchMode.value) {
+            val ruleSourceId = _searchMode.value.removePrefix("rules:")
+                .takeIf { _searchMode.value.startsWith("rules:") }
+            if (ruleSourceId != null) {
+                // Each rule source searches its own catalog on the phone;
+                // results open that source's own detail page.
+                com.aria.stream.data.remote.rules.RulesCatalog.load(appContext)
+                val source = com.aria.stream.data.remote.rules.RulesCatalog
+                    .source(ruleSourceId)
+                if (source == null) {
+                    _ruleSearchResults.value =
+                        RequestState.Error("المصدر غير متاح حاليًا")
+                } else {
+                    com.aria.stream.data.remote.rules.RulesEngine
+                        .search(appContext, source, q)
+                        .onSuccess { _ruleSearchResults.value = RequestState.Success(it) }
+                        .onFailure {
+                            _ruleSearchResults.value = RequestState.Error(
+                                userMessageFor(it, "فشل البحث في ${'$'}{source.name}")
+                            )
+                        }
+                }
+            } else if (_isMovieBoxSearchMode.value) {
                 try {
                     if (_selectedSearchTab.value == "all") {
                         // The classic /search endpoint ranks the real titles first.

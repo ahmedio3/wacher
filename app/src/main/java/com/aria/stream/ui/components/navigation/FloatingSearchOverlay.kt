@@ -68,6 +68,8 @@ fun FloatingSearchOverlay(
     viewModel: MovieViewModel,
     onNavigateToDetails: (Int, String) -> Unit,
     onNavigateToMovieBoxDetails: (String, String, String, String) -> Unit,
+    onNavigateToRuleDetails: (String, String, String, String, String) -> Unit =
+        { _, _, _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
@@ -92,6 +94,11 @@ fun FloatingSearchOverlay(
 
     val searchResultsState by viewModel.searchResults.collectAsStateWithLifecycle()
     val movieBoxSearchResults by viewModel.movieBoxSearchResults.collectAsStateWithLifecycle()
+    val ruleSearchResults by viewModel.ruleSearchResults.collectAsStateWithLifecycle()
+    // Rule-driven sources join the search picker from the remote catalog.
+    val ruleSources by com.aria.stream.data.remote.rules.RulesCatalog.sources
+        .collectAsStateWithLifecycle()
+    val activeRuleSource = ruleSources.firstOrNull { "rules:${'$'}{it.id}" == searchMode }
 
     val searchSuggestions by viewModel.searchSuggestions.collectAsStateWithLifecycle()
     val searchV2Tabs by viewModel.searchV2Tabs.collectAsStateWithLifecycle()
@@ -118,6 +125,9 @@ fun FloatingSearchOverlay(
     }
 
     val context = LocalContext.current
+    LaunchedEffect(Unit) {
+        com.aria.stream.data.remote.rules.RulesCatalog.load(context)
+    }
     var showShareSheet by remember { mutableStateOf(false) }
     var pendingShare by remember { mutableStateOf<PendingShare?>(null) }
 
@@ -151,8 +161,10 @@ fun FloatingSearchOverlay(
                         modifier = Modifier.size(20.dp)
                     )
                     Text(
-                        text = when (searchMode) {
-                            "moviebox" -> "البحث في سيرفرات MB"
+                        text = when {
+                            searchMode == "moviebox" -> "البحث في سيرفرات MB"
+                            activeRuleSource != null ->
+                                "البحث في ${'$'}{activeRuleSource.name}"
                             else -> "البحث في سيرفرات TMDB"
                         },
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
@@ -166,8 +178,8 @@ fun FloatingSearchOverlay(
                     var modeMenuExpanded by remember { mutableStateOf(false) }
                     AriaChip(
                         shape = CircleShape,
-                        color = if (isMovieBoxSearch) MaterialTheme.colorScheme.primary else chipBg,
-                        borderColor = if (isMovieBoxSearch) Color.Transparent else chipBorder,
+                        color = if (searchMode != "tmdb") MaterialTheme.colorScheme.primary else chipBg,
+                        borderColor = if (searchMode != "tmdb") Color.Transparent else chipBorder,
                         onClick = {
                             haptics(AriaHaptic.MenuOpen)
                             modeMenuExpanded = true
@@ -181,18 +193,19 @@ fun FloatingSearchOverlay(
                             Icon(
                                 imageVector = AriaIcons.MovieBox,
                                 contentDescription = null,
-                                tint = if (isMovieBoxSearch) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+                                tint = if (searchMode != "tmdb") MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(14.dp)
                             )
                             Text(
-                                text = when (searchMode) {
-                                    "moviebox" -> "MB"
+                                text = when {
+                                    searchMode == "moviebox" -> "MB"
+                                    activeRuleSource != null -> activeRuleSource.shortName
                                     else -> "TMDB"
                                 },
                                 fontFamily = com.aria.stream.ui.theme.JetBrainsMonoFontFamily,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (isMovieBoxSearch) MaterialTheme.colorScheme.onPrimary else textColor
+                                color = if (searchMode != "tmdb") MaterialTheme.colorScheme.onPrimary else textColor
                             )
                         }
                     }
@@ -200,10 +213,11 @@ fun FloatingSearchOverlay(
                         expanded = modeMenuExpanded,
                         onDismiss = { modeMenuExpanded = false }
                         ) {
-                        listOf(
+                        (listOf(
                             "tmdb" to "TMDB",
                             "moviebox" to "MB"
-                        ).forEach { (key, label) ->
+                        ) + ruleSources.map { "rules:${'$'}{it.id}" to it.shortName })
+                            .forEach { (key, label) ->
                             AriaMenuRow(
                                 label = label,
                                 labelFontFamily = com.aria.stream.ui.theme.JetBrainsMonoFontFamily,
@@ -515,7 +529,86 @@ fun FloatingSearchOverlay(
                 }
             } else {
                 // ACTIVE SEARCH RESULTS
-                if (isMovieBoxSearch) {
+                if (activeRuleSource != null) {
+                    val source = activeRuleSource
+                    when (val ruleState = ruleSearchResults) {
+                        is RequestState.Success -> {
+                            val list = ruleState.data
+                            if (list.isEmpty()) {
+                                EmptySearchState(
+                                    message = "لم نجد نتائج في ${'$'}{source.name} للبحث: $searchQuery",
+                                    textColor = textColor
+                                )
+                            } else {
+                                LazyVerticalGrid(
+                                    columns = GridCells.Fixed(3),
+                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                                    modifier = Modifier.fillMaxSize()
+                                ) {
+                                    itemsByKey(list, id = { it.slug }) { item ->
+                                        val mediaType =
+                                            if (item.type == "Movie") "movie" else "tv"
+                                        val watchlistId =
+                                            com.aria.stream.data.remote.rules.RulesIdentity
+                                                .parentId(source.id, item.slug)
+                                        PosterCard(
+                                            title = item.title,
+                                            posterRaw = item.posterUrl,
+                                            subtitle = item.altTitle,
+                                            titleAlign = TextAlign.Center,
+                                            isInMyList = watchlistItems.any {
+                                                it.id == watchlistId
+                                            },
+                                            badges = {
+                                                PosterLabelBadge(
+                                                    when {
+                                                        item.episodes != null ->
+                                                            "${'$'}{item.episodes} حلقة"
+                                                        mediaType == "movie" -> "فيلم"
+                                                        else -> "مسلسل"
+                                                    }
+                                                )
+                                            },
+                                            onClick = {
+                                                viewModel.recordRecentView(
+                                                    RecentViewedItem(
+                                                        id = watchlistId,
+                                                        title = item.title,
+                                                        posterPath = item.posterUrl,
+                                                        mediaType = mediaType,
+                                                        year = "",
+                                                        rating = 0.0,
+                                                        isMovieBox = false
+                                                    )
+                                                )
+                                                onNavigateToRuleDetails(
+                                                    source.id, item.slug, mediaType,
+                                                    item.title, item.posterUrl
+                                                )
+                                            },
+                                            onToggleMyList = {
+                                                viewModel.toggleWatchlist(
+                                                    watchlistId, item.title,
+                                                    item.posterUrl, mediaType, 0.0
+                                                )
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        is RequestState.Loading -> SearchGridSkeleton()
+                        is RequestState.Error -> {
+                            ErrorSearchState(
+                                message = if (!online) offlineLine else ruleState.message,
+                                onRetry = { viewModel.performSearch(searchQuery) }
+                            )
+                        }
+                        else -> {}
+                    }
+                } else if (isMovieBoxSearch) {
                     Column(modifier = Modifier.fillMaxSize()) {
                         if (searchV2Tabs.isNotEmpty()) {
                             SearchV2TabRow(

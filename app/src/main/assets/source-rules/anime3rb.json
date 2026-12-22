@@ -1,1 +1,101 @@
-{"acceptLanguage":"ar-EG,ar;q=0.9,en-US;q=0.8,en;q=0.7","baseUrl":"https://anime3rb.com","details":{"altTitleSelector":"h2","episodeHrefPattern":"/episode/[^/]+/(\\d+)","episodeLinkSelector":".video-list a","episodePath":"/episode/{slug}/{episode}","fallbackEpisodeLinkSelector":"a[href*='/episode/']","titlePath":"/titles/{slug}","titleSelector":"h1"},"player":{"fallbackSourcesPattern":"(\\[\\s*\\{.*?\"src\"\\s*:.*?\\}\\s*\\])","pageHeaders":{"Referer":"{baseUrl}/","Sec-Fetch-Dest":"iframe","Sec-Fetch-Site":"cross-site"},"sourceLabelField":"label","sourcePremiumField":"premium","sourceResolutionField":"res","sourceUrlField":"src","sourcesPattern":"video_sources\\s*=\\s*(\\[.*?\\])\\s*;","streamHeaders":{"Referer":"https://video.vid3rb.com/"},"urlPattern":"https?://[^\\s\"'<>]*vid3rb\\.com/player/[^\\s\"'<>]+"},"schema":1,"search":{"altTitleSelector":"h5","badgeSelector":".badge","csrfAttribute":"data-csrf","csrfSelector":"script[data-csrf]","fallbackPath":"/titles","fallbackQueryParameter":"q","fallbackResultSelector":"a[href*='/titles/']","fallbackUpdatePath":"/livewire/update","formSelector":"form[wire:id]","homePath":"/","posterAttributes":["src","data-src"],"posterSelector":"img","queryField":"query","resultSelector":"a.simple-title-card","snapshotAttribute":"wire:snapshot","snapshotName":"search","titleHrefPattern":"/titles/([^/?#]+)/?$","titleSelector":"h4","updateUriAttribute":"data-update-uri"},"searchHeaders":{"Accept":"*/*","Origin":"{baseUrl}","Referer":"{baseUrl}/","Sec-Fetch-Site":"same-origin","X-Livewire":"1"},"source":"anime3rb","userAgent":"Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36","version":2026122301}
+{
+  "schema": 2,
+  "version": 2026122302,
+  "source": "anime3rb",
+  "baseUrl": "https://anime3rb.com",
+  "userAgent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36",
+  "acceptLanguage": "ar-EG,ar;q=0.9,en-US;q=0.8,en;q=0.7",
+  "search": {
+    "mode": "livewire",
+    "homePath": "/",
+    "csrfSelector": "script[data-csrf]",
+    "csrfAttribute": "data-csrf",
+    "updateUriAttribute": "data-update-uri",
+    "fallbackUpdatePath": "/livewire/update",
+    "formSelector": "form[wire:id]",
+    "snapshotAttribute": "wire:snapshot",
+    "snapshotName": "search",
+    "queryField": "query",
+    "resultSelector": "a.simple-title-card",
+    "fallbackPath": "/titles",
+    "fallbackQueryParameter": "q",
+    "fallbackResultSelector": "a[href*='/titles/']",
+    "item": {
+      "idHrefPattern": "/titles/([^/?#]+)/?$",
+      "titleSelector": "h4, h3, h2",
+      "altTitleSelector": "h5, small",
+      "badgeSelector": ".badge",
+      "posterSelector": "img",
+      "posterAttributes": ["src", "data-src"],
+      "episodeCountPattern": "(\\d+)\\s*(?:حلقة|حلقات|episodes?|eps?)",
+      "typeKeywords": {
+        "movie": ["movie", "film", "فيلم"],
+        "tv": ["tv", "series", "مسلسل"],
+        "special": ["ova", "ona", "special", "أوفا", "أونا", "خاصة"]
+      }
+    }
+  },
+  "details": {
+    "path": "/titles/{id}",
+    "titleSelector": "h1",
+    "altTitleSelector": "h2",
+    "posterSelector": "img[alt*=بوستر], img[class*=poster], img[class*=cover], img[src*=images.anime3rb.com]",
+    "posterAttributes": ["src", "data-src"],
+    "backdropSelector": "img[class*=backdrop], img[class*=banner], img[class*=cover]",
+    "backdropAttributes": ["src", "data-src"],
+    "overviewSelector": "p",
+    "overviewMinLength": 40,
+    "overviewExcludeKeywords": ["جافاسكريبت", "Cookies", "IPTV"],
+    "genreSelector": "main a[href*='/genre/'], a[href*='/genre/']",
+    "ratingPattern": "التقييم\\s*([0-9]+(?:\\.[0-9]+)?)",
+    "yearPattern": "(?:إصدار|سنة الإصدار|العام)\\s*:\\s*[^\\n\\r]*?(\\d{4})",
+    "metaPatterns": {
+      "الحالة": "الحالة\\s*:\\s*([^\\n\\r]+)",
+      "الاستديو": "الاستديو\\s*:\\s*([^\\n\\r]+)",
+      "المؤلف": "المؤلف\\s*:\\s*([^\\n\\r]+)",
+      "التصنيف العمري": "التصنيف العمري\\s*([^\\n\\r]+)"
+    },
+    "episodeSelector": ".video-list a, a[href*='/episode/']",
+    "episode": {
+      "idHrefPattern": "/episode/[^/]+/(\\d+)",
+      "numberPattern": "/episode/[^/]+/(\\d+)",
+      "titleSelector": "p, .video-data",
+      "durationSelector": "span.bg-dark, .duration",
+      "posterSelector": "img",
+      "posterAttributes": ["src", "data-src"]
+    }
+  },
+  "playback": {
+    "episodePath": "/episode/{id}/{episode}",
+    "moviePath": "/episode/{id}/1",
+    "fallbackPath": "/titles/{id}",
+    "playerUrlPattern": "https?://[^\\s\"'<>]*vid3rb\\.com/player/[^\\s\"'<>]+",
+    "sourcesPattern": "video_sources\\s*=\\s*(\\[.*?\\])\\s*;",
+    "fallbackSourcesPattern": "(\\[\\s*\\{.*?\"src\"\\s*:.*?\\}\\s*\\])",
+    "directUrlPattern": "https?://[^\\s\"'<>]*vid3rb\\.com/video/[^\\s\"'<>]+",
+    "sourceUrlField": "src",
+    "sourceLabelField": "label",
+    "sourceResolutionField": "res",
+    "sourcePremiumField": "premium",
+    "qualityOrder": [480, 720, 1080],
+    "pageHeaders": {
+      "Referer": "{baseUrl}/",
+      "Sec-Fetch-Dest": "iframe",
+      "Sec-Fetch-Site": "cross-site"
+    },
+    "streamHeaders": {
+      "Referer": "https://video.vid3rb.com/"
+    }
+  },
+  "searchHeaders": {
+    "Accept": "*/*",
+    "Origin": "{baseUrl}",
+    "Referer": "{baseUrl}/",
+    "Sec-Fetch-Site": "same-origin",
+    "X-Livewire": "1"
+  },
+  "cleanTitlePatterns": [
+    "بترجمة.*",
+    "الحلقة\\s+\\d+"
+  ]
+}

@@ -325,8 +325,8 @@ fun CompactEpisodeRow(
                         }
                         val sourceTag = when (item.source) {
                             "animeify" -> "AFY"
-                            "anime3rb" -> "A3R"
-                            else -> null
+                            else -> com.aria.stream.data.remote.rules.RulesCatalog
+                                .source(item.source)?.shortName
                         }
                         if (sourceTag != null) {
                             // Source tag next to quality; MovieBox rows carry none.

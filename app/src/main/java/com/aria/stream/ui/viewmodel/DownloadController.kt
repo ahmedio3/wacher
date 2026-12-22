@@ -196,11 +196,14 @@ class DownloadController private constructor(
         // never become the parent, or AFY downloads group as a separate
         // poster-less series next to the MovieBox one.
         val resolvedSource = source.ifBlank { inferSource(customUrl) }
-        // An AFY/A3R download with a season and episode is an episode,
-        // whatever the caller called it: recording it as a movie hid its
-        // episode list.
+        // An AFY or rule-source download with a season and episode is an
+        // episode, whatever the caller called it: recording it as a movie
+        // hid its episode list.
         val effectiveMediaType = if (season > 0 && episode > 0 &&
-            (mediaType == "tv" || resolvedSource in listOf("animeify", "anime3rb") ||
+            (mediaType == "tv" || resolvedSource == "animeify" ||
+                com.aria.stream.data.remote.rules.RulesCatalog
+                    .isRuleSource(resolvedSource) ||
+                mediaId.startsWith("rules:") ||
                 SubtitleHelper.parseTvMediaId(mediaId) != null)
         ) "tv" else mediaType
         val parentId = SubtitleHelper.parseTvMediaId(mediaId)?.parentId
@@ -430,12 +433,13 @@ class DownloadController private constructor(
                         return@launch
                     }
                 }
-                if (next.source == "anime3rb" && isStale) {
-                    // Anime3rb CDN links can expire while a download waits
-                    // or sits paused; resolve a fresh one on the phone. A
-                    // failed refresh keeps the stored link, which may
-                    // still work, instead of failing the row outright.
-                    val refreshed = refreshAnime3rbDownload(next)
+                if (com.aria.stream.data.remote.rules.RulesCatalog
+                        .isRuleSource(next.source) && isStale) {
+                    // Rule-source CDN links can expire while a download
+                    // waits or sits paused; resolve a fresh one on the
+                    // phone. A failed refresh keeps the stored link, which
+                    // may still work, instead of failing the row outright.
+                    val refreshed = refreshRuleDownload(next)
                     if (refreshed.url.isNotBlank()) {
                         rawUrl = refreshed.url
                         headers = refreshed.headers
@@ -551,22 +555,49 @@ class DownloadController private constructor(
         }
     }
 
-    private suspend fun refreshAnime3rbDownload(
+    private suspend fun refreshRuleDownload(
         entity: DownloadEntity
     ): Refreshed {
+        com.aria.stream.data.remote.rules.RulesCatalog.load(application)
+        val source = com.aria.stream.data.remote.rules.RulesCatalog
+            .source(entity.source)
+            ?: return Refreshed("", null, null)
         val title = entity.title
             .substringBefore(" - الموسم")
             .trim()
             .ifBlank { entity.title }
+        val identity = com.aria.stream.data.remote.rules.RulesIdentity
+            .parseParent(entity.mediaId)
         val outcome = kotlinx.coroutines.withTimeoutOrNull(60_000L) {
-            com.aria.stream.data.remote.anime3rb.Anime3rbSource.resolve(
-                context = application,
-                tmdbId = entity.mediaId.toIntOrNull(),
-                titles = listOf(title),
-                season = entity.season,
-                episode = entity.episode,
-                isTv = entity.mediaType == "tv"
-            )
+            if (identity != null && identity.first == entity.source) {
+                // Own identity: fresh links straight from the work itself.
+                com.aria.stream.data.remote.rules.RulesEngine.streams(
+                    application, source, identity.second,
+                    if (entity.mediaType == "tv") entity.episode else 1,
+                    entity.mediaType == "tv"
+                ).fold(
+                    onSuccess = { files ->
+                        com.aria.stream.data.remote.aniapi.AniApiSource
+                            .Outcome.Files(files)
+                    },
+                    onFailure = { failure ->
+                        com.aria.stream.data.remote.aniapi.AniApiSource
+                            .Outcome.Failed(
+                                failure.message ?: "${'$'}{source.name}: مفيش روابط"
+                            )
+                    }
+                )
+            } else {
+                com.aria.stream.data.remote.rules.RulesEngine.resolveByTitles(
+                    context = application,
+                    source = source,
+                    tmdbId = entity.mediaId.toIntOrNull(),
+                    titles = listOf(title),
+                    season = entity.season,
+                    episode = entity.episode,
+                    isTv = entity.mediaType == "tv"
+                )
+            }
         }
         val files = (outcome as?
             com.aria.stream.data.remote.aniapi.AniApiSource.Outcome.Files)
@@ -582,7 +613,7 @@ class DownloadController private constructor(
             ?.groupValues?.get(1)?.toIntOrNull() ?: 480
         val matched = files.firstOrNull { it.resolution == targetQuality }
             ?: files.minByOrNull { kotlin.math.abs(it.resolution - targetQuality) }
-            ?: return Refreshed("", null, "Anime3rb مارجعتش روابط للعمل ده")
+            ?: return Refreshed("", null, "${source.name} مارجعتش روابط للعمل ده")
         val headersJson = matched.headers?.let { headers ->
             org.json.JSONObject().apply {
                 headers.forEach { (key, value) -> put(key, value) }
@@ -821,7 +852,7 @@ class DownloadController private constructor(
     /** Parent work id: strips an episode suffix a caller may have passed. */
     private fun parentMediaId(mediaId: String, mediaType: String): String =
         if (mediaType == "tv") {
-            mediaId.replace(Regex("-s\\d+-e\\d+(-(?:afy|a3r))?$"), "")
+            mediaId.replace(Regex("-s\\d+-e\\d+(-(?:afy|a3r|r-[a-z0-9_-]+))?$"), "")
         } else mediaId
 
     private fun inferSource(url: String?): String = when {
@@ -836,9 +867,10 @@ class DownloadController private constructor(
     private fun downloadIdFor(
         parentId: String, mediaType: String, season: Int, episode: Int, source: String
     ): String {
-        val suffix = when (source) {
-            "animeify" -> "-afy"
-            "anime3rb" -> "-a3r"
+        val suffix = when {
+            source == "animeify" -> "-afy"
+            com.aria.stream.data.remote.rules.RulesCatalog
+                .isRuleSource(source) -> "-r-$source"
             else -> ""
         }
         return if (mediaType == "tv") {
@@ -859,13 +891,17 @@ class DownloadController private constructor(
         val all = repository.downloads.first()
         if (all.isEmpty()) return
         fun effectiveType(row: com.aria.stream.data.local.DownloadEntity): String {
-            // An AFY/A3R episode saved as a movie is still an episode:
-            // the id, or season+episode on a source row, says so.
+            // An AFY or rule-source episode saved as a movie is still an
+            // episode: the id, or season+episode on a source row, says so.
             val parsed = SubtitleHelper.parseTvMediaId(row.id)
                 ?: SubtitleHelper.parseTvMediaId(row.mediaId)
             val source = row.source.ifBlank { inferSource(row.sourceUrl) }
             return if (row.mediaType == "tv" || parsed != null ||
-                (source in listOf("animeify", "anime3rb") && row.season > 0 && row.episode > 0)
+                ((source == "animeify" ||
+                    com.aria.stream.data.remote.rules.RulesCatalog
+                        .isRuleSource(source) ||
+                    row.mediaId.startsWith("rules:")) &&
+                    row.season > 0 && row.episode > 0)
             ) "tv" else row.mediaType
         }
         val byParent = all.groupBy { parentMediaId(it.mediaId, effectiveType(it)) }

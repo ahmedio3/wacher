@@ -1,6 +1,7 @@
 package com.aria.stream.data
 
 import android.content.Context
+import com.aria.stream.data.remote.rules.RulesCatalog
 import com.aria.stream.utils.PrefsKeys
 
 /**
@@ -8,21 +9,33 @@ import com.aria.stream.utils.PrefsKeys
  * anime defaults to Animeify (AFY), everything else to MovieBox (MB).
  * A pick in the player's source pill is for that playback only and does
  * not rewrite these defaults.
+ *
+ * Rule-driven sources join the pickable lists from the remote catalog
+ * (aria-source-rules), so publishing a rules file is enough for a new
+ * source to appear here, in search, and in the player picker.
  */
 object SourcePreference {
 
     const val ANIMEIFY = "animeify"
-    const val ANIME3RB = "anime3rb"
     const val HIANIME = "hianime"
     const val STREMIO = "stremio"
     const val MOVIEBOX = "moviebox"
 
-
     /** Pickable defaults for anime, in display order. */
-    val animeOptions: List<String> = listOf(ANIMEIFY, ANIME3RB, HIANIME, STREMIO, MOVIEBOX)
+    val animeOptions: List<String>
+        get() = (listOf(ANIMEIFY) +
+            RulesCatalog.sources.value.filter { it.servesAnime }.map { it.id } +
+            listOf(HIANIME, STREMIO, MOVIEBOX)).distinct()
 
     /** Pickable defaults for movies and non-anime series. */
-    val otherOptions: List<String> = listOf(MOVIEBOX, STREMIO)
+    val otherOptions: List<String>
+        get() = (listOf(MOVIEBOX) +
+            RulesCatalog.sources.value.filter { it.servesOther }.map { it.id } +
+            listOf(STREMIO)).distinct()
+
+    /** Every pickable source, for the player picker. */
+    val allOptions: List<String>
+        get() = (animeOptions + otherOptions).distinct()
 
     private fun prefs(context: Context) =
         context.getSharedPreferences(PrefsKeys.FILE_PLAYER, Context.MODE_PRIVATE)
@@ -66,10 +79,28 @@ object SourcePreference {
     /** Short label for the source pill and the settings rows. */
     fun label(value: String): String = when (value) {
         ANIMEIFY -> "AFY"
-        ANIME3RB -> "A3R"
         HIANIME -> "HI"
         STREMIO -> "ST"
         MOVIEBOX -> "MB"
-        else -> "MB"
+        else -> RulesCatalog.source(value)?.shortName ?: "MB"
+    }
+
+    /** Full name with its short label, for settings rows. */
+    fun displayName(value: String): String = when (value) {
+        ANIMEIFY -> "Animeify (AFY)"
+        HIANIME -> "HiAnime (HI)"
+        STREMIO -> "Stremio (ST)"
+        MOVIEBOX -> "MovieBox (MB)"
+        else -> RulesCatalog.source(value)?.let { "${it.name} (${it.shortName})" } ?: value
+    }
+
+    /** One-line description under a settings source row. */
+    fun description(value: String): String = when (value) {
+        ANIMEIFY -> "Animeify • ترجمة عربية"
+        HIANIME -> "HiAnime • ترجمة إنجليزية"
+        STREMIO -> "Stremio"
+        MOVIEBOX -> "MovieBox"
+        else -> RulesCatalog.source(value)?.description?.ifBlank { null }
+            ?: RulesCatalog.source(value)?.name ?: value
     }
 }

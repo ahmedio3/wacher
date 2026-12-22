@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "version": 2026122302,
+  "sources": [
+    {
+      "id": "anime3rb",
+      "name": "Anime3rb",
+      "shortName": "A3R",
+      "description": "Anime3rb • ترجمة عربية",
+      "language": "ar",
+      "subtitleMode": "hardsub",
+      "contentTypes": ["anime", "tv", "movie"],
+      "rules": "rules/anime3rb.json",
+      "enabled": true,
+      "order": 10
+    }
+  ]
+}

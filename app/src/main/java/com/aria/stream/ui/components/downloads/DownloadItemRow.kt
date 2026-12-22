@@ -396,8 +396,8 @@ fun DownloadItemRow(
 
 private fun sourceTagLabel(source: String): String? = when (source) {
     "animeify" -> "AFY"
-    "anime3rb" -> "A3R"
-    else -> null
+    else -> com.aria.stream.data.remote.rules.RulesCatalog
+        .source(source)?.shortName
 }
 
 /** Small source tag beside the quality; MovieBox downloads carry none. */

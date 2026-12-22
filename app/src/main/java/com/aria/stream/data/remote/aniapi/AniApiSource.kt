@@ -47,13 +47,14 @@ object AniApiSource {
 
     /** Arabic hardsub providers: no external subtitle track on top. */
     fun hasHardsub(provider: String): Boolean =
-        provider == ANIMEIFY || provider == "anime3rb"
+        provider == ANIMEIFY ||
+            com.aria.stream.data.remote.rules.RulesCatalog.source(provider)?.hardsub == true
 
     fun displayName(provider: String): String = when (provider) {
         ANIMEIFY -> "Animeify"
         HIANIME -> "HiAnime"
-        "anime3rb" -> "Anime3rb"
-        else -> provider
+        else -> com.aria.stream.data.remote.rules.RulesCatalog
+            .source(provider)?.name ?: provider
     }
 
     /** One search hit the user may have to pick between. */
