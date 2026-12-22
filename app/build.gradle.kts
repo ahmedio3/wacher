@@ -15,8 +15,8 @@ android {
     applicationId = "com.aria.stream"
     minSdk = 24
     targetSdk = 36
-    versionCode = 11426
-    versionName = "1.4.4"
+    versionCode = 11441
+    versionName = "1.4.41"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

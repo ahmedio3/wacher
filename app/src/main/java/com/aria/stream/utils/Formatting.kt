@@ -19,23 +19,18 @@ fun formatCount(count: Int): String = if (count >= 1000) {
     count.toString()
 }
 
-/** Downloaded-file size, binary units: "512.0MB" / "1.4GB". */
+/**
+ * File size, binary units: "512.0MB" / "1.4GB". The download sheet and the
+ * running download both use this one formatter: the sheet used to divide by
+ * 1000 while the download divided by 1024, so the same bytes showed about
+ * 5% larger before the download started than during it (1.4.41).
+ */
 fun formatBytes(bytes: Long): String {
     if (bytes <= 0) return "0.0MB"
     val gb = bytes.toDouble() / (1024.0 * 1024.0 * 1024.0)
     if (gb >= 1.0) return String.format(Locale.US, "%.1fGB", gb)
     val mb = bytes.toDouble() / (1024.0 * 1024.0)
     return String.format(Locale.US, "%.1fMB", mb)
-}
-
-/** Remote-file size as MovieBox reports it, decimal units: "850MB" / "1.4GB". */
-fun formatDecimalSize(size: Long): String {
-    if (size <= 0) return "0 B"
-    return if (size >= 1_000_000_000) {
-        String.format(Locale.US, "%.1fGB", size / 1_000_000_000.0)
-    } else {
-        String.format(Locale.US, "%dMB", size / 1_000_000)
-    }
 }
 
 /** Size with the unit spelled out: "1.4 GB" / "850.0 MB" / "0.0 B". */

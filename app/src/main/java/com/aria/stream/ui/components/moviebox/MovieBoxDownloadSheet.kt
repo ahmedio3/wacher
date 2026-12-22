@@ -13,7 +13,7 @@ import com.aria.stream.utils.PrefsKeys
 
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
-import com.aria.stream.utils.formatDecimalSize
+import com.aria.stream.utils.formatBytes
 
 import com.aria.stream.ui.components.AriaIcons
 import com.aria.stream.data.remote.moviebox.crypto.MovieBoxSigner
@@ -391,7 +391,7 @@ fun MovieBoxDownloadSheet(
                             standardQualities.forEach { q ->
                                 val qualitySize = qualitySizes[q] ?: 0L
                                 AriaMenuRow(
-                                    label = if (qualitySize > 0L) "${q}p  ·  ${formatDecimalSize(qualitySize)}" else "${q}p",
+                                    label = if (qualitySize > 0L) "${q}p  ·  ${formatBytes(qualitySize)}" else "${q}p",
                                     labelFontFamily = JetBrainsMonoFontFamily,
                                     selected = q == selectedQuality,
                                     onClick = {
@@ -601,7 +601,7 @@ fun MovieBoxDownloadSheet(
                                         }
                                         if (selectedTotalBytes > 0L) {
                                             Text(
-                                                text = "الحجم الكلي: ${formatDecimalSize(selectedTotalBytes)}",
+                                                text = "الحجم الكلي: ${formatBytes(selectedTotalBytes)}",
                                                 style = MaterialTheme.typography.labelMedium,
                                                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
                                                 textAlign = TextAlign.Center,
@@ -739,7 +739,7 @@ fun MovieBoxDownloadSheet(
                                                         val displaySize = if (isExact) getDisplaySize(exactFile, files) else 0L
                                                         Text(
                                                             text = if (isExact) {
-                                                                "${formatDecimalSize(displaySize)} · ${exactFile.resolution}p"
+                                                                "${formatBytes(displaySize)} · ${exactFile.resolution}p"
                                                             } else {
                                                                 "غير متوفر بـ ${selectedQuality}p"
                                                             },
@@ -975,7 +975,7 @@ private fun QualityItem(
             )
             val displaySize = getDisplaySize(videoFile, allFiles)
             Text(
-                text = formatDecimalSize(displaySize),
+                text = formatBytes(displaySize),
                 fontSize = 14.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontFamily = JetBrainsMonoFontFamily
