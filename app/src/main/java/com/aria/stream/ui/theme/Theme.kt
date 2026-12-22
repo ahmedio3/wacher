@@ -89,7 +89,12 @@ fun MyApplicationTheme(
     }
 }
 
-/** An indication that draws nothing: the app's press feel is scale-and-fade. */
+/**
+ * An indication that draws nothing: the app's press feel is scale-and-fade.
+ * The instance API is deprecated in favour of Modifier.Node factories, but
+ * for a no-op it is still the smallest correct implementation.
+ */
+@Suppress("DEPRECATION")
 private val NoIndication = object : Indication {
     @Composable
     override fun rememberUpdatedInstance(
