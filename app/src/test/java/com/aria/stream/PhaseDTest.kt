@@ -384,7 +384,8 @@ class PhaseDTest {
         @Suppress("UNCHECKED_CAST")
         val positions = clazz.getDeclaredField("_positions").apply { isAccessible = true }
             .get(PlaybackPositionStore)
-                as kotlinx.coroutines.flow.MutableStateFlow<Map<String, *>>
+                as kotlinx.coroutines.flow.MutableStateFlow<
+                    Map<String, com.aria.stream.data.local.PlaybackPositionEntity>>
         positions.value = emptyMap()
     }
 }
