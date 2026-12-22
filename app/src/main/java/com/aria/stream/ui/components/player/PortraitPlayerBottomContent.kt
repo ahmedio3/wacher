@@ -398,6 +398,7 @@ fun PortraitPlayerBottomContent(
                         // The owner's labels, in the bundled monospace face: Auto / 4Up / MB.
                         listOf(
                             "animeify" to "AFY",
+                            "anime3rb" to "A3R",
                             "hianime" to "HI",
                             "stremio" to "ST",
                             "moviebox" to "MB"

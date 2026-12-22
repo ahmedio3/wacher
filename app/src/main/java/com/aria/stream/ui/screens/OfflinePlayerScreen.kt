@@ -591,11 +591,13 @@ fun OfflinePlayerScreen(
                 }
                 val hasSub = subtitleDownloads.any {
                     it.mediaId == epId || it.mediaId == "$epId-afy" ||
+                        it.mediaId == "$epId-a3r" ||
                         (it.tmdbId == parentTmdbId && it.season == selectedSeason &&
                             it.episode == epNum)
                 } || SUBTITLE_EXTENSIONS.any {
                     "${epId}$it" in subtitleFilesOnDisk ||
-                        "$epId-afy$it" in subtitleFilesOnDisk
+                        "$epId-afy$it" in subtitleFilesOnDisk ||
+                        "$epId-a3r$it" in subtitleFilesOnDisk
                 }
                 PlayerEpisodeItem(
                     id = epId,
@@ -622,11 +624,13 @@ fun OfflinePlayerScreen(
                 }
                 val hasSub = subtitleDownloads.any {
                     it.mediaId == epId || it.mediaId == "$epId-afy" ||
+                        it.mediaId == "$epId-a3r" ||
                         (it.tmdbId == parentTmdbId && it.season == selectedSeason &&
                             it.episode == epNum)
                 } || SUBTITLE_EXTENSIONS.any {
                     "${epId}$it" in subtitleFilesOnDisk ||
-                        "$epId-afy$it" in subtitleFilesOnDisk
+                        "$epId-afy$it" in subtitleFilesOnDisk ||
+                        "$epId-a3r$it" in subtitleFilesOnDisk
                 }
                 PlayerEpisodeItem(
                     id = epId,
@@ -923,25 +927,37 @@ fun OfflinePlayerScreen(
         exoPlayer.play()
     }
 
-    // One fresh ani-api lookup after a 403/404: Mediafire links expire,
-    // and a fresh resolve is the fix before giving up on the source.
+    // One fresh anime-source lookup after a 403/404: Mediafire and
+    // Anime3rb links expire, and a fresh resolve is the fix before
+    // giving up on the source.
     LaunchedEffect(aniRetryRequest) {
         if (aniRetryRequest == 0) return@LaunchedEffect
         val provider = streamOrigin
-        if (provider !in listOf("animeify", "hianime")) return@LaunchedEffect
+        if (provider !in listOf("animeify", "anime3rb", "hianime")) return@LaunchedEffect
         val failedSeason = selectedVideoFile?.season ?: 0
         val failedEpisode = selectedVideoFile?.episode ?: 0
         val outcome = withTimeoutOrNull(60_000) {
             runCatching {
-                com.aria.stream.data.remote.aniapi.AniApiSource.resolve(
-                    context = context,
-                    provider = provider,
-                    tmdbId = parentTmdbId.toIntOrNull(),
-                    titles = aniTitles.ifEmpty { listOf(activeTitle) },
-                    season = failedSeason,
-                    episode = failedEpisode,
-                    isTv = failedSeason > 0
-                )
+                if (provider == "anime3rb") {
+                    com.aria.stream.data.remote.anime3rb.Anime3rbSource.resolve(
+                        context = context,
+                        tmdbId = parentTmdbId.toIntOrNull(),
+                        titles = aniTitles.ifEmpty { listOf(activeTitle) },
+                        season = failedSeason,
+                        episode = failedEpisode,
+                        isTv = failedSeason > 0
+                    )
+                } else {
+                    com.aria.stream.data.remote.aniapi.AniApiSource.resolve(
+                        context = context,
+                        provider = provider,
+                        tmdbId = parentTmdbId.toIntOrNull(),
+                        titles = aniTitles.ifEmpty { listOf(activeTitle) },
+                        season = failedSeason,
+                        episode = failedEpisode,
+                        isTv = failedSeason > 0
+                    )
+                }
             }.getOrNull()
         }
         val freshFiles = (outcome as? com.aria.stream.data.remote.aniapi.AniApiSource.Outcome.Files)
@@ -1128,7 +1144,7 @@ fun OfflinePlayerScreen(
                 // hosts differ per quality, so a host jump there would skip
                 // the ordered quality fallback: skip it.
                 val aniOriginNow = streamOrigin in
-                    listOf("animeify", "hianime")
+                    listOf("animeify", "anime3rb", "hianime")
                 if (otherHost != null && !aniOriginNow) {
                     playbackSteps.add("host switch ${mediaHost(otherHost.url)}")
                     playStreamFile(otherHost, seekPos = exoPlayer.currentPosition)
@@ -1328,9 +1344,10 @@ fun OfflinePlayerScreen(
                 val effectiveSource = sourceOverride
                     ?: com.aria.stream.data.SourcePreference.get(context, isAnime)
                 resolvedSource = effectiveSource
-                // ani-api providers serve anime only, one at a time: the
+                // Anime providers serve anime only, one at a time: the
                 // chosen source alone, no silent chain behind it.
-                val aniProviders = if (effectiveSource in listOf("animeify", "hianime")) {
+                val aniProviders = if (effectiveSource in
+                    listOf("animeify", "anime3rb", "hianime")) {
                     listOf(effectiveSource)
                 } else {
                     emptyList()
@@ -1353,18 +1370,33 @@ fun OfflinePlayerScreen(
                             if (videoList.isNotEmpty()) break
                             val outcome = withTimeoutOrNull(70_000) {
                                 runCatching {
-                                    com.aria.stream.data.remote.aniapi.AniApiSource.resolve(
-                                        context = context,
-                                        provider = provider,
-                                        tmdbId = tmdbInt,
-                                        titles = titles,
-                                        season = if (isTv) mbSeason else 0,
-                                        episode = if (isTv) mbEpisode else 0,
-                                        isTv = isTv,
-                                        episodeCount = seasonEpisodeCount,
-                                        forcedAnimeId = aniForced
-                                            ?.takeIf { it.first == provider }?.second
-                                    )
+                                    if (provider == "anime3rb") {
+                                        com.aria.stream.data.remote.anime3rb
+                                            .Anime3rbSource.resolve(
+                                                context = context,
+                                                tmdbId = tmdbInt,
+                                                titles = titles,
+                                                season = if (isTv) mbSeason else 0,
+                                                episode = if (isTv) mbEpisode else 0,
+                                                isTv = isTv,
+                                                episodeCount = seasonEpisodeCount,
+                                                forcedSlug = aniForced
+                                                    ?.takeIf { it.first == provider }?.second
+                                            )
+                                    } else {
+                                        com.aria.stream.data.remote.aniapi.AniApiSource.resolve(
+                                            context = context,
+                                            provider = provider,
+                                            tmdbId = tmdbInt,
+                                            titles = titles,
+                                            season = if (isTv) mbSeason else 0,
+                                            episode = if (isTv) mbEpisode else 0,
+                                            isTv = isTv,
+                                            episodeCount = seasonEpisodeCount,
+                                            forcedAnimeId = aniForced
+                                                ?.takeIf { it.first == provider }?.second
+                                        )
+                                    }
                                 }.getOrNull()
                             }
                             when (outcome) {
@@ -1524,7 +1556,7 @@ fun OfflinePlayerScreen(
                 // preference order (480, 720, 1080) and keep it, so a failed
                 // default quality falls forward in that order.
                 availableVideoFiles = if (streamOrigin in
-                    listOf("animeify", "hianime")
+                    listOf("animeify", "anime3rb", "hianime")
                 ) videoList else videoList.sortedByDescending { it.resolution }
 
                 // Start at this source's default quality from Settings
@@ -1545,7 +1577,7 @@ fun OfflinePlayerScreen(
                     playStreamFile(chosenQuality, seekPos = if (lastPos > 0) lastPos else -1L)
 
                     // Auto-fetch Arabic subtitle for online stream
-                    val hardsubOrigin = streamOrigin in listOf("animeify")
+                    val hardsubOrigin = streamOrigin in listOf("animeify", "anime3rb")
                     val resolvedStreamSubtitle =
                         if (hardsubOrigin) null else resolveActiveSubtitleFile()
                     parsedSubtitles = if (resolvedStreamSubtitle != null) {
@@ -2963,14 +2995,15 @@ fun OfflinePlayerScreen(
                     availableVideoFiles = emptyList()
                     selectedVideoFile = null
                 },
-                // MovieBox opens its download sheet. AFY downloads the file
-                // playing now directly: its url already relays through the
-                // ani-api proxy (Mediafire links are IP-bound), and the
+                // MovieBox opens its download sheet. AFY and A3R download
+                // the file playing now directly (AFY through its ani-api
+                // proxy, A3R from the CDN with its headers), and the
                 // existing download queue shows progress and cancel.
                 onDownloadClick = if (
                     downloadsList.any {
                         it.status == "completed" && it.id == when (streamOrigin) {
                             "animeify" -> "$activeId-afy"
+                            "anime3rb" -> "$activeId-a3r"
                             else -> activeId
                         }
                     } ||
@@ -2979,7 +3012,9 @@ fun OfflinePlayerScreen(
                     null
                 } else if (streamOrigin == "moviebox") {
                     { showDownloadSheet = true }
-                } else if (streamOrigin == "animeify" && selectedVideoFile != null) {
+                } else if (streamOrigin in listOf("animeify", "anime3rb") &&
+                    selectedVideoFile != null &&
+                    selectedVideoFile?.streamType != "hls") {
                     {
                         val file = selectedVideoFile!!
                         val dlSeason = if (file.season > 0) file.season else currentSeason
@@ -2995,7 +3030,7 @@ fun OfflinePlayerScreen(
                             quality = "${file.resolution}p",
                             customUrl = file.url,
                             customHeaders = file.headers,
-                            source = "animeify",
+                            source = streamOrigin,
                             expectedSizeBytes = file.size
                         )
                     }

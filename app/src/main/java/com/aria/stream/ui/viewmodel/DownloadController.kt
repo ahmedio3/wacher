@@ -196,10 +196,11 @@ class DownloadController private constructor(
         // never become the parent, or AFY downloads group as a separate
         // poster-less series next to the MovieBox one.
         val resolvedSource = source.ifBlank { inferSource(customUrl) }
-        // An AFY download with a season and episode is an episode, whatever
-        // the caller called it: recording it as a movie hid its episode list.
+        // An AFY/A3R download with a season and episode is an episode,
+        // whatever the caller called it: recording it as a movie hid its
+        // episode list.
         val effectiveMediaType = if (season > 0 && episode > 0 &&
-            (mediaType == "tv" || resolvedSource == "animeify" ||
+            (mediaType == "tv" || resolvedSource in listOf("animeify", "anime3rb") ||
                 SubtitleHelper.parseTvMediaId(mediaId) != null)
         ) "tv" else mediaType
         val parentId = SubtitleHelper.parseTvMediaId(mediaId)?.parentId
@@ -429,6 +430,17 @@ class DownloadController private constructor(
                         return@launch
                     }
                 }
+                if (next.source == "anime3rb" && isStale) {
+                    // Anime3rb CDN links can expire while a download waits
+                    // or sits paused; resolve a fresh one on the phone. A
+                    // failed refresh keeps the stored link, which may
+                    // still work, instead of failing the row outright.
+                    val refreshed = refreshAnime3rbDownload(next)
+                    if (refreshed.url.isNotBlank()) {
+                        rawUrl = refreshed.url
+                        headers = refreshed.headers
+                    }
+                }
                 if (rawUrl.isBlank()) {
                     // No usable source: fail the item instead of leaving the
                     // notification stuck at 0% forever.
@@ -537,6 +549,58 @@ class DownloadController private constructor(
                 )
             }
         }
+    }
+
+    private suspend fun refreshAnime3rbDownload(
+        entity: DownloadEntity
+    ): Refreshed {
+        val title = entity.title
+            .substringBefore(" - الموسم")
+            .trim()
+            .ifBlank { entity.title }
+        val outcome = kotlinx.coroutines.withTimeoutOrNull(60_000L) {
+            com.aria.stream.data.remote.anime3rb.Anime3rbSource.resolve(
+                context = application,
+                tmdbId = entity.mediaId.toIntOrNull(),
+                titles = listOf(title),
+                season = entity.season,
+                episode = entity.episode,
+                isTv = entity.mediaType == "tv"
+            )
+        }
+        val files = (outcome as?
+            com.aria.stream.data.remote.aniapi.AniApiSource.Outcome.Files)
+            ?.files.orEmpty()
+            .filter { it.streamType != "hls" }
+        if (files.isEmpty()) {
+            val reason = (outcome as?
+                com.aria.stream.data.remote.aniapi.AniApiSource.Outcome.Failed)
+                ?.reason
+            return Refreshed("", null, reason)
+        }
+        val targetQuality = Regex("""(\d+)""").find(entity.quality)
+            ?.groupValues?.get(1)?.toIntOrNull() ?: 480
+        val matched = files.firstOrNull { it.resolution == targetQuality }
+            ?: files.minByOrNull { kotlin.math.abs(it.resolution - targetQuality) }
+            ?: return Refreshed("", null, "Anime3rb مارجعتش روابط للعمل ده")
+        val headersJson = matched.headers?.let { headers ->
+            org.json.JSONObject().apply {
+                headers.forEach { (key, value) -> put(key, value) }
+            }.toString()
+        }
+        val storedUrl = if (headersJson != null) {
+            "${matched.url}|HEADERS|$headersJson"
+        } else {
+            matched.url
+        }
+        repository.addDownload(
+            entity.copy(
+                sourceUrl = storedUrl,
+                status = "downloading",
+                downloadSpeed = "0 KB/s"
+            )
+        )
+        return Refreshed(matched.url, matched.headers)
     }
 
     private fun unpackSourceUrl(sourceUrl: String): Pair<String, Map<String, String>?> {
@@ -756,20 +820,32 @@ class DownloadController private constructor(
     // Resume any pending downloads on startup
     /** Parent work id: strips an episode suffix a caller may have passed. */
     private fun parentMediaId(mediaId: String, mediaType: String): String =
-        if (mediaType == "tv") mediaId.replace(Regex("-s\\d+-e\\d+(-afy)?$"), "") else mediaId
+        if (mediaType == "tv") {
+            mediaId.replace(Regex("-s\\d+-e\\d+(-(?:afy|a3r))?$"), "")
+        } else mediaId
 
-    private fun inferSource(url: String?): String =
-        if (url != null && (url.contains("ani-api") || url.contains("78.154.103.33") ||
-                url.contains("provider=animeify"))
-        ) "animeify" else ""
+    private fun inferSource(url: String?): String = when {
+        url == null -> ""
+        url.contains("vid3rb.com") -> "anime3rb"
+        url.contains("ani-api") || url.contains("78.154.103.33") ||
+            url.contains("provider=animeify") -> "animeify"
+        else -> ""
+    }
 
-    /** AFY rows get their own id so the same episode can exist from both sources. */
+    /** Source rows get their own id so one episode can exist per source. */
     private fun downloadIdFor(
         parentId: String, mediaType: String, season: Int, episode: Int, source: String
-    ): String = if (mediaType == "tv") {
-        "$parentId-s$season-e$episode" + if (source == "animeify") "-afy" else ""
-    } else {
-        parentId + if (source == "animeify") "-afy" else ""
+    ): String {
+        val suffix = when (source) {
+            "animeify" -> "-afy"
+            "anime3rb" -> "-a3r"
+            else -> ""
+        }
+        return if (mediaType == "tv") {
+            "$parentId-s$season-e$episode$suffix"
+        } else {
+            parentId + suffix
+        }
     }
 
     /**
@@ -783,14 +859,13 @@ class DownloadController private constructor(
         val all = repository.downloads.first()
         if (all.isEmpty()) return
         fun effectiveType(row: com.aria.stream.data.local.DownloadEntity): String {
-            // An AFY episode saved as a movie (its "-afy" id did not parse
-            // as TV) is still an episode: the id, or season+episode on an
-            // animeify row, says so.
+            // An AFY/A3R episode saved as a movie is still an episode:
+            // the id, or season+episode on a source row, says so.
             val parsed = SubtitleHelper.parseTvMediaId(row.id)
                 ?: SubtitleHelper.parseTvMediaId(row.mediaId)
             val source = row.source.ifBlank { inferSource(row.sourceUrl) }
             return if (row.mediaType == "tv" || parsed != null ||
-                (source == "animeify" && row.season > 0 && row.episode > 0)
+                (source in listOf("animeify", "anime3rb") && row.season > 0 && row.episode > 0)
             ) "tv" else row.mediaType
         }
         val byParent = all.groupBy { parentMediaId(it.mediaId, effectiveType(it)) }

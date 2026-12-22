@@ -807,6 +807,7 @@ internal fun SourceSheet(
                     label = com.aria.stream.data.SourcePreference.label(key),
                     subtitle = when (key) {
                         com.aria.stream.data.SourcePreference.ANIMEIFY -> "Animeify • ترجمة عربية"
+                        com.aria.stream.data.SourcePreference.ANIME3RB -> "Anime3rb • ترجمة عربية"
                         com.aria.stream.data.SourcePreference.HIANIME -> "HiAnime • ترجمة إنجليزية"
                         com.aria.stream.data.SourcePreference.STREMIO -> "Stremio"
                         else -> "MovieBox"

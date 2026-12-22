@@ -12,13 +12,14 @@ import com.aria.stream.utils.PrefsKeys
 object SourcePreference {
 
     const val ANIMEIFY = "animeify"
+    const val ANIME3RB = "anime3rb"
     const val HIANIME = "hianime"
     const val STREMIO = "stremio"
     const val MOVIEBOX = "moviebox"
 
 
     /** Pickable defaults for anime, in display order. */
-    val animeOptions: List<String> = listOf(ANIMEIFY, HIANIME, STREMIO, MOVIEBOX)
+    val animeOptions: List<String> = listOf(ANIMEIFY, ANIME3RB, HIANIME, STREMIO, MOVIEBOX)
 
     /** Pickable defaults for movies and non-anime series. */
     val otherOptions: List<String> = listOf(MOVIEBOX, STREMIO)
@@ -65,6 +66,7 @@ object SourcePreference {
     /** Short label for the source pill and the settings rows. */
     fun label(value: String): String = when (value) {
         ANIMEIFY -> "AFY"
+        ANIME3RB -> "A3R"
         HIANIME -> "HI"
         STREMIO -> "ST"
         MOVIEBOX -> "MB"

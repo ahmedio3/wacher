@@ -46,11 +46,13 @@ object AniApiSource {
     private fun bases(provider: String): List<String> = listOf(VERCEL, WISPBYTE)
 
     /** Arabic hardsub providers: no external subtitle track on top. */
-    fun hasHardsub(provider: String): Boolean = provider == ANIMEIFY
+    fun hasHardsub(provider: String): Boolean =
+        provider == ANIMEIFY || provider == "anime3rb"
 
     fun displayName(provider: String): String = when (provider) {
         ANIMEIFY -> "Animeify"
         HIANIME -> "HiAnime"
+        "anime3rb" -> "Anime3rb"
         else -> provider
     }
 
@@ -68,7 +70,7 @@ object AniApiSource {
         data class Failed(val reason: String) : Outcome()
     }
 
-    private data class Hit(
+    internal data class Hit(
         val id: String,
         val titles: List<String>,
         val type: String,
@@ -324,7 +326,7 @@ object AniApiSource {
         return Regex("\\b(movie|ova|special|recap)\\b").containsMatchIn(joined)
     }
 
-    private fun score(
+    internal fun score(
         hit: Hit,
         titles: List<String>,
         season: Int,
