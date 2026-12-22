@@ -75,6 +75,27 @@ import com.aria.stream.ui.components.pressClickable
  */
 private data class EpisodeKey(val season: Int, val episode: Int)
 
+/**
+ * Which episodes "select all" may tick. A sheet opened from one episode's
+ * download button shows that episode alone, so select-all must stay inside
+ * what is shown: it used to tick the whole loaded chunk (ten episodes the
+ * user never saw) and the batch button then downloaded all of them.
+ * [qualityEligibleIds] are the episodes that have the chosen quality and are
+ * not already downloaded; this only narrows them to the shown ones.
+ */
+internal fun downloadSheetEligibleIds(
+    episodeIds: List<Int>,
+    episodeInfo: Int?,
+    qualityEligibleIds: List<Int>
+): List<Int> {
+    val shownIds = if (episodeInfo != null && episodeInfo > 0) {
+        setOf(episodeInfo)
+    } else {
+        episodeIds.toSet()
+    }
+    return qualityEligibleIds.filter { it in shownIds }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MovieBoxDownloadSheet(
@@ -499,12 +520,18 @@ fun MovieBoxDownloadSheet(
                                 // Episodes list with batch selection
                                 val episodesMap = seasonLinks.groupBy { it.episode }.toSortedMap(compareBy { it })
                                 val episodeIds = episodesMap.keys.toList()
-                                val eligibleIds = episodeIds.filter { epId ->
+                                val qualityEligibleIds = episodeIds.filter { epId ->
                                     val files = episodesMap[epId] ?: return@filter false
                                     val exact = files.any { it.resolution == selectedQuality }
                                     val downloaded = alreadyDownloaded(selectedSeason, epId, "${selectedQuality}p")
                                     exact && !downloaded
                                 }
+                                // Single-episode mode shows one episode; select-all
+                                // and auto-select stay inside it (see
+                                // downloadSheetEligibleIds).
+                                val eligibleIds = downloadSheetEligibleIds(
+                                    episodeIds, episodeInfo, qualityEligibleIds
+                                )
 
                                 // Toggle helpers reuse the hoisted selection set
                                 fun toggleEpisode(id: Int) {
@@ -567,7 +594,15 @@ fun MovieBoxDownloadSheet(
                                     }
                                 }
 
-                                val validSelectedIds = selectedEpisodeIds.filter { it in episodeIds }.toSet()
+                                // The batch button counts and downloads only what
+                                // the sheet shows, never a hidden chunk.
+                                val shownEpisodeIds = if (episodeInfo != null && episodeInfo > 0) {
+                                    listOf(episodeInfo)
+                                } else {
+                                    episodeIds
+                                }
+                                val validSelectedIds = selectedEpisodeIds
+                                    .filter { it in shownEpisodeIds }.toSet()
 
                                 // Batch download button (shown when items selected) — animated
                                 AnimatedVisibility(
@@ -597,7 +632,7 @@ fun MovieBoxDownloadSheet(
                                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)
                                         ) {
                                             Icon(AriaIcons.Download, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
-                                            Text("تنزيل المحدد (${validSelectedIds.size} / ${episodeIds.size})")
+                                            Text("تنزيل المحدد (${validSelectedIds.size} / ${shownEpisodeIds.size})")
                                         }
                                         if (selectedTotalBytes > 0L) {
                                             Text(
