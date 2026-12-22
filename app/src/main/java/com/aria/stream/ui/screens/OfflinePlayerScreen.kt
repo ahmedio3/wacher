@@ -1164,6 +1164,12 @@ fun OfflinePlayerScreen(
 
     // Load Media (Offline file or Online stream)
     LaunchedEffect(activeId, activeLocalFilePath, sourceOverride, aniForced) {
+        // The origin belongs to this resolve, not the previous one: without
+        // the reset, switching AFY -> MovieBox kept "animeify" (the MovieBox
+        // branch only wrote when the value was empty), so the download
+        // button, subtitle policy and failure refetch all acted on the old
+        // source. Every branch below writes its own origin unconditionally.
+        streamOrigin = ""
         var pathToPlay = activeLocalFilePath
 
         // Drop the outgoing media immediately. Without this, its position can be
@@ -1476,7 +1482,9 @@ fun OfflinePlayerScreen(
                     videoList = linksResult?.getOrNull().orEmpty()
                 }
 
-                if (videoList.isNotEmpty() && streamOrigin.isEmpty()) streamOrigin = "moviebox"
+                if (videoList.isNotEmpty() && effectiveSource == "moviebox") {
+                    streamOrigin = "moviebox"
+                }
 
                 if (videoList.isEmpty()) {
                     // The call itself failed: that is the answer, and the manual
