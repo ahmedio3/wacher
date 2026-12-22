@@ -231,12 +231,17 @@ fun vibrateLight(context: Context, durationMs: Long = 20L, amplitude: Int = 90):
     }.getOrNull()
     return runCatching {
         if (vibrator != null && vibrator.hasVibrator()) {
-            val effect = if (vibrator.hasAmplitudeControl()) {
-                VibrationEffect.createOneShot(durationMs, amplitude)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val effect = if (vibrator.hasAmplitudeControl()) {
+                    VibrationEffect.createOneShot(durationMs, amplitude)
+                } else {
+                    VibrationEffect.createOneShot(durationMs, VibrationEffect.DEFAULT_AMPLITUDE)
+                }
+                vibrator.vibrate(effect)
             } else {
-                VibrationEffect.createOneShot(durationMs, VibrationEffect.DEFAULT_AMPLITUDE)
+                @Suppress("DEPRECATION")
+                vibrator.vibrate(durationMs)
             }
-            vibrator.vibrate(effect)
             true
         } else {
             false
