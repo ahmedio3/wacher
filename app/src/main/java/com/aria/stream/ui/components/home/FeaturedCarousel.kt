@@ -36,7 +36,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -111,7 +113,7 @@ fun FeaturedCarousel(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .androidx.compose.ui.layout.onGloballyPositioned { coordinates ->
+            .onGloballyPositioned { coordinates ->
                 val position = coordinates.positionInWindow()
                 val windowHeight = coordinates.findRootCoordinates().size.height
                 val visible = position.y + coordinates.size.height > 0 &&
@@ -226,7 +228,7 @@ fun FeaturedBackdropCard(
                 contentDescription = item.title ?: item.name,
                 modifier = Modifier
                     .fillMaxSize()
-                    .androidx.compose.ui.graphics.graphicsLayer {
+                    .graphicsLayer {
                         translationX = pageOffset * 36.dp.toPx()
                         scaleX = 1.08f
                         scaleY = 1.08f

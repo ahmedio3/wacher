@@ -479,12 +479,19 @@ private fun ViewerPage(
         else -> raw
     }
 
-    suspend fun applyPan(pan: Offset) {
-        offsetX.snapTo(rubber(offsetX.value + pan.x, maxOffsetX(scale.value)))
-        offsetY.snapTo(rubber(offsetY.value + pan.y, maxOffsetY(scale.value)))
+    // Snap through the composition scope: the gesture detector's
+    // restricted scope cannot call these suspending updates itself.
+    // Launches on the main dispatcher keep their order.
+    fun applyPan(pan: Offset) {
+        val targetX = rubber(offsetX.value + pan.x, maxOffsetX(scale.value))
+        val targetY = rubber(offsetY.value + pan.y, maxOffsetY(scale.value))
+        scope.launch {
+            offsetX.snapTo(targetX)
+            offsetY.snapTo(targetY)
+        }
     }
 
-    suspend fun applyZoom(centroid: Offset, factor: Float) {
+    fun applyZoom(centroid: Offset, factor: Float) {
         val oldScale = scale.value
         val newScale = rubberScale(oldScale * factor)
         if (newScale == oldScale) return
@@ -496,9 +503,13 @@ private fun ViewerPage(
             (centroid.x - centerX - offsetX.value) * ratio
         val newOffsetY = centroid.y - centerY -
             (centroid.y - centerY - offsetY.value) * ratio
-        scale.snapTo(newScale)
-        offsetX.snapTo(rubber(newOffsetX, maxOffsetX(newScale)))
-        offsetY.snapTo(rubber(newOffsetY, maxOffsetY(newScale)))
+        val targetX = rubber(newOffsetX, maxOffsetX(newScale))
+        val targetY = rubber(newOffsetY, maxOffsetY(newScale))
+        scope.launch {
+            scale.snapTo(newScale)
+            offsetX.snapTo(targetX)
+            offsetY.snapTo(targetY)
+        }
     }
 
     fun settleZoom() {
@@ -613,9 +624,8 @@ private fun ViewerPage(
                                 }
                                 ViewerGesture.Dismiss -> {
                                     val next = dismissOffset.value + pan.y
-                                    dismissOffset.snapTo(
-                                        if (next < 0f) next * 0.35f else next
-                                    )
+                                    val target = if (next < 0f) next * 0.35f else next
+                                    scope.launch { dismissOffset.snapTo(target) }
                                     change.consume()
                                 }
                                 else -> Unit

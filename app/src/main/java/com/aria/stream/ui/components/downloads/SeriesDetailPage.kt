@@ -435,6 +435,11 @@ fun SeriesDetailPage(
                     ?.any { it.key == lastWatchedEpisodeId } == true
                 // Rises into place and sinks away (1.4.2), like the
                 // same capsule on the detail page.
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 18.dp)
+                ) {
                 AnimatedVisibility(
                     visible = !onScreen,
                     enter = slideInVertically(
@@ -447,10 +452,7 @@ fun SeriesDetailPage(
                     exit = slideOutVertically(
                         targetOffsetY = { it },
                         animationSpec = androidx.compose.animation.core.tween(240)
-                    ) + fadeOut(androidx.compose.animation.core.tween(200)),
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 18.dp)
+                    ) + fadeOut(androidx.compose.animation.core.tween(200))
                 ) {
                     Row(
                         modifier = Modifier
@@ -491,6 +493,7 @@ fun SeriesDetailPage(
                             fontWeight = FontWeight.Bold
                         )
                     }
+                }
                 }
             }
         }
