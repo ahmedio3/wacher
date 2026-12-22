@@ -94,7 +94,7 @@ fun MyApplicationTheme(
  * An indication that draws nothing: the app's press feel is the shared
  * scale-and-fade, so the default indication must stay silent.
  */
-private val NoIndication = object : IndicationNodeFactory() {
+private val NoIndication = object : IndicationNodeFactory {
     override fun create(interactionSource: InteractionSource): DelegatableNode =
         object : Modifier.Node(), DrawModifierNode {
             override fun ContentDrawScope.draw() {
