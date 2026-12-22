@@ -226,10 +226,13 @@ fun DownloadItemRow(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    val progressText = if (item.mediaType == "tv" || item.totalBytes == item.downloadedBytes) {
-                        formattedDownloaded
-                    } else {
-                        "$formattedDownloaded / $formattedTotal"
+                    // The total is locked for the whole download (1.4.4);
+                    // while it is still unknown the row says so instead of
+                    // showing a changing guess.
+                    val progressText = when {
+                        item.totalBytes <= 0L -> "$formattedDownloaded • جاري حساب الحجم"
+                        item.totalBytes == item.downloadedBytes -> formattedDownloaded
+                        else -> "$formattedDownloaded / $formattedTotal"
                     }
                     Text(
                         text = progressText,

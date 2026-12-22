@@ -1821,7 +1821,7 @@ fun OfflinePlayerScreen(
                         viewModel = movieBoxViewModel,
                         onDismissRequest = { showDownloadSheet = false },
                         onTryOtherMethod = { showDownloadSheet = false },
-                        onDownloadClick = { url, quality, s, ep, still, headers ->
+                        onDownloadClick = { url, quality, s, ep, still, headers, expectedSize ->
                             viewModel.requestDownload(
                                 mediaId = parentTmdbId,
                                 title = activeTitle,
@@ -1832,7 +1832,8 @@ fun OfflinePlayerScreen(
                                 episode = ep,
                                 quality = quality,
                                 customUrl = url,
-                                customHeaders = headers
+                                customHeaders = headers,
+                                expectedSizeBytes = expectedSize
                             )
                             showDownloadSheet = false
                         },
@@ -2967,7 +2968,8 @@ fun OfflinePlayerScreen(
                             quality = "${file.resolution}p",
                             customUrl = file.url,
                             customHeaders = file.headers,
-                            source = "animeify"
+                            source = "animeify",
+                            expectedSizeBytes = file.size
                         )
                     }
                 } else {

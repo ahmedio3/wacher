@@ -86,7 +86,7 @@ fun MovieBoxDownloadSheet(
     viewModel: MovieBoxViewModel,
     onDismissRequest: () -> Unit,
     onTryOtherMethod: () -> Unit,
-    onDownloadClick: (String, String, Int, Int, String, Map<String, String>?) -> Unit,
+    onDownloadClick: (String, String, Int, Int, String, Map<String, String>?, Long) -> Unit,
     episodeStillPaths: Map<Pair<Int, Int>, String> = emptyMap(),
     alreadyDownloaded: (Int, Int, String) -> Boolean = { _, _, _ -> false },
     initialSubjectId: String? = null,
@@ -588,7 +588,7 @@ fun MovieBoxDownloadSheet(
                                                         ?: seasonLinks.filter { it.episode == epId }.minByOrNull { Math.abs(it.resolution - selectedQuality) }
                                                     if (file != null) {
                                                         val still = episodeStillPaths[selectedSeason to epId] ?: ""
-                                                        onDownloadClick(file.url, "${file.resolution}p", selectedSeason, epId, still, file.headers)
+                                                        onDownloadClick(file.url, "${file.resolution}p", selectedSeason, epId, still, file.headers, file.size)
                                                     }
                                                 }
                                             },
@@ -769,7 +769,7 @@ fun MovieBoxDownloadSheet(
                                                                     .background(MaterialTheme.colorScheme.primary)
                                                                     .pressClickable {
                                                                         val still = episodeStillPaths[selectedSeason to episodeId] ?: ""
-                                                                        onDownloadClick(exactFile.url, "${exactFile.resolution}p", selectedSeason, episodeId, still, exactFile.headers)
+                                                                        onDownloadClick(exactFile.url, "${exactFile.resolution}p", selectedSeason, episodeId, still, exactFile.headers, exactFile.size)
                                                                     },
                                                                 contentAlignment = Alignment.Center
                                                             ) {
@@ -888,7 +888,7 @@ fun MovieBoxDownloadSheet(
                                         videoFile = videoFile,
                                         allFiles = availableQualities,
                                         onClick = {
-                                            onDownloadClick(videoFile.url, "${videoFile.resolution}p", 0, 0, "", videoFile.headers)
+                                            onDownloadClick(videoFile.url, "${videoFile.resolution}p", 0, 0, "", videoFile.headers, videoFile.size)
                                         }
                                     )
                                 }

@@ -970,10 +970,11 @@ class MovieViewModel(
         quality: String = "1080p",
         customUrl: String? = null,
         customHeaders: Map<String, String>? = null,
-        source: String = ""
+        source: String = "",
+        expectedSizeBytes: Long = 0L
     ) {
         requestNotificationPermissionIfNeeded()
-        downloadController.requestDownload(mediaId, title, posterPath, stillPath, mediaType, season, episode, quality, customUrl, customHeaders, source)
+        downloadController.requestDownload(mediaId, title, posterPath, stillPath, mediaType, season, episode, quality, customUrl, customHeaders, source, expectedSizeBytes)
     }
 
     fun pauseDownload(downloadId: String, reason: String = "unknown") =

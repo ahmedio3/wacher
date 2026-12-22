@@ -755,7 +755,7 @@ fun DetailScreen(
                     showOverrideSheet = true
                 },
                 episodeStillPaths = episodeStillPaths,
-                onDownloadClick = { url, quality, s, ep, still, headers ->
+                onDownloadClick = { url, quality, s, ep, still, headers, expectedSize ->
                     viewModel.requestDownload(
                         mediaId = pendingDownloadId,
                         title = pendingDownloadTitle,
@@ -766,7 +766,8 @@ fun DetailScreen(
                         episode = if (pendingDownloadMediaType == "tv") ep else 0,
                         quality = quality,
                         customUrl = url,
-                        customHeaders = headers
+                        customHeaders = headers,
+                        expectedSizeBytes = expectedSize
                     )
                     showMovieBoxSheet = false
                 }

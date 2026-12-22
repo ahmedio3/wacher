@@ -160,6 +160,14 @@ class DownloadController private constructor(
      */
     private val completedAtMillis = com.aria.stream.utils.BoundedCache<String, Long>(128)
 
+    /**
+     * One size/progress guard per download (1.4.4): whatever estimate a
+     * source reports, the stored and shown total locks on the first
+     * credible value and the progress never goes backwards.
+     */
+    private val progressTrackers =
+        com.aria.stream.utils.BoundedCache<String, com.aria.stream.utils.DownloadProgressTracker>(64)
+
     fun requestDownload(
         mediaId: String,
         title: String,
@@ -171,7 +179,9 @@ class DownloadController private constructor(
         quality: String = "1080p",
         customUrl: String? = null,
         customHeaders: Map<String, String>? = null,
-        source: String = ""
+        source: String = "",
+        /** Size the source declared for this file, 0 when it declared none. */
+        expectedSizeBytes: Long = 0L
     ) {
         // One work, whatever the source: an episode id ("123-s1-e2") must
         // never become the parent, or AFY downloads group as a separate
@@ -238,7 +248,10 @@ class DownloadController private constructor(
                 status = "queued",
                 quality = quality,
                 downloadedBytes = 0L,
-                totalBytes = 0L,
+                // The declared size is the total from the first second;
+                // it used to start at 0 and be replaced by a fresh
+                // estimate every second (1.4.4).
+                totalBytes = expectedSizeBytes.coerceAtLeast(0L),
                 downloadSpeed = "في الانتظار",
                 sourceUrl = storedUrl,
                 source = resolvedSource
@@ -412,7 +425,9 @@ class DownloadController private constructor(
                     processQueue()
                     return@launch
                 }
-                triggerNetworkDownload(next.id, next.quality, rawUrl, headers)
+                val expectedTotal = repository.getDownload(next.id)?.totalBytes
+                    ?.takeIf { it > 0L } ?: next.totalBytes
+                triggerNetworkDownload(next.id, next.quality, rawUrl, headers, expectedTotal)
             } else {
                 // Nothing left to run: let the foreground service stop itself.
                 queuedCount = 0
@@ -480,10 +495,19 @@ class DownloadController private constructor(
                 val freshHeaders = matched.headers
                 val freshUrl = if (matched.url.isNotEmpty()) matched.url else rawSource
 
-                if (!freshHeaders.isNullOrEmpty()) {
-                    val headersJson = org.json.JSONObject(freshHeaders as Map<*, *>).toString()
-                    val newSourceUrl = "$freshUrl|HEADERS|$headersJson"
-                    repository.addDownload(entity.copy(sourceUrl = newSourceUrl))
+                if (!freshHeaders.isNullOrEmpty() || (entity.totalBytes <= 0L && matched.size > 0L)) {
+                    val newSourceUrl = if (!freshHeaders.isNullOrEmpty()) {
+                        val headersJson = org.json.JSONObject(freshHeaders as Map<*, *>).toString()
+                        "$freshUrl|HEADERS|$headersJson"
+                    } else {
+                        entity.sourceUrl
+                    }
+                    repository.addDownload(
+                        entity.copy(
+                            sourceUrl = newSourceUrl,
+                            totalBytes = if (entity.totalBytes > 0L) entity.totalBytes else matched.size
+                        )
+                    )
                 }
 
                 Refreshed(freshUrl, freshHeaders)
@@ -529,7 +553,8 @@ class DownloadController private constructor(
         downloadId: String,
         quality: String,
         customUrl: String? = null,
-        customHeaders: Map<String, String>? = null
+        customHeaders: Map<String, String>? = null,
+        expectedTotalBytes: Long = 0L
     ) {
         val finalUrl = customUrl ?: return
         _lastFinished.value = null
@@ -551,12 +576,25 @@ class DownloadController private constructor(
             scope = scope,
             headers = customHeaders,
             targetQuality = quality,
+            expectedTotalBytes = expectedTotalBytes,
             onRefreshHeaders = {
                 // The downloader wants the link only; the reason is for the row.
                 val refreshed = refreshDownloadHeaders(downloadId)
                 if (refreshed.url.isBlank()) null else Pair(refreshed.url, refreshed.headers)
             },
-            onProgress = { progress, downloaded, total, speedStr ->
+            onProgress = { rawProgress, rawDownloaded, rawTotal, speedStr ->
+                // Locked total, monotonic progress (1.4.4), whatever the
+                // source's latest estimate says.
+                // Seeded empty on purpose: the downloader's first total
+                // is the anchor (declared size checked against the
+                // manifest), and the tracker locks onto it.
+                val tracker = progressTrackers[downloadId]
+                    ?: com.aria.stream.utils.DownloadProgressTracker()
+                        .also { progressTrackers[downloadId] = it }
+                val display = tracker.update(rawDownloaded, rawTotal, rawProgress)
+                val progress = display.progress
+                val downloaded = display.downloadedBytes
+                val total = display.totalBytes
                 val now = System.currentTimeMillis()
                 val last = lastProgressWrite[downloadId]
                 val due = last == null ||
@@ -650,10 +688,22 @@ class DownloadController private constructor(
                           )
                           if (success && onDisk) {
                               completedAtMillis[downloadId] = System.currentTimeMillis()
+                              // The finished row carries the real size on
+                              // disk, not the estimate it started with.
+                              val actualBytes = if (isDash) {
+                                  file.parentFile?.listFiles()
+                                      ?.filter { it.isFile && it.name != "index.mpd" && !it.name.endsWith(".tmp") }
+                                      ?.sumOf { it.length() } ?: current.totalBytes
+                              } else {
+                                  file.length()
+                              }
+                              progressTrackers.remove(downloadId)
                               repository.addDownload(current.copy(
                                   progress = 100,
                                   status = "completed",
                                   localFilePath = file.absolutePath,
+                                  downloadedBytes = actualBytes,
+                                  totalBytes = actualBytes,
                                   downloadSpeed = "مكتمل"
                               ))
                               com.aria.stream.utils.DownloadTrace.clear(downloadId)

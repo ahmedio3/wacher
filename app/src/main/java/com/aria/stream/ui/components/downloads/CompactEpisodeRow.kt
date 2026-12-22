@@ -399,7 +399,11 @@ fun CompactEpisodeRow(
                         val formattedDownloaded = formatBytes(item.downloadedBytes)
                         val formattedTotal = formatBytes(item.totalBytes)
                         Text(
-                            text = if (item.totalBytes == item.downloadedBytes) formattedDownloaded else "$formattedDownloaded / $formattedTotal",
+                            text = when {
+                                item.totalBytes <= 0L -> "$formattedDownloaded • جاري حساب الحجم"
+                                item.totalBytes == item.downloadedBytes -> formattedDownloaded
+                                else -> "$formattedDownloaded / $formattedTotal"
+                            },
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
                             fontFamily = JetBrainsMonoFontFamily

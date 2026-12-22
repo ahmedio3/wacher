@@ -640,7 +640,7 @@ fun MovieBoxDetailScreen(
                 onTryOtherMethod = { showMovieBoxSheet = false },
                 initialSubjectId = subjectId,
                 initialLinks = null,
-                onDownloadClick = { url, quality, s, ep, still, headers ->
+                onDownloadClick = { url, quality, s, ep, still, headers, expectedSize ->
                     viewModel.requestDownload(
                         mediaId = subjectId,
                         title = displayTitle,
@@ -651,7 +651,8 @@ fun MovieBoxDetailScreen(
                         episode = if (isTv) ep else 0,
                         quality = quality,
                         customUrl = url,
-                        customHeaders = headers
+                        customHeaders = headers,
+                        expectedSizeBytes = expectedSize
                     )
                     showMovieBoxSheet = false
                 }

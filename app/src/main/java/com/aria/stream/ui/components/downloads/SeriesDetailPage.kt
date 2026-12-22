@@ -679,7 +679,7 @@ fun SeriesDetailPage(
                             it.quality == quality && it.status == "completed"
                     }
                 },
-                onDownloadClick = { url, quality, s, ep, still, headers ->
+                onDownloadClick = { url, quality, s, ep, still, headers, expectedSize ->
                     viewModel.requestDownload(
                         mediaId = seriesId,
                         title = seriesTitle,
@@ -690,7 +690,8 @@ fun SeriesDetailPage(
                         episode = ep,
                         quality = quality,
                         customUrl = url,
-                        customHeaders = headers
+                        customHeaders = headers,
+                        expectedSizeBytes = expectedSize
                     )
                     showDownloadNewSheet = false
                 }

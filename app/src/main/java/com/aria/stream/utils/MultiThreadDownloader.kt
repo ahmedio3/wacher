@@ -21,6 +21,8 @@ object MultiThreadDownloader {
         headers: Map<String, String>? = null,
         targetQuality: String = "1080p",
         onRefreshHeaders: (suspend () -> Pair<String, Map<String, String>?>?)? = null,
+        /** Size the source declared before the download started, 0 if unknown. */
+        expectedTotalBytes: Long = 0L,
         onProgress: (Int, Long, Long, String) -> Unit, // progress, downloadedBytes, totalBytes, speed string
         onComplete: (Boolean) -> Unit
     ) {
@@ -47,6 +49,7 @@ object MultiThreadDownloader {
                         headers = headers,
                         targetQuality = targetQuality,
                         onRefreshHeaders = onRefreshHeaders,
+                        expectedTotalBytes = expectedTotalBytes,
                         onProgress = onProgress,
                         onComplete = onComplete
                     )
@@ -56,6 +59,7 @@ object MultiThreadDownloader {
                         url = url,
                         outputFile = outputFile,
                         headers = headers,
+                        expectedTotalBytes = expectedTotalBytes,
                         onProgress = onProgress,
                         onComplete = onComplete
                     )
@@ -89,10 +93,20 @@ object MultiThreadDownloader {
         val isAudio: Boolean
     )
 
+    /** Segment kinds, estimated separately: an init file and an audio
+     *  segment say nothing about a video segment's size, and averaging
+     *  them together is what made the displayed total jump (1.4.4). */
+    private object DashKind {
+        const val INIT = 0
+        const val VIDEO = 1
+        const val AUDIO = 2
+    }
+
     private data class DashFileItem(
         val fileName: String,
         val fileUrl: String,
-        val isBoundary: Boolean
+        val isBoundary: Boolean,
+        val kind: Int = DashKind.VIDEO
     )
 
     /** The attributes of the SegmentTemplate that governs one representation, if the MPD has one. */
@@ -153,6 +167,7 @@ object MultiThreadDownloader {
         headers: Map<String, String>?,
         targetQuality: String,
         onRefreshHeaders: (suspend () -> Pair<String, Map<String, String>?>?)? = null,
+        expectedTotalBytes: Long = 0L,
         onProgress: (Int, Long, Long, String) -> Unit,
         onComplete: (Boolean) -> Unit
     ) {
@@ -392,7 +407,8 @@ object MultiThreadDownloader {
                 if (videoAttrs["initialization"]?.startsWith("http") == true) {
                     videoAttrs["initialization"]!!
                 } else "$baseUrl$initVideoResolved",
-                isBoundary = false
+                isBoundary = false,
+                kind = DashKind.INIT
             )
         )
         if (initAudioName != null && selectedAudio != null) {
@@ -405,7 +421,8 @@ object MultiThreadDownloader {
                     if (audioAttrs["initialization"]?.startsWith("http") == true) {
                         audioAttrs["initialization"]!!
                     } else "$baseUrl$initAudioResolved",
-                    isBoundary = false
+                    isBoundary = false,
+                    kind = DashKind.INIT
                 )
             )
         }
@@ -416,7 +433,7 @@ object MultiThreadDownloader {
             val name = nameFor(videoMedia, selectedVideo.id, number, fallback)
             val isBoundary = (chunkIdx == videoChunks)
             allFiles.add(
-                DashFileItem(name, urlFor(videoMedia, selectedVideo.id, number, name), isBoundary)
+                DashFileItem(name, urlFor(videoMedia, selectedVideo.id, number, name), isBoundary, DashKind.VIDEO)
             )
         }
 
@@ -427,7 +444,7 @@ object MultiThreadDownloader {
                 val name = nameFor(audioMedia, selectedAudio.id, number, fallback)
                 val isBoundary = (chunkIdx == audioChunks)
                 allFiles.add(
-                    DashFileItem(name, urlFor(audioMedia, selectedAudio.id, number, name), isBoundary)
+                    DashFileItem(name, urlFor(audioMedia, selectedAudio.id, number, name), isBoundary, DashKind.AUDIO)
                 )
             }
         }
@@ -440,37 +457,31 @@ object MultiThreadDownloader {
         )
 
         val totalItemsCount = allFiles.size
-        // The MPD states how many segments each stream has and how long the title
-        // runs, so the first estimate can use the real segment length instead of
-        // an assumed five seconds, and it has to include the audio stream: the old
-        // video-only estimate is why the total was smaller than the finished file.
+        // The MPD states each stream's bandwidth and how long the title
+        // runs, so bandwidth x duration estimates the whole size up front,
+        // audio included. It is an estimate, but a stable one: it is
+        // locked once and shown for the whole download (1.4.4), instead of
+        // being re-derived from every finished segment, which made the
+        // displayed total jump up and down every second.
         val secondsPerChunk = if (videoChunks > 0 && totalSeconds > 0) totalSeconds / videoChunks else 5.0
         val estimatedVideoBytes = (selectedVideo.bandwidth * secondsPerChunk * videoChunks / 8.0).toLong()
         val estimatedAudioBytes = ((selectedAudio?.bandwidth ?: 0L) * secondsPerChunk * audioChunks / 8.0).toLong()
-        val estimatedTotalBytes = if (estimatedVideoBytes > 0L) {
-            estimatedVideoBytes + estimatedAudioBytes
-        } else {
-            totalItemsCount * 500_000L
-        }
+        val mpdEstimateBytes = estimatedVideoBytes + estimatedAudioBytes
+        val mpdEstimateCredible = selectedVideo.bandwidth > 0L && totalSeconds > 0
 
         val completedCount = AtomicInteger(0)
         val totalDownloadedBytes = AtomicLong(0L)
-        val completedFileBytes = AtomicLong(0L)
 
-        /**
-         * The best guess at the final size while the download runs: what is
-         * already on disk plus the average finished segment size for every
-         * segment still missing. It starts from the MPD estimate and converges on
-         * the real size, and it can never be smaller than what has been
-         * downloaded, so the total stops growing past itself.
-         */
-        fun projectedTotal(downloaded: Long, completed: Int, remaining: Int): Long {
-            // Nothing left to fetch: what is on disk is the real size.
-            if (remaining <= 0) return Math.max(downloaded, 1L)
-            if (completed <= 0) return Math.max(downloaded, estimatedTotalBytes)
-            val averagePerFile = completedFileBytes.get() / completed
-            return Math.max(downloaded, downloaded + averagePerFile * remaining)
-        }
+        // Per-kind segment accounting, for the one estimate that is made
+        // when neither the source nor the MPD declared a size. Video,
+        // audio and init segments average separately; mixing them (a few
+        // KB of init and small audio segments against large video ones,
+        // in whatever order eight workers finish) is exactly what made
+        // the old average, and so the total, swing.
+        val kindTotalCount = IntArray(3)
+        val kindDoneCount = IntArray(3)
+        val kindDoneBytes = LongArray(3)
+        allFiles.forEach { kindTotalCount[it.kind]++ }
 
         val pendingFiles = mutableListOf<DashFileItem>()
         for (item in allFiles) {
@@ -478,20 +489,120 @@ object MultiThreadDownloader {
             if (dest.exists() && dest.length() > 0) {
                 completedCount.incrementAndGet()
                 totalDownloadedBytes.addAndGet(dest.length())
+                // Segments already on disk count in their kind's average
+                // too; leaving them out divided this run's bytes by the
+                // whole finished count and collapsed the estimate.
+                synchronized(kindDoneCount) {
+                    kindDoneCount[item.kind]++
+                    kindDoneBytes[item.kind] += dest.length()
+                }
             } else {
                 pendingFiles.add(item)
             }
         }
 
-        // Publish the MPD-based total straight away, so the row stops showing the
-        // size the API declared before any segment has arrived.
+        /**
+         * The total size shown for this download, decided once and kept:
+         * the size the source declared, else the MPD estimate, else one
+         * per-kind projection after enough segments have landed to mean
+         * something. Until then it is 0 — unknown — and the row says the
+         * size is being calculated instead of showing a guess. The only
+         * later change is a single correction if the bytes on disk pass
+         * the locked total and prove it wrong.
+         */
+        // The declared size wins when it agrees with the manifest; when
+        // the two disagree by more than a third, the manifest's own
+        // bandwidth and duration are the steadier witness (a declared
+        // size can cover the video stream alone).
+        val lockedTotalBytes = AtomicLong(
+            when {
+                mpdEstimateCredible && expectedTotalBytes > 0L &&
+                    kotlin.math.abs(mpdEstimateBytes - expectedTotalBytes) > expectedTotalBytes * 35 / 100 ->
+                    mpdEstimateBytes
+                expectedTotalBytes > 0L -> expectedTotalBytes
+                mpdEstimateCredible -> mpdEstimateBytes
+                else -> 0L
+            }
+        )
+        val totalCorrected = java.util.concurrent.atomic.AtomicBoolean(false)
+        val maxProgressShown = AtomicInteger(0)
+
+        fun projectedTotalBytes(): Long {
+            var total = 0L
+            synchronized(kindDoneCount) {
+                for (kind in 0..2) {
+                    if (kindTotalCount[kind] <= 0) continue
+                    total += when {
+                        kindDoneCount[kind] > 0 ->
+                            kindDoneBytes[kind] / kindDoneCount[kind] * kindTotalCount[kind]
+                        kind == DashKind.VIDEO && estimatedVideoBytes > 0L -> estimatedVideoBytes
+                        kind == DashKind.AUDIO && estimatedAudioBytes > 0L -> estimatedAudioBytes
+                        kind == DashKind.INIT -> 0L
+                        else -> return 0L
+                    }
+                }
+            }
+            return total
+        }
+
+        fun displayTotalBytes(downloaded: Long): Long {
+            var locked = lockedTotalBytes.get()
+            if (locked <= 0L) {
+                // No declared size: wait for a sample that can carry an
+                // estimate — at least ten segments and a twentieth of
+                // the stream, with video (and audio, when there is any)
+                // actually represented — then lock it once.
+                val done = completedCount.get()
+                val sampled = synchronized(kindDoneCount) {
+                    kindDoneCount[DashKind.VIDEO] > 0 &&
+                        (kindTotalCount[DashKind.AUDIO] <= 0 || kindDoneCount[DashKind.AUDIO] > 0)
+                }
+                if (done >= 10 && done * 20 >= totalItemsCount && sampled) {
+                    val projected = projectedTotalBytes()
+                    if (projected > downloaded) {
+                        lockedTotalBytes.compareAndSet(0L, projected)
+                        locked = lockedTotalBytes.get()
+                    }
+                }
+                return locked
+            }
+            if (downloaded > locked) {
+                // Proven wrong by the disk itself: one quiet correction.
+                if (totalCorrected.compareAndSet(false, true)) {
+                    val projected = projectedTotalBytes()
+                    if (projected > downloaded) {
+                        lockedTotalBytes.set(projected)
+                        return projected
+                    }
+                }
+                return downloaded
+            }
+            return locked
+        }
+
+        /** Monotonic progress: by bytes when the total is known, by
+         *  finished segments while it is still being calculated. */
+        fun progressFor(downloaded: Long, displayTotal: Long): Int {
+            val raw = if (displayTotal > 0L) {
+                ((downloaded.toDouble() / displayTotal.toDouble()) * 100).toInt()
+            } else if (totalItemsCount > 0) {
+                completedCount.get() * 100 / totalItemsCount
+            } else {
+                0
+            }
+            val capped = raw.coerceIn(0, 99)
+            return maxProgressShown.updateAndGet { maxOf(it, capped) }
+        }
+
+        // Publish the locked total straight away, so the row shows the
+        // declared size from the first second and never another one.
         val startBytes = totalDownloadedBytes.get()
-        val startDone = completedCount.get()
+        val startTotal = displayTotalBytes(startBytes)
         onProgress(
-            0,
+            progressFor(startBytes, startTotal),
             startBytes,
-            projectedTotal(startBytes, startDone, totalItemsCount - startDone),
-            if (startDone > 0) "استئناف التنزيل" else "جارٍ التنزيل"
+            startTotal,
+            if (completedCount.get() > 0) "استئناف التنزيل" else "جارٍ التنزيل"
         )
 
         // Every segment is already on disk (a previous attempt finished the work
@@ -525,6 +636,11 @@ object MultiThreadDownloader {
                         var retry = 0
                         while (retry < 5 && !success && isActive) {
                             var conn: HttpURLConnection? = null
+                            // Bytes this attempt added to the running total,
+                            // taken back out if the attempt fails: a retried
+                            // segment used to count its bytes twice, which
+                            // pushed the downloaded size past the real one.
+                            var attemptBytes = 0L
                             try {
                                 conn = URL(fileUrl).openConnection() as HttpURLConnection
                                 conn.connectTimeout = 15000
@@ -544,6 +660,7 @@ object MultiThreadDownloader {
                                                     return@async false
                                                 }
                                                 output.write(buffer, 0, read)
+                                                attemptBytes += read.toLong()
                                                 val curDownloaded = totalDownloadedBytes.addAndGet(read.toLong())
 
                                                 synchronized(MultiThreadDownloader) {
@@ -566,19 +683,16 @@ object MultiThreadDownloader {
                                                                 String.format("%.1f KB/s", bytesPerSec / 1024f)
                                                             }
                                                         }
-                                                        // Percentage and the two byte counts come from the
-                                                        // same pair now, so they always agree: the old
-                                                        // percentage counted finished segments while the
-                                                        // numbers were bytes.
-                                                        val done = completedCount.get()
-                                                        val remaining = (totalItemsCount - done).coerceAtLeast(0)
-                                                        val displayTotal = projectedTotal(curDownloaded, done, remaining)
-                                                        val progress = if (displayTotal > 0L) {
-                                                            ((curDownloaded.toDouble() / displayTotal.toDouble()) * 100).toInt()
-                                                        } else {
-                                                            0
-                                                        }
-                                                        onProgress(progress.coerceIn(0, 99), curDownloaded, displayTotal, speedStr)
+                                                        // The total is the locked one (1.4.4):
+                                                        // it does not move while the
+                                                        // downloaded bytes grow toward it.
+                                                        val displayTotal = displayTotalBytes(curDownloaded)
+                                                        onProgress(
+                                                            progressFor(curDownloaded, displayTotal),
+                                                            curDownloaded,
+                                                            displayTotal,
+                                                            speedStr
+                                                        )
                                                     }
                                                 }
                                             }
@@ -595,7 +709,10 @@ object MultiThreadDownloader {
                                     if (gotLength > 0L) {
                                         if (targetFile.exists()) targetFile.delete()
                                         tmpFile.renameTo(targetFile)
-                                        completedFileBytes.addAndGet(gotLength)
+                                        synchronized(kindDoneCount) {
+                                            kindDoneCount[item.kind]++
+                                            kindDoneBytes[item.kind] += gotLength
+                                        }
                                         completedCount.incrementAndGet()
                                         success = true
                                     } else {
@@ -623,6 +740,11 @@ object MultiThreadDownloader {
                                         throw Exception("First segment not found (code $code): $fileName")
                                     }
                                     tmpFile.delete()
+                                    synchronized(kindDoneCount) {
+                                        if (kindTotalCount[item.kind] > kindDoneCount[item.kind]) {
+                                            kindTotalCount[item.kind]--
+                                        }
+                                    }
                                     completedCount.incrementAndGet()
                                     success = true
                                     break
@@ -633,6 +755,9 @@ object MultiThreadDownloader {
                             } catch (e: Exception) {
                                 if (e is kotlinx.coroutines.CancellationException &&
                                     e !is kotlinx.coroutines.TimeoutCancellationException) throw e
+                                if (attemptBytes > 0L) {
+                                    totalDownloadedBytes.addAndGet(-attemptBytes)
+                                }
                                 tmpFile.delete()
                                 retry++
                                 delay(1000L * retry)
@@ -682,6 +807,7 @@ object MultiThreadDownloader {
         url: String,
         outputFile: File,
         headers: Map<String, String>?,
+        expectedTotalBytes: Long = 0L,
         onProgress: (Int, Long, Long, String) -> Unit,
         onComplete: (Boolean) -> Unit
     ) {
@@ -693,7 +819,10 @@ object MultiThreadDownloader {
         connection.setRequestProperty("User-Agent", "okhttp/4.10.0")
         headers?.forEach { (k, v) -> connection.setRequestProperty(k, v) }
         val headCode = connection.responseCode
-        val fileSize = connection.contentLengthLong
+        // The HEAD length is the total, fixed for the whole download; the
+        // size the source declared stands in only when HEAD gives none.
+        val headLength = connection.contentLengthLong
+        val fileSize = if (headLength > 0L) headLength else expectedTotalBytes
         connection.disconnect()
 
         if (fileSize <= 0) {
