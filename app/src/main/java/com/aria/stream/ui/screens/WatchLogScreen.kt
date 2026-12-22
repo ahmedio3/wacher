@@ -1,5 +1,8 @@
 package com.aria.stream.ui.screens
 
+import com.aria.stream.ui.components.navigation.FloatingControlsHeight
+import com.aria.stream.ui.components.navigation.FloatingScreenControls
+
 import com.aria.stream.ui.components.touchTargetAtLeast
 
 import com.aria.stream.ui.components.pressable
@@ -66,47 +69,19 @@ fun WatchLogScreen(
         sessions.groupBy { WatchStatsStore.dayKeyFor(it.openedAt) }.toList()
     }
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
+    ) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
             .statusBarsPadding()
             .navigationBarsPadding()
+            .padding(top = FloatingControlsHeight)
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-                .height(44.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .size(40.dp)
-                    .floatingMaterial(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surface,
-                    borderColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
-                )
-                    .touchTargetAtLeast(44.dp)
-                    .pressable(tier = PressTier.Small, onClick = onBackClick),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = AriaIcons.ChevronRight,
-                    contentDescription = "رجوع",
-                    tint = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-            Text(
-                text = "سجل المشاهدة",
-                modifier = Modifier.align(Alignment.Center),
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground
-            )
-        }
+
 
         if (sessions.isEmpty()) {
             Box(
@@ -153,6 +128,12 @@ fun WatchLogScreen(
                 }
             }
         }
+    }
+        FloatingScreenControls(
+            title = "سجل المشاهدة",
+            onBack = onBackClick,
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
     }
 }
 

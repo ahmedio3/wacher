@@ -31,7 +31,7 @@ fun CircularSelectionIndicator(
             .border(
                 2.dp,
                 if (isSelected) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.4f),
+                else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
                 CircleShape
             )
             .background(MaterialTheme.colorScheme.primary.copy(alpha = indicatorFill))

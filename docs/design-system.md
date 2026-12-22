@@ -52,6 +52,11 @@ template, and they are the reason it feels calm instead of busy.
 ## States
 - Loading shows a skeleton that reserves the real height, so nothing jumps or
   flashes. Never a bare spinner where a shape is known.
+- Empty states wait for the data to settle (`rememberSettledEmpty`): local
+  lists start empty before Room answers, and the empty line must not flash.
+- Every menu is `AriaMenu`/`AriaMenuRow` and every segmented control is
+  `AriaSegmented` (sliding pill, layout-direction aware); the menu colour
+  setting applies to all of them. Menu dots are horizontal, iOS-style.
 - Empty states say what will appear there, in one calm line, centred.
 - Errors say what happened and offer the next step, in the same voice.
 

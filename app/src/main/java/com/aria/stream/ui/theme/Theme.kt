@@ -6,7 +6,10 @@ import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalRippleConfiguration
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -19,10 +22,16 @@ import androidx.compose.ui.node.DrawModifierNode
 private val ComfortBeigeColorScheme = lightColorScheme(
     primary = PalettePrimary,
     onPrimary = PaletteOnPrimary,
+    primaryContainer = PalettePrimaryContainer,
+    onPrimaryContainer = PaletteOnPrimaryContainer,
     secondary = PaletteSecondary,
     onSecondary = PaletteOnPrimary,
+    secondaryContainer = PaletteSecondaryContainer,
+    onSecondaryContainer = PaletteOnSecondaryContainer,
     tertiary = PaletteTertiary,
     onTertiary = PaletteOnBackground,
+    tertiaryContainer = PaletteTertiaryContainer,
+    onTertiaryContainer = PaletteOnTertiaryContainer,
     background = PaletteBackground,
     onBackground = PaletteOnBackground,
     surface = PaletteSurface,
@@ -37,7 +46,16 @@ private val ComfortBeigeColorScheme = lightColorScheme(
     surfaceBright = PaletteSurfaceBright,
     surfaceDim = PaletteSurfaceDim,
     error = PaletteAppleRed,
-    onError = PaletteOnPrimary
+    onError = PaletteOnPrimary,
+    errorContainer = PaletteErrorContainer,
+    onErrorContainer = PaletteOnErrorContainer,
+    outline = PaletteOutline,
+    outlineVariant = PaletteOutlineVariant,
+    scrim = PaletteScrim,
+    inverseSurface = PaletteInverseSurface,
+    inverseOnSurface = PaletteInverseOnSurface,
+    inversePrimary = PaletteInversePrimary,
+    surfaceTint = PalettePrimary
 )
 
 private val ComfortDarkColorScheme = darkColorScheme(
@@ -47,8 +65,12 @@ private val ComfortDarkColorScheme = darkColorScheme(
     onPrimaryContainer = DarkOnPrimaryContainer,
     secondary = DarkSecondary,
     onSecondary = DarkOnPrimary,
+    secondaryContainer = DarkSecondaryContainer,
+    onSecondaryContainer = DarkOnSecondaryContainer,
     tertiary = DarkTertiary,
     onTertiary = DarkOnPrimary,
+    tertiaryContainer = DarkTertiaryContainer,
+    onTertiaryContainer = DarkOnTertiaryContainer,
     background = DarkBackground,
     onBackground = DarkOnBackground,
     surface = DarkSurface,
@@ -63,7 +85,25 @@ private val ComfortDarkColorScheme = darkColorScheme(
     surfaceBright = DarkSurfaceBright,
     surfaceDim = DarkSurfaceDim,
     error = PaletteAppleRed,
-    onError = DarkOnPrimary
+    onError = DarkOnPrimary,
+    errorContainer = DarkErrorContainer,
+    onErrorContainer = DarkOnErrorContainer,
+    outline = DarkOutline,
+    outlineVariant = DarkOutlineVariant,
+    scrim = DarkScrim,
+    inverseSurface = DarkInverseSurface,
+    inverseOnSurface = DarkInverseOnSurface,
+    inversePrimary = DarkInversePrimary,
+    surfaceTint = DarkPrimary
+)
+
+/** One corner scale for the whole app (design-system: 10-12 small, 16-22 cards/sheets). */
+private val AriaShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(20.dp),
+    extraLarge = RoundedCornerShape(24.dp)
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -76,7 +116,8 @@ fun MyApplicationTheme(
 
     MaterialTheme(
         colorScheme = colorScheme,
-        typography = Typography
+        typography = Typography,
+        shapes = AriaShapes
     ) {
         // No ripple anywhere (1.4.0): press feedback is the shared
         // scale-and-fade from ui/components/Feel.kt, for foundation

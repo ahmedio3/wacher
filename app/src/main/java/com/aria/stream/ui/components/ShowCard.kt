@@ -35,8 +35,6 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -82,36 +80,16 @@ fun ShowCardContextMenu(
     onToggleMyList: (() -> Unit)?,
     onShare: (() -> Unit)?
 ) {
-    DropdownMenu(
-        expanded = expanded,
-        onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-        shadowElevation = 8.dp,
-        tonalElevation = 0.dp
-    ) {
-        if (onToggleMyList != null) DropdownMenuItem(
-            text = { Text(if (isInMyList) "إزالة من قائمتي" else "إضافة إلى قائمتي") },
-            onClick = { onDismiss(); onToggleMyList() },
-            leadingIcon = {
-                Icon(
-                    if (isInMyList) AriaIcons.BookmarkFilled else AriaIcons.Bookmark,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
+    AriaMenu(expanded = expanded, onDismiss = onDismiss) {
+        if (onToggleMyList != null) AriaMenuRow(
+            label = if (isInMyList) "إزالة من قائمتي" else "إضافة إلى قائمتي",
+            icon = if (isInMyList) AriaIcons.BookmarkFilled else AriaIcons.Bookmark,
+            onClick = { onDismiss(); onToggleMyList() }
         )
-        if (onShare != null) DropdownMenuItem(
-            text = { Text("مشاركة العرض") },
-            onClick = { onDismiss(); onShare() },
-            leadingIcon = {
-                Icon(
-                    AriaIcons.Share,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
+        if (onShare != null) AriaMenuRow(
+            label = "مشاركة العرض",
+            icon = AriaIcons.Share,
+            onClick = { onDismiss(); onShare() }
         )
     }
 }

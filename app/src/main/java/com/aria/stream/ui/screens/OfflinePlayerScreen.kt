@@ -1,5 +1,8 @@
 package com.aria.stream.ui.screens
 
+import com.aria.stream.ui.components.AriaMenu
+import com.aria.stream.ui.components.AriaMenuRow
+
 import com.aria.stream.ui.components.touchTargetAtLeast
 
 import com.aria.stream.ui.components.rememberAriaHaptics
@@ -2462,35 +2465,22 @@ fun OfflinePlayerScreen(
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
-                                    DropdownMenu(
+                                    AriaMenu(
                                         expanded = landscapeQualityMenuExpanded,
-                                        onDismissRequest = { landscapeQualityMenuExpanded = false },
-                                        containerColor = MaterialTheme.colorScheme.surface,
-                                        shape = RoundedCornerShape(16.dp),
-                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                                    ) {
+                                        onDismiss = { landscapeQualityMenuExpanded = false }
+                                        ) {
                                         availableVideoFiles.map { it.resolution }.distinct().sorted().forEach { q ->
-                                            DropdownMenuItem(
-                                                text = {
-                                                    Row(
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                                        modifier = Modifier.fillMaxWidth()
-                                                    ) {
-                                                        Text(
-                                                            text = "${q}p",
-                                                            fontWeight = if (q == (selectedVideoFile?.resolution ?: 0)) FontWeight.Bold else FontWeight.Normal,
-                                                            color = if (q == (selectedVideoFile?.resolution ?: 0)) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                            AriaMenuRow(
+                                                label = "${q}p",
+                                                selected = q == (selectedVideoFile?.resolution ?: 0),
+                                                trailing = {
+                                                    if (q == (selectedVideoFile?.resolution ?: 0)) {
+                                                        Icon(
+                                                            imageVector = Icons.Default.Check,
+                                                            contentDescription = null,
+                                                            tint = MaterialTheme.colorScheme.primary,
+                                                            modifier = Modifier.size(16.dp)
                                                         )
-                                                        if (q == (selectedVideoFile?.resolution ?: 0)) {
-                                                            Spacer(modifier = Modifier.width(8.dp))
-                                                            Icon(
-                                                                imageVector = Icons.Default.Check,
-                                                                contentDescription = null,
-                                                                tint = MaterialTheme.colorScheme.primary,
-                                                                modifier = Modifier.size(16.dp)
-                                                            )
-                                                        }
                                                     }
                                                 },
                                                 onClick = {
@@ -3619,7 +3609,7 @@ fun OfflinePlayerScreen(
                             Spacer(modifier = Modifier.height(12.dp))
 
                             if (episodesList.isEmpty()) {
-                                Text("لا توجد حلقات متاحة لهذا الموسم.", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
+                                Text("لا توجد حلقات متاحة لهذا الموسم.", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f))
                             } else {
                                 // Season selector — navigate between seasons that have downloads
                                 LazyRow(

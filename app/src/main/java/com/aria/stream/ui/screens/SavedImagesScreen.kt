@@ -1,5 +1,10 @@
 package com.aria.stream.ui.screens
 
+import com.aria.stream.ui.components.rememberSettledEmpty
+
+import com.aria.stream.ui.components.navigation.FloatingControlsHeight
+import com.aria.stream.ui.components.navigation.FloatingScreenControls
+
 import com.aria.stream.ui.components.rememberAriaHaptics
 
 import com.aria.stream.ui.components.AriaHaptic
@@ -66,54 +71,28 @@ fun SavedImagesScreen(
     val db = remember { MovieDatabase.getDatabase(context) }
     val images by db.movieDao.getSavedImages().collectAsStateWithLifecycle(initialValue = emptyList())
     val scope = rememberCoroutineScope()
+    val settledEmpty = rememberSettledEmpty(images.isEmpty())
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
-                .statusBarsPadding()
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                val (backInteraction, backPressed) = rememberPressState()
-                IconButton(
-                    interactionSource = backInteraction,
-                    onClick = onBackClick,
-                    modifier = Modifier
-                        .size(40.dp)
-                        .pressFeedback(backPressed, PressTier.Small)
-                        .floatingMaterial(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surface,
-                            borderColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
-                        )
-                        .touchTargetAtLeast(44.dp)
-                ) {
-                    Icon(
-                        imageVector = AriaIcons.ChevronRight,
-                        contentDescription = "رجوع",
-                        tint = MaterialTheme.colorScheme.onBackground
-                    )
-                }
-                Text(
-                    text = "الصور المحفوظة",
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-            }
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .padding(top = FloatingControlsHeight)
+        ) {
 
-            if (images.isEmpty()) {
+
+            if (settledEmpty) {
                 EmptyState(
                     message = "من صفحة تفاصيل أي فيلم أو مسلسل افتح قائمة النقاط في الأعلى ثم \"عرض البوستر\" أو \"عرض الغلاف\" واضغط زر الحفظ.",
                     title = "لا توجد صور محفوظة بعد",
                     messageStyle = MaterialTheme.typography.bodyMedium,
-                    messageColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
+                    messageColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
                     titleMessageSpacing = 8.dp
                 )
             } else {
@@ -141,6 +120,12 @@ fun SavedImagesScreen(
                     }
                 }
             }
+        }
+        FloatingScreenControls(
+            title = "الصور المحفوظة",
+            onBack = onBackClick,
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
         }
     }
 }

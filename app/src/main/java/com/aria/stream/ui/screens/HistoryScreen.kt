@@ -1,5 +1,7 @@
 package com.aria.stream.ui.screens
 
+import com.aria.stream.ui.components.rememberSettledEmpty
+
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 import com.aria.stream.ui.components.ShowRow
@@ -56,6 +58,8 @@ import com.aria.stream.ui.components.home.ContinueWatchingLayout
 import com.aria.stream.ui.viewmodel.LikedShow
 import com.aria.stream.ui.viewmodel.MovieViewModel
 import com.aria.stream.utils.itemsByKey
+import androidx.compose.animation.togetherWith
+import com.aria.stream.ui.components.navigation.AriaSegmented
 
 /**
  * "السجل": one page, two lists. A capsule segmented control switches between
@@ -75,15 +79,34 @@ fun HistoryScreen(
     var tab by rememberSaveable { mutableStateOf(0) }
     val watching by viewModel.continueWatching.collectAsStateWithLifecycle()
     val liked by viewModel.likedShows.collectAsStateWithLifecycle()
+    val settledWatchingEmpty = rememberSettledEmpty(watching.isEmpty())
+    val settledLikedEmpty = rememberSettledEmpty(liked.isEmpty())
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        // Content scrolls edge to edge under the floating controls.
-        if (tab == 0) {
-            if (watching.isEmpty()) {
+        // Content scrolls edge to edge under the floating controls, and
+        // slides in the reading direction when the segment changes.
+        androidx.compose.animation.AnimatedContent(
+            targetState = tab,
+            transitionSpec = {
+                val forward = targetState > initialState
+                val dir = if (forward) -1 else 1
+                (androidx.compose.animation.slideInHorizontally(
+                    animationSpec = androidx.compose.animation.core.tween(250),
+                    initialOffsetX = { full -> dir * full / 6 }
+                ) + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(250))) togetherWith
+                    (androidx.compose.animation.slideOutHorizontally(
+                        animationSpec = androidx.compose.animation.core.tween(250),
+                        targetOffsetX = { full -> -dir * full / 6 }
+                    ) + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(200)))
+            },
+            label = "history_tab"
+        ) { currentTab ->
+        if (currentTab == 0) {
+            if (settledWatchingEmpty) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -109,7 +132,7 @@ fun HistoryScreen(
                 }
             }
         } else {
-            if (liked.isEmpty()) {
+            if (settledLikedEmpty) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -127,6 +150,8 @@ fun HistoryScreen(
                     }
                 }
             }
+        }
+
         }
 
         // Floating controls: a round back button and the capsule, nothing solid
@@ -154,7 +179,7 @@ fun HistoryScreen(
                     modifier = Modifier.size(20.dp)
                 )
             }
-            SegmentedCapsule(
+            AriaSegmented(
                 options = listOf("متابعة المشاهدة", "أعجبني"),
                 selected = tab,
                 onSelect = { tab = it },
@@ -189,45 +214,3 @@ private fun LikedShowRow(show: LikedShow, onClick: () -> Unit) {
 }
 
 
-/** iOS-style capsule with a sliding selection pill. */
-@Composable
-private fun SegmentedCapsule(
-    options: List<String>,
-    selected: Int,
-    onSelect: (Int) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        options.forEachIndexed { index, label ->
-            val isSelected = index == selected
-            val weight = if (isSelected) 1.15f else 1f
-            val alpha by animateFloatAsState(if (isSelected) 1f else 0f, label = "seg")
-            Box(
-                modifier = Modifier
-                    .weight(weight)
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(
-                        if (isSelected) MaterialTheme.colorScheme.surface
-                        else Color.Transparent
-                    )
-                    .clickable { onSelect(index) }
-                    .padding(vertical = 9.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = label,
-                    fontSize = 13.sp,
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (isSelected) 1f else 0.65f)
-                )
-            }
-        }
-    }
-}

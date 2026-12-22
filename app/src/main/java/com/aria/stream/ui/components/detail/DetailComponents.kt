@@ -1,5 +1,11 @@
 package com.aria.stream.ui.components.detail
 
+import com.aria.stream.ui.components.shimmerBrush
+
+import com.aria.stream.ui.components.SkeletonItem
+
+import com.aria.stream.ui.components.SkeletonBlock
+
 import com.aria.stream.ui.components.AriaIcons
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -113,38 +119,55 @@ fun CastCompactCircleCard(cast: TmdbCast) {
 
 @Composable
 fun DetailSkeleton() {
-    Column(modifier = Modifier.padding(16.dp)) {
+    // Mirrors DetailHeader's real bounds — full-width backdrop, centred
+    // title, meta row, genre chips, action row — so the page does not jump
+    // when the data lands (1.4.1). The old skeleton was a padded 200dp box
+    // that matched nothing on the page.
+    Column(modifier = Modifier.fillMaxWidth()) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(200.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(Brush.linearGradient(listOf(MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.surfaceVariant)))
+                .height(290.dp)
+                .background(shimmerBrush())
         )
         Spacer(modifier = Modifier.height(16.dp))
-        Box(
+        Column(
             modifier = Modifier
-                .height(24.dp)
-                .fillMaxWidth(0.5f)
-                .clip(RoundedCornerShape(4.dp))
-                .background(Brush.linearGradient(listOf(MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.surfaceVariant)))
-        )
-        Spacer(modifier = Modifier.height(12.dp))
-        Box(
-            modifier = Modifier
-                .height(14.dp)
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(4.dp))
-                .background(Brush.linearGradient(listOf(MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.surfaceVariant)))
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-        Box(
-            modifier = Modifier
-                .height(14.dp)
-                .fillMaxWidth(0.8f)
-                .clip(RoundedCornerShape(4.dp))
-                .background(Brush.linearGradient(listOf(MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.surfaceVariant)))
-        )
+                .padding(horizontal = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            SkeletonItem(width = 200.dp, height = 30.dp, cornerRadius = 8.dp)
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                SkeletonItem(width = 44.dp, height = 16.dp, cornerRadius = 6.dp)
+                SkeletonItem(width = 52.dp, height = 16.dp, cornerRadius = 6.dp)
+                SkeletonItem(width = 64.dp, height = 16.dp, cornerRadius = 6.dp)
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                repeat(3) {
+                    SkeletonItem(width = 72.dp, height = 28.dp, cornerRadius = 8.dp)
+                }
+            }
+            Spacer(modifier = Modifier.height(20.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                SkeletonBlock(height = 52.dp, cornerRadius = 14.dp, modifier = Modifier.weight(1.5f))
+                SkeletonItem(width = 52.dp, height = 52.dp, cornerRadius = 14.dp)
+                SkeletonItem(width = 52.dp, height = 52.dp, cornerRadius = 14.dp)
+            }
+            Spacer(modifier = Modifier.height(24.dp))
+            SkeletonBlock(height = 14.dp, cornerRadius = 6.dp)
+            Spacer(modifier = Modifier.height(8.dp))
+            SkeletonBlock(height = 14.dp, cornerRadius = 6.dp)
+            Spacer(modifier = Modifier.height(8.dp))
+            Box(modifier = Modifier.fillMaxWidth(0.7f)) {
+                SkeletonBlock(height = 14.dp, cornerRadius = 6.dp)
+            }
+        }
     }
 }
 

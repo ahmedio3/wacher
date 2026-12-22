@@ -173,7 +173,7 @@ fun DetailHeader(
         ) {
             Text(
                 text = year ?: "مجهول",
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
                 style = MaterialTheme.typography.bodyMedium.copy(
                     fontFamily = if (isLatinText(year ?: "")) JetBrainsMonoFontFamily else null,
                     textDirection = if (isLatinText(year ?: "")) TextDirection.Ltr else TextDirection.Unspecified
@@ -207,7 +207,7 @@ fun DetailHeader(
             )
             Text(
                 text = metaText,
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
                 style = MaterialTheme.typography.bodyMedium
             )
             if (certification != null) {

@@ -654,7 +654,7 @@ private fun SubtitleSourcePage(
                 text = statusText
                     ?: if (subs != null) "${subs.size} ترجمة متاحة" else "جاري التحميل...",
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
             )
 
             TextButton(

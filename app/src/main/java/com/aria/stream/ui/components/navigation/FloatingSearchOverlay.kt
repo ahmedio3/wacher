@@ -1,5 +1,10 @@
 package com.aria.stream.ui.components.navigation
 
+import com.aria.stream.ui.components.PosterLabelBadge
+
+import com.aria.stream.ui.components.AriaMenu
+import com.aria.stream.ui.components.AriaMenuRow
+
 import com.aria.stream.ui.components.rememberAriaHaptics
 
 import com.aria.stream.ui.components.AriaHaptic
@@ -48,7 +53,6 @@ import com.aria.stream.ui.components.ShowShareSheet
 import com.aria.stream.ui.components.explore.ExplorePosterCard
 import com.aria.stream.ui.components.home.SearchGridCard
 import com.aria.stream.ui.components.home.SearchGridSkeleton
-import com.aria.stream.ui.components.home.TmdbPosterCard
 import com.aria.stream.ui.components.shareShow
 import com.aria.stream.ui.components.shareShowUrl
 import com.aria.stream.ui.screens.PendingShare
@@ -189,23 +193,18 @@ fun FloatingSearchOverlay(
                             )
                         }
                     }
-                    DropdownMenu(
+                    AriaMenu(
                         expanded = modeMenuExpanded,
-                        onDismissRequest = { modeMenuExpanded = false }
-                    ) {
+                        onDismiss = { modeMenuExpanded = false }
+                        ) {
                         listOf(
                             "tmdb" to "TMDB",
                             "moviebox" to "MB"
                         ).forEach { (key, label) ->
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = label,
-                                        fontFamily = com.aria.stream.ui.theme.JetBrainsMonoFontFamily,
-                                        fontWeight = if (key == searchMode) FontWeight.Bold else FontWeight.Normal,
-                                        color = if (key == searchMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                                    )
-                                },
+                            AriaMenuRow(
+                                label = label,
+                                labelFontFamily = com.aria.stream.ui.theme.JetBrainsMonoFontFamily,
+                                selected = key == searchMode,
                                 onClick = {
                                     modeMenuExpanded = false
                                     viewModel.updateSearchMode(key)
@@ -547,13 +546,18 @@ fun FloatingSearchOverlay(
                                                 val watchlistId = "mb_${item.subjectId}"
                                                 val inList = watchlistItems.any { it.id == watchlistId }
 
-                                                TmdbPosterCard(
+                                                com.aria.stream.ui.components.PosterCard(
                                                     title = item.title,
-                                                    posterUrl = posterUrl,
+                                                    posterRaw = posterUrl,
                                                     rating = item.rating,
-                                                    year = item.year,
-                                                    isTv = isTv,
+                                                    subtitle = item.year,
+                                                    titleAlign = TextAlign.Center,
                                                     isInMyList = inList,
+                                                    badges = {
+                                                        PosterLabelBadge(
+                                                            if (isTv) "مسلسل" else "فيلم"
+                                                        )
+                                                    },
                                                     onClick = {
                                                         viewModel.recordRecentView(
                                                             RecentViewedItem(
@@ -651,7 +655,8 @@ fun FloatingSearchOverlay(
                                 is RequestState.Error -> {
                                     ErrorSearchState(
                                         message = if (offline) offlineLine
-                                        else "فشل البحث في MB! تأكد من اتصالك بالإنترنت."
+                                        else "فشل البحث في MB! تأكد من اتصالك بالإنترنت.",
+                                        onRetry = { viewModel.performSearch(searchQuery, preserveTab = true) }
                                     )
                                 }
                                 else -> {}
@@ -719,7 +724,8 @@ fun FloatingSearchOverlay(
                         is RequestState.Error -> {
                             ErrorSearchState(
                                 message = if (offline) offlineLine
-                                else "حدث خطأ أثناء البحث، يرجى المحاولة ثانية."
+                                else "حدث خطأ أثناء البحث، يرجى المحاولة ثانية.",
+                                onRetry = { viewModel.performSearch(searchQuery) }
                             )
                         }
                         else -> {}
@@ -786,7 +792,7 @@ private fun EmptySearchState(message: String, textColor: Color) {
             Text(
                 text = message,
                 textAlign = TextAlign.Center,
-                color = textColor.copy(alpha = 0.6f),
+                color = textColor.copy(alpha = 0.65f),
                 fontSize = 14.sp
             )
         }
@@ -794,17 +800,31 @@ private fun EmptySearchState(message: String, textColor: Color) {
 }
 
 @Composable
-private fun ErrorSearchState(message: String) {
+private fun ErrorSearchState(message: String, onRetry: (() -> Unit)? = null) {
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = message,
-            color = MaterialTheme.colorScheme.error,
-            textAlign = TextAlign.Center,
-            fontSize = 14.sp
-        )
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier.padding(32.dp)
+        ) {
+            Text(
+                text = message,
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.75f),
+                textAlign = TextAlign.Center,
+                fontSize = 14.sp
+            )
+            if (onRetry != null) {
+                androidx.compose.material3.OutlinedButton(
+                    onClick = onRetry,
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(50)
+                ) {
+                    Text(text = "إعادة المحاولة")
+                }
+            }
+        }
     }
 }
 

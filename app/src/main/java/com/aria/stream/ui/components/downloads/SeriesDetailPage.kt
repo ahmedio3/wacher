@@ -1,5 +1,8 @@
 package com.aria.stream.ui.components.downloads
 
+import com.aria.stream.ui.components.AriaMenu
+import com.aria.stream.ui.components.AriaMenuRow
+
 import com.aria.stream.ui.components.rememberAriaHaptics
 
 import com.aria.stream.ui.components.AriaHaptic
@@ -276,31 +279,28 @@ fun SeriesDetailPage(
                         }
                     }
 
-                    DropdownMenu(
+                    AriaMenu(
                         expanded = seasonMenuSeason == s.seasonNumber,
-                        onDismissRequest = { seasonMenuSeason = null },
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        shape = RoundedCornerShape(16.dp),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-                        shadowElevation = 8.dp,
-                        tonalElevation = 0.dp
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("تحديد متعدد", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary) },
+                        onDismiss = { seasonMenuSeason = null }
+                        ) {
+                        AriaMenuRow(
+                            label = "تحديد متعدد",
+                            icon = Icons.Default.CheckCircle,
+                            selected = true,
                             onClick = {
                                 seasonMenuSeason = null
                                 selectionMode = true
                                 selectedIds = downloadedEpisodes.filter { it.season == s.seasonNumber }.map { it.id }.toSet()
-                            },
-                            leadingIcon = { Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp)) }
+                            }
                         )
-                        DropdownMenuItem(
-                            text = { Text("حذف جميع حلقات الموسم", color = PaletteMutedRed) },
+                        AriaMenuRow(
+                            label = "حذف جميع حلقات الموسم",
+                            icon = Icons.Default.Delete,
+                            destructive = true,
                             onClick = {
                                 seasonMenuSeason = null
                                 showSeasonDeleteConfirm = s.seasonNumber
-                            },
-                            leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = PaletteMutedRed, modifier = Modifier.size(18.dp)) }
+                            }
                         )
                     }
                 }

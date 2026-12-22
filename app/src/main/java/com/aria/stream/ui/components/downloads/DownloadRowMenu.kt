@@ -1,5 +1,8 @@
 package com.aria.stream.ui.components.downloads
 
+import com.aria.stream.ui.components.AriaMenu
+import com.aria.stream.ui.components.AriaMenuRow
+
 import com.aria.stream.ui.components.rememberAriaHaptics
 
 import com.aria.stream.ui.components.AriaHaptic
@@ -15,8 +18,6 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -64,18 +65,14 @@ fun DownloadRowMenu(
     var showDeleteConfirm by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
-    DropdownMenu(
+    AriaMenu(
         expanded = expanded,
-        onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-        shadowElevation = 8.dp,
-        tonalElevation = 0.dp
-    ) {
+        onDismiss = onDismiss
+        ) {
         if (!isCompleted) {
-            DropdownMenuItem(
-                text = { Text("مشاهدة ما تم تنزيله") },
+            AriaMenuRow(
+                label = "مشاهدة ما تم تنزيله",
+                icon = AriaIcons.Play,
                 onClick = {
                     onDismiss()
                     if (File(partialFilePath).exists()) {
@@ -87,27 +84,21 @@ fun DownloadRowMenu(
                             android.widget.Toast.LENGTH_SHORT
                         ).show()
                     }
-                },
-                leadingIcon = { Icon(AriaIcons.Play, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                }
             )
-            DropdownMenuItem(
-                text = { Text(if (isPaused) "استئناف التنزيل" else "إيقاف التنزيل") },
+            AriaMenuRow(
+                label = if (isPaused) "استئناف التنزيل" else "إيقاف التنزيل",
+                icon = if (isPaused) AriaIcons.Download else Icons.Default.Pause,
                 onClick = {
                     onDismiss()
                     if (isPaused) viewModel.resumeDownload(item.id) else viewModel.pauseDownload(item.id, "row_menu")
-                },
-                leadingIcon = {
-                    Icon(
-                        if (isPaused) AriaIcons.Download else Icons.Default.Pause,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
                 }
             )
         }
         if (isCompleted) {
-            DropdownMenuItem(
-                text = { Text("حفظ الفيديو في المعرض") },
+            AriaMenuRow(
+                label = "حفظ الفيديو في المعرض",
+                icon = AriaIcons.Share,
                 onClick = {
                     onDismiss()
                     try {
@@ -140,12 +131,12 @@ fun DownloadRowMenu(
                             android.widget.Toast.LENGTH_LONG
                         ).show()
                     }
-                },
-                leadingIcon = { Icon(AriaIcons.Share, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                }
             )
         }
-        DropdownMenuItem(
-            text = { Text("تنزيل الترجمة") },
+        AriaMenuRow(
+            label = "تنزيل الترجمة",
+            icon = AriaIcons.ClosedCaptions,
             onClick = {
                 onDismiss()
                 onSubtitleStateChange(true)
@@ -171,27 +162,19 @@ fun DownloadRowMenu(
                     ).show()
                 }
             },
-            leadingIcon = {
+            trailing = {
                 if (isDownloadingSubtitle) {
                     CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                } else {
-                    Icon(AriaIcons.ClosedCaptions, contentDescription = null, modifier = Modifier.size(18.dp))
                 }
             }
         )
-        DropdownMenuItem(
-            text = { Text("حذف الملف", color = PaletteMutedRed) },
+        AriaMenuRow(
+            label = "حذف الملف",
+            icon = AriaIcons.Trash,
+            destructive = true,
             onClick = {
                 onDismiss()
                 showDeleteConfirm = true
-            },
-            leadingIcon = {
-                Icon(
-                    AriaIcons.Trash,
-                    contentDescription = null,
-                    tint = PaletteMutedRed,
-                    modifier = Modifier.size(18.dp)
-                )
             }
         )
         extraItems?.invoke()

@@ -11,10 +11,13 @@ import com.aria.stream.R
 // The fonts ship inside the APK. They used to be fetched at runtime through the
 // Google Fonts provider, which meant a network round trip on first launch (and
 // a fallback face whenever the device was offline).
-// Subsetted to basic Arabic + Latin + digits and punctuation, so the three
-// files together weigh about 260 KB instead of the 2 MB of full faces.
+// Subsetted to basic Arabic + Latin + digits and punctuation, so the files
+// together weigh a few hundred KB instead of the 2 MB of full faces. Medium
+// is a real face (1.4.1, OFL, from google/fonts, subset to the same set):
+// FontWeight.Medium used to be synthesised from Regular/Bold.
 val IBMPlexSansArabicFontFamily = FontFamily(
     Font(R.font.ibm_plex_arabic_regular, FontWeight.Normal),
+    Font(R.font.ibm_plex_arabic_medium, FontWeight.Medium),
     Font(R.font.ibm_plex_arabic_bold, FontWeight.Bold)
 )
 

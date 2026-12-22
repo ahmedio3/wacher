@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.aria.stream.data.local.RecentViewedItem
 import com.aria.stream.ui.components.SkeletonBlock
@@ -60,6 +61,11 @@ fun HomeScreen(
         (!showMyList || watchlistItems.isEmpty())
     val trendingFailed = trendingMoviesState is RequestState.Error &&
         trendingTvState is RequestState.Error
+    // Loaded fine but nothing came back and nothing is saved locally: say so
+    // plainly instead of leaving a blank page under the header.
+    val homeEmpty = noLocalContent &&
+        (trendingMoviesState as? RequestState.Success)?.data?.isEmpty() == true &&
+        (trendingTvState as? RequestState.Success)?.data?.isEmpty() == true
     // The phone itself says there is no network: that is worth saying at once,
     // instead of a shimmer until a socket dies half a minute later.
     val online by com.aria.stream.utils.NetworkMonitor.online.collectAsStateWithLifecycle()
@@ -114,7 +120,34 @@ fun HomeScreen(
 
         Spacer(modifier = Modifier.height(4.dp))
 
-        if (showOfflineState) {
+        if (homeEmpty) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 32.dp, vertical = 48.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "لا يوجد محتوى لعرضه الآن",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onBackground,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    text = "لم تصلنا أعمال رائجة، وليس لديك شيء في قائمتك أو متابعة المشاهدة بعد. جرّب البحث عن فيلم أو مسلسل.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
+                    textAlign = TextAlign.Center
+                )
+                androidx.compose.material3.OutlinedButton(
+                    onClick = retryHome,
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(50)
+                ) {
+                    Text(text = "إعادة المحاولة")
+                }
+            }
+        } else if (showOfflineState) {
             HomeOfflineState(onRetry = retryHome)
         } else if (showOfflineBanner) {
             HomeOfflineBanner(onRetry = retryHome)

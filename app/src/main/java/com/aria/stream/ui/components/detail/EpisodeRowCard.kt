@@ -133,7 +133,7 @@ fun EpisodeRowCard(
                         fontFamily = if (isLatinText(episode.name ?: "")) JetBrainsMonoFontFamily else null,
                         textDirection = if (isLatinText(episode.name ?: "")) TextDirection.Ltr else TextDirection.Unspecified
                     ),
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )

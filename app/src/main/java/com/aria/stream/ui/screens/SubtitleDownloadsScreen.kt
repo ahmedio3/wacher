@@ -1,5 +1,10 @@
 package com.aria.stream.ui.screens
 
+import com.aria.stream.ui.components.rememberSettledEmpty
+
+import com.aria.stream.ui.components.navigation.FloatingControlsHeight
+import com.aria.stream.ui.components.navigation.FloatingScreenControls
+
 import com.aria.stream.ui.components.touchTargetAtLeast
 
 import com.aria.stream.ui.components.rememberPressState
@@ -120,62 +125,23 @@ fun SubtitleDownloadsScreen(
     val works = remember(batches) { groupSubtitlesByWork(batches.flatMap { it.items }) }
     val totalSubtitles = remember(works) { works.sumOf { it.items.size } }
     var expandedKey by remember { mutableStateOf<String?>(null) }
+    val settledEmpty = rememberSettledEmpty(works.isEmpty())
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
-                .statusBarsPadding()
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                val (backInteraction, backPressed) = rememberPressState()
-                IconButton(
-                    interactionSource = backInteraction,
-                    onClick = onBackClick,
-                    modifier = Modifier
-                        .size(40.dp)
-                        .pressFeedback(backPressed, PressTier.Small)
-                        .floatingMaterial(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surface,
-                            borderColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
-                        )
-                        .touchTargetAtLeast(44.dp)
-                ) {
-                    Icon(
-                        imageVector = AriaIcons.ChevronRight,
-                        contentDescription = "رجوع",
-                        tint = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "الترجمات المنزلة",
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 20.sp
-                        ),
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    if (totalSubtitles > 0) {
-                        Text(
-                            text = "${works.size} عمل • $totalSubtitles ترجمة",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
-                        )
-                    }
-                }
-            }
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .padding(top = FloatingControlsHeight)
+        ) {
 
-            if (works.isEmpty()) {
+
+            if (settledEmpty) {
                 EmptySubtitles()
             } else {
                 LazyColumn(
@@ -199,6 +165,16 @@ fun SubtitleDownloadsScreen(
                     }
                 }
             }
+        }
+        FloatingScreenControls(
+            title = if (totalSubtitles > 0) {
+                "الترجمات المنزلة • ${works.size} عمل • $totalSubtitles ترجمة"
+            } else {
+                "الترجمات المنزلة"
+            },
+            onBack = onBackClick,
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
         }
     }
 }

@@ -440,30 +440,6 @@ fun MovieBoxDetailScreen(
                                         )
                                     }
 
-                                    Box(
-                                        modifier = Modifier
-                                            .size(52.dp)
-                                            .clip(RoundedCornerShape(14.dp))
-                                            .background(if (isFavorited) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
-                                            .combinedClickable(
-                                                onClick = {
-                                                    viewModel.toggleWatchlist(
-                                                        id = mbWatchlistId, title = displayTitle,
-                                                        posterPath = displayPoster,
-                                                        mediaType = "tv",
-                                                        rating = itemDetail?.rating ?: 0.0
-                                                    )
-                                                },
-                                                onLongClick = {}
-                                            ),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = if (isFavorited) AriaIcons.BookmarkFilled else AriaIcons.Bookmark,
-                                            contentDescription = "قائمتي",
-                                            tint = if (isFavorited) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onBackground
-                                        )
-                                    }
                                 }
                             } else {
                                 Row(
@@ -480,30 +456,6 @@ fun MovieBoxDetailScreen(
                                         modifier = Modifier.weight(1.5f)
                                     )
 
-                                    Box(
-                                        modifier = Modifier
-                                            .size(52.dp)
-                                            .clip(RoundedCornerShape(14.dp))
-                                            .background(MaterialTheme.colorScheme.surfaceVariant)
-                                            .combinedClickable(
-                                                onClick = {
-                                                    viewModel.toggleWatchlist(
-                                                        id = mbWatchlistId, title = displayTitle,
-                                                        posterPath = displayPoster,
-                                                        mediaType = "movie",
-                                                        rating = itemDetail?.rating ?: 0.0
-                                                    )
-                                                },
-                                                onLongClick = {}
-                                            ),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = if (isFavorited) AriaIcons.BookmarkFilled else AriaIcons.Bookmark,
-                                            contentDescription = "قائمتي",
-                                            tint = if (isFavorited) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground
-                                        )
-                                    }
 
                                     IconButton(
                                         onClick = {
@@ -616,12 +568,7 @@ fun MovieBoxDetailScreen(
                                         MovieBoxEpisodeRowCard(
                                             episodeNumber = episodeNum,
                                             hasSubtitle = epHasSubtitle,
-                                            onClick = {
-                                                pendingDownloadSeason = selectedSeason
-                                                pendingDownloadEpisode = episodeNum
-                                                showMovieBoxSheet = true
-                                            },
-                                            onPlayClick = {
+                                            onPlay = {
                                                 onPlayClick(
                                                     subjectId,
                                                     "$displayTitle - S${selectedSeason}E$episodeNum",
@@ -629,7 +576,12 @@ fun MovieBoxDetailScreen(
                                                     episodeNum
                                                 )
                                             },
-                                            onLongClick = {
+                                            onDownload = {
+                                                pendingDownloadSeason = selectedSeason
+                                                pendingDownloadEpisode = episodeNum
+                                                showMovieBoxSheet = true
+                                            },
+                                            onDownloadSubtitle = {
                                                 val allSubs = videoLinks.flatMap { it.allSubtitles }.distinctBy { it.languageCode }
                                                 if (allSubs.isNotEmpty()) {
                                                     subtitleFiles = allSubs
@@ -797,76 +749,74 @@ fun MovieBoxDetailScreen(
 private fun MovieBoxEpisodeRowCard(
     episodeNumber: Int,
     hasSubtitle: Boolean = false,
-    onClick: () -> Unit,
-    onPlayClick: (() -> Unit)? = null,
-    onLongClick: () -> Unit
+    onPlay: () -> Unit,
+    onDownload: () -> Unit,
+    onDownloadSubtitle: () -> Unit
 ) {
-    EpisodeRowBase(
-        onClick = onClick,
-        onLongClick = onLongClick,
-        modifier = Modifier.padding(vertical = 6.dp, horizontal = 4.dp)
-    ) {
-        EpisodeThumb(
-            raw = "",
-            placeholder = {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(
-                        text = episodeNumber.toString(),
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = JetBrainsMonoFontFamily
-                        ),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                    )
+    // Same behaviour as the TMDB episode row (1.4.1): tapping the row plays,
+    // the one button downloads, a long press opens the menu. It used to be
+    // the reverse here — row opened the download sheet, with separate play
+    // and download buttons doing overlapping jobs.
+    var showEpisodeMenu by remember { mutableStateOf(false) }
+    Box {
+        EpisodeRowBase(
+            onClick = onPlay,
+            onLongClick = { showEpisodeMenu = true },
+            modifier = Modifier.padding(vertical = 6.dp, horizontal = 4.dp)
+        ) {
+            EpisodeThumb(
+                raw = "",
+                placeholder = {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text(
+                            text = episodeNumber.toString(),
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = JetBrainsMonoFontFamily
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                        )
+                    }
                 }
-            }
-        )
-        Text(
-            text = "الحلقة $episodeNumber",
-            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-            color = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.weight(1f)
-        )
-        if (hasSubtitle) {
-            Icon(
-                imageVector = Icons.Default.ClosedCaption,
-                contentDescription = "ترجمة",
-                tint = MaterialTheme.colorScheme.tertiary,
-                modifier = Modifier.size(18.dp)
             )
-            Spacer(modifier = Modifier.width(6.dp))
-        }
-        if (onPlayClick != null) {
+            Text(
+                text = "الحلقة $episodeNumber",
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.weight(1f)
+            )
+            if (hasSubtitle) {
+                Icon(
+                    imageVector = Icons.Default.ClosedCaption,
+                    contentDescription = "ترجمة",
+                    tint = MaterialTheme.colorScheme.tertiary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+            }
             Button(
-                onClick = onPlayClick,
-                modifier = Modifier.height(48.dp).width(56.dp),
+                onClick = onDownload,
+                modifier = Modifier.height(48.dp).width(72.dp),
                 shape = RoundedCornerShape(12.dp),
                 contentPadding = PaddingValues(0.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor = MaterialTheme.colorScheme.onBackground
                 )
             ) {
                 Icon(
-                    imageVector = Icons.Default.PlayArrow,
-                    contentDescription = "تشغيل الحلقة",
-                    modifier = Modifier.size(20.dp)
+                    imageVector = AriaIcons.Download,
+                    contentDescription = "تنزيل حلقة أوفلاين",
+                    modifier = Modifier.size(18.dp)
                 )
             }
-            Spacer(modifier = Modifier.width(6.dp))
         }
-        Button(
-            onClick = onClick,
-            modifier = Modifier.height(48.dp).width(56.dp),
-            shape = RoundedCornerShape(12.dp),
-            contentPadding = PaddingValues(0.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                contentColor = MaterialTheme.colorScheme.primary
+        AppActionsMenu(
+            expanded = showEpisodeMenu,
+            onDismiss = { showEpisodeMenu = false },
+            actions = listOf(
+                AppMenuAction("ترجمات الحلقة", AriaIcons.ClosedCaptions, onDownloadSubtitle)
             )
-        ) {
-            Icon(imageVector = AriaIcons.ArrowDownCircle, contentDescription = "تنزيل حلقة", modifier = Modifier.size(18.dp))
-        }
+        )
     }
 }
-

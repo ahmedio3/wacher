@@ -161,7 +161,7 @@ fun DownloadItemRow(
                             Text(
                                 text = "الموسم ${item.season}",
                                 color = MaterialTheme.colorScheme.secondary,
-                                fontSize = 9.sp,
+                                fontSize = 10.sp,
                                 fontWeight = FontWeight.ExtraBold
                             )
                         }
@@ -175,7 +175,7 @@ fun DownloadItemRow(
                         Text(
                             text = item.quality,
                             color = MaterialTheme.colorScheme.primary,
-                            fontSize = 9.sp,
+                            fontSize = 10.sp,
                             fontWeight = FontWeight.ExtraBold
                         )
                     }
@@ -209,7 +209,7 @@ fun DownloadItemRow(
                         Text(
                             text = item.quality,
                             color = MaterialTheme.colorScheme.primary,
-                            fontSize = 9.sp,
+                            fontSize = 10.sp,
                             fontWeight = FontWeight.ExtraBold
                         )
                     }
@@ -403,7 +403,7 @@ private fun AfyTag() {
         Text(
             text = "AFY",
             color = MaterialTheme.colorScheme.tertiary,
-            fontSize = 9.sp,
+            fontSize = 10.sp,
             fontWeight = FontWeight.ExtraBold,
             fontFamily = JetBrainsMonoFontFamily
         )

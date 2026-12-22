@@ -67,7 +67,7 @@ fun BoxScope.RatingBadge(rating: Double, alignment: Alignment = Alignment.TopEnd
         Text(
             text = "★ ${formatRating(rating)}",
             color = Color(0xFFFFD700),
-            fontSize = 9.sp,
+            fontSize = 10.sp,
             fontWeight = FontWeight.Bold
         )
     }
@@ -84,7 +84,7 @@ fun BoxScope.PosterLabelBadge(text: String, alignment: Alignment = Alignment.Top
             .padding(horizontal = 6.dp, vertical = 2.dp)
             .align(alignment)
     ) {
-        Text(text = text, color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+        Text(text = text, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
     }
 }
 

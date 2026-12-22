@@ -1,5 +1,7 @@
 package com.aria.stream.ui.screens
 
+import com.aria.stream.ui.components.rememberSettledEmpty
+
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 import android.app.Application
@@ -38,6 +40,9 @@ import com.aria.stream.ui.components.downloads.*
 import com.aria.stream.ui.viewmodel.MovieViewModel
 import java.io.File
 import com.aria.stream.utils.itemsByKey
+import com.aria.stream.ui.components.navigation.AriaSegmented
+import com.aria.stream.ui.components.navigation.FloatingControlsHeight
+import com.aria.stream.ui.components.navigation.FloatingScreenControls
 
 @Composable
 fun DownloadsScreen(
@@ -70,6 +75,7 @@ fun DownloadsScreen(
 
     // Movies are kept individual
     val individualDownloads = downloads.filter { it.mediaType == "movie" }
+    val settledEmpty = rememberSettledEmpty(downloads.isEmpty())
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Box(
@@ -82,82 +88,31 @@ fun DownloadsScreen(
                     .fillMaxSize()
                     .statusBarsPadding()
                     .navigationBarsPadding()
+                    .padding(top = FloatingControlsHeight + 54.dp)
             ) {
-                // iOS Styled Custom Header with RTL alignment
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 14.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "التنزيلات دون اتصال",
-                        style = MaterialTheme.typography.headlineMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 24.sp
-                        ),
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    Icon(
-                        imageVector = AriaIcons.ArrowDownCircle,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(28.dp)
-                    )
-                }
-
-                // Elegant iOS Segmented Bar
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 6.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
-                        .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    val tabs = listOf(
-                        "المسلسلات (${seriesPlaylists.size})",
-                        "الأفلام (${individualDownloads.size})",
-                        "محلي"
-                    )
-                    tabs.forEachIndexed { index, title ->
-                        val isSelected = activeSegmentTab == index
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .then(
-                                    if (isSelected) {
-                                        Modifier.shadow(2.dp, RoundedCornerShape(11.dp))
-                                    } else Modifier
-                                )
-                                .clip(RoundedCornerShape(11.dp))
-                                .background(if (isSelected) MaterialTheme.colorScheme.surface else Color.Transparent)
-                                .clickable { activeSegmentTab = index }
-                                .padding(vertical = 9.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = title,
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                    fontSize = 13.sp
-                                ),
-                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
 
                 // RENDER SELECTED SECTION
                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    when (activeSegmentTab) {
+                    AnimatedContent(
+                        targetState = activeSegmentTab,
+                        transitionSpec = {
+                            val forward = targetState > initialState
+                            val dir = if (forward) -1 else 1
+                            (slideInHorizontally(
+                                animationSpec = tween(250),
+                                initialOffsetX = { full -> dir * full / 6 }
+                            ) + fadeIn(tween(250))) togetherWith
+                                (slideOutHorizontally(
+                                    animationSpec = tween(250),
+                                    targetOffsetX = { full -> -dir * full / 6 }
+                                ) + fadeOut(tween(200)))
+                        },
+                        label = "downloads_tab"
+                    ) { currentTab ->
+                    when (currentTab) {
                         0 -> {
                             // SERIES PLAYLISTS
-                            if (seriesPlaylists.isEmpty()) {
+                            if (seriesPlaylists.isEmpty() && (settledEmpty || individualDownloads.isNotEmpty())) {
                                 EmptyDownloadsView(message = "لا توجد مسلسلات منزلة بعد. قم بتنزيل حلقات أي مسلسل لتنظيمها وعرضها هنا.")
                             } else {
                                 LazyColumn(
@@ -189,7 +144,7 @@ fun DownloadsScreen(
                         }
                         1 -> {
                             // MOVIE FILES
-                            if (individualDownloads.isEmpty()) {
+                            if (individualDownloads.isEmpty() && (settledEmpty || seriesPlaylists.isNotEmpty())) {
                                 EmptyDownloadsView(message = "لا توجد أفلام أو تنزيلات فردية بعد.")
                             } else {
                                 LazyColumn(
@@ -220,6 +175,7 @@ fun DownloadsScreen(
                             )
                         }
                     }
+                    }
                 }
 
                 // Storage location subtle iOS footnote (replacing the previous clunky card)
@@ -239,6 +195,22 @@ fun DownloadsScreen(
                             .padding(horizontal = 20.dp, vertical = 10.dp)
                     )
                 }
+            }
+
+            // Floating header + segmented, detail-page style: nothing solid
+            // on top, the lists scroll underneath.
+            Column(modifier = Modifier.align(Alignment.TopCenter)) {
+                FloatingScreenControls(title = "التنزيلات دون اتصال")
+                AriaSegmented(
+                    options = listOf(
+                        "المسلسلات (${seriesPlaylists.size})",
+                        "الأفلام (${individualDownloads.size})",
+                        "محلي"
+                    ),
+                    selected = activeSegmentTab,
+                    onSelect = { activeSegmentTab = it },
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
             }
         }
     }

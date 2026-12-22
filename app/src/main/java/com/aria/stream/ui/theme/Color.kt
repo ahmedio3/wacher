@@ -57,6 +57,37 @@ val MenuSurfaceDark = Color(0xFF0E1116)
 val MenuSurfaceLight = Color(0xFFFFFFFF)
 val MenuDestructiveLight = Color(0xFFD70015) // the iOS red, readable on white
 
+// Remaining roles (1.4.1): every Material role is set from the palette, so
+// the lavender defaults never leak into borders (outline), switches
+// (outline + containers), error banners (errorContainer) or scrims.
+val PalettePrimaryContainer = Color(0xFFEAD9C4)
+val PaletteOnPrimaryContainer = Color(0xFF4A3826)
+val PaletteSecondaryContainer = Color(0xFFE7DAC8)
+val PaletteOnSecondaryContainer = Color(0xFF4E3E2C)
+val PaletteTertiaryContainer = Color(0xFFF0DFC0)
+val PaletteOnTertiaryContainer = Color(0xFF5A4318)
+val PaletteErrorContainer = Color(0xFFF6D9D2)
+val PaletteOnErrorContainer = Color(0xFF7A2318)
+val PaletteOutline = Color(0xFFB8AB98)
+val PaletteOutlineVariant = Color(0xFFD8CFBE)
+val PaletteScrim = Color(0xFF2C241E)
+val PaletteInverseSurface = Color(0xFF352B24)
+val PaletteInverseOnSurface = Color(0xFFF5F1E9)
+val PaletteInversePrimary = Color(0xFFD9B98F)
+
+val DarkSecondaryContainer = Color(0xFF3A332B)
+val DarkOnSecondaryContainer = Color(0xFFE8DCCB)
+val DarkTertiaryContainer = Color(0xFF4A3A1E)
+val DarkOnTertiaryContainer = Color(0xFFF0DFC0)
+val DarkErrorContainer = Color(0xFF5A241C)
+val DarkOnErrorContainer = Color(0xFFF6D9D2)
+val DarkOutline = Color(0xFF5A6472)
+val DarkOutlineVariant = Color(0xFF30363D)
+val DarkScrim = Color(0xFF000000)
+val DarkInverseSurface = Color(0xFFE1D9D0)
+val DarkInverseOnSurface = Color(0xFF161B22)
+val DarkInversePrimary = Color(0xFF3B4A6B)
+
 // Accent colors
 val PaletteAppleBlue = Color(0xFF007AFF)    // Classic iOS style blue highlight
 val PaletteAppleRed = Color(0xFFFF3B30)     // Classic iOS error/delete red

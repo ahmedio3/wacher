@@ -20,9 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -67,12 +65,15 @@ fun FloatingBottomNavBar(
     onTriggerSearch: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    val navBarBg = if (isDark) Color(0xFF141416) else Color(0xFFFFFFFF)
-    val navBarBorder = if (isDark) Color(0xFF28282D) else Color(0xFFE2DDD5)
-    val activeCapsuleBg = if (isDark) Color(0xFF24242A) else Color(0xFFE8E3DA)
-    val inputBg = if (isDark) Color(0xFF222226) else Color(0xFFF2EFE9)
-    val primaryText = if (isDark) Color.White else Color(0xFF1C1C1E)
+    // Theme roles only (1.4.1): the dock used to carry its own hard-coded
+    // greys, so it drifted from every other floating surface.
+    val scheme = MaterialTheme.colorScheme
+    val navBarBg = scheme.surfaceContainerLowest
+    val navBarBorder = scheme.outlineVariant
+    val activeCapsuleBg = scheme.surfaceContainerHighest
+    val inputBg = scheme.surfaceContainer
+    val primaryText = scheme.onSurface
+    val mutedText = scheme.onSurface.copy(alpha = 0.65f)
 
     val haptics = rememberAriaHaptics()
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -160,7 +161,7 @@ fun FloatingBottomNavBar(
                             Icon(
                                 imageVector = AriaIcons.Search,
                                 contentDescription = null,
-                                tint = Color(0xFF8E8E93),
+                                tint = mutedText,
                                 modifier = Modifier.size(17.dp)
                             )
 
@@ -171,7 +172,7 @@ fun FloatingBottomNavBar(
                                 if (searchQuery.isEmpty()) {
                                     Text(
                                         text = "ابحث عن فيلم أو مسلسل...",
-                                        color = Color(0xFF8E8E93),
+                                        color = mutedText,
                                         fontSize = 13.sp
                                     )
                                 }
@@ -215,13 +216,13 @@ fun FloatingBottomNavBar(
                                         modifier = Modifier
                                             .size(22.dp)
                                             .clip(CircleShape)
-                                            .background(if (isDark) Color(0xFF3A3A3C) else Color(0xFFD6D1C7)),
+                                            .background(scheme.surfaceContainerHighest),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
                                             imageVector = AriaIcons.Close,
                                             contentDescription = "مسح",
-                                            tint = if (isDark) Color.White else Color(0xFF2C241E),
+                                            tint = scheme.onSurface,
                                             modifier = Modifier.size(11.dp)
                                         )
                                     }
@@ -316,11 +317,11 @@ fun FloatingBottomNavBar(
                                 tabs.forEachIndexed { index, tab ->
                                     val isSelected = currentRoute == tab.route
                                     val iconColor by animateColorAsState(
-                                        targetValue = if (isSelected) primaryText else Color(0xFF8E8E93),
+                                        targetValue = if (isSelected) primaryText else mutedText,
                                         label = "icon_color"
                                     )
                                     val textColor by animateColorAsState(
-                                        targetValue = if (isSelected) primaryText else Color(0xFF8E8E93),
+                                        targetValue = if (isSelected) primaryText else mutedText,
                                         label = "text_color"
                                     )
 

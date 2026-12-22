@@ -1,5 +1,7 @@
 package com.aria.stream.ui.screens
 
+import com.aria.stream.ui.components.rememberSettledEmpty
+
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 import androidx.compose.foundation.background
@@ -26,6 +28,9 @@ import com.aria.stream.ui.components.WatchlistPosterCard
 import com.aria.stream.ui.components.shareShowUrl
 import com.aria.stream.ui.viewmodel.MovieViewModel
 import com.aria.stream.utils.itemsByKey
+import androidx.compose.foundation.layout.statusBarsPadding
+import com.aria.stream.ui.components.navigation.FloatingControlsHeight
+import com.aria.stream.ui.components.navigation.FloatingScreenControls
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -39,33 +44,20 @@ fun WatchlistScreen(
     val items by viewModel.watchlist.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var pendingShare by remember { mutableStateOf<PendingShare?>(null) }
+    val settledEmpty = rememberSettledEmpty(items.isEmpty())
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("قائمتي", fontWeight = FontWeight.Bold) },
-                navigationIcon = {
-                    if (onBackClick != null) {
-                        IconButton(onClick = onBackClick) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع")
-                        }
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    titleContentColor = MaterialTheme.colorScheme.onBackground
-                )
-            )
-        },
-        modifier = modifier.fillMaxSize()
-    ) { paddingValues ->
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(paddingValues)
-                .background(MaterialTheme.colorScheme.background)
+                .statusBarsPadding()
+                .padding(top = FloatingControlsHeight)
         ) {
-            if (items.isEmpty()) {
+            if (settledEmpty) {
                 Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
@@ -106,7 +98,7 @@ fun WatchlistScreen(
             } else {
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(3),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                     modifier = Modifier.fillMaxSize()
@@ -137,6 +129,12 @@ fun WatchlistScreen(
                 }
             }
         }
+
+        FloatingScreenControls(
+            title = "قائمتي",
+            onBack = onBackClick,
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
     }
 
     pendingShare?.let { shareItem ->

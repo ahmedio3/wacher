@@ -25,11 +25,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Landscape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -47,12 +44,12 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import com.aria.stream.ui.theme.MenuSurfaceDark
-import com.aria.stream.ui.theme.MenuSurfaceLight
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import com.aria.stream.ui.components.AppMenuItem
+import com.aria.stream.ui.components.AriaMenu
+import com.aria.stream.ui.components.AriaMenuRow
 import com.aria.stream.ui.components.AriaHaptic
 import com.aria.stream.ui.components.AriaIcons
 import com.aria.stream.ui.components.PressTier
@@ -104,39 +101,19 @@ fun AppActionsMenu(
     onDismiss: () -> Unit,
     actions: List<AppMenuAction>
 ) {
-    // Same rule as the capsule menu: no border, no shadow, a surface of its own.
-    val menuSurface = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) {
-        MenuSurfaceDark
-    } else {
-        MenuSurfaceLight
-    }
     val haptics = rememberAriaHaptics()
     androidx.compose.runtime.LaunchedEffect(expanded) {
         if (expanded) haptics(AriaHaptic.MenuOpen)
     }
-    DropdownMenu(
-        expanded = expanded,
-        onDismissRequest = onDismiss,
-        containerColor = menuSurface,
-        shape = RoundedCornerShape(20.dp),
-        border = null,
-        shadowElevation = 0.dp,
-        tonalElevation = 0.dp
-    ) {
+    AriaMenu(expanded = expanded, onDismiss = onDismiss) {
         actions.forEach { action ->
-            DropdownMenuItem(
-                text = { Text(action.text) },
+            AriaMenuRow(
+                label = action.text,
+                icon = action.icon,
+                destructive = action.destructive,
                 onClick = {
-                    if (action.destructive) haptics(AriaHaptic.Delete)
                     onDismiss()
                     action.onClick()
-                },
-                leadingIcon = {
-                    Icon(
-                        action.icon,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
                 }
             )
         }

@@ -13,6 +13,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -98,4 +100,24 @@ fun EmptyState(
             }
         }
     }
+}
+
+/**
+ * True only once [isEmpty] has stayed true for a beat (1.4.1). Local lists
+ * start as emptyList before Room answers, so the empty state used to flash
+ * on every open even when the list was full. Callers show nothing (or a
+ * skeleton) until this settles.
+ */
+@androidx.compose.runtime.Composable
+fun rememberSettledEmpty(isEmpty: Boolean, delayMillis: Long = 400L): Boolean {
+    var settled by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(isEmpty) {
+        if (isEmpty) {
+            kotlinx.coroutines.delay(delayMillis)
+            settled = true
+        } else {
+            settled = false
+        }
+    }
+    return isEmpty && settled
 }

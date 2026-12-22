@@ -136,7 +136,7 @@ fun LikersSheet(
                     Text(
                         text = errorMessage ?: "",
                         fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
+                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                     )
                 }
 
@@ -149,7 +149,7 @@ fun LikersSheet(
                     Text(
                         text = "لسه محدش عمل لايك على العرض ده",
                         fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
+                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                     )
                 }
 

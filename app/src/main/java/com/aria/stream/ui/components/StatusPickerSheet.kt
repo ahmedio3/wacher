@@ -46,7 +46,8 @@ fun StatusPickerSheet(
                 icon = AriaIcons.BookmarkFilled,
                 color = MaterialTheme.colorScheme.primary,
                 isDefault = currentDefault == "PLAN_TO_WATCH",
-                onClick = { onStatusSelected("PLAN_TO_WATCH") }
+                onClick = { onStatusSelected("PLAN_TO_WATCH") },
+                onSetAsDefault = { onSetAsDefault("PLAN_TO_WATCH") }
             )
 
             StatusOption(
@@ -55,7 +56,8 @@ fun StatusPickerSheet(
                 icon = AriaIcons.PlayCircle,
                 color = MaterialTheme.colorScheme.tertiary,
                 isDefault = currentDefault == "WATCHING",
-                onClick = { onStatusSelected("WATCHING") }
+                onClick = { onStatusSelected("WATCHING") },
+                onSetAsDefault = { onSetAsDefault("WATCHING") }
             )
 
             StatusOption(
@@ -64,14 +66,17 @@ fun StatusPickerSheet(
                 icon = AriaIcons.CheckmarkCircle,
                 color = Color(0xFF32A852),
                 isDefault = currentDefault == "COMPLETED",
-                onClick = { onStatusSelected("COMPLETED") }
+                onClick = { onStatusSelected("COMPLETED") },
+                onSetAsDefault = { onSetAsDefault("COMPLETED") }
             )
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(4.dp))
 
-            // "اجعل هذه الحالة هي الافتراضية" — يُفعل عند اختيار حالة
-            // هذا يُترك للـ caller: بعد onStatusSelected، يمكن عرض Snackbar يسأل
-            // أو إضافة زر ظاهر بعد الاختيار.
+            Text(
+                text = "الحالة الافتراضية تُستخدم عند الحفظ السريع في قائمتي.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
+            )
         }
     }
 }
@@ -83,7 +88,8 @@ private fun StatusOption(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     color: androidx.compose.ui.graphics.Color,
     isDefault: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onSetAsDefault: () -> Unit
 ) {
     Card(
         onClick = onClick,
@@ -128,6 +134,16 @@ private fun StatusOption(
                     color = color,
                     fontWeight = FontWeight.Bold
                 )
+            } else {
+                // Wired for real (1.4.1): sets the default without picking
+                // the status for this title or closing the sheet.
+                TextButton(onClick = onSetAsDefault) {
+                    Text(
+                        text = "اجعلها الافتراضية",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
             }
         }
     }

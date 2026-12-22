@@ -1,5 +1,8 @@
 package com.aria.stream.ui.components.moviebox
 
+import com.aria.stream.ui.components.AriaMenu
+import com.aria.stream.ui.components.AriaMenuRow
+
 import com.aria.stream.ui.components.rememberAriaHaptics
 
 import com.aria.stream.ui.components.AriaHaptic
@@ -370,24 +373,16 @@ fun MovieBoxDownloadSheet(
                                 modifier = Modifier.size(18.dp)
                             )
                         }
-                        DropdownMenu(
+                        AriaMenu(
                             expanded = qualityMenuExpanded,
-                            onDismissRequest = { qualityMenuExpanded = false },
-                            containerColor = MaterialTheme.colorScheme.surface,
-                            shape = RoundedCornerShape(16.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-                            shadowElevation = 8.dp,
-                            tonalElevation = 0.dp
-                        ) {
+                            onDismiss = { qualityMenuExpanded = false }
+                            ) {
                             standardQualities.forEach { q ->
                                 val qualitySize = qualitySizes[q] ?: 0L
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            text = if (qualitySize > 0L) "${q}p  ·  ${formatDecimalSize(qualitySize)}" else "${q}p",
-                                            fontFamily = JetBrainsMonoFontFamily
-                                        )
-                                    },
+                                AriaMenuRow(
+                                    label = if (qualitySize > 0L) "${q}p  ·  ${formatDecimalSize(qualitySize)}" else "${q}p",
+                                    labelFontFamily = JetBrainsMonoFontFamily,
+                                    selected = q == selectedQuality,
                                     onClick = {
                                         haptics(AriaHaptic.QualitySelect)
                                         selectedQuality = q
@@ -597,7 +592,7 @@ fun MovieBoxDownloadSheet(
                                             Text(
                                                 text = "الحجم الكلي: ${formatDecimalSize(selectedTotalBytes)}",
                                                 style = MaterialTheme.typography.labelMedium,
-                                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
                                                 textAlign = TextAlign.Center,
                                                 modifier = Modifier
                                                     .fillMaxWidth()
@@ -1031,12 +1026,12 @@ private fun QualityBadge(resolution: Int, isAvailable: Boolean, onClick: () -> U
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
              Text(
                 text = resName,
-                color = if (isAvailable) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
+                color = if (isAvailable) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
                 fontWeight = FontWeight.Bold,
                 fontSize = 14.sp
              )
              if (!isAvailable) {
-                 Text("غير متوفرة", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f))
+                 Text("غير متوفرة", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f))
              }
         }
     }

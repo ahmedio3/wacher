@@ -28,9 +28,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -85,6 +84,110 @@ data class AppMenuItem(
     val destructive: Boolean = false
 )
 
+/**
+ * The one menu surface for the whole app (1.4.1). Every dropdown — capsule,
+ * long-press, quality, source, downloads — goes through here, so shape,
+ * shadow, row height and the «لون القوائم» setting apply everywhere instead
+ * of nine hand-rolled menus drifting apart (and two of them silently using
+ * Material defaults).
+ */
+@Composable
+fun AriaMenu(
+    expanded: Boolean,
+    onDismiss: () -> Unit,
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit
+) {
+    val onDarkSurface = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val floatingMenuStyle = LocalFloatingMenuStyle.current
+    val menuSurface = when {
+        onDarkSurface -> MenuSurfaceDark
+        floatingMenuStyle == FloatingMenuStyle.LikeBackButton -> MaterialTheme.colorScheme.surface
+        else -> MenuSurfaceLight
+    }
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        containerColor = menuSurface,
+        shape = RoundedCornerShape(20.dp),
+        border = androidx.compose.foundation.BorderStroke(
+            FloatingHairline,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+        ),
+        shadowElevation = FloatingShadowElevation,
+        tonalElevation = 0.dp,
+        content = content
+    )
+}
+
+/** Destructive tint that reads on the menu surface in both themes. */
+@Composable
+fun ariaMenuDestructiveColor(): Color =
+    if (MaterialTheme.colorScheme.background.luminance() < 0.5f) {
+        MaterialTheme.colorScheme.error
+    } else {
+        MenuDestructiveLight
+    }
+
+/**
+ * The one menu row: 48dp, 20dp icon, 15sp label, optional trailing content
+ * (a size, a check). [selected] paints the label in the primary colour.
+ */
+@Composable
+fun AriaMenuRow(
+    label: String,
+    onClick: () -> Unit,
+    icon: ImageVector? = null,
+    destructive: Boolean = false,
+    selected: Boolean = false,
+    labelFontFamily: androidx.compose.ui.text.font.FontFamily? = null,
+    trailing: (@Composable () -> Unit)? = null
+) {
+    val haptics = rememberAriaHaptics()
+    val destructiveColor = ariaMenuDestructiveColor()
+    val labelColor = when {
+        destructive -> destructiveColor
+        selected -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .widthIn(min = 200.dp)
+            .height(48.dp)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) {
+                if (destructive) haptics(AriaHaptic.Delete)
+                onClick()
+            }
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (destructive) destructiveColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+        Text(
+            text = label,
+            fontSize = 15.sp,
+            fontFamily = labelFontFamily,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = labelColor,
+            textAlign = TextAlign.Start,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        trailing?.invoke()
+    }
+}
+
 private val MenuShape = RoundedCornerShape(24.dp)
 private val RowHeight = 52.dp
 private val MenuGap = 8.dp
@@ -112,8 +215,6 @@ fun AppMenuCapsule(
         floatingMenuStyle == FloatingMenuStyle.LikeBackButton -> MaterialTheme.colorScheme.surface
         else -> MenuSurfaceLight
     }
-    val destructiveColor =
-        if (onDarkSurface) MaterialTheme.colorScheme.error else MenuDestructiveLight
     val pill = RoundedCornerShape(50.dp)
 
     Box(modifier = modifier) {
@@ -132,30 +233,15 @@ fun AppMenuCapsule(
             AppMenuTrigger(expanded = expanded, onClick = { onExpandedChange(true) })
         }
 
-        DropdownMenu(
+        AriaMenu(
             expanded = expanded,
-            onDismissRequest = { onExpandedChange(false) }
+            onDismiss = { onExpandedChange(false) }
         ) {
             items.forEach { item ->
-                val tint =
-                    if (item.destructive) destructiveColor else MaterialTheme.colorScheme.onSurface
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            text = item.label,
-                            color = tint,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = item.icon,
-                            contentDescription = null,
-                            tint = tint,
-                            modifier = Modifier.size(19.dp)
-                        )
-                    },
+                AriaMenuRow(
+                    label = item.label,
+                    icon = item.icon,
+                    destructive = item.destructive,
                     onClick = {
                         onExpandedChange(false)
                         item.onClick()
@@ -191,7 +277,7 @@ private fun AppMenuTrigger(expanded: Boolean, onClick: () -> Unit) {
         contentAlignment = Alignment.Center
     ) {
         Icon(
-            imageVector = Icons.Default.MoreVert,
+            imageVector = Icons.Default.MoreHoriz,
             contentDescription = if (expanded) "إغلاق القائمة" else "المزيد",
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(22.dp)
@@ -212,21 +298,17 @@ fun AppMenuPopup(
     if (!expanded) return
     val haptics = rememberAriaHaptics()
     androidx.compose.runtime.LaunchedEffect(Unit) { haptics(AriaHaptic.MenuOpen) }
-    val onDarkSurface = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val menuSurface = if (onDarkSurface) MenuSurfaceDark else MenuSurfaceLight
-    val destructiveColor =
-        if (onDarkSurface) MaterialTheme.colorScheme.error else MenuDestructiveLight
-    DropdownMenu(
-        expanded = true,
-        onDismissRequest = onDismiss,
-        containerColor = menuSurface,
-        shape = RoundedCornerShape(20.dp),
-        border = null,
-        shadowElevation = 0.dp,
-        tonalElevation = 0.dp
-    ) {
+    AriaMenu(expanded = true, onDismiss = onDismiss) {
         items.forEach { item ->
-            AppMenuRow(item = item, destructiveColor = destructiveColor, onDismiss = onDismiss)
+            AriaMenuRow(
+                label = item.label,
+                icon = item.icon,
+                destructive = item.destructive,
+                onClick = {
+                    onDismiss()
+                    item.onClick()
+                }
+            )
         }
     }
 }
@@ -237,40 +319,15 @@ fun AppMenuRow(
     destructiveColor: Color,
     onDismiss: () -> Unit
 ) {
-    val haptics = rememberAriaHaptics()
-    val labelColor = if (item.destructive) destructiveColor else MaterialTheme.colorScheme.onSurface
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(48.dp)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null
-            ) {
-                if (item.destructive) haptics(AriaHaptic.Delete)
-                onDismiss()
-                item.onClick()
-            }
-            .padding(horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Icon(
-            imageVector = item.icon,
-            contentDescription = item.label,
-            tint = if (item.destructive) destructiveColor else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(24.dp)
-        )
-        Text(
-            text = item.label,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Normal,
-            color = labelColor,
-            textAlign = TextAlign.Start,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
+    AriaMenuRow(
+        label = item.label,
+        icon = item.icon,
+        destructive = item.destructive,
+        onClick = {
+            onDismiss()
+            item.onClick()
+        }
+    )
 }
 
 /**

@@ -1,5 +1,8 @@
 package com.aria.stream.ui.screens
 
+import com.aria.stream.ui.components.navigation.FloatingControlsHeight
+import com.aria.stream.ui.components.navigation.FloatingScreenControls
+
 import com.aria.stream.ui.components.touchTargetAtLeast
 
 import com.aria.stream.ui.components.pressable
@@ -125,65 +128,19 @@ fun SimilarShowsScreen(
     val context = LocalContext.current
     var pendingShare by remember { mutableStateOf<PendingShare?>(null) }
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
+    ) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
             .statusBarsPadding()
             .navigationBarsPadding()
+            .padding(top = FloatingControlsHeight)
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-                .height(44.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .size(40.dp)
-                    .floatingMaterial(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surface,
-                    borderColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
-                )
-                    .touchTargetAtLeast(44.dp)
-                    .pressable(tier = PressTier.Small, onClick = onBackClick),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = AriaIcons.ChevronRight,
-                    contentDescription = "رجوع",
-                    tint = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-            Row(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(horizontal = 56.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "عروض مشابهة",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                if (!englishTitle.isNullOrBlank()) {
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = englishTitle,
-                        fontSize = 13.sp,
-                        fontFamily = JetBrainsMonoFontFamily,
-                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                }
-            }
-        }
+
 
         Spacer(modifier = Modifier.height(14.dp))
 
@@ -345,6 +302,12 @@ fun SimilarShowsScreen(
                 shareShowUrl(context, shareItem.title, url)
                 pendingShare = null
             }
+        )
+    }
+        FloatingScreenControls(
+            title = if (englishTitle.isNullOrBlank()) "عروض مشابهة" else "عروض مشابهة • $englishTitle",
+            onBack = onBackClick,
+            modifier = Modifier.align(Alignment.TopCenter)
         )
     }
 }

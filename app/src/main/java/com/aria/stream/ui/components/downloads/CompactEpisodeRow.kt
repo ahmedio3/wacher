@@ -1,5 +1,7 @@
 package com.aria.stream.ui.components.downloads
 
+import com.aria.stream.ui.components.AriaMenuRow
+
 
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
@@ -452,7 +454,7 @@ fun CompactEpisodeRow(
                             .clip(RoundedCornerShape(percent = 50))
                             .background(MaterialTheme.colorScheme.primary)
                             .padding(horizontal = 8.dp, vertical = 3.dp),
-                        fontSize = 9.sp,
+                        fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onPrimary,
                         maxLines = 1
@@ -481,17 +483,11 @@ fun CompactEpisodeRow(
             onSubtitleFetched = onSubtitleFetched,
             extraItems = {
                 HorizontalDivider()
-                DropdownMenuItem(
-                    text = { Text("تحديد متعدد", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary) },
-                    onClick = { onEnterMultiSelect() },
-                    leadingIcon = {
-                        Icon(
-                            AriaIcons.CheckmarkCircle,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+                AriaMenuRow(
+                    label = "تحديد متعدد",
+                    icon = AriaIcons.CheckmarkCircle,
+                    selected = true,
+                    onClick = { onEnterMultiSelect() }
                 )
             }
         )

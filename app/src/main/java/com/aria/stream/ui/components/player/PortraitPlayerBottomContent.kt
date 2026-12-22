@@ -1,5 +1,8 @@
 package com.aria.stream.ui.components.player
 
+import com.aria.stream.ui.components.AriaMenu
+import com.aria.stream.ui.components.AriaMenuRow
+
 import com.aria.stream.ui.components.touchTargetAtLeast
 
 import com.aria.stream.ui.components.pressable
@@ -314,38 +317,23 @@ fun PortraitPlayerBottomContent(
                 }
 
                 if (isStream && availableQualities.isNotEmpty()) {
-                    DropdownMenu(
+                    AriaMenu(
                         expanded = qualityMenuExpanded,
-                        onDismissRequest = { qualityMenuExpanded = false },
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        shape = RoundedCornerShape(16.dp),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-                        shadowElevation = 8.dp,
-                        tonalElevation = 0.dp
-                    ) {
+                        onDismiss = { qualityMenuExpanded = false }
+                        ) {
                         if (qualityLabels.isNotEmpty()) {
                             qualityLabels.forEachIndexed { index, label ->
-                                DropdownMenuItem(
-                                    text = {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) {
-                                            Text(
-                                                text = label,
-                                                fontWeight = if (index == selectedQualityIndex) FontWeight.Bold else FontWeight.Normal,
-                                                color = if (index == selectedQualityIndex) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                AriaMenuRow(
+                                    label = label,
+                                    selected = index == selectedQualityIndex,
+                                    trailing = {
+                                        if (index == selectedQualityIndex) {
+                                            Icon(
+                                                imageVector = AriaIcons.Checkmark,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(16.dp)
                                             )
-                                            if (index == selectedQualityIndex) {
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                Icon(
-                                                    imageVector = AriaIcons.Checkmark,
-                                                    contentDescription = null,
-                                                    tint = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                            }
                                         }
                                     },
                                     onClick = {
@@ -357,27 +345,17 @@ fun PortraitPlayerBottomContent(
                             }
                         }
                         if (qualityLabels.isEmpty()) availableQualities.forEach { q ->
-                            DropdownMenuItem(
-                                text = {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Text(
-                                            text = if (q in dubQualities) "${q}p · مدبلج" else "${q}p",
-                                            fontWeight = if (q == selectedQuality) FontWeight.Bold else FontWeight.Normal,
-                                            color = if (q == selectedQuality) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                            AriaMenuRow(
+                                label = if (q in dubQualities) "${q}p · مدبلج" else "${q}p",
+                                selected = q == selectedQuality,
+                                trailing = {
+                                    if (q == selectedQuality) {
+                                        Icon(
+                                            imageVector = AriaIcons.Checkmark,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(16.dp)
                                         )
-                                        if (q == selectedQuality) {
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Icon(
-                                                imageVector = AriaIcons.Checkmark,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                        }
                                     }
                                 },
                                 onClick = {
@@ -402,10 +380,10 @@ fun PortraitPlayerBottomContent(
                         onClick = { sourceMenuExpanded = true },
                         modifier = Modifier.fillMaxWidth()
                     )
-                    DropdownMenu(
+                    AriaMenu(
                         expanded = sourceMenuExpanded,
-                        onDismissRequest = { sourceMenuExpanded = false }
-                    ) {
+                        onDismiss = { sourceMenuExpanded = false }
+                        ) {
                         // The owner's labels, in the bundled monospace face: Auto / 4Up / MB.
                         listOf(
                             "animeify" to "AFY",
@@ -413,15 +391,10 @@ fun PortraitPlayerBottomContent(
                             "stremio" to "ST",
                             "moviebox" to "MB"
                         ).forEach { (key, label) ->
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = label,
-                                        fontFamily = JetBrainsMonoFontFamily,
-                                        fontWeight = if (label == sourceLabel) FontWeight.Bold else FontWeight.Normal,
-                                        color = if (label == sourceLabel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                                    )
-                                },
+                            AriaMenuRow(
+                                label = label,
+                                labelFontFamily = JetBrainsMonoFontFamily,
+                                selected = label == sourceLabel,
                                 onClick = {
                                     sourceMenuExpanded = false
                                     onSourceSelected(key)
@@ -611,7 +584,7 @@ fun PortraitPlayerBottomContent(
                     ) {
                         Text(
                             text = "جاري تحميل الحلقات...",
-                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
+                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
                             fontSize = 14.sp
                         )
                     }
@@ -866,7 +839,7 @@ fun PortraitPlayerBottomContent(
                             modifier = Modifier.weight(1f),
                             contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)
                         ) {
-                            Text("إعادة ضبط", fontSize = 11.sp, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f))
+                            Text("إعادة ضبط", fontSize = 11.sp, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f))
                         }
                         TextButton(
                             onClick = { onSubtitleTimeOffsetChange(subtitleTimeOffsetMs + 100L) },
