@@ -1,6 +1,9 @@
 package com.aria.stream.ui.components.downloads
 
+import com.aria.stream.ui.components.AriaItemFadeOutSpec
+import com.aria.stream.ui.components.AriaItemPlacementSpec
 import com.aria.stream.ui.components.AriaMenu
+import com.aria.stream.ui.components.SwipeToDelete
 import com.aria.stream.ui.components.AriaMenuRow
 
 import com.aria.stream.ui.components.rememberAriaHaptics
@@ -373,6 +376,15 @@ fun SeriesDetailPage(
                             posterPath = rawItem.posterPath.ifBlank { posterPath },
                             stillPath = rawItem.stillPath.ifBlank { tmdbStill }
                         )
+                        SwipeToDelete(
+                            onDelete = { viewModel.deleteDownload(item.id) },
+                            cornerRadius = 14.dp,
+                            enabled = !selectionMode,
+                            modifier = Modifier.animateItem(
+                                placementSpec = AriaItemPlacementSpec,
+                                fadeOutSpec = AriaItemFadeOutSpec
+                            )
+                        ) {
                         CompactEpisodeRow(
                             fillerKind = fillerByAbsolute[episodesBeforeSeason + item.episode],
                             isLastWatched = item.id == lastWatchedEpisodeId,
@@ -407,6 +419,7 @@ fun SeriesDetailPage(
                                 selectedIds = setOf(item.id)
                             }
                         )
+                        }
                     }
                 }
             }

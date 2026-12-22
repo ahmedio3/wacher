@@ -91,19 +91,26 @@ data class AppMenuItem(
  * of nine hand-rolled menus drifting apart (and two of them silently using
  * Material defaults).
  */
+/** The menu fill every menu surface wears, so the «لون القوائم» setting
+ *  reaches dropdowns and the iOS context menu alike. */
+@Composable
+fun ariaMenuSurfaceColor(): Color {
+    val onDarkSurface = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val floatingMenuStyle = LocalFloatingMenuStyle.current
+    return when {
+        onDarkSurface -> MenuSurfaceDark
+        floatingMenuStyle == FloatingMenuStyle.LikeBackButton -> MaterialTheme.colorScheme.surface
+        else -> MenuSurfaceLight
+    }
+}
+
 @Composable
 fun AriaMenu(
     expanded: Boolean,
     onDismiss: () -> Unit,
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit
 ) {
-    val onDarkSurface = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val floatingMenuStyle = LocalFloatingMenuStyle.current
-    val menuSurface = when {
-        onDarkSurface -> MenuSurfaceDark
-        floatingMenuStyle == FloatingMenuStyle.LikeBackButton -> MaterialTheme.colorScheme.surface
-        else -> MenuSurfaceLight
-    }
+    val menuSurface = ariaMenuSurfaceColor()
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
@@ -208,13 +215,7 @@ fun AppMenuCapsule(
     onExpandedChange: (Boolean) -> Unit = {},
     content: @Composable RowScope.() -> Unit = {}
 ) {
-    val onDarkSurface = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val floatingMenuStyle = LocalFloatingMenuStyle.current
-    val menuSurface = when {
-        onDarkSurface -> MenuSurfaceDark
-        floatingMenuStyle == FloatingMenuStyle.LikeBackButton -> MaterialTheme.colorScheme.surface
-        else -> MenuSurfaceLight
-    }
+    val menuSurface = ariaMenuSurfaceColor()
     val pill = RoundedCornerShape(50.dp)
 
     Box(modifier = modifier) {

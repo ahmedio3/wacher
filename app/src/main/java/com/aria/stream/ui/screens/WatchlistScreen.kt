@@ -23,7 +23,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
+import com.aria.stream.ui.components.AriaItemFadeOutSpec
+import com.aria.stream.ui.components.AriaItemPlacementSpec
 import com.aria.stream.ui.components.ShowShareSheet
+import com.aria.stream.ui.components.SwipeToDelete
 import com.aria.stream.ui.components.WatchlistPosterCard
 import com.aria.stream.ui.components.shareShowUrl
 import com.aria.stream.ui.viewmodel.MovieViewModel
@@ -104,6 +107,14 @@ fun WatchlistScreen(
                     modifier = Modifier.fillMaxSize()
                 ) {
                     itemsByKey(items, id = { it.id }) { item ->
+                        SwipeToDelete(
+                            onDelete = { viewModel.deleteFromWatchlist(item.id) },
+                            cornerRadius = 18.dp,
+                            modifier = Modifier.animateItem(
+                                placementSpec = AriaItemPlacementSpec,
+                                fadeOutSpec = AriaItemFadeOutSpec
+                            )
+                        ) {
                         WatchlistPosterCard(
                             item = item,
                             onClick = {
@@ -125,6 +136,7 @@ fun WatchlistScreen(
                                 pendingShare = PendingShare(item.title, item.id, item.mediaType)
                             }
                         )
+                        }
                     }
                 }
             }

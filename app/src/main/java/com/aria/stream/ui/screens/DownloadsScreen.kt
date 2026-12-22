@@ -34,6 +34,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavHostController
+import com.aria.stream.ui.components.AriaItemFadeOutSpec
+import com.aria.stream.ui.components.AriaItemPlacementSpec
+import com.aria.stream.ui.components.SwipeToDelete
 import com.aria.stream.ui.components.downloads.subtitleIndexOf
 import com.aria.stream.ui.components.AriaIcons
 import com.aria.stream.ui.components.downloads.*
@@ -44,6 +47,7 @@ import com.aria.stream.ui.components.navigation.AriaSegmented
 import com.aria.stream.ui.components.navigation.FloatingControlsHeight
 import com.aria.stream.ui.components.navigation.FloatingScreenControls
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DownloadsScreen(
     viewModel: MovieViewModel,
@@ -77,7 +81,36 @@ fun DownloadsScreen(
     val individualDownloads = downloads.filter { it.mediaType == "movie" }
     val settledEmpty = rememberSettledEmpty(downloads.isEmpty())
 
+    var refreshing by remember { mutableStateOf(false) }
+    LaunchedEffect(refreshing) {
+        if (refreshing) {
+            // The re-check is local and quick; the spinner just confirms
+            // the pull landed.
+            kotlinx.coroutines.delay(700)
+            refreshing = false
+        }
+    }
+    val pullState = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
+
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+            isRefreshing = refreshing,
+            onRefresh = {
+                refreshing = true
+                viewModel.verifyCompletedFiles()
+            },
+            state = pullState,
+            indicator = {
+                androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator(
+                    state = pullState,
+                    isRefreshing = refreshing,
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 124.dp),
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            },
+            modifier = Modifier.fillMaxSize()
+        ) {
         Box(
             modifier = modifier
                 .fillMaxSize()
@@ -127,7 +160,22 @@ fun DownloadsScreen(
                                         val completedCount = playlistEpisodes.count { it.status == "completed" }
                                         val downloadingCount = playlistEpisodes.size - completedCount
 
-                                        Box {
+                                        // Deleting a whole series always takes the
+                                        // explicit tap on the revealed action, never
+                                        // a full swipe.
+                                        SwipeToDelete(
+                                            onDelete = {
+                                                playlistEpisodes.forEach { episode ->
+                                                    viewModel.deleteDownload(episode.id)
+                                                }
+                                            },
+                                            cornerRadius = 20.dp,
+                                            fullSwipe = false,
+                                            modifier = Modifier.animateItem(
+                                                placementSpec = AriaItemPlacementSpec,
+                                                fadeOutSpec = AriaItemFadeOutSpec
+                                            )
+                                        ) {
                                             PlaylistFolderCard(
                                                 seriesTitle = parentTitle,
                                                 posterPath = posterPath,
@@ -153,16 +201,25 @@ fun DownloadsScreen(
                                     verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
                                     itemsByKey(individualDownloads, id = { it.id }) { item ->
-                                        DownloadItemRow(
-                                            item = item,
-                                            viewModel = viewModel,
-                                            subtitleIndex = subtitleIndex,
-                                            onPlayClick = { path ->
-                                                if (path != null) {
-                                                    onNavigateToPlayer(item.id, item.title, path)
+                                        SwipeToDelete(
+                                            onDelete = { viewModel.deleteDownload(item.id) },
+                                            cornerRadius = 16.dp,
+                                            modifier = Modifier.animateItem(
+                                                placementSpec = AriaItemPlacementSpec,
+                                                fadeOutSpec = AriaItemFadeOutSpec
+                                            )
+                                        ) {
+                                            DownloadItemRow(
+                                                item = item,
+                                                viewModel = viewModel,
+                                                subtitleIndex = subtitleIndex,
+                                                onPlayClick = { path ->
+                                                    if (path != null) {
+                                                        onNavigateToPlayer(item.id, item.title, path)
+                                                    }
                                                 }
-                                            }
-                                        )
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -212,6 +269,7 @@ fun DownloadsScreen(
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
             }
+        }
         }
     }
 }

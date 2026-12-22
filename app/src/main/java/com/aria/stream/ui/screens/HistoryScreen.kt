@@ -4,7 +4,10 @@ import com.aria.stream.ui.components.rememberSettledEmpty
 
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
+import com.aria.stream.ui.components.AriaItemFadeOutSpec
+import com.aria.stream.ui.components.AriaItemPlacementSpec
 import com.aria.stream.ui.components.ShowRow
+import com.aria.stream.ui.components.SwipeToDelete
 
 import com.aria.stream.ui.components.AriaIcons
 
@@ -120,14 +123,23 @@ fun HistoryScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     itemsByKey(watching, id = { it.id }) { item ->
-                        ContinueWatchingCard(
-                            item = item,
-                            layout = ContinueWatchingLayout.Row,
-                            onClick = { onResume(item) },
-                            onOpenDetails = { onOpenDetails(item) },
-                            onViewPoster = { onViewPoster(item) },
-                            onRemove = { viewModel.removeFromContinueWatching(item.id) }
-                        )
+                        SwipeToDelete(
+                            onDelete = { viewModel.removeFromContinueWatching(item.id) },
+                            cornerRadius = 16.dp,
+                            modifier = Modifier.animateItem(
+                                placementSpec = AriaItemPlacementSpec,
+                                fadeOutSpec = AriaItemFadeOutSpec
+                            )
+                        ) {
+                            ContinueWatchingCard(
+                                item = item,
+                                layout = ContinueWatchingLayout.Row,
+                                onClick = { onResume(item) },
+                                onOpenDetails = { onOpenDetails(item) },
+                                onViewPoster = { onViewPoster(item) },
+                                onRemove = { viewModel.removeFromContinueWatching(item.id) }
+                            )
+                        }
                     }
                 }
             }
@@ -146,7 +158,16 @@ fun HistoryScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     itemsByKey(liked, id = { it.mediaKey }) { show ->
-                        LikedShowRow(show = show, onClick = { onOpenLiked(show) })
+                        SwipeToDelete(
+                            onDelete = { viewModel.unlikeShow(show) },
+                            cornerRadius = 16.dp,
+                            modifier = Modifier.animateItem(
+                                placementSpec = AriaItemPlacementSpec,
+                                fadeOutSpec = AriaItemFadeOutSpec
+                            )
+                        ) {
+                            LikedShowRow(show = show, onClick = { onOpenLiked(show) })
+                        }
                     }
                 }
             }

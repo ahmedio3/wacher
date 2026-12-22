@@ -93,6 +93,8 @@ fun BoxScope.PosterLabelBadge(text: String, alignment: Alignment = Alignment.Top
  * fixed [cardWidth]/[posterHeight] for horizontal rails, [aspectRatio] for
  * grids, [badges] for section-specific pills, and the shared long-press
  * menu when [onToggleMyList]/[onShare] are given (or a custom [onLongClick]).
+ * The long press lifts the card into the iOS context menu (1.4.2) with
+ * the same options it always had.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -120,11 +122,13 @@ fun PosterCard(
     val (interactionSource, pressed) = rememberPressState()
     val haptics = rememberAriaHaptics()
     var menuExpanded by remember { mutableStateOf(false) }
+    val anchor = rememberCardAnchor()
     val hasMenu = onToggleMyList != null || onShare != null
 
     Column(
         modifier = modifier
             .then(if (cardWidth != null) Modifier.width(cardWidth) else Modifier.fillMaxWidth())
+            .then(anchor.modifier())
             .pressFeedback(pressed)
             .combinedClickable(
                 interactionSource = interactionSource,
@@ -143,81 +147,146 @@ fun PosterCard(
                 }
             )
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(
-                    if (posterHeight != null) Modifier.height(posterHeight)
-                    else Modifier.aspectRatio(aspectRatio)
+        PosterCardContent(
+            title = title,
+            posterRaw = posterRaw,
+            rating = rating,
+            subtitle = subtitle,
+            posterHeight = posterHeight,
+            aspectRatio = aspectRatio,
+            cornerRadius = cornerRadius,
+            titleMaxLines = titleMaxLines,
+            titleAlign = titleAlign,
+            titleColor = titleColor,
+            subtitleColor = subtitleColor,
+            badges = badges
+        )
+    }
+
+    if (hasMenu) {
+        val items = buildList {
+            if (onToggleMyList != null) add(
+                AppMenuItem(
+                    label = if (isInMyList) "إزالة من قائمتي" else "إضافة إلى قائمتي",
+                    icon = if (isInMyList) AriaIcons.BookmarkFilled else AriaIcons.Bookmark,
+                    onClick = onToggleMyList
                 )
-                .clip(RoundedCornerShape(cornerRadius))
-                .background(MaterialTheme.colorScheme.surface)
-        ) {
-            if (posterRaw.isNotBlank()) {
-                SharedAsyncImage(
-                    raw = posterRaw,
-                    contentDescription = title,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop
+            )
+            if (onShare != null) add(
+                AppMenuItem(
+                    label = "مشاركة العرض",
+                    icon = AriaIcons.Share,
+                    onClick = onShare
                 )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = title.take(4),
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
-                        textAlign = TextAlign.Center
+            )
+        }
+        IosContextMenu(
+            expanded = menuExpanded,
+            anchor = anchor,
+            items = items,
+            onDismiss = { menuExpanded = false },
+            preview = {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    PosterCardContent(
+                        title = title,
+                        posterRaw = posterRaw,
+                        rating = rating,
+                        subtitle = subtitle,
+                        posterHeight = posterHeight,
+                        aspectRatio = aspectRatio,
+                        cornerRadius = cornerRadius,
+                        titleMaxLines = titleMaxLines,
+                        titleAlign = titleAlign,
+                        titleColor = titleColor,
+                        subtitleColor = subtitleColor,
+                        badges = badges
                     )
                 }
             }
+        )
+    }
+}
 
-            RatingBadge(rating)
-            badges()
-
-            if (hasMenu) {
-                ShowCardContextMenu(
-                    expanded = menuExpanded,
-                    onDismiss = { menuExpanded = false },
-                    isInMyList = isInMyList,
-                    onToggleMyList = onToggleMyList,
-                    onShare = onShare
+/** The card's face, shared by the card itself and its context-menu preview. */
+@Composable
+private fun PosterCardContent(
+    title: String,
+    posterRaw: String,
+    rating: Double,
+    subtitle: String,
+    posterHeight: Dp?,
+    aspectRatio: Float,
+    cornerRadius: Dp,
+    titleMaxLines: Int,
+    titleAlign: TextAlign,
+    titleColor: Color,
+    subtitleColor: Color,
+    badges: @Composable BoxScope.() -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (posterHeight != null) Modifier.height(posterHeight)
+                else Modifier.aspectRatio(aspectRatio)
+            )
+            .clip(RoundedCornerShape(cornerRadius))
+            .background(MaterialTheme.colorScheme.surface)
+    ) {
+        if (posterRaw.isNotBlank()) {
+            SharedAsyncImage(
+                raw = posterRaw,
+                contentDescription = title,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = title.take(4),
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                    textAlign = TextAlign.Center
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(6.dp))
+        RatingBadge(rating)
+        badges()
+    }
 
+    Spacer(modifier = Modifier.height(6.dp))
+
+    Text(
+        text = title,
+        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+        maxLines = titleMaxLines,
+        overflow = TextOverflow.Ellipsis,
+        color = if (titleColor == Color.Unspecified) MaterialTheme.colorScheme.onBackground else titleColor,
+        modifier = Modifier.fillMaxWidth(),
+        textAlign = titleAlign
+    )
+
+    if (subtitle.isNotEmpty()) {
         Text(
-            text = title,
-            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-            maxLines = titleMaxLines,
+            text = subtitle,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (subtitleColor == Color.Unspecified) {
+                MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
+            } else {
+                subtitleColor.copy(alpha = 0.65f)
+            },
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            color = if (titleColor == Color.Unspecified) MaterialTheme.colorScheme.onBackground else titleColor,
             modifier = Modifier.fillMaxWidth(),
             textAlign = titleAlign
         )
-
-        if (subtitle.isNotEmpty()) {
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (subtitleColor == Color.Unspecified) {
-                    MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
-                } else {
-                    subtitleColor.copy(alpha = 0.65f)
-                },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth(),
-                textAlign = titleAlign
-            )
-        }
     }
 }
 

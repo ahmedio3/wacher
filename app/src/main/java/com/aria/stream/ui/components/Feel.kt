@@ -273,3 +273,18 @@ private fun Modifier.combinedClickableCompat(
     onClick = onClick,
     onLongClick = onLongClick
 )
+
+/**
+ * List-item motion (1.4.2): when an item is deleted or added, its
+ * neighbours glide into place on a no-bounce spring and the leaving
+ * item fades, instead of the list snapping. Passed to `animateItem`
+ * in every lazy list that can change while visible.
+ */
+val AriaItemPlacementSpec =
+    androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntOffset>(
+        dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
+        stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
+    )
+
+val AriaItemFadeOutSpec =
+    androidx.compose.animation.core.tween<Float>(durationMillis = 180)

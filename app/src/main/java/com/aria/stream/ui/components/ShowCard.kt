@@ -72,28 +72,6 @@ fun rememberPressState(): PressState {
     return PressState(interactionSource, pressed)
 }
 
-@Composable
-fun ShowCardContextMenu(
-    expanded: Boolean,
-    onDismiss: () -> Unit,
-    isInMyList: Boolean,
-    onToggleMyList: (() -> Unit)?,
-    onShare: (() -> Unit)?
-) {
-    AriaMenu(expanded = expanded, onDismiss = onDismiss) {
-        if (onToggleMyList != null) AriaMenuRow(
-            label = if (isInMyList) "إزالة من قائمتي" else "إضافة إلى قائمتي",
-            icon = if (isInMyList) AriaIcons.BookmarkFilled else AriaIcons.Bookmark,
-            onClick = { onDismiss(); onToggleMyList() }
-        )
-        if (onShare != null) AriaMenuRow(
-            label = "مشاركة العرض",
-            icon = AriaIcons.Share,
-            onClick = { onDismiss(); onShare() }
-        )
-    }
-}
-
 fun shareShow(context: Context, title: String, id: String, mediaType: String) {
     shareShowUrl(context, title, com.aria.stream.utils.ShareLinks.webUrl(mediaType, id))
 }
