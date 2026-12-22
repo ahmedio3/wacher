@@ -320,6 +320,11 @@ fun SettingsScreen(
                     val next = !hapticsEnabled
                     prefs.edit().putBoolean(PrefsKeys.HAPTICS_ENABLED, next).apply()
                     hapticsEnabled = next
+                    // Turning it on answers with one felt tick, so he can
+                    // tell at once that the phone actually vibrates.
+                    if (next) {
+                        com.aria.stream.ui.components.vibrateLight(context)
+                    }
                 },
                 trailing = {
                     AriaSwitch(
@@ -327,6 +332,9 @@ fun SettingsScreen(
                         onCheckedChange = {
                             prefs.edit().putBoolean(PrefsKeys.HAPTICS_ENABLED, it).apply()
                             hapticsEnabled = it
+                            if (it) {
+                                com.aria.stream.ui.components.vibrateLight(context)
+                            }
                         }
                     )
                 }

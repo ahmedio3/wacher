@@ -1,6 +1,10 @@
 package com.aria.stream.ui.components
 
+import android.content.Context
 import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -57,6 +61,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -159,44 +164,84 @@ enum class AriaHaptic {
 val LocalHapticsEnabled = compositionLocalOf { true }
 
 /**
- * Fires the light haptic for an [AriaHaptic] event. Goes through the
- * view's own feedback, so the system haptic setting is respected, and
- * the in-app toggle can silence it entirely. Deliberately subtle:
- * ticks and context clicks, never a buzz.
+ * Fires the light haptic for an [AriaHaptic] event.
+ *
+ * This drives the vibrator directly instead of View.performHapticFeedback:
+ * the view route is gated by the system touch-feedback setting (off by
+ * default on many Android 10 / MIUI phones, and silenced by battery saver),
+ * and its subtlest constants (CLOCK_TICK, CONTEXT_CLICK) map to nothing at
+ * all on some devices — so the haptics simply never fired there. Compose's
+ * LocalHapticFeedback takes the same gated path. A short VibrationEffect
+ * one-shot (API 26+, so Android 10 included) with a low amplitude is felt
+ * everywhere, stays subtle, and the in-app toggle remains the one switch
+ * that silences it. Needs the VIBRATE permission in the manifest.
  */
 @Composable
 fun rememberAriaHaptics(): (AriaHaptic) -> Unit {
     val view = LocalView.current
+    val context = LocalContext.current
     val enabled = LocalHapticsEnabled.current
-    return remember(view, enabled) {
+    // Rapid repeats (scrubbing past a limit, fast tab taps) must not stack
+    // into one long buzz.
+    val lastFiredAt = remember { longArrayOf(0L) }
+    return remember(view, context, enabled) {
         { event: AriaHaptic ->
             if (enabled) {
-                val constant = when (event) {
-                    AriaHaptic.LongPress -> HapticFeedbackConstants.LONG_PRESS
-                    AriaHaptic.MenuOpen,
-                    AriaHaptic.SheetOpen -> HapticFeedbackConstants.CONTEXT_CLICK
-                    AriaHaptic.TabSwitch,
-                    AriaHaptic.SeasonSwitch,
-                    AriaHaptic.QualitySelect,
-                    AriaHaptic.Selection -> HapticFeedbackConstants.CLOCK_TICK
-                    AriaHaptic.LimitHit ->
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                            HapticFeedbackConstants.REJECT
-                        } else {
-                            HapticFeedbackConstants.CLOCK_TICK
-                        }
-                    AriaHaptic.Delete -> HapticFeedbackConstants.VIRTUAL_KEY
-                    AriaHaptic.SkipIntro ->
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                            HapticFeedbackConstants.CONFIRM
-                        } else {
-                            HapticFeedbackConstants.CONTEXT_CLICK
-                        }
+                val now = android.os.SystemClock.uptimeMillis()
+                if (now - lastFiredAt[0] >= 40L) {
+                    lastFiredAt[0] = now
+                    val (durationMs, amplitude) = when (event) {
+                        AriaHaptic.TabSwitch,
+                        AriaHaptic.SeasonSwitch,
+                        AriaHaptic.QualitySelect,
+                        AriaHaptic.Selection -> 12L to 55
+                        AriaHaptic.MenuOpen,
+                        AriaHaptic.SheetOpen -> 16L to 75
+                        AriaHaptic.LongPress -> 26L to 105
+                        AriaHaptic.SkipIntro -> 20L to 90
+                        AriaHaptic.Delete -> 32L to 125
+                        AriaHaptic.LimitHit -> 38L to 140
+                    }
+                    val fired = vibrateLight(context, durationMs, amplitude)
+                    if (!fired) {
+                        // No vibrator service: the old view route is all
+                        // that is left, gated or not.
+                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                    }
                 }
-                view.performHapticFeedback(constant)
             }
         }
     }
+}
+
+/**
+ * One light one-shot on the device vibrator; false when there is none.
+ * Also the settings toggle's sample pulse: turning haptics on answers with
+ * a felt tick, so he can tell at once whether the phone vibrates.
+ */
+fun vibrateLight(context: Context, durationMs: Long = 20L, amplitude: Int = 90): Boolean {
+    val vibrator = runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE)
+                as? VibratorManager)?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+        }
+    }.getOrNull()
+    return runCatching {
+        if (vibrator != null && vibrator.hasVibrator()) {
+            val effect = if (vibrator.hasAmplitudeControl()) {
+                VibrationEffect.createOneShot(durationMs, amplitude)
+            } else {
+                VibrationEffect.createOneShot(durationMs, VibrationEffect.DEFAULT_AMPLITUDE)
+            }
+            vibrator.vibrate(effect)
+            true
+        } else {
+            false
+        }
+    }.getOrDefault(false)
 }
 
 /** Hairline border width shared by every floating surface. */
