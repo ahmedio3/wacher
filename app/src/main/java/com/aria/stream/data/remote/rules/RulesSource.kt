@@ -203,7 +203,7 @@ object RulesCatalog {
             val shortName = item.optString("shortName").trim().take(8)
                 .ifBlank { name.take(4).uppercase() }
             val rulesPath = item.optString("rules").trim()
-            if (name.isBlank() || !RulesEngine.isSafePath(rulesPath)) continue
+            if (name.isBlank() || !RulesEngine.isSafeRulesPath(rulesPath)) continue
             val types = mutableListOf<String>()
             val typeArray = item.optJSONArray("contentTypes")
             if (typeArray != null) {
@@ -578,6 +578,15 @@ object RulesEngine {
         return host.contains('.')
     }
 
+    /** Catalog rules paths are relative to the rules host, e.g.
+     *  "rules/anime3rb.json": plain segments, no traversal. */
+    internal fun isSafeRulesPath(value: String): Boolean =
+        value.length in 1..300 &&
+            !value.startsWith("/") && !value.startsWith(".") &&
+            !value.contains("..") && !value.contains("//") &&
+            !value.contains('\\') && !value.contains(':') &&
+            value.none { it.isISOControl() || it == ' ' || it == '?' || it == '#' }
+
     internal fun isSafePath(value: String): Boolean =
         value.length in 1..300 &&
             value.startsWith("/") && !value.startsWith("//") &&
@@ -590,7 +599,8 @@ object RulesEngine {
 
     private fun isSafePattern(value: String): Boolean {
         if (value.length !in 1..400 || value.any { it.isISOControl() }) return false
-        if (value.contains("(?") || Regex("""\\[1-9]""").containsMatchIn(value)) return false
+        if (Regex("""\(\?(?![:=!]|<=[=!]|[imsx-])""").containsMatchIn(value)) return false
+        if (Regex("""\\[1-9]""").containsMatchIn(value)) return false
         return runCatching { Regex(value) }.isSuccess
     }
 
