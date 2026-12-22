@@ -11,6 +11,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,8 +50,8 @@ fun SkipSegmentOverlay(
     isTv: Boolean,
     season: Int,
     episode: Int,
-    positionMs: Long,
-    durationMs: Long,
+    positionState: State<Long>,
+    durationState: State<Long>,
     viewModel: MovieViewModel,
     onSeekTo: (Long) -> Unit,
     bottomPadding: Dp = 84.dp,
@@ -58,10 +59,14 @@ fun SkipSegmentOverlay(
     modifier: Modifier = Modifier
 ) {
     var markers by remember(tmdbId, season, episode) { mutableStateOf<IntroDbResponse?>(null) }
+    // The duration is read once for the lookup; the position is read here, in
+    // this small overlay, so the ticker recomposes nothing beyond it.
+    val durationMs = durationState.value
     LaunchedEffect(tmdbId, isTv, season, episode) {
         markers = viewModel.skipSegmentsFor(tmdbId, isTv, season, episode, durationMs)
     }
 
+    val positionMs = positionState.value
     val active = remember(markers, positionMs, durationMs) {
         activeSkip(markers, positionMs, durationMs)
     } ?: return

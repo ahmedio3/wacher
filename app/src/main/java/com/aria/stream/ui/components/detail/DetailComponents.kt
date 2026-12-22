@@ -21,6 +21,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -221,3 +222,79 @@ fun ShowsHorizontalCard(
 }
 
 
+
+/**
+ * The one primary action button of a detail page ("مشاهدة الآن", "تنزيل
+ * المسلسل كاملًا"): TMDB movie, TMDB series and MovieBox all draw this.
+ */
+@Composable
+fun DetailPrimaryActionButton(
+    text: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    fontSize: androidx.compose.ui.unit.TextUnit = 15.sp,
+    iconSize: androidx.compose.ui.unit.Dp? = null
+) {
+    Button(
+        onClick = onClick,
+        modifier = modifier.height(52.dp),
+        shape = RoundedCornerShape(14.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimary,
+                modifier = if (iconSize != null) Modifier.size(iconSize) else Modifier
+            )
+            Text(text, color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold, fontSize = fontSize)
+        }
+    }
+}
+
+/**
+ * The story block shared by the TMDB movie, TMDB series and MovieBox detail
+ * pages: heading (with the similar-shows chip when the page offers one) and
+ * the overview, Latin text left-to-right in the mono face as before.
+ */
+@Composable
+fun DetailOverviewSection(
+    title: String,
+    overview: String?,
+    emptyText: String,
+    onOpenSimilar: (() -> Unit)? = null
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            textAlign = TextAlign.Right,
+            modifier = Modifier.weight(1f)
+        )
+        if (onOpenSimilar != null) {
+            SimilarShowsChip(onClick = onOpenSimilar)
+        }
+    }
+    Spacer(modifier = Modifier.height(6.dp))
+    val text = if (overview.isNullOrEmpty()) emptyText else overview
+    val latin = isLatinText(overview ?: "")
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodyMedium.copy(
+            lineHeight = 22.sp,
+            fontFamily = if (latin) JetBrainsMonoFontFamily else null,
+            textDirection = if (latin) TextDirection.Ltr else TextDirection.Unspecified
+        ),
+        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f),
+        textAlign = if (latin) TextAlign.Left else TextAlign.Right,
+        modifier = Modifier.fillMaxWidth()
+    )
+}

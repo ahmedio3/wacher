@@ -2,8 +2,6 @@ package com.aria.stream.ui.screens
 
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
-import com.aria.stream.utils.formatPlayerTime
-
 import com.aria.stream.utils.CrashReporter
 import com.aria.stream.utils.userMessageFor
 import com.aria.stream.ui.components.AriaIcons
@@ -91,6 +89,12 @@ import com.aria.stream.ui.components.player.DoubleTapSeekOverlay
 import com.aria.stream.ui.components.player.PlayerEpisodeItem
 import com.aria.stream.ui.components.player.PortraitPlayerBottomContent
 import com.aria.stream.ui.components.player.PortraitPlayerVideoOverlay
+import com.aria.stream.ui.components.player.PLAYER_PROGRESS_SAVE_INTERVAL_MS
+import com.aria.stream.ui.components.player.PlayerPlayPauseButton
+import com.aria.stream.ui.components.player.PlayerSeekBar
+import com.aria.stream.ui.components.player.PlayerSubtitleOverlay
+import com.aria.stream.ui.components.player.PlayerTimeRow
+import com.aria.stream.ui.components.player.playerTickerDelayMs
 import com.aria.stream.ui.components.player.SeekDirection
 import com.aria.stream.ui.viewmodel.MovieViewModel
 import com.aria.stream.ui.viewmodel.SubtitleHelper
@@ -207,8 +211,12 @@ fun OfflinePlayerScreen(
     var landscapeQualityMenuExpanded by remember { mutableStateOf(false) }
     var isPlaying by remember { mutableStateOf(true) }
     var isBuffering by remember { mutableStateOf(false) }
-    var currentPosition by remember { mutableLongStateOf(0L) }
-    var totalDuration by remember { mutableLongStateOf(0L) }
+    // Position and duration live in state holders the screen itself never
+    // reads while composing: only the seek bar, the time labels, the subtitle
+    // overlay and the skip pill read them, so the playback ticker recomposes
+    // those small leaves instead of this whole screen.
+    val currentPositionState = remember { mutableLongStateOf(0L) }
+    val totalDurationState = remember { mutableLongStateOf(0L) }
     var playbackSpeed by remember { mutableFloatStateOf(1f) }
     var isSpeedUp by remember { mutableStateOf(false) }
     var wasLongPress by remember { mutableStateOf(false) }
@@ -273,20 +281,10 @@ fun OfflinePlayerScreen(
     var overrideSheetMessage by remember { mutableStateOf<String?>(null) }
     var overrideOriginalTitle by remember { mutableStateOf("") }
 
+    // Only whether the landscape seek bar is being dragged lives here, so the
+    // controls do not auto-hide under the finger; the drag itself is local to
+    // the shared PlayerSeekBar.
     var isDraggingSlider by remember { mutableStateOf(false) }
-    var dragPosition by remember { mutableFloatStateOf(0f) }
-    // The preview only appears once the finger rests on a position, so frames do
-    // not flash while the bar is being dragged.
-    var sliderSettled by remember { mutableStateOf(false) }
-    LaunchedEffect(isDraggingSlider, dragPosition) {
-        if (!isDraggingSlider) {
-            sliderSettled = false
-            return@LaunchedEffect
-        }
-        sliderSettled = false
-        delay(350)
-        sliderSettled = true
-    }
 
     // Subtitle Custom Variables
     var subtitleYOffset by remember { mutableFloatStateOf(prefs.getFloat("sub_y", 0f)) }
@@ -296,7 +294,7 @@ fun OfflinePlayerScreen(
         mutableIntStateOf(prefs.getInt("sub_weight", com.aria.stream.ui.components.player.SubtitleStyleLimits.DEFAULT_WEIGHT))
     }
     var parsedSubtitles by remember { mutableStateOf<List<SubtitleLine>>(emptyList()) }
-    var activeSubtitleText by remember { mutableStateOf("") }
+    val activeSubtitleTextState = remember { mutableStateOf("") }
     var isDownloadingSub by remember { mutableStateOf(false) }
     
     // Subtitle sources page
@@ -584,12 +582,19 @@ fun OfflinePlayerScreen(
         if (parsedSubtitles.isEmpty()) null else subtitleProvenance?.displayLine() ?: "المصدر غير معروف"
     }
 
-    // Update active subtitle
-    LaunchedEffect(currentPosition, subtitleTimeOffsetMs, parsedSubtitles) {
-        // Positive offset means "تأخير": show each line later in the video.
-        val effectiveTime = currentPosition - subtitleTimeOffsetMs
-        val currentSub = parsedSubtitles.find { effectiveTime in it.startTime..it.endTime }
-        activeSubtitleText = currentSub?.text ?: ""
+    // Update the active subtitle line as the position moves. snapshotFlow
+    // observes the position holder without recomposing this screen, and the
+    // lookup is a binary search instead of a scan over every line each tick.
+    LaunchedEffect(parsedSubtitles, subtitleTimeOffsetMs) {
+        snapshotFlow { currentPositionState.longValue }.collect { position ->
+            // Positive offset means "تأخير": show each line later in the video.
+            val text = com.aria.stream.ui.viewmodel.activeSubtitleTextAt(
+                parsedSubtitles, position - subtitleTimeOffsetMs
+            )
+            if (activeSubtitleTextState.value != text) {
+                activeSubtitleTextState.value = text
+            }
+        }
     }
 
     // Subtitle look is written once the drag settles, not on every frame of it:
@@ -642,7 +647,7 @@ fun OfflinePlayerScreen(
         val controller = WindowInsetsControllerCompat(act.window, act.window.decorView)
         controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         while (true) {
-            delay(1500)
+            delay(3000)
             controller.hide(WindowInsetsCompat.Type.statusBars())
         }
     }
@@ -971,8 +976,8 @@ fun OfflinePlayerScreen(
         // Drop the outgoing media immediately. Without this, its position can be
         // reported as the new episode's progress while the stream link resolves.
         loadedMediaId = null
-        currentPosition = 0L
-        totalDuration = 0L
+        currentPositionState.longValue = 0L
+        totalDurationState.longValue = 0L
         exoPlayer.stop()
         exoPlayer.clearMediaItems()
 
@@ -1031,7 +1036,7 @@ fun OfflinePlayerScreen(
                     // below crashed downloaded playback after about a second
                     // (issues #72/#73).
                     val knownDuration = exoPlayer.duration.takeIf { it > 0L }
-                        ?: totalDuration.takeIf { it > 0L }
+                        ?: totalDurationState.longValue.takeIf { it > 0L }
                         ?: 0L
                     launch(Dispatchers.IO) {
                         val tmdbIdStr = parentTmdbId
@@ -1451,20 +1456,41 @@ fun OfflinePlayerScreen(
         }
     }
 
-    // The player reports play/pause, buffering and seeks itself, so the screen
-    // no longer polls four states twenty times a second. A half-second ticker
-    // moves the slider while something is playing, and saves the position every
-    // five seconds of playback.
+    // The player reports play/pause, buffering and seeks itself. The ticker
+    // below only moves the position state holder, at a pace set by what needs
+    // it, and saves progress every ten seconds of playback (pause, leaving
+    // and episode switches save the exact position immediately).
     DisposableEffect(exoPlayer, activeId) {
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
+                if (!playing &&
+                    exoPlayer.playbackState != Player.STATE_BUFFERING &&
+                    latestLoadedMediaId == latestActiveId
+                ) {
+                    // Pausing saves the exact position at once, so the slower
+                    // periodic save below never costs resume accuracy.
+                    val position = exoPlayer.currentPosition.coerceAtLeast(0L)
+                    val duration = exoPlayer.duration
+                    currentPositionState.longValue = position
+                    if (position > 0L && duration > 0L) {
+                        com.aria.stream.data.local.PlaybackPositionStore.put(
+                            latestActiveId, position, duration
+                        )
+                        viewModel.updatePlaybackProgress(
+                            mediaId = latestActiveId,
+                            playbackTitle = latestActiveTitle,
+                            positionMs = position,
+                            durationMs = duration
+                        )
+                    }
+                }
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
                 isBuffering = playbackState == Player.STATE_BUFFERING
                 val dur = exoPlayer.duration
-                if (dur > 0) totalDuration = dur
+                if (dur > 0) totalDurationState.longValue = dur
             }
 
             override fun onPositionDiscontinuity(
@@ -1472,37 +1498,47 @@ fun OfflinePlayerScreen(
                 newPosition: Player.PositionInfo,
                 reason: Int
             ) {
-                currentPosition = newPosition.positionMs
+                currentPositionState.longValue = newPosition.positionMs
             }
         }
         exoPlayer.addListener(listener)
         onDispose { exoPlayer.removeListener(listener) }
     }
 
+    // What the ticker's pace depends on, read without restarting it.
+    val latestShowControls by rememberUpdatedState(showControls)
+    val latestSubtitlesVisible by rememberUpdatedState(
+        parsedSubtitles.isNotEmpty() && !isSubtitleHidden
+    )
+
     LaunchedEffect(activeId) {
         var lastReportedPosition = 0L
         while (true) {
             if (exoPlayer.isPlaying) {
-                currentPosition = exoPlayer.currentPosition
+                val position = exoPlayer.currentPosition
+                currentPositionState.longValue = position
                 val dur = exoPlayer.duration
-                if (dur > 0) totalDuration = dur
-                if (currentPosition > 0 &&
+                if (dur > 0) totalDurationState.longValue = dur
+                if (position > 0 &&
                     loadedMediaId == activeId &&
-                    kotlin.math.abs(currentPosition - lastReportedPosition) >= 5_000L
+                    kotlin.math.abs(position - lastReportedPosition) >= PLAYER_PROGRESS_SAVE_INTERVAL_MS
                 ) {
-                    lastReportedPosition = currentPosition
+                    lastReportedPosition = position
                     com.aria.stream.data.local.PlaybackPositionStore.put(
-                        activeId, currentPosition, totalDuration
+                        activeId, position, totalDurationState.longValue
                     )
                     viewModel.updatePlaybackProgress(
                         mediaId = activeId,
                         playbackTitle = activeTitle,
-                        positionMs = currentPosition,
-                        durationMs = totalDuration
+                        positionMs = position,
+                        durationMs = totalDurationState.longValue
                     )
                 }
             }
-            delay(500)
+            // Half a second while the controls or subtitles need the
+            // position; a full second otherwise, which is still prompt for
+            // the skip pill and the periodic save.
+            delay(playerTickerDelayMs(latestShowControls, latestSubtitlesVisible))
         }
     }
 
@@ -1542,7 +1578,7 @@ fun OfflinePlayerScreen(
             (exoPlayer.currentPosition - 10000L).coerceAtLeast(0L)
         }
         exoPlayer.seekTo(targetPos)
-        currentPosition = targetPos
+        currentPositionState.longValue = targetPos
 
         if (seekOverlayDirection == dir) {
             seekOverlaySeconds += 10
@@ -1627,36 +1663,16 @@ fun OfflinePlayerScreen(
                     )
                 }
 
-                // Custom Subtitle Overlay (directly overlaid on the video surface)
-                if (!isSubtitleHidden && activeSubtitleText.isNotEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = if (isPortrait) 12.dp else 24.dp)
-                            .offset(y = subtitleYOffset.dp),
-                        contentAlignment = Alignment.BottomCenter
-                    ) {
-                        Text(
-                            text = activeSubtitleText,
-                            color = Color.White,
-                            style = androidx.compose.ui.text.TextStyle(
-                                // The same face the rest of the app uses, bundled in the APK.
-                                fontFamily = com.aria.stream.ui.theme.IBMPlexSansArabicFontFamily,
-                                fontSize = if (isPortrait) (subtitleSize * 0.82f).sp else subtitleSize.sp,
-                                fontWeight = FontWeight(subtitleWeight.coerceIn(100, 900)),
-                                lineHeight = if (isPortrait) (subtitleSize * 1.25f).sp else (subtitleSize * 1.5).sp,
-                                textAlign = TextAlign.Center,
-                                shadow = androidx.compose.ui.graphics.Shadow(
-                                    color = Color.Black,
-                                    offset = androidx.compose.ui.geometry.Offset(2f, 2f),
-                                    blurRadius = 6f
-                                )
-                            ),
-                            modifier = Modifier
-                                .padding(bottom = if (isPortrait) 16.dp else 60.dp)
-                                .padding(horizontal = 16.dp, vertical = 8.dp)
-                        )
-                    }
+                // Custom subtitle overlay (shared leaf; reads the text state
+                // itself so a new line recomposes only the overlay)
+                if (!isSubtitleHidden) {
+                    PlayerSubtitleOverlay(
+                        textState = activeSubtitleTextState,
+                        isPortrait = isPortrait,
+                        yOffset = subtitleYOffset,
+                        textSize = subtitleSize,
+                        fontWeight = subtitleWeight
+                    )
                 }
 
                 // Skip intro / recap / credits from TheIntroDB. Draws nothing unless
@@ -1666,12 +1682,12 @@ fun OfflinePlayerScreen(
                     isTv = isTv,
                     season = currentSeason,
                     episode = currentEpisode,
-                    positionMs = currentPosition,
-                    durationMs = exoPlayer.duration.coerceAtLeast(0L),
+                    positionState = currentPositionState,
+                    durationState = totalDurationState,
                     viewModel = viewModel,
                     onSeekTo = { target ->
                         exoPlayer.seekTo(target)
-                        currentPosition = target
+                        currentPositionState.longValue = target
                     },
                     bottomPadding = if (isPortrait) 84.dp else 96.dp,
                     endPadding = 14.dp
@@ -1764,15 +1780,15 @@ fun OfflinePlayerScreen(
                         showControls = showControls,
                         isPlaying = isPlaying,
                         isLoading = isStreamLoading || isBuffering,
-                        currentPosition = currentPosition,
-                        totalDuration = totalDuration,
+                        positionState = currentPositionState,
+                        durationState = totalDurationState,
                         onPlayPause = {
                             if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
                             isPlaying = exoPlayer.isPlaying
                         },
                         onSeek = { targetMs ->
                             exoPlayer.seekTo(targetMs)
-                            currentPosition = targetMs
+                            currentPositionState.longValue = targetMs
                         },
                         onBack = {
                             com.aria.stream.data.local.PlaybackPositionStore.put(
@@ -2428,39 +2444,19 @@ fun OfflinePlayerScreen(
                             Icon(Icons.Default.Replay10, "تأخير ١٠ ثوان", tint = Color.White, modifier = Modifier.size(40.dp))
                         }
 
-                        if (isStreamLoading || isBuffering) {
-                            Box(
-                                modifier = Modifier
-                                    .size(72.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primary),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                CircularProgressIndicator(
-                                    color = Color.White,
-                                    strokeWidth = 3.dp,
-                                    modifier = Modifier.size(36.dp)
-                                )
-                            }
-                        } else {
-                            IconButton(
-                                onClick = {
-                                    if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
-                                    isPlaying = exoPlayer.isPlaying
-                                },
-                                modifier = Modifier
-                                    .size(72.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primary)
-                            ) {
-                                Icon(
-                                    imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                    contentDescription = "تشغيل / إيقاف",
-                                    tint = MaterialTheme.colorScheme.onPrimary,
-                                    modifier = Modifier.size(40.dp)
-                                )
-                            }
-                        }
+                        PlayerPlayPauseButton(
+                            isPlaying = isPlaying,
+                            isLoading = isStreamLoading || isBuffering,
+                            onClick = {
+                                if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
+                                isPlaying = exoPlayer.isPlaying
+                            },
+                            modifier = Modifier.size(72.dp),
+                            iconSize = 40.dp,
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            iconTint = MaterialTheme.colorScheme.onPrimary,
+                            loadingSize = 36.dp
+                        )
 
                         IconButton(
                             onClick = { handleDoubleTapSeek(true) },
@@ -2480,105 +2476,28 @@ fun OfflinePlayerScreen(
                             .padding(horizontal = 40.dp, vertical = 24.dp)
                             .padding(bottom = 8.dp)
                     ) {
-                        // Time indicators
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(formatPlayerTime(currentPosition), color = Color.White, style = MaterialTheme.typography.labelMedium)
-                            Text(formatPlayerTime(totalDuration), color = Color.White, style = MaterialTheme.typography.labelMedium)
-                        }
-                        // Custom thin seekbar. The touch area is the full 48dp a
-                        // finger needs; the 3dp track is drawn on the box centre,
-                        // so it stays exactly where it was.
-                        Box(
+                        // Time indicators and the shared seek bar: both read
+                        // the position state themselves, so the ticker never
+                        // recomposes this landscape chrome around them.
+                        PlayerTimeRow(
+                            positionState = currentPositionState,
+                            durationState = totalDurationState
+                        )
+                        PlayerSeekBar(
+                            positionState = currentPositionState,
+                            durationState = totalDurationState,
+                            onSeek = { targetMs ->
+                                exoPlayer.seekTo(targetMs)
+                                currentPositionState.longValue = targetMs
+                            },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(48.dp)
-                                .pointerInput(Unit) {
-                                    detectTapGestures { offset ->
-                                        if (totalDuration > 0) {
-                                            val percent = (offset.x / this.size.width).coerceIn(0f, 1f)
-                                            exoPlayer.seekTo((percent * totalDuration).toLong())
-                                        }
-                                    }
-                                }
-                                .pointerInput(Unit) {
-                                    detectDragGestures(
-                                        onDragStart = { offset ->
-                                            isDraggingSlider = true
-                                            if (totalDuration > 0) {
-                                                dragPosition = (offset.x / this.size.width).coerceIn(0f, 1f)
-                                            }
-                                        },
-                                        onDrag = { change, _ ->
-                                            if (totalDuration > 0) {
-                                                dragPosition = (change.position.x / this.size.width).coerceIn(0f, 1f)
-                                            }
-                                            change.consume()
-                                        },
-                                        onDragEnd = {
-                                            isDraggingSlider = false
-                                            if (totalDuration > 0) {
-                                                val newPos = (dragPosition * totalDuration).toLong()
-                                                exoPlayer.seekTo(newPos)
-                                            }
-                                        },
-                                        onDragCancel = {
-                                            isDraggingSlider = false
-                                        }
-                                    )
-                                }
-                        ) {
-                            val progress = if (isDraggingSlider) dragPosition else if (totalDuration > 0) (currentPosition.toFloat() / totalDuration.toFloat()).coerceIn(0f, 1f) else 0f
-                            val trackColor = MaterialTheme.colorScheme.primary
-                            val inactiveColor = Color.White.copy(alpha = 0.3f)
-                            Canvas(modifier = Modifier.fillMaxSize()) {
-                                val trackHeight = 3.dp.toPx()
-                                val thumbRadius = 6.dp.toPx()
-                                val centerY = size.height / 2
-                                // Inactive track
-                                drawRoundRect(
-                                    color = inactiveColor,
-                                    topLeft = androidx.compose.ui.geometry.Offset(0f, centerY - trackHeight / 2),
-                                    size = androidx.compose.ui.geometry.Size(size.width, trackHeight),
-                                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(trackHeight / 2)
-                                )
-                                // Active track
-                                val activeWidth = size.width * progress
-                                if (activeWidth > 0f) {
-                                    drawRoundRect(
-                                        color = trackColor,
-                                        topLeft = androidx.compose.ui.geometry.Offset(0f, centerY - trackHeight / 2),
-                                        size = androidx.compose.ui.geometry.Size(activeWidth, trackHeight),
-                                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(trackHeight / 2)
-                                    )
-                                }
-                                // Thumb dot
-                                val thumbX = activeWidth.coerceAtMost(size.width - thumbRadius).coerceAtLeast(thumbRadius)
-                                drawCircle(
-                                    color = trackColor,
-                                    radius = thumbRadius,
-                                    center = androidx.compose.ui.geometry.Offset(thumbX, centerY)
-                                )
-                            }
-                            // Frame preview while dragging (local files only)
-                            if (isDraggingSlider && totalDuration > 0) {
-                                val previewPos = (dragPosition * totalDuration).toLong()
-                                Text(
-                                    text = formatPlayerTime(previewPos),
-                                    modifier = Modifier
-                                        .align(Alignment.TopCenter)
-                                        .offset(y = (-30).dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(Color.Black.copy(alpha = 0.75f))
-                                        .padding(horizontal = 10.dp, vertical = 3.dp),
-                                    color = Color.White,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
+                                .height(48.dp),
+                            thumbRadius = 6.dp,
+                            inactiveAlpha = 0.3f,
+                            previewOffsetY = (-30).dp,
+                            onDraggingChanged = { isDraggingSlider = it }
+                        )
 
                         Spacer(modifier = Modifier.height(12.dp))
 
@@ -2593,34 +2512,19 @@ fun OfflinePlayerScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(20.dp)
                             ) {
-                                // Play/Pause or buffering indicator
-                                if (isStreamLoading || isBuffering) {
-                                    Box(
-                                        modifier = Modifier.size(32.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        CircularProgressIndicator(
-                                            color = Color.White,
-                                            strokeWidth = 2.dp,
-                                            modifier = Modifier.size(22.dp)
-                                        )
-                                    }
-                                } else {
-                                    IconButton(
-                                        onClick = {
-                                            if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
-                                            isPlaying = exoPlayer.isPlaying
-                                        },
-                                        modifier = Modifier.size(32.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                            contentDescription = "تشغيل / إيقاف",
-                                            tint = Color.White,
-                                            modifier = Modifier.size(28.dp)
-                                        )
-                                    }
-                                }
+                                // Play/Pause or buffering indicator (shared button)
+                                PlayerPlayPauseButton(
+                                    isPlaying = isPlaying,
+                                    isLoading = isStreamLoading || isBuffering,
+                                    onClick = {
+                                        if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
+                                        isPlaying = exoPlayer.isPlaying
+                                    },
+                                    modifier = Modifier.size(32.dp),
+                                    iconSize = 28.dp,
+                                    containerColor = Color.Transparent,
+                                    loadingSize = 22.dp
+                                )
 
                                 // Next episode (only for TV series). The TMDB episode
                                 // list covers streaming too; downloads are the fallback.
@@ -3231,13 +3135,13 @@ fun OfflinePlayerScreen(
                                                         work.items.forEach { viewModel.deleteSubtitleDownload(it.id) }
                                                         if (deletesActive) {
                                                             parsedSubtitles = emptyList()
-                                                            activeSubtitleText = ""
+                                                            activeSubtitleTextState.value = ""
                                                         }
                                                     },
                                                     onDeleteOne = { item ->
                                                         if (item.id == activeSubtitleRow?.id) {
                                                             parsedSubtitles = emptyList()
-                                                            activeSubtitleText = ""
+                                                            activeSubtitleTextState.value = ""
                                                         }
                                                         viewModel.deleteSubtitleDownload(item.id)
                                                     },
@@ -3285,14 +3189,14 @@ fun OfflinePlayerScreen(
                                                             batch.items.forEach { viewModel.deleteSubtitleDownload(it.id) }
                                                             if (deletesActive) {
                                                                 parsedSubtitles = emptyList()
-                                                                activeSubtitleText = ""
+                                                                activeSubtitleTextState.value = ""
                                                             }
                                                         },
                                                         onDeleteOne = { index ->
                                                             val item = batch.items[index]
                                                             if (item.id == activeSubtitleRow?.id) {
                                                                 parsedSubtitles = emptyList()
-                                                                activeSubtitleText = ""
+                                                                activeSubtitleTextState.value = ""
                                                             }
                                                             viewModel.deleteSubtitleDownload(item.id)
                                                         },

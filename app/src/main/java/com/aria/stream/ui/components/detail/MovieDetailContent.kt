@@ -83,23 +83,12 @@ fun MovieDetailContent(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Direct Play Button (Main iOS fill)
-                Button(
+                DetailPrimaryActionButton(
+                    text = "مشاهدة الآن",
+                    icon = AriaIcons.PlayCircle,
                     onClick = onPlayClick,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(52.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(imageVector = AriaIcons.PlayCircle, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary)
-                        Text("مشاهدة الآن", color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                    }
-                }
+                    modifier = Modifier.weight(1f)
+                )
 
                 // Offline download action
                 IconButton(
@@ -129,30 +118,11 @@ fun MovieDetailContent(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // Overviews block, with the similar-shows entry on its heading row
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "قصة الفيلم",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    textAlign = TextAlign.Right,
-                    modifier = Modifier.weight(1f)
-                )
-                SimilarShowsChip(onClick = onOpenSimilar)
-            }
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = if (movie.overview.isNullOrEmpty()) "لا يتوفر نص القصة باللغة العربية حالياً." else movie.overview,
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    lineHeight = 22.sp,
-                    fontFamily = if (isLatinText(movie.overview ?: "")) JetBrainsMonoFontFamily else null,
-                    textDirection = if (isLatinText(movie.overview ?: "")) TextDirection.Ltr else TextDirection.Unspecified
-                ),
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f),
-                textAlign = if (isLatinText(movie.overview ?: "")) TextAlign.Left else TextAlign.Right,
-                modifier = Modifier.fillMaxWidth()
+            DetailOverviewSection(
+                title = "قصة الفيلم",
+                overview = movie.overview,
+                emptyText = "لا يتوفر نص القصة باللغة العربية حالياً.",
+                onOpenSimilar = onOpenSimilar
             )
 
             Spacer(modifier = Modifier.height(24.dp))

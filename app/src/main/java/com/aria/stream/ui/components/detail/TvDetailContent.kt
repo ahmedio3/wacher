@@ -114,64 +114,25 @@ fun TvDetailContent(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Button(
+                DetailPrimaryActionButton(
+                    text = "تنزيل المسلسل كاملًا",
+                    icon = AriaIcons.Download,
                     onClick = onDownloadFullSeries,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(52.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary
-                    )
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = AriaIcons.Download,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Text(
-                            "تنزيل المسلسل كاملًا",
-                            color = MaterialTheme.colorScheme.onPrimary,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp
-                        )
-                    }
-                }
+                    modifier = Modifier.weight(1f),
+                    fontSize = 14.sp,
+                    iconSize = 22.dp
+                )
 
                 likeAction?.invoke()
             }
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // Overviews bloc, with the similar-shows entry on its heading row
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "قصة المسلسل",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    textAlign = TextAlign.Right,
-                    modifier = Modifier.weight(1f)
-                )
-                SimilarShowsChip(onClick = onOpenSimilar)
-            }
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = if (tv.overview.isNullOrEmpty()) "لا يتوفر نص القصة باللغة العربية لهذا المسلسل حالياً." else tv.overview,
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    lineHeight = 22.sp,
-                    fontFamily = if (isLatinText(tv.overview ?: "")) JetBrainsMonoFontFamily else null,
-                    textDirection = if (isLatinText(tv.overview ?: "")) TextDirection.Ltr else TextDirection.Unspecified
-                ),
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f),
-                textAlign = if (isLatinText(tv.overview ?: "")) TextAlign.Left else TextAlign.Right,
-                modifier = Modifier.fillMaxWidth()
+            DetailOverviewSection(
+                title = "قصة المسلسل",
+                overview = tv.overview,
+                emptyText = "لا يتوفر نص القصة باللغة العربية لهذا المسلسل حالياً.",
+                onOpenSimilar = onOpenSimilar
             )
 
             Spacer(modifier = Modifier.height(24.dp))

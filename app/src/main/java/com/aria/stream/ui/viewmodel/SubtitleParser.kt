@@ -14,6 +14,35 @@ data class SubtitleLine(
 )
 
 /**
+ * The subtitle text covering [timeMs], or "" between lines.
+ *
+ * Lines arrive in file order, which is start-time order, so this binary
+ * searches for the last line that has started instead of scanning the whole
+ * file on every playback tick. A few lines before it are checked too, so a
+ * long line overlapped by a short one still shows once the short one ends.
+ */
+fun activeSubtitleTextAt(lines: List<SubtitleLine>, timeMs: Long): String {
+    if (lines.isEmpty() || timeMs < lines.first().startTime) return ""
+    var low = 0
+    var high = lines.size - 1
+    var candidate = 0
+    while (low <= high) {
+        val mid = (low + high) ushr 1
+        if (lines[mid].startTime <= timeMs) {
+            candidate = mid
+            low = mid + 1
+        } else {
+            high = mid - 1
+        }
+    }
+    for (index in candidate downTo maxOf(0, candidate - 7)) {
+        val line = lines[index]
+        if (timeMs in line.startTime..line.endTime) return line.text
+    }
+    return ""
+}
+
+/**
  * Tolerant subtitle parser for SRT, WebVTT and ASS/SSA.
  *
  * Design goals:

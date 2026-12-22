@@ -3,6 +3,8 @@ package com.aria.stream.ui.screens
 import com.aria.stream.ui.components.AriaSheet
 import com.aria.stream.ui.components.detail.DetailBackButton
 import com.aria.stream.ui.components.detail.DetailHeader
+import com.aria.stream.ui.components.detail.DetailOverviewSection
+import com.aria.stream.ui.components.detail.DetailPrimaryActionButton
 
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
@@ -397,7 +399,9 @@ fun MovieBoxDetailScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Button(
+                                    DetailPrimaryActionButton(
+                                        text = "مشاهدة الآن",
+                                        icon = AriaIcons.PlayCircle,
                                         onClick = {
                                             val firstEpisode = videoLinks
                                                 .filter { it.season == selectedSeason }
@@ -418,18 +422,8 @@ fun MovieBoxDetailScreen(
                                                 ).show()
                                             }
                                         },
-                                        modifier = Modifier.weight(1.5f).height(52.dp),
-                                        shape = RoundedCornerShape(14.dp),
-                                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            Icon(imageVector = AriaIcons.PlayCircle, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary)
-                                            Text("مشاهدة الآن", color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                                        }
-                                    }
+                                        modifier = Modifier.weight(1.5f)
+                                    )
 
                                     IconButton(
                                         onClick = {
@@ -476,23 +470,15 @@ fun MovieBoxDetailScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    Button(
+                                    DetailPrimaryActionButton(
+                                        text = "مشاهدة الآن",
+                                        icon = AriaIcons.PlayCircle,
                                         onClick = {
                                             if (videoLinks.isNotEmpty()) onPlayClick(subjectId, displayTitle, 0, 0)
                                             else Toast.makeText(appContext, "لا توجد روابط للمشاهدة", Toast.LENGTH_SHORT).show()
                                         },
-                                        modifier = Modifier.weight(1.5f).height(52.dp),
-                                        shape = RoundedCornerShape(14.dp),
-                                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            Icon(imageVector = AriaIcons.PlayCircle, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary)
-                                            Text("مشاهدة الآن", color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                                        }
-                                    }
+                                        modifier = Modifier.weight(1.5f)
+                                    )
 
                                     Box(
                                         modifier = Modifier
@@ -536,23 +522,10 @@ fun MovieBoxDetailScreen(
 
                             val desc = itemDetail?.description?.takeIf { it.isNotBlank() }
                             if (desc != null) {
-                                Text(
-                                    text = if (isTv) "قصة المسلسل" else "قصة الفيلم",
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                    textAlign = TextAlign.Right,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Text(
-                                    text = desc,
-                                    style = MaterialTheme.typography.bodyMedium.copy(
-                                        lineHeight = 22.sp,
-                                        fontFamily = if (isLatinText(desc)) JetBrainsMonoFontFamily else null,
-                                        textDirection = if (isLatinText(desc)) TextDirection.Ltr else TextDirection.Unspecified
-                                    ),
-                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f),
-                                    textAlign = if (isLatinText(desc)) TextAlign.Left else TextAlign.Right,
-                                    modifier = Modifier.fillMaxWidth()
+                                DetailOverviewSection(
+                                    title = if (isTv) "قصة المسلسل" else "قصة الفيلم",
+                                    overview = desc,
+                                    emptyText = desc
                                 )
                                 Spacer(modifier = Modifier.height(24.dp))
                             }
