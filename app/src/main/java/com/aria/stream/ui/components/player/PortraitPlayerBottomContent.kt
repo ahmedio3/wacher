@@ -130,6 +130,7 @@ fun PortraitPlayerBottomContent(
 ) {
     // Tab state: 0 = "الحلقات", 1 = "الترجمة" (Default to Episodes for TV, Subtitles for movie)
     var selectedTab by remember(isTv) { mutableIntStateOf(if (isTv) 0 else 1) }
+    val haptics = rememberAriaHaptics()
 
     val episodesListState = rememberLazyListState()
     var loadingNextPage by remember { mutableStateOf(false) }
@@ -255,7 +256,6 @@ fun PortraitPlayerBottomContent(
         ) {
             // Quality Dropdown Menu Pill
             var qualityMenuExpanded by remember { mutableStateOf(false) }
-            val haptics = rememberAriaHaptics()
 
             Box(modifier = Modifier.weight(1f)) {
                 Surface(

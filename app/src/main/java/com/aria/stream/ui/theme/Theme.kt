@@ -1,6 +1,9 @@
 package com.aria.stream.ui.theme
 
+import androidx.compose.foundation.Indication
+import androidx.compose.foundation.IndicationInstance
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalRippleConfiguration
@@ -9,6 +12,8 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 
 private val ComfortBeigeColorScheme = lightColorScheme(
     primary = PalettePrimary,
@@ -74,11 +79,26 @@ fun MyApplicationTheme(
     ) {
         // No ripple anywhere (1.4.0): press feedback is the shared
         // scale-and-fade from ui/components/Feel.kt, for foundation
-        // clickables and Material components alike.
+        // clickables and Material components alike. LocalIndication is
+        // non-null in this Compose version, so it gets a no-op.
         CompositionLocalProvider(
-            LocalIndication provides null,
+            LocalIndication provides NoIndication,
             LocalRippleConfiguration provides null,
             content = content
         )
+    }
+}
+
+/** An indication that draws nothing: the app's press feel is scale-and-fade. */
+private val NoIndication = object : Indication {
+    @Composable
+    override fun rememberUpdatedInstance(
+        interactionSource: InteractionSource
+    ): IndicationInstance = remember {
+        object : IndicationInstance {
+            override fun ContentDrawScope.drawIndication() {
+                drawContent()
+            }
+        }
     }
 }
