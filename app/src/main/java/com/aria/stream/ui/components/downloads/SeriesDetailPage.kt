@@ -96,7 +96,7 @@ fun SeriesDetailPage(
     // season is actually showing. Saveable as (season, index, offset)
     // triples, so returning from the player lands on the same row of the
     // same season instead of the top of the list.
-    val seasonListStates = rememberSaveable<MutableMap<Int, LazyListState>, IntArray>(
+    val seasonListStates = rememberSaveable(
         saver = Saver<MutableMap<Int, LazyListState>, IntArray>(
             save = { states ->
                 states.entries.flatMap { (season, state) ->
@@ -140,8 +140,8 @@ fun SeriesDetailPage(
     // Saveable: a selection made before opening an episode is still there
     // when he comes back from the player.
     var selectionMode by rememberSaveable { mutableStateOf(false) }
-    var selectedIds by rememberSaveable<Set<String>, ArrayList<String>>(
-        saver = Saver<Set<String>, ArrayList<String>>(
+    var selectedIds by rememberSaveable(
+        stateSaver = Saver<Set<String>, ArrayList<String>>(
             save = { ArrayList(it) },
             restore = { it.toSet() }
         )
