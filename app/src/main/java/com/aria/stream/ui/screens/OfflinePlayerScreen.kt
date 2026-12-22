@@ -447,6 +447,48 @@ fun OfflinePlayerScreen(
         mutableIntStateOf(currentSeason)
     }
 
+    // A MovieBox series carries a subject id, not a TMDB id, so the TMDB
+    // season call below can never answer for it and the episodes tab sat on
+    // "loading" forever. Its seasons come from MovieBox item_details, the
+    // same source the detail page lists.
+    val isMovieBoxSeries = isTv &&
+        (parentTmdbId.length >= 10 || parentTmdbId.toLongOrNull() == null)
+    var mbSeasons by remember(parentTmdbId) {
+        mutableStateOf<List<com.aria.stream.data.remote.moviebox.models.MovieBoxSeason>>(emptyList())
+    }
+    var mbEpisodesLoading by remember(parentTmdbId) { mutableStateOf(false) }
+    var mbEpisodesError by remember(parentTmdbId) { mutableStateOf<String?>(null) }
+    var mbEpisodesRetryTick by remember(parentTmdbId) { mutableIntStateOf(0) }
+    LaunchedEffect(parentTmdbId, isMovieBoxSeries, mbEpisodesRetryTick) {
+        if (!isMovieBoxSeries) return@LaunchedEffect
+        mbEpisodesLoading = true
+        mbEpisodesError = null
+        try {
+            val result = kotlinx.coroutines.withTimeout(20_000L) {
+                viewModel.movieBoxRepository.itemDetails(parentTmdbId, includeSeasons = true)
+            }
+            result.onSuccess { detail ->
+                mbSeasons = detail.seasons
+                if (mbSeasons.isEmpty()) {
+                    mbEpisodesError = "MovieBox: تعذر تحميل حلقات هذا المسلسل."
+                }
+            }.onFailure { failure ->
+                mbEpisodesError = "MovieBox: " + userMessageFor(failure)
+            }
+        } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
+            mbEpisodesError = "MovieBox: انتهت مهلة الاتصال."
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException &&
+                e !is kotlinx.coroutines.TimeoutCancellationException) throw e
+            mbEpisodesError = "MovieBox: " + userMessageFor(e)
+        } finally {
+            mbEpisodesLoading = false
+        }
+    }
+    val playerAvailableSeasons = remember(mbSeasons) {
+        mbSeasons.map { it.number }.sorted()
+    }
+
     val seasonDetailsMap by viewModel.seasonDetails.collectAsStateWithLifecycle()
     LaunchedEffect(parentTmdbId, selectedSeason) {
         val tmdbIdInt = parentTmdbId.toIntOrNull()
@@ -495,9 +537,38 @@ fun OfflinePlayerScreen(
 
     val episodesList: List<PlayerEpisodeItem> = remember(
         isTv, parentTmdbId, selectedSeason, tmdbSeasonState, seriesEpisodes, subtitleDownloads,
-        subtitleFilesOnDisk
+        subtitleFilesOnDisk, mbSeasons
     ) {
         if (!isTv) emptyList()
+        else if (mbSeasons.isNotEmpty()) {
+            val season = mbSeasons.firstOrNull { it.number == selectedSeason }
+            season?.episodeNumbers().orEmpty().map { epNum ->
+                val epId = "$parentTmdbId-s$selectedSeason-e$epNum"
+                val dl = seriesEpisodes.find {
+                    it.season == selectedSeason && it.episode == epNum
+                }
+                val hasSub = subtitleDownloads.any {
+                    it.mediaId == epId || it.mediaId == "$epId-afy" ||
+                        (it.tmdbId == parentTmdbId && it.season == selectedSeason &&
+                            it.episode == epNum)
+                } || SUBTITLE_EXTENSIONS.any {
+                    "${epId}$it" in subtitleFilesOnDisk ||
+                        "$epId-afy$it" in subtitleFilesOnDisk
+                }
+                PlayerEpisodeItem(
+                    id = epId,
+                    season = selectedSeason,
+                    episode = epNum,
+                    title = "الحلقة $epNum",
+                    overview = "",
+                    stillPath = null,
+                    localFilePath = dl?.localFilePath ?: "",
+                    streamUrl = "",
+                    isDownloaded = dl != null,
+                    hasSubtitle = hasSub
+                )
+            }
+        }
         else if (tmdbSeasonState is RequestState.Success && !tmdbSeasonState.data.episodes.isNullOrEmpty()) {
             val eps = tmdbSeasonState.data.episodes ?: emptyList()
             eps.map { ep ->
@@ -2712,6 +2783,10 @@ fun OfflinePlayerScreen(
                 fillerByAbsolute = fillerByAbsolute,
                 episodesBeforeSeason = episodesBeforeSeason,
                 selectedSeason = selectedSeason,
+                availableSeasons = playerAvailableSeasons,
+                episodesLoading = mbEpisodesLoading,
+                episodesError = mbEpisodesError,
+                onRetryEpisodes = { mbEpisodesRetryTick++ },
                 onSelectSeason = { s -> selectedSeason = s },
                 onSelectEpisode = { epItem ->
                     val baseSeriesTitle = activeTitle.substringBefore(" - ")
@@ -3589,7 +3664,7 @@ fun OfflinePlayerScreen(
                         // Same list and same source as the portrait episodes tab, so
                         // the drawer and that tab can never disagree. The season
                         // selection is the screen-level one the tab uses.
-                        val availableSeasons = remember(episodesList) {
+                        val availableSeasons = playerAvailableSeasons.ifEmpty {
                             episodesList.map { it.season }.distinct().sorted()
                         }
                         val seasonEps = remember(visibleEpisodes, selectedSeason) {
@@ -3635,7 +3710,26 @@ fun OfflinePlayerScreen(
                             Spacer(modifier = Modifier.height(12.dp))
 
                             if (episodesList.isEmpty()) {
-                                Text("لا توجد حلقات متاحة لهذا الموسم.", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f))
+                                when {
+                                    mbEpisodesLoading -> Text(
+                                        "جاري تحميل الحلقات...",
+                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
+                                    )
+                                    mbEpisodesError != null -> Column {
+                                        Text(
+                                            mbEpisodesError ?: "",
+                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
+                                        )
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        AriaTextButton(onClick = { mbEpisodesRetryTick++ }) {
+                                            Text("إعادة المحاولة")
+                                        }
+                                    }
+                                    else -> Text(
+                                        "لا توجد حلقات متاحة لهذا الموسم.",
+                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
+                                    )
+                                }
                             } else {
                                 // Season selector — navigate between seasons that have downloads
                                 LazyRow(

@@ -66,8 +66,19 @@ data class ItemDetailResult(
 /** One season of a series, as MovieBox reports it. */
 data class MovieBoxSeason(
     val number: Int,
-    val episodeCount: Int = 0
-)
+    val episodeCount: Int = 0,
+    /** Episode numbers MovieBox actually has ("allEp"); may skip numbers. */
+    val episodes: List<Int> = emptyList()
+) {
+    /**
+     * The episodes to list for this season. The explicit list wins; when
+     * MovieBox sends none, the season is 1..maxEp. Listing episodes must
+     * never depend on resolving a stream link per episode — that is what
+     * once shrank a season to its first episode.
+     */
+    fun episodeNumbers(): List<Int> =
+        episodes.ifEmpty { (1..episodeCount).toList() }
+}
 
 data class Subtitle(
     val languageCode: String,

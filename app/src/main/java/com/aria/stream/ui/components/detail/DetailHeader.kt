@@ -87,6 +87,8 @@ fun DetailHeader(
     copyText: String = title,
     certification: String? = null,
     genres: List<String> = emptyList(),
+    /** When set, genre chips are tappable and report the tapped tag. */
+    onGenreClick: ((String) -> Unit)? = null,
     showBackdrop: Boolean = true,
     backdropHeight: Dp = 290.dp,
     centerPosterUrl: String? = null,
@@ -246,7 +248,7 @@ fun DetailHeader(
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
             ) {
-                genres.forEach { genre -> GenreChip(genre) }
+                genres.forEach { genre -> GenreChip(genre, onGenreClick) }
             }
             Spacer(modifier = Modifier.height(20.dp))
         } else if (genres.isNotEmpty()) {
@@ -254,7 +256,7 @@ fun DetailHeader(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End)
             ) {
-                items(genres) { genre -> GenreChip(genre) }
+                items(genres) { genre -> GenreChip(genre, onGenreClick) }
             }
             Spacer(modifier = Modifier.height(20.dp))
         }
@@ -265,12 +267,23 @@ fun DetailHeader(
 
 /** One genre chip, as the detail headers draw it. */
 @Composable
-internal fun GenreChip(name: String) {
+internal fun GenreChip(name: String, onClick: ((String) -> Unit)? = null) {
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(8.dp))
             .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f), RoundedCornerShape(8.dp))
             .background(MaterialTheme.colorScheme.surface)
+            .then(
+                if (onClick != null) {
+                    Modifier
+                        .touchTargetAtLeast(44.dp)
+                        .pressCombinedClickable(
+                            tier = PressTier.Medium,
+                            onClick = { onClick(name) },
+                            onLongClick = {}
+                        )
+                } else Modifier
+            )
             .padding(horizontal = 10.dp, vertical = 4.dp)
     ) {
         Text(

@@ -765,6 +765,32 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                         navController.navigate(
                             "mb_details/$id/$type?title=${java.net.URLEncoder.encode(itemTitle, "UTF-8")}&posterUrl=${java.net.URLEncoder.encode(itemPoster, "UTF-8")}"
                         )
+                    },
+                    onGenreClick = { genre ->
+                        navController.navigate(
+                            "mb_genre/${java.net.URLEncoder.encode(genre, "UTF-8")}"
+                        )
+                    }
+                )
+            }
+
+            composable(
+                route = "mb_genre/{genre}",
+                arguments = listOf(
+                    navArgument("genre") { type = NavType.StringType }
+                )
+            ) { backStackEntry ->
+                val genre = java.net.URLDecoder.decode(
+                    backStackEntry.arguments?.getString("genre") ?: "", "UTF-8"
+                )
+                com.aria.stream.ui.screens.MovieBoxGenreScreen(
+                    genre = genre,
+                    viewModel = movieViewModel,
+                    onBackClick = { navController.popBackStack() },
+                    onOpenShow = { id, type, itemTitle, itemPoster ->
+                        navController.navigate(
+                            "mb_details/$id/$type?title=${java.net.URLEncoder.encode(itemTitle, "UTF-8")}&posterUrl=${java.net.URLEncoder.encode(itemPoster, "UTF-8")}"
+                        )
                     }
                 )
             }

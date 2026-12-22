@@ -470,7 +470,13 @@ class MovieBoxApiImpl : MovieBoxApi {
                                     val number = s.optInt("se", 0)
                                     if (number <= 0) null else MovieBoxSeason(
                                         number = number,
-                                        episodeCount = s.optInt("maxEp", 0)
+                                        episodeCount = s.optInt("maxEp", 0),
+                                        episodes = s.optString("allEp")
+                                            .split(",")
+                                            .mapNotNull { it.trim().toIntOrNull() }
+                                            .filter { it > 0 }
+                                            .distinct()
+                                            .sorted()
                                     )
                                 }
                             } ?: emptyList(),

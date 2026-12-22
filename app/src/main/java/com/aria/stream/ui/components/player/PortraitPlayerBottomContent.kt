@@ -97,6 +97,13 @@ fun PortraitPlayerBottomContent(
     onLoadEarlierEpisodes: () -> Unit = {},
     onLoadLaterEpisodes: () -> Unit = {},
     selectedSeason: Int,
+    /** Every season of the show; empty derives them from [episodes]. */
+    availableSeasons: List<Int> = emptyList(),
+    /** The episode list is still loading (MovieBox seasons fetch). */
+    episodesLoading: Boolean = false,
+    /** Why the episode list failed, shown with a retry instead of loading forever. */
+    episodesError: String? = null,
+    onRetryEpisodes: () -> Unit = {},
     onSelectSeason: (Int) -> Unit,
     onSelectEpisode: (PlayerEpisodeItem) -> Unit,
     // Subtitles
@@ -431,7 +438,7 @@ fun PortraitPlayerBottomContent(
         // 3. SEGMENTED TABS ("الحلقات" vs "الترجمة") — the shared sliding
         // capsule the downloads and history tabs use, so the pill glides
         // the same way everywhere.
-        val availableSeasons = remember(episodes) {
+        val seasonOptions = availableSeasons.ifEmpty {
             episodes.map { it.season }.distinct().sorted()
         }
 
@@ -474,14 +481,14 @@ fun PortraitPlayerBottomContent(
             // ===== TAB 0: EPISODES =====
             if (isTv) {
                 // Season Chips (if multiple seasons)
-                if (availableSeasons.size > 1) {
+                if (seasonOptions.size > 1) {
                     LazyRow(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        itemsByKey(availableSeasons, id = { it }) { seasonNum ->
+                        itemsByKey(seasonOptions, id = { it }) { seasonNum ->
                             val isSelected = seasonNum == selectedSeason
                             val haptics = rememberAriaHaptics()
                             AriaChip(
@@ -509,14 +516,37 @@ fun PortraitPlayerBottomContent(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .weight(1f),
+                            .weight(1f)
+                            .padding(horizontal = 32.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = "جاري تحميل الحلقات...",
-                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
-                            fontSize = 14.sp
-                        )
+                        when {
+                            episodesLoading -> Text(
+                                text = "جاري تحميل الحلقات...",
+                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
+                                fontSize = 14.sp
+                            )
+                            episodesError != null -> Column(
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = episodesError,
+                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
+                                    fontSize = 14.sp,
+                                    textAlign = TextAlign.Center
+                                )
+                                Spacer(modifier = Modifier.height(10.dp))
+                                AriaTextButton(onClick = onRetryEpisodes) {
+                                    Text(text = "إعادة المحاولة", fontSize = 14.sp)
+                                }
+                            }
+                            else -> Text(
+                                text = "لا توجد حلقات متاحة لهذا الموسم.",
+                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
+                                fontSize = 14.sp,
+                                textAlign = TextAlign.Center
+                            )
+                        }
                     }
                 } else {
                     LazyColumn(
