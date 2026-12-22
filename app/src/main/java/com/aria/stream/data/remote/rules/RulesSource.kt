@@ -169,6 +169,10 @@ object RulesCatalog {
                 if (!response.isSuccessful) return@use
                 val body = RulesEngine.readLimited(response, MAX_INDEX_BYTES) ?: return@use
                 val remote = parseIndex(body) ?: return@use
+                // An index that parses to zero sources is a broken publish,
+                // not a reason to empty the picker: keep the sources we
+                // already have and do not cache the empty index over them.
+                if (remote.second.isEmpty() && _sources.value.isNotEmpty()) return@use
                 prefs.edit().putLong("fetched_at", now).apply()
                 val cacheFile = File(context.filesDir, "source-rules/index.json")
                 cacheFile.parentFile?.mkdirs()

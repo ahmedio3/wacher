@@ -41,9 +41,7 @@ class SearchController(
     val isMovieBoxSearchMode: StateFlow<Boolean> = _isMovieBoxSearchMode.asStateFlow()
 
     /** "tmdb" | "moviebox" | "rules:<sourceId>": entries of the search picker. */
-    private val _searchMode = MutableStateFlow(
-        if (initialMode == "moviebox" || initialMode.startsWith("rules:")) initialMode else "tmdb"
-    )
+    private val _searchMode = MutableStateFlow(sanitizeSearchMode(initialMode))
     val searchMode: StateFlow<String> = _searchMode.asStateFlow()
 
     private val _movieBoxSearchResults = MutableStateFlow<RequestState<List<com.aria.stream.data.remote.moviebox.models.SearchResult>>>(RequestState.Idle)
@@ -96,13 +94,13 @@ class SearchController(
 
     /** Switches the search entry: "tmdb", "moviebox", or "rules:<sourceId>". */
     fun updateSearchMode(mode: String) {
-        val safe = when {
-            mode == "moviebox" -> mode
-            mode.startsWith("rules:") &&
-                com.aria.stream.data.remote.rules.RulesCatalog
-                    .source(mode.removePrefix("rules:")) != null -> mode
-            else -> "tmdb"
-        }
+        // The picker only ever offers catalog entries, so a rules mode is
+        // the user's explicit choice and must stick even while the catalog
+        // is still loading or refreshing; validating it against the
+        // in-memory catalog here silently bounced the picker back to TMDB
+        // whenever the catalog had not landed yet. performSearch loads
+        // the catalog and reports clearly if the source is truly gone.
+        val safe = sanitizeSearchMode(mode)
         _searchMode.value = safe
         _isMovieBoxSearchMode.value = safe == "moviebox"
         _searchV2Tabs.value = emptyList()
@@ -345,4 +343,18 @@ class SearchController(
                 }
         }
     }
+}
+
+/**
+ * A search-picker entry the user chose: "tmdb", "moviebox", or
+ * "rules:<sourceId>" with a catalog-shaped id. Anything else is not a
+ * picker entry and falls back to TMDB. A well-formed rules entry is
+ * kept as-is even if the catalog has not loaded yet, so the picker
+ * never bounces back on its own.
+ */
+internal fun sanitizeSearchMode(mode: String): String = when {
+    mode == "moviebox" -> mode
+    mode.startsWith("rules:") &&
+        Regex("[a-z0-9][a-z0-9_-]{1,40}").matches(mode.removePrefix("rules:")) -> mode
+    else -> "tmdb"
 }

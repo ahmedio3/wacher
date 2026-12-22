@@ -4,6 +4,7 @@ import com.aria.stream.data.remote.rules.RuleSource
 import com.aria.stream.data.remote.rules.RulesCatalog
 import com.aria.stream.data.remote.rules.RulesEngine
 import com.aria.stream.data.remote.rules.RulesIdentity
+import com.aria.stream.ui.viewmodel.sanitizeSearchMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -280,6 +281,21 @@ class RulesSourceTest {
         assertEquals("anime3rb" to "vinland-saga", RulesIdentity.parseParent(parent))
         assertNull(RulesIdentity.parseParent("12345"))
         assertFalse(RulesIdentity.isRulesParent("mb_123"))
+    }
+
+    @Test
+    fun rulesSearchPickerChoiceSticks() {
+        // Regression (1.4.43): choosing A3R in the search picker bounced
+        // straight back to TMDB because the choice was validated against
+        // a catalog that had rejected its own relative rules path. A
+        // well-formed rules entry is the user's choice and must stick
+        // whether or not the catalog has loaded yet.
+        assertEquals("rules:anime3rb", sanitizeSearchMode("rules:anime3rb"))
+        assertEquals("moviebox", sanitizeSearchMode("moviebox"))
+        assertEquals("tmdb", sanitizeSearchMode("tmdb"))
+        assertEquals("tmdb", sanitizeSearchMode("rules:"))
+        assertEquals("tmdb", sanitizeSearchMode("rules:../etc"))
+        assertEquals("tmdb", sanitizeSearchMode("garbage"))
     }
 
     @Test
