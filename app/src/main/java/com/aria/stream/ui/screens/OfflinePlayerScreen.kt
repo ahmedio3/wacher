@@ -6,6 +6,8 @@ import com.aria.stream.ui.components.pressClickable
 import com.aria.stream.ui.components.AriaMenuRow
 
 import com.aria.stream.ui.components.touchTargetAtLeast
+import com.aria.stream.ui.components.floatingMaterial
+import com.aria.stream.ui.components.pressable
 
 import com.aria.stream.ui.components.rememberAriaHaptics
 
@@ -2857,56 +2859,24 @@ fun OfflinePlayerScreen(
                         Card(
                             modifier = Modifier
                                 .fillMaxHeight()
-                                // Relative width: on a 360dp phone the old fixed
-                                // 360dp covered the whole screen and the scrim
-                                // could never be tapped to close the drawer.
-                                .fillMaxWidth(0.88f)
-                                .widthIn(max = 360.dp),
+                                // Relative width with a ceiling, in this order:
+                                // widthIn first caps the width the fraction is
+                                // taken of. The other way round the fraction
+                                // became the minimum width and the ceiling was
+                                // ignored, so in landscape the drawer covered
+                                // 88% of the whole screen. Portrait keeps its
+                                // 88%; landscape stops at 340dp, like the
+                                // episodes drawer.
+                                .widthIn(max = 386.dp)
+                                .fillMaxWidth(0.88f),
                             shape = RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f))
                         ) {
-                        Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-                            // Dynamic header with back button
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                if (subtitlePage != 0) {
-                                    AriaIconButton(onClick = {
-                                        if (subtitlePage == 6 && folderNavStack.size > 1) {
-                                            // Pop one folder level in the file browser
-                                            folderNavStack = folderNavStack.dropLast(1)
-                                        } else {
-                                            subtitlePage = 0
-                                            folderNavStack = emptyList()
-                                        }
-                                    }) {
-                                        Icon(AriaIcons.ChevronRight, "رجوع")
-                                    }
-                                }
-                                    Text(
-                                        when (subtitlePage) {
-                                            0 -> "الترجمة"
-                                            1 -> "بحث MovieBox"
-                                            2 -> "Subdl"
-                                            3 -> "OpenSubtitles"
-                                            4 -> "الترجمات المنزلة"
-                                            5 -> "إدارة الباتشات"
-                                            6 -> "متصفح الملفات"
-                                            7 -> "TSDB"
-                                            else -> "الترجمة"
-                                        },
-                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                                    modifier = Modifier.weight(1f)
-                                )
-                                AriaIconButton(onClick = { showSubtitleDrawer = false }) {
-                                    Icon(AriaIcons.Close, "إغلاق")
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(8.dp))
-
-                            // Animated page switching
+                        // No fixed header: the pages scroll under floating
+                        // round buttons, the way the detail pages float
+                        // theirs. Each page carries top content padding so
+                        // its first row starts below the buttons.
+                        Box(modifier = Modifier.fillMaxSize()) {
                             AnimatedContent(
                                 targetState = subtitlePage,
                                 transitionSpec = {
@@ -2919,7 +2889,7 @@ fun OfflinePlayerScreen(
                                     }
                                 },
                                 label = "sub_page",
-                                modifier = Modifier.weight(1f).fillMaxWidth()
+                                modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)
                             ) { page ->
                                 when (page) {
                                     // ===== PAGE 0: Main Controls (scrollable) =====
@@ -2929,6 +2899,7 @@ fun OfflinePlayerScreen(
                                             modifier = Modifier
                                                 .fillMaxSize()
                                                 .verticalScroll(mainScrollState)
+                                                .padding(top = 60.dp, bottom = 16.dp)
                                         ) {
                                             // Subtitle status note
                                             Text(
@@ -3155,6 +3126,8 @@ fun OfflinePlayerScreen(
                                         val episodeNum = if (isTv) currentEpisode else 0
 
                                         SubtitleSourceSheet(
+                                            showHeader = false,
+                                            topInset = 52.dp,
                                             diagnostics = subtitleDiag,
                                             tmdbId = parentTmdbId,
                                             isTv = isTv,
@@ -3209,7 +3182,7 @@ fun OfflinePlayerScreen(
                                         LazyColumn(
                                             modifier = Modifier.fillMaxSize(),
                                             verticalArrangement = Arrangement.spacedBy(8.dp),
-                                            contentPadding = PaddingValues(vertical = 4.dp)
+                                            contentPadding = PaddingValues(top = 60.dp, bottom = 16.dp)
                                         ) {
                                             if (works.isEmpty()) {
                                                 item {
@@ -3272,7 +3245,8 @@ fun OfflinePlayerScreen(
                                         val batchGroups by viewModel.subtitleBatchGroups.collectAsStateWithLifecycle(initialValue = emptyList())
                                         val scrollState = rememberScrollState()
                                         Column(
-                                            modifier = Modifier.fillMaxSize().verticalScroll(scrollState).padding(4.dp),
+                                            modifier = Modifier.fillMaxSize().verticalScroll(scrollState)
+                                                .padding(start = 4.dp, end = 4.dp, top = 60.dp, bottom = 16.dp),
                                             verticalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
                                             if (batchGroups.isEmpty()) {
@@ -3414,7 +3388,7 @@ fun OfflinePlayerScreen(
                                             if (currentFolder == null || !currentFolder.exists()) {
                                                 Text(
                                                     "تعذر الوصول إلى المجلد. الرجاء منح الوصول مرة أخرى.",
-                                                    modifier = Modifier.padding(16.dp),
+                                                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 60.dp, bottom = 16.dp),
                                                     style = MaterialTheme.typography.bodyMedium
                                                 )
                                                 Spacer(Modifier.height(8.dp))
@@ -3445,7 +3419,8 @@ fun OfflinePlayerScreen(
 
                                                 LazyColumn(
                                                     modifier = Modifier.fillMaxSize(),
-                                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                                    contentPadding = PaddingValues(top = 60.dp, bottom = 16.dp)
                                                 ) {
                                                     itemsByKey(entries, id = { it.uri.toString() }) { entry ->
                                                         val isDir = entry.isDirectory()
@@ -3532,6 +3507,52 @@ fun OfflinePlayerScreen(
                                         }
                                     }
                                 }
+                            }
+                            // Floating back (sub-pages only) and close, over
+                            // the scrolling page; nothing solid behind them.
+                            if (subtitlePage != 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopStart)
+                                        .padding(12.dp)
+                                        .size(40.dp)
+                                        .floatingMaterial(
+                                            shape = CircleShape,
+                                            color = MaterialTheme.colorScheme.surface,
+                                            borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                                        )
+                                        .touchTargetAtLeast(44.dp)
+                                        .pressable(tier = PressTier.Small, onClick = {
+                                            if (subtitlePage == 6 && folderNavStack.size > 1) {
+                                                // Pop one folder level in the file browser
+                                                folderNavStack = folderNavStack.dropLast(1)
+                                            } else {
+                                                subtitlePage = 0
+                                                folderNavStack = emptyList()
+                                            }
+                                        }),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(AriaIcons.ChevronRight, "رجوع", modifier = Modifier.size(20.dp))
+                                }
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(12.dp)
+                                    .size(40.dp)
+                                    .floatingMaterial(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.surface,
+                                        borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                                    )
+                                    .touchTargetAtLeast(44.dp)
+                                    .pressable(tier = PressTier.Small, onClick = {
+                                        showSubtitleDrawer = false
+                                    }),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(AriaIcons.Close, "إغلاق", modifier = Modifier.size(18.dp))
                             }
                         }
                     }

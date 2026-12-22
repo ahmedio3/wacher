@@ -17,9 +17,10 @@ import com.aria.stream.ui.components.AriaChip
 
 import com.aria.stream.ui.components.AriaIcons
 import androidx.compose.animation.*
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import com.aria.stream.ui.components.navigation.AriaSegmented
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -43,7 +44,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aria.stream.ui.theme.JetBrainsMonoFontFamily
@@ -138,6 +138,8 @@ fun PortraitPlayerBottomContent(
     val haptics = rememberAriaHaptics()
 
     val episodesListState = rememberLazyListState()
+    // Hoisted so switching tabs and back keeps the subtitle tab's scroll.
+    val subtitleScrollState = rememberScrollState()
     var loadingNextPage by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
@@ -426,123 +428,49 @@ fun PortraitPlayerBottomContent(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // 3. SEGMENTED FLOATING CAPSULE TABS ("الحلقات" vs "الترجمة")
+        // 3. SEGMENTED TABS ("الحلقات" vs "الترجمة") — the shared sliding
+        // capsule the downloads and history tabs use, so the pill glides
+        // the same way everywhere.
         val availableSeasons = remember(episodes) {
             episodes.map { it.season }.distinct().sorted()
         }
 
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(44.dp)
-            ) {
-                val animatedTabOffset by animateFloatAsState(
-                    targetValue = selectedTab.toFloat(),
-                    animationSpec = spring(
-                        dampingRatio = 0.86f,
-                        stiffness = 170f
-                    ),
-                    label = "capsule_slide"
-                )
-
-                BoxWithConstraints(modifier = Modifier.fillMaxSize().padding(3.dp)) {
-                    val halfWidth = maxWidth / 2
-
-                    // Sliding active pill
-                    Box(
-                        modifier = Modifier
-                            .offset {
-                                IntOffset(
-                                    x = (halfWidth.toPx() * animatedTabOffset).toInt(),
-                                    y = 0
-                                )
-                            }
-                            .width(halfWidth)
-                            .fillMaxHeight()
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surface)
-                    )
-
-                    Row(modifier = Modifier.fillMaxSize()) {
-                        // Tab 0: الحلقات
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .clip(CircleShape)
-                                .pressable(tier = PressTier.Medium, onClick = {
-                                    if (selectedTab != 0) haptics(AriaHaptic.TabSwitch)
-                                    selectedTab = 0
-                                }),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(
-                                    imageVector = AriaIcons.Library,
-                                    contentDescription = null,
-                                    tint = if (selectedTab == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = if (isTv && episodes.isNotEmpty()) "الحلقات (${episodes.size})" else "الحلقات",
-                                    fontSize = 13.sp,
-                                    fontWeight = if (selectedTab == 0) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (selectedTab == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-
-                        // Tab 1: الترجمة
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .clip(CircleShape)
-                                .pressable(tier = PressTier.Medium, onClick = {
-                                    if (selectedTab != 1) haptics(AriaHaptic.TabSwitch)
-                                    selectedTab = 1
-                                }),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(
-                                    imageVector = AriaIcons.ClosedCaptions,
-                                    contentDescription = null,
-                                    tint = if (selectedTab == 1) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = "الترجمة",
-                                    fontSize = 13.sp,
-                                    fontWeight = if (selectedTab == 1) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (selectedTab == 1) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        AriaSegmented(
+            options = listOf(
+                if (isTv && episodes.isNotEmpty()) "الحلقات (${episodes.size})" else "الحلقات",
+                "الترجمة"
+            ),
+            selected = selectedTab,
+            onSelect = { selectedTab = it },
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+        )
 
         Spacer(modifier = Modifier.height(8.dp))
 
         // 4. CONTENT AREA (Tab 0: Episodes / Tab 1: Subtitles)
-        if (selectedTab == 0) {
+        // The same slide-and-fade the downloads/history tabs use: the new
+        // tab arrives from the side its segment sits on. The player runs
+        // left-to-right, so the direction follows the layout direction.
+        val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+        AnimatedContent(
+            targetState = selectedTab,
+            transitionSpec = {
+                val forward = targetState > initialState
+                val dir = if (forward xor isRtl) 1 else -1
+                (slideInHorizontally(
+                    animationSpec = tween(250),
+                    initialOffsetX = { full -> dir * full / 6 }
+                ) + fadeIn(tween(250))) togetherWith
+                    (slideOutHorizontally(
+                        animationSpec = tween(250),
+                        targetOffsetX = { full -> -dir * full / 6 }
+                    ) + fadeOut(tween(200)))
+            },
+            label = "player_tab",
+            modifier = Modifier.weight(1f).fillMaxWidth()
+        ) { tab ->
+        Column(modifier = Modifier.fillMaxSize()) {
+        if (tab == 0) {
             // ===== TAB 0: EPISODES =====
             if (isTv) {
                 // Season Chips (if multiple seasons)
@@ -739,7 +667,7 @@ fun PortraitPlayerBottomContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(subtitleScrollState)
                     .padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
@@ -904,6 +832,8 @@ fun PortraitPlayerBottomContent(
                     )
                 }
             }
+        }
+        }
         }
     }
 }

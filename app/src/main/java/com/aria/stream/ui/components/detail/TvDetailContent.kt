@@ -85,6 +85,8 @@ fun TvDetailContent(
     scrollViewportTop: Float = 0f,
     /** Told when the jump has finished, so the button can drop its spinner. */
     onResumeHandled: () -> Unit = {},
+    /** Where the resume episode sits relative to the screen, for the floating button. */
+    onResumePlacementChanged: (ResumePlacement?) -> Unit = {},
     onSubtitleDownloadClick: (String, String, String, Int, Int) -> Unit = { _, _, _, _, _ -> },
     onViewEpisodeStill: (String, String) -> Unit = { _, _ -> },
     onNavigateToDetails: (Int, String) -> Unit = { _, _ -> },
@@ -239,7 +241,73 @@ fun TvDetailContent(
                         // the first page is drawn. On request the window grows until it
                         // holds the episode, then the row brings itself into view — so
                         // nothing is loaded ahead of time and the page still opens fast.
-                        var resumeRowRootY by remember { mutableFloatStateOf(-1f) }
+                        // Keyed by season: a stale position from the previous
+                        // season must never point the button the wrong way.
+                        var resumeRowRootY by remember(seasonKey) { mutableFloatStateOf(Float.NaN) }
+                        var resumeRowHeight by remember(seasonKey) { mutableFloatStateOf(0f) }
+                        // A brief stronger tint after the jump lands, settling
+                        // back to the row's calm everyday tint.
+                        val resumeHighlight = remember(seasonKey) {
+                            androidx.compose.animation.core.Animatable(0f)
+                        }
+                        // Report where the resume row sits as he scrolls, so the
+                        // floating button shows only while the row is off screen
+                        // and its arrow always faces the row. The row's root
+                        // position moves with the scroll, so no scroll value is
+                        // read during composition.
+                        val resumeIndex = if (resumeEpisodeNumber != null) {
+                            episodes.indexOfFirst { it.episodeNumber == resumeEpisodeNumber }
+                        } else {
+                            -1
+                        }
+                        LaunchedEffect(
+                            resumeEpisode?.season,
+                            resumeEpisodeNumber,
+                            selectedSeasonNumber,
+                            resumeIndex,
+                            episodePaging.visibleCount,
+                            scrollState,
+                            scrollViewportTop
+                        ) {
+                            val resume = resumeEpisode ?: run {
+                                onResumePlacementChanged(null)
+                                return@LaunchedEffect
+                            }
+                            var wasOnScreen = false
+                            snapshotFlow {
+                                Triple(
+                                    resumeRowRootY,
+                                    resumeRowHeight,
+                                    scrollState?.viewportSize ?: 0
+                                )
+                            }.collect { (rootY, rowHeight, viewportSize) ->
+                                val placement = resumePlacement(
+                                    resumeSeason = resume.season,
+                                    selectedSeason = selectedSeasonNumber,
+                                    rowTop = if (rootY.isNaN()) {
+                                        null
+                                    } else {
+                                        rootY - scrollViewportTop
+                                    },
+                                    rowHeight = rowHeight,
+                                    viewportTop = 0f,
+                                    viewportBottom = viewportSize.toFloat(),
+                                    beyondWindow = if (
+                                        resumeEpisodeNumber != null &&
+                                        resumeIndex >= episodePaging.visibleCount
+                                    ) {
+                                        ResumeDirection.Down
+                                    } else {
+                                        null
+                                    },
+                                    wasOnScreen = wasOnScreen
+                                )
+                                if (placement != null) {
+                                    wasOnScreen = placement.rowOnScreen
+                                    onResumePlacementChanged(placement)
+                                }
+                            }
+                        }
                         LaunchedEffect(resumeRequest, resumeEpisodeNumber, selectedSeasonNumber) {
                             if (resumeRequest <= 0) return@LaunchedEffect
                             val number = resumeEpisodeNumber ?: run {
@@ -258,12 +326,12 @@ fun TvDetailContent(
                             // Wait for the row to be laid out, work out its final
                             // offset, then move there once — no second visible jump.
                             var waited = 0
-                            while (resumeRowRootY < 0f && waited < 40) {
+                            while (resumeRowRootY.isNaN() && waited < 40) {
                                 kotlinx.coroutines.delay(16)
                                 waited++
                             }
                             val state = scrollState
-                            if (state != null && state.viewportSize > 0 && resumeRowRootY >= 0f) {
+                            if (state != null && state.viewportSize > 0 && !resumeRowRootY.isNaN()) {
                                 val contentY = state.value + (resumeRowRootY - scrollViewportTop)
                                 val target = (contentY - state.viewportSize / 2f)
                                     .toInt()
@@ -271,6 +339,12 @@ fun TvDetailContent(
                                 runCatching { state.animateScrollTo(target) }
                             }
                             onResumeHandled()
+                            // Mark the row he landed on, then let it settle.
+                            resumeHighlight.snapTo(1f)
+                            resumeHighlight.animateTo(
+                                0f,
+                                animationSpec = tween(durationMillis = 1400)
+                            )
                         }
                         Column(
                             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -281,7 +355,8 @@ fun TvDetailContent(
                                 // The row he stopped on carries a calm tint of its own,
                                 // quiet enough in both the light and the dark theme.
                                 val rowTint = MaterialTheme.colorScheme.primary.copy(
-                                    alpha = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) 0.20f else 0.10f
+                                    alpha = (if (MaterialTheme.colorScheme.background.luminance() < 0.5f) 0.20f else 0.10f) +
+                                        if (isResumeRow) resumeHighlight.value * 0.28f else 0f
                                 )
                                 Box(
                                     modifier = if (isResumeRow) {
@@ -290,6 +365,7 @@ fun TvDetailContent(
                                             .background(rowTint)
                                             .onGloballyPositioned {
                                                 resumeRowRootY = it.positionInRoot().y
+                                                resumeRowHeight = it.size.height.toFloat()
                                             }
                                     } else {
                                         Modifier

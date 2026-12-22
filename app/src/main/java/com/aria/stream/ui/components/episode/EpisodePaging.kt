@@ -36,9 +36,12 @@ import com.aria.stream.ui.components.pressClickable
  * The list starts with one page and grows as the reader reaches its end.
  */
 @Stable
-class EpisodePaging(private val pageSize: Int = 25) {
+class EpisodePaging(
+    private val pageSize: Int = 25,
+    initialVisibleCount: Int = pageSize
+) {
 
-    var visibleCount by mutableIntStateOf(pageSize)
+    var visibleCount by mutableIntStateOf(initialVisibleCount.coerceAtLeast(pageSize))
         private set
 
     fun hasMore(total: Int): Boolean = visibleCount < total
@@ -53,9 +56,20 @@ class EpisodePaging(private val pageSize: Int = 25) {
     }
 }
 
+/**
+ * Saveable, so returning from the player to a long season restores how much
+ * of it was already drawn — with only the first page back, the restored
+ * scroll position would have nothing to land on and the page would snap up.
+ */
 @Composable
 fun rememberEpisodePaging(key: Any?, pageSize: Int = 25): EpisodePaging =
-    remember(key) { EpisodePaging(pageSize) }
+    androidx.compose.runtime.saveable.rememberSaveable(
+        key,
+        saver = androidx.compose.runtime.saveable.Saver<EpisodePaging, Int>(
+            save = { it.visibleCount },
+            restore = { EpisodePaging(pageSize, it) }
+        )
+    ) { EpisodePaging(pageSize) }
 
 /**
  * A moving window over one season, used by the player.

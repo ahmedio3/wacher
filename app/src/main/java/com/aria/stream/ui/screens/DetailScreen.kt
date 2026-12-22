@@ -75,6 +75,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.aria.stream.ui.viewmodel.ViewModelFactory
 import com.aria.stream.ui.components.pressClickable
+import androidx.compose.runtime.saveable.rememberSaveable
 
 data class PendingWatchlist(
     val id: String,
@@ -97,7 +98,11 @@ fun DetailScreen(
     onViewImage: (String, String, String) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
-    val scrollState = rememberScrollState()
+    // Saveable, so coming back from the player lands where he left the page
+    // (scroll, season and how much of a long season was drawn) instead of at
+    // the top. The saved state lives on this page's back-stack entry, so a
+    // fresh visit to the same show still opens at the top.
+    val scrollState = rememberSaveable(saver = ScrollState.Saver) { ScrollState(0) }
 
     // Loaded states
     val movieDetailsMap by viewModel.movieDetails.collectAsStateWithLifecycle()
@@ -128,7 +133,7 @@ fun DetailScreen(
 
     // Selected season is hoisted so the floating subtitle action targets the same season
     val loadedTvDetails = (tvDetailsMap[mediaId] as? RequestState.Success)?.data
-    var selectedTvSeason by remember(mediaId, loadedTvDetails?.id) {
+    var selectedTvSeason by rememberSaveable(mediaId, loadedTvDetails?.id) {
         mutableIntStateOf(
             loadedTvDetails?.seasons?.firstOrNull { it.seasonNumber > 0 }?.seasonNumber ?: 1
         )
@@ -249,6 +254,16 @@ fun DetailScreen(
     val resumeItem = remember(continueWatchingNow, mediaId) {
         continueWatchingNow.firstOrNull { it.parentId == mediaId.toString() }
     }
+    // Where the resume episode sits relative to the screen, reported by the
+    // season list as he scrolls. Null until the list first answers; the
+    // button then points down, where the episodes are.
+    var resumePlacement by remember(mediaId) {
+        mutableStateOf<ResumePlacement?>(null)
+    }
+    // The season that placement was measured in: after switching seasons a
+    // stale answer must not hide or mis-point the button while the new
+    // season is still loading.
+    var resumePlacementSeason by remember(mediaId) { mutableIntStateOf(-1) }
 
     DisposableEffect(Unit) {
         val auth = FirebaseAuth.getInstance()
@@ -494,59 +509,47 @@ fun DetailScreen(
                     }
                 }
                 // Out of sight is exactly when it is useful: one tap moves the
-                // page to the episode he stopped on.
+                // page to the episode he stopped on. It hides while that
+                // episode is on screen, and its arrow faces the episode —
+                // up or down in this season, sideways for another season.
                 if (mediaType == "tv" && resumeItem != null) {
-                    Row(
+                    val placement = if (resumeItem.season != selectedTvSeason) {
+                        ResumePlacement(
+                            rowOnScreen = false,
+                            direction = if (resumeItem.season < selectedTvSeason) {
+                                ResumeDirection.Right
+                            } else {
+                                ResumeDirection.Left
+                            }
+                        )
+                    } else if (resumePlacementSeason == selectedTvSeason) {
+                        resumePlacement
+                    } else {
+                        null
+                    }
+                    ResumeEpisodeButton(
+                        visible = placement?.rowOnScreen != true || resumeLoading,
+                        direction = placement?.direction ?: ResumeDirection.Down,
+                        loading = resumeLoading,
+                        onClick = {
+                            resumeLoading = true
+                            likeScope.launch {
+                                val item = resumeItem
+                                if (selectedTvSeason != item.season) {
+                                    selectedTvSeason = item.season
+                                    kotlinx.coroutines.delay(450)
+                                }
+                                resumeRequest++
+                                // Safety net: never leave the spinner turning.
+                                kotlinx.coroutines.delay(4000)
+                                resumeLoading = false
+                            }
+                        },
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .padding(bottom = 22.dp)
                             .zIndex(2f)
-                            .clip(RoundedCornerShape(50))
-                            .background(MaterialTheme.colorScheme.primary)
-                            .pressClickable {
-                                if (resumeLoading) return@pressClickable
-                                resumeLoading = true
-                                likeScope.launch {
-                                    val item = resumeItem
-                                    if (item == null) {
-                                        resumeLoading = false
-                                        return@launch
-                                    }
-                                    if (selectedTvSeason != item.season) {
-                                        selectedTvSeason = item.season
-                                        kotlinx.coroutines.delay(450)
-                                    }
-                                    resumeRequest++
-                                    // Safety net: never leave the spinner turning.
-                                    kotlinx.coroutines.delay(4000)
-                                    resumeLoading = false
-                                }
-                            }
-                            .padding(horizontal = 18.dp, vertical = 11.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        if (resumeLoading) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.onPrimary
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Default.KeyboardArrowDown,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                        Text(
-                            text = "أكمل من حيث توقفت",
-                            color = MaterialTheme.colorScheme.onPrimary,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                    )
                 }
 
                 Column(
@@ -630,6 +633,12 @@ fun DetailScreen(
                                         resumeRequest = resumeRequest,
                                         scrollViewportTop = scrollViewportTop,
                                         onResumeHandled = { resumeLoading = false },
+                                        onResumePlacementChanged = { placement ->
+                                            if (placement != null) {
+                                                resumePlacement = placement
+                                                resumePlacementSeason = selectedTvSeason
+                                            }
+                                        },
                                         selectedSeasonNumber = selectedTvSeason,
                                         onSeasonSelected = { selectedTvSeason = it },
                                         isPlayerPlaying = false,

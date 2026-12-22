@@ -62,6 +62,11 @@ import com.aria.stream.ui.components.episode.fillerEpisodesBefore
 import com.aria.stream.ui.components.AriaButton
 import com.aria.stream.ui.components.AriaTextButton
 import com.aria.stream.ui.components.pressClickable
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.aria.stream.ui.components.detail.ResumeDirection
+import com.aria.stream.ui.components.detail.ResumeEpisodeButton
+import com.aria.stream.ui.components.detail.resumePlacement
 
 // FULL PAGE: per-series downloaded-episodes viewer + season switcher (replaces ModalBottomSheet)
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -88,8 +93,28 @@ fun SeriesDetailPage(
         continueWatching.firstOrNull { it.parentId == seriesId }?.id
     }
     // One scroll state per season, so the resume button moves the list the
-    // season is actually showing.
-    val seasonListStates = remember { mutableMapOf<Int, LazyListState>() }
+    // season is actually showing. Saveable as (season, index, offset)
+    // triples, so returning from the player lands on the same row of the
+    // same season instead of the top of the list.
+    val seasonListStates = rememberSaveable<MutableMap<Int, LazyListState>, IntArray>(
+        saver = Saver<MutableMap<Int, LazyListState>, IntArray>(
+            save = { states ->
+                states.entries.flatMap { (season, state) ->
+                    listOf(season, state.firstVisibleItemIndex, state.firstVisibleItemScrollOffset)
+                }.toIntArray()
+            },
+            restore = { saved ->
+                saved.toList().chunked(3).associate { (season, index, offset) ->
+                    season to LazyListState(index, offset)
+                }.toMutableMap()
+            }
+        )
+    ) { mutableMapOf() }
+    var resumeLoading by remember { mutableStateOf(false) }
+    var resumeWasOnScreen by remember { mutableStateOf(false) }
+    val resumeHighlight = remember {
+        androidx.compose.animation.core.Animatable(0f)
+    }
     val resumeScope = rememberCoroutineScope()
     val posterPath = downloadedEpisodes.firstOrNull { it.posterPath.isNotBlank() }?.posterPath ?: ""
     // Total combined file size of all the series' downloaded episodes (for the header subtitle)
@@ -112,8 +137,15 @@ fun SeriesDetailPage(
     // (snap, no dip) so the shared dimAlpha can safely tween back to 1 on BOTH open and close
     // without flashing the just-deselected row.
     var lastContextMenuTarget by remember { mutableStateOf<String?>(null) }
-    var selectionMode by remember { mutableStateOf(false) }
-    var selectedIds by remember { mutableStateOf(setOf<String>()) }
+    // Saveable: a selection made before opening an episode is still there
+    // when he comes back from the player.
+    var selectionMode by rememberSaveable { mutableStateOf(false) }
+    var selectedIds by rememberSaveable<Set<String>, ArrayList<String>>(
+        saver = Saver<Set<String>, ArrayList<String>>(
+            save = { ArrayList(it) },
+            restore = { it.toSet() }
+        )
+    ) { mutableStateOf(setOf<String>()) }
     var showBatchDeleteConfirm by remember { mutableStateOf(false) }
     var seasonMenuSeason by remember { mutableStateOf<Int?>(null) }
     var showSeasonDeleteConfirm by remember { mutableStateOf<Int?>(null) }
@@ -369,6 +401,19 @@ fun SeriesDetailPage(
                     }
                     val episodesBeforeSeason = fillerEpisodesBefore(seasons, season)
                     itemsByKey(listForSeason, id = { it.id }) { rawItem ->
+                        Box(
+                            modifier = if (rawItem.id == lastWatchedEpisodeId) {
+                                Modifier
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(
+                                        MaterialTheme.colorScheme.primary.copy(
+                                            alpha = resumeHighlight.value * 0.22f
+                                        )
+                                    )
+                            } else {
+                                Modifier
+                            }
+                        ) {
                         val tmdbStill = (seasonDetailState as? RequestState.Success)
                             ?.data?.episodes?.firstOrNull { it.episodeNumber == rawItem.episode }
                             ?.stillPath ?: ""
@@ -410,6 +455,7 @@ fun SeriesDetailPage(
                                 selectedIds = setOf(item.id)
                             }
                         )
+                        }
                     }
                 }
             }
@@ -417,55 +463,104 @@ fun SeriesDetailPage(
 
             // Out of sight is exactly when it is useful: one tap moves the list
             // to the episode he stopped on, switching season first if needed.
-            val lastWatchedSeason = downloadedEpisodes
-                .firstOrNull { it.id == lastWatchedEpisodeId }?.season
-            if (lastWatchedEpisodeId != null && lastWatchedSeason != null) {
-                val activeState = seasonListStates[selectedSeasonNumber]
-                val onScreen = activeState?.layoutInfo?.visibleItemsInfo
-                    ?.any { it.key == lastWatchedEpisodeId } == true
-                if (!onScreen) {
-                    Row(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = 18.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(MaterialTheme.colorScheme.primary)
-                            .pressClickable {
-                                resumeScope.launch {
-                                    if (selectedSeasonNumber != lastWatchedSeason) {
-                                        selectedSeasonNumber = lastWatchedSeason
-                                        kotlinx.coroutines.delay(360)
-                                    }
-                                    val seasonEpisodes = downloadedEpisodes
-                                        .filter { it.season == lastWatchedSeason }
-                                        .sortedBy { it.episode }
-                                    val index = seasonEpisodes
-                                        .indexOfFirst { it.id == lastWatchedEpisodeId }
-                                    if (index >= 0) {
-                                        seasonListStates
-                                            .getOrPut(lastWatchedSeason) { LazyListState() }
-                                            .animateScrollToItem(index)
-                                    }
-                                }
-                            }
-                            .padding(horizontal = 18.dp, vertical = 11.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.KeyboardArrowDown,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(18.dp)
+            // It hides while that episode is on screen, and its arrow faces
+            // the episode — up or down in this season, sideways (right for
+            // an earlier season, left for a later one) in another.
+            val lastWatched = downloadedEpisodes
+                .firstOrNull { it.id == lastWatchedEpisodeId }
+            if (lastWatched != null) {
+                val placement = if (lastWatched.season != selectedSeasonNumber) {
+                    resumePlacement(
+                        resumeSeason = lastWatched.season,
+                        selectedSeason = selectedSeasonNumber,
+                        rowTop = null,
+                        rowHeight = 0f,
+                        viewportTop = 0f,
+                        viewportBottom = 0f
+                    )
+                } else {
+                    val info = seasonListStates[selectedSeasonNumber]?.layoutInfo
+                    val seasonEpisodes = downloadedEpisodes
+                        .filter { it.season == selectedSeasonNumber }
+                        .sortedBy { it.episode }
+                    // The subtitle hint, when shown, is one extra row on top.
+                    val headerRows = if (!hasFetchedSubtitleOnce) 1 else 0
+                    val targetIndex = seasonEpisodes
+                        .indexOfFirst { it.id == lastWatched.id } + headerRows
+                    val visibleRow = info?.visibleItemsInfo
+                        ?.firstOrNull { it.key == lastWatched.id }
+                    when {
+                        info == null || info.visibleItemsInfo.isEmpty() -> null
+                        visibleRow != null -> resumePlacement(
+                            resumeSeason = lastWatched.season,
+                            selectedSeason = selectedSeasonNumber,
+                            rowTop = visibleRow.offset.toFloat(),
+                            rowHeight = visibleRow.size.toFloat(),
+                            viewportTop = info.viewportStartOffset.toFloat(),
+                            viewportBottom = info.viewportEndOffset.toFloat(),
+                            wasOnScreen = resumeWasOnScreen
                         )
-                        Text(
-                            text = "أكمل من حيث توقفت",
-                            color = MaterialTheme.colorScheme.onPrimary,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold
+                        else -> resumePlacement(
+                            resumeSeason = lastWatched.season,
+                            selectedSeason = selectedSeasonNumber,
+                            rowTop = null,
+                            rowHeight = 0f,
+                            viewportTop = 0f,
+                            viewportBottom = 0f,
+                            beyondWindow = if (
+                                targetIndex < info.visibleItemsInfo.first().index
+                            ) {
+                                ResumeDirection.Up
+                            } else {
+                                ResumeDirection.Down
+                            }
                         )
                     }
                 }
+                SideEffect {
+                    resumeWasOnScreen = placement?.rowOnScreen ?: false
+                }
+                ResumeEpisodeButton(
+                    visible = placement?.rowOnScreen != true || resumeLoading,
+                    direction = placement?.direction ?: ResumeDirection.Down,
+                    loading = resumeLoading,
+                    onClick = {
+                        resumeLoading = true
+                        resumeScope.launch {
+                            try {
+                                if (selectedSeasonNumber != lastWatched.season) {
+                                    selectedSeasonNumber = lastWatched.season
+                                    seasonPrefs.edit()
+                                        .putInt(PrefsKeys.season(seriesId), lastWatched.season)
+                                        .apply()
+                                    kotlinx.coroutines.delay(360)
+                                }
+                                val seasonEpisodes = downloadedEpisodes
+                                    .filter { it.season == lastWatched.season }
+                                    .sortedBy { it.episode }
+                                val headerRows = if (!hasFetchedSubtitleOnce) 1 else 0
+                                val index = seasonEpisodes
+                                    .indexOfFirst { it.id == lastWatched.id }
+                                if (index >= 0) {
+                                    seasonListStates
+                                        .getOrPut(lastWatched.season) { LazyListState() }
+                                        .animateScrollToItem(index + headerRows)
+                                }
+                            } finally {
+                                resumeLoading = false
+                            }
+                            // Mark the row he landed on, then let it settle.
+                            resumeHighlight.snapTo(1f)
+                            resumeHighlight.animateTo(
+                                0f,
+                                animationSpec = tween(durationMillis = 1400)
+                            )
+                        }
+                    },
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 18.dp)
+                )
             }
         }
 

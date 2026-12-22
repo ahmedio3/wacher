@@ -65,6 +65,14 @@ fun SubtitleSourceSheet(
     onNavigateBack: () -> Unit = {},
     onSubtitleLoaded: (file: File, language: String, languageCode: String, source: String, name: String, matchedEpisode: Int, batchId: String) -> Unit = { _, _, _, _, _, _, _ -> },
     onBatchComplete: (batchId: String, count: Int, releaseName: String) -> Unit = { _, _, _ -> },
+    /**
+     * False inside the player's subtitle drawer, which floats its own close
+     * and back buttons over the content: no drag handle and no fixed title
+     * row taking space above every page.
+     */
+    showHeader: Boolean = true,
+    /** Top content padding that lets pages scroll under those floating buttons. */
+    topInset: androidx.compose.ui.unit.Dp = 0.dp,
     customDownload: (suspend (downloadUrl: String, onError: (SubtitleHelper.SubtitleError) -> Unit) -> List<Pair<File, Int>>)? = null
 ) {
     // Internal isolated state
@@ -132,7 +140,7 @@ fun SubtitleSourceSheet(
                 .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
             // iOS Bottom Sheet Drag Handle
-            Box(
+            if (showHeader) Box(
                 modifier = Modifier
                     .padding(bottom = 12.dp)
                     .width(36.dp)
@@ -151,6 +159,7 @@ fun SubtitleSourceSheet(
                 )
             }
 
+            if (showHeader) {
             // Header with navigation
             Row(
                 modifier = Modifier
@@ -211,6 +220,8 @@ fun SubtitleSourceSheet(
                 }
             }
 
+            }
+
             // Error banner
             val activeError = downloadError
                 ?: if (subtitlePage == 2) subdlError
@@ -267,7 +278,8 @@ fun SubtitleSourceSheet(
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .verticalScroll(rememberScrollState()),
+                                .verticalScroll(rememberScrollState())
+                                .padding(top = topInset),
                             verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
                             Text(
@@ -391,6 +403,7 @@ fun SubtitleSourceSheet(
                     // ===== PAGE 1: MovieBox Search Results =====
                     1 -> SubtitleSourcePage(
                         sourceKey = "moviebox",
+                        topInset = topInset,
                         subs = searchSubsList,
                         onSubsChange = { searchSubsList = it },
                         onErrorChange = {},
@@ -430,6 +443,7 @@ fun SubtitleSourceSheet(
                     // ===== PAGE 2: Subdl Results =====
                     2 -> SubtitleSourcePage(
                         sourceKey = "subdl",
+                        topInset = topInset,
                         subs = subdlSources,
                         onSubsChange = { subdlSources = it },
                         onErrorChange = { subdlError = it },
@@ -461,6 +475,7 @@ fun SubtitleSourceSheet(
                     // ===== PAGE 4: TheSubtitleDB Results =====
                     4 -> SubtitleSourcePage(
                         sourceKey = "tsdb",
+                        topInset = topInset,
                         subs = tsdbSources,
                         onSubsChange = { tsdbSources = it },
                         onErrorChange = { tsdbError = it },
@@ -492,6 +507,7 @@ fun SubtitleSourceSheet(
                     // ===== PAGE 5: subf2m Results =====
                     5 -> SubtitleSourcePage(
                         sourceKey = "subf2m",
+                        topInset = topInset,
                         subs = subf2mSources,
                         onSubsChange = { subf2mSources = it },
                         onErrorChange = { subf2mError = it },
@@ -523,6 +539,7 @@ fun SubtitleSourceSheet(
                     // ===== PAGE 6: Mirai Anime Results =====
                     6 -> SubtitleSourcePage(
                         sourceKey = "mirai",
+                        topInset = topInset,
                         subs = miraiSources,
                         onSubsChange = { miraiSources = it },
                         onErrorChange = { miraiError = it },
@@ -554,6 +571,7 @@ fun SubtitleSourceSheet(
                     // ===== PAGE 3: OpenSubtitles Results =====
                     3 -> SubtitleSourcePage(
                         sourceKey = "opensubtitles",
+                        topInset = topInset,
                         subs = openSubSources,
                         onSubsChange = { openSubSources = it },
                         onErrorChange = { openSubError = it },
@@ -594,6 +612,7 @@ fun SubtitleSourceSheet(
 @Composable
 private fun SubtitleSourcePage(
     sourceKey: String,
+    topInset: androidx.compose.ui.unit.Dp = 0.dp,
     subs: List<SubtitleHelper.SubtitleItem>?,
     onSubsChange: (List<SubtitleHelper.SubtitleItem>?) -> Unit,
     onErrorChange: (String?) -> Unit,
@@ -642,7 +661,7 @@ private fun SubtitleSourcePage(
         load()
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(modifier = Modifier.fillMaxSize().padding(top = topInset)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()

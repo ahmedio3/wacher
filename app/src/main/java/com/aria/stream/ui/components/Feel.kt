@@ -51,10 +51,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.layout
@@ -100,7 +99,17 @@ fun Modifier.pressFeedback(pressed: Boolean, tier: PressTier = PressTier.Large):
         animationSpec = spec,
         label = "press_alpha"
     )
-    return this.scale(pressScale).alpha(pressAlpha)
+    // One graphics layer for both, with the alpha clamped: the release
+    // spring overshoots past 1, and an alpha above 1 (or Modifier.alpha
+    // dropping its layer entirely at exactly 1f, then recreating it as the
+    // spring crosses back) could make a clipped surface's background
+    // vanish for a frame while its text stayed — the resume capsule lost
+    // its fill that way. Scale may overshoot; alpha may not.
+    return this.graphicsLayer {
+        scaleX = pressScale
+        scaleY = pressScale
+        alpha = pressAlpha.coerceIn(0f, 1f)
+    }
 }
 
 /**
