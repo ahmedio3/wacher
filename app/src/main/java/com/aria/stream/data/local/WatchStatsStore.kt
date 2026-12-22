@@ -1,10 +1,16 @@
 package com.aria.stream.data.local
 
 import android.content.SharedPreferences
+import com.aria.stream.utils.CrashReporter
 import com.aria.stream.utils.JsonPrefsBackup
+import com.aria.stream.utils.PrefsKeys
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Calendar
@@ -79,8 +85,16 @@ data class WatchStats(
 }
 
 /**
- * Watch statistics, kept in SharedPreferences as one JSON blob and mirrored to the
- * user's account by [com.aria.stream.data.social.SocialRepository].
+ * Watch statistics, mirrored to the user's account by
+ * [com.aria.stream.data.social.SocialRepository].
+ *
+ * The in-memory model is still one JSON blob — it is the exact format the
+ * cloud mirror pushes and pulls — but phase D moves where it rests: Room
+ * tables once the migration flag is set, the SharedPreferences blob until
+ * then, and every persist dual-writes the blob mirror this release so a
+ * rollback loses nothing. The blob key is deleted only after two stable
+ * releases. Statistics migrate last of all the stores, because of the cloud
+ * mirror: [snapshotJson] and [restoreFrom] keep their exact behaviour.
  *
  * A "day" runs from 06:00 to 06:00, the same boundary everywhere in the app, so
  * what he watched at 2 AM belongs to the night before. Watch time is recorded as
@@ -88,7 +102,11 @@ data class WatchStats(
  * session that crosses 06:00 splits by itself across the two days, and seeking
  * adds nothing because the position jumps without playing.
  */
-class WatchStatsStore(private val prefs: SharedPreferences) {
+class WatchStatsStore(
+    private val prefs: SharedPreferences,
+    private val dao: LocalDataDao? = null,
+    private val scope: CoroutineScope? = null
+) {
 
     companion object {
         /** The day rolls over at 06:00 local time, not at midnight. */
@@ -119,6 +137,12 @@ class WatchStatsStore(private val prefs: SharedPreferences) {
 
     private val data: JSONObject = load()
     private val lastPositions = HashMap<String, Long>()
+
+    private val roomMutex = Mutex()
+
+    /** Set by any change; a late Room load must not overwrite newer state. */
+    @Volatile
+    private var mutatedBeforeRoomLoad = false
 
     // The session currently being written to, kept by index into data.sessions.
     private var openIndex = -1
@@ -182,6 +206,7 @@ class WatchStatsStore(private val prefs: SharedPreferences) {
         episode: Int = 0
     ) {
         if (mediaId.isBlank() || durationMs <= 0L || positionMs <= 0L) return
+        mutatedBeforeRoomLoad = true
         val previous = lastPositions[mediaId] ?: 0L
         lastPositions[mediaId] = positionMs
         val step = positionMs - previous
@@ -309,9 +334,91 @@ class WatchStatsStore(private val prefs: SharedPreferences) {
         val now = System.currentTimeMillis()
         if (!force && now - lastPersistAt < 10_000L) return
         lastPersistAt = now
-        prefs.edit().putString(KEY, data.toString()).apply()
+        // Dual-write this release: the blob mirror stays current beside the
+        // Room tables, so rolling back to the previous build loses nothing.
+        val snapshot = data.toString()
+        prefs.edit().putString(KEY, snapshot).apply()
         _stats.value = buildStats(data)
+        writeToRoom(snapshot)
     }
+
+    /** Writes one blob snapshot to the statistics tables, in order. */
+    private fun writeToRoom(snapshot: String) {
+        val d = dao ?: return
+        val s = scope ?: return
+        s.launch {
+            roomMutex.withLock {
+                try {
+                    d.replaceWatchStats(WatchStatsTables.decompose(JSONObject(snapshot)))
+                } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException &&
+                        e !is kotlinx.coroutines.TimeoutCancellationException) throw e
+                    CrashReporter.nonFatal(e, "watch stats room write")
+                }
+            }
+        }
+    }
+
+    /**
+     * Migrates the statistics to Room behind the flag, or loads them from
+     * Room when the flag is already set. Runs last of all the stores
+     * because of the cloud mirror, and never deletes the blob key: the
+     * mirror keeps being dual-written this release either way.
+     */
+    suspend fun syncWithRoom(): Boolean {
+        val d = dao ?: return false
+        return roomMutex.withLock {
+            if (prefs.getBoolean(PrefsKeys.ROOM_MIGRATED_STATS, false)) {
+                val tables = readTables(d)
+                if (!mutatedBeforeRoomLoad) {
+                    if (tables.isEmpty && !WatchStatsTables.decompose(data).isEmpty) {
+                        // Empty tables beside a non-empty mirror: a write was
+                        // lost, the mirror wins and Room is rewritten.
+                        d.replaceWatchStats(WatchStatsTables.decompose(data))
+                    } else if (!tables.isEmpty) {
+                        val composed = WatchStatsTables.compose(tables)
+                        data.keys().asSequence().toList().forEach { data.remove(it) }
+                        composed.keys().asSequence().toList()
+                            .forEach { key -> data.put(key, composed.get(key)) }
+                        // A session open across the load would point into the
+                        // old blob's array; close it so the next report
+                        // starts a fresh entry instead of extending a ghost.
+                        openIndex = -1
+                        openMediaId = ""
+                        _stats.value = buildStats(data)
+                    }
+                }
+                mutatedBeforeRoomLoad = false
+                true
+            } else {
+                val tables = WatchStatsTables.decompose(data)
+                d.replaceWatchStats(tables)
+                val stored = readTables(d)
+                val verified = stored.totals == tables.totals &&
+                    stored.days.size == tables.days.size &&
+                    stored.titles.size == tables.titles.size &&
+                    stored.episodes.size == tables.episodes.size &&
+                    stored.sessions.size == tables.sessions.size
+                if (verified) {
+                    prefs.edit()
+                        .putBoolean(PrefsKeys.ROOM_MIGRATED_STATS, true)
+                        .commit()
+                }
+                mutatedBeforeRoomLoad = false
+                verified
+            }
+        }
+    }
+
+    private suspend fun readTables(d: LocalDataDao): WatchStatsTables.Data =
+        WatchStatsTables.Data(
+            totals = d.watchStatsTotals()
+                ?: WatchStatsTotalsEntity(id = 1, totalMs = 0L, totalEpisodes = 0),
+            days = d.allWatchStatsDays(),
+            titles = d.allWatchStatsTitles(),
+            episodes = d.allWatchStatsEpisodes(),
+            sessions = d.allWatchStatsSessions()
+        )
 
     /** The blob as stored, for the cloud mirror. */
     fun snapshotJson(): String = data.toString()
@@ -324,6 +431,7 @@ class WatchStatsStore(private val prefs: SharedPreferences) {
         try {
             val incoming = JSONObject(json)
             if (incoming.length() == 0) return
+            mutatedBeforeRoomLoad = true
             data.keys().asSequence().toList().forEach { data.remove(it) }
             incoming.keys().asSequence().toList().forEach { key -> data.put(key, incoming.get(key)) }
             persist()

@@ -18,13 +18,25 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SavedImageEntity::class,
         FillerShowEntity::class,
         FillerEpisodeEntity::class,
-        SkipSegmentEntity::class
+        SkipSegmentEntity::class,
+        RecentSearchEntity::class,
+        RecentViewedEntity::class,
+        MovieBoxOverrideEntity::class,
+        LikedShowEntity::class,
+        ContinueWatchingEntity::class,
+        PlaybackPositionEntity::class,
+        WatchStatsTotalsEntity::class,
+        WatchStatsDayEntity::class,
+        WatchStatsTitleEntity::class,
+        WatchStatsEpisodeEntity::class,
+        WatchStatsSessionEntity::class
     ],
-    version = 22,
+    version = 23,
     exportSchema = false
 )
 abstract class MovieDatabase : RoomDatabase() {
     abstract val movieDao: MovieDao
+    abstract val localDataDao: LocalDataDao
 
     companion object {
         @Volatile
@@ -194,6 +206,80 @@ abstract class MovieDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Phase D (1.3.98): tables for the stores that lived as JSON in
+         * SharedPreferences. Creating empty tables only — the data itself is
+         * copied store by store behind migration flags, least risky first
+         * and statistics last, and the JSON keys stay as a dual-written
+         * mirror this release. The statements are exposed so a unit test can
+         * hold them against the schema Room generates from the entities.
+         */
+        val MIGRATION_22_23_STATEMENTS = listOf(
+            "CREATE TABLE IF NOT EXISTS `recent_searches` (" +
+                "`query` TEXT NOT NULL, `position` INTEGER NOT NULL, " +
+                "PRIMARY KEY(`query`))",
+            "CREATE TABLE IF NOT EXISTS `recent_viewed` (" +
+                "`id` TEXT NOT NULL, `title` TEXT NOT NULL, " +
+                "`posterPath` TEXT NOT NULL, `mediaType` TEXT NOT NULL, " +
+                "`year` TEXT NOT NULL, `rating` REAL NOT NULL, " +
+                "`isMovieBox` INTEGER NOT NULL, `viewedAt` INTEGER NOT NULL, " +
+                "`position` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+            "CREATE TABLE IF NOT EXISTS `moviebox_overrides` (" +
+                "`parentId` TEXT NOT NULL, `subjectId` TEXT NOT NULL, " +
+                "`title` TEXT NOT NULL, `posterUrl` TEXT NOT NULL, " +
+                "`type` TEXT NOT NULL, `seasonOverride` INTEGER, " +
+                "`episodeOffset` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, " +
+                "PRIMARY KEY(`parentId`))",
+            "CREATE TABLE IF NOT EXISTS `liked_shows` (" +
+                "`mediaKey` TEXT NOT NULL, `tmdbId` TEXT NOT NULL, " +
+                "`mediaType` TEXT NOT NULL, `title` TEXT NOT NULL, " +
+                "`posterPath` TEXT NOT NULL, `likedAt` INTEGER NOT NULL, " +
+                "PRIMARY KEY(`mediaKey`))",
+            "CREATE TABLE IF NOT EXISTS `continue_watching` (" +
+                "`id` TEXT NOT NULL, `parentId` TEXT NOT NULL, " +
+                "`title` TEXT NOT NULL, `episodeTitle` TEXT NOT NULL, " +
+                "`posterPath` TEXT NOT NULL, `imagePath` TEXT NOT NULL, " +
+                "`mediaType` TEXT NOT NULL, `season` INTEGER NOT NULL, " +
+                "`episode` INTEGER NOT NULL, `positionMs` INTEGER NOT NULL, " +
+                "`durationMs` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, " +
+                "`localFilePath` TEXT NOT NULL, `isMovieBox` INTEGER NOT NULL, " +
+                "PRIMARY KEY(`id`))",
+            "CREATE TABLE IF NOT EXISTS `playback_positions` (" +
+                "`mediaId` TEXT NOT NULL, `positionMs` INTEGER NOT NULL, " +
+                "`durationMs` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, " +
+                "PRIMARY KEY(`mediaId`))",
+            "CREATE TABLE IF NOT EXISTS `watch_stats_totals` (" +
+                "`id` INTEGER NOT NULL, `totalMs` INTEGER NOT NULL, " +
+                "`totalEpisodes` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+            "CREATE TABLE IF NOT EXISTS `watch_stats_days` (" +
+                "`dayKey` TEXT NOT NULL, `watchedMs` INTEGER NOT NULL, " +
+                "`episodes` INTEGER NOT NULL, PRIMARY KEY(`dayKey`))",
+            "CREATE TABLE IF NOT EXISTS `watch_stats_titles` (" +
+                "`mediaKey` TEXT NOT NULL, `title` TEXT NOT NULL, " +
+                "`mediaType` TEXT NOT NULL, `posterPath` TEXT NOT NULL, " +
+                "`episodes` INTEGER NOT NULL, `watchedMs` INTEGER NOT NULL, " +
+                "`lastWatchedAt` INTEGER NOT NULL, PRIMARY KEY(`mediaKey`))",
+            "CREATE TABLE IF NOT EXISTS `watch_stats_episodes` (" +
+                "`mediaId` TEXT NOT NULL, `dayKey` TEXT NOT NULL, " +
+                "PRIMARY KEY(`mediaId`))",
+            "CREATE TABLE IF NOT EXISTS `watch_stats_sessions` (" +
+                "`rowId` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`mediaId` TEXT NOT NULL, `title` TEXT NOT NULL, " +
+                "`parentKey` TEXT NOT NULL, `mediaType` TEXT NOT NULL, " +
+                "`season` INTEGER NOT NULL, `episode` INTEGER NOT NULL, " +
+                "`posterPath` TEXT NOT NULL, `openedAt` INTEGER NOT NULL, " +
+                "`endedAt` INTEGER NOT NULL, `watchedMs` INTEGER NOT NULL, " +
+                "`completed` INTEGER NOT NULL, `source` TEXT NOT NULL, " +
+                "`quality` TEXT NOT NULL, `ttffMs` INTEGER NOT NULL, " +
+                "`failedUrl` TEXT NOT NULL, `failedReason` TEXT NOT NULL)"
+        )
+
+        val MIGRATION_22_23 = object : Migration(22, 23) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                MIGRATION_22_23_STATEMENTS.forEach { db.execSQL(it) }
+            }
+        }
+
         fun getDatabase(context: Context): MovieDatabase {
             return INSTANCE ?: synchronized(this) {
                 copyLegacyDatabase(context)
@@ -204,7 +290,7 @@ abstract class MovieDatabase : RoomDatabase() {
                 ).addMigrations(
                     MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16,
                     MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21,
-                    MIGRATION_21_22
+                    MIGRATION_21_22, MIGRATION_22_23
                 )
                     .fallbackToDestructiveMigrationOnDowngrade()
                     .build()

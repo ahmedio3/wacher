@@ -3,14 +3,40 @@ package com.aria.stream.ui.viewmodel
 import com.aria.stream.utils.PrefsKeys
 
 import android.content.SharedPreferences
+import com.aria.stream.data.local.ContinueWatchingEntity
 import com.aria.stream.data.local.ContinueWatchingItem
+import com.aria.stream.data.local.LocalDataDao
+import com.aria.stream.utils.CrashReporter
 import com.aria.stream.utils.JsonPrefsBackup
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
-/** Local (SharedPreferences, JSON) store for the "continue watching" shelf. */
-class ContinueWatchingStore(private val sharedPrefs: SharedPreferences) {
+/**
+ * The "continue watching" shelf.
+ *
+ * Phase D: Room is the store once the migration flag is set; until then the
+ * SharedPreferences JSON is. Every change dual-writes the JSON mirror this
+ * release, the initial value comes from the JSON synchronously, and
+ * [syncWithRoom] migrates or loads behind the flag without deleting the
+ * JSON key. The resume position itself also lives in
+ * [com.aria.stream.data.local.PlaybackPositionStore], the one pos/dur
+ * source of truth the player and the download rows share.
+ */
+class ContinueWatchingStore(
+    private val sharedPrefs: SharedPreferences,
+    private val dao: LocalDataDao? = null,
+    private val scope: CoroutineScope? = null
+) {
+
+    private val roomMutex = Mutex()
+
+    @Volatile
+    private var mutatedBeforeRoomLoad = false
 
     private val _continueWatching = MutableStateFlow<List<ContinueWatchingItem>>(loadContinueWatching())
     val continueWatching: StateFlow<List<ContinueWatchingItem>> = _continueWatching.asStateFlow()
@@ -47,18 +73,7 @@ class ContinueWatchingStore(private val sharedPrefs: SharedPreferences) {
                     )
                 )
             }
-            list.filter {
-                val progress = if (it.durationMs > 0L) {
-                    it.positionMs.toFloat() / it.durationMs.toFloat()
-                } else 0f
-                it.durationMs > 0L &&
-                    it.positionMs >= 5_000L &&
-                    it.positionMs <= it.durationMs &&
-                    progress < 0.80f
-            }
-                .sortedByDescending { it.updatedAt }
-                .distinctBy { if (it.mediaType == "tv") "tv:${it.parentId}" else "movie:${it.id}" }
-                .take(12)
+            shape(list)
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException &&
                 e !is kotlinx.coroutines.TimeoutCancellationException) throw e
@@ -66,6 +81,21 @@ class ContinueWatchingStore(private val sharedPrefs: SharedPreferences) {
             emptyList()
         }
     }
+
+    /** The shelf rules, applied the same to JSON-loaded and Room-loaded rows. */
+    private fun shape(list: List<ContinueWatchingItem>): List<ContinueWatchingItem> =
+        list.filter {
+            val progress = if (it.durationMs > 0L) {
+                it.positionMs.toFloat() / it.durationMs.toFloat()
+            } else 0f
+            it.durationMs > 0L &&
+                it.positionMs >= 5_000L &&
+                it.positionMs <= it.durationMs &&
+                progress < 0.80f
+        }
+            .sortedByDescending { it.updatedAt }
+            .distinctBy { if (it.mediaType == "tv") "tv:${it.parentId}" else "movie:${it.id}" }
+            .take(12)
 
     private fun persistContinueWatching(items: List<ContinueWatchingItem>) {
         try {
@@ -93,6 +123,7 @@ class ContinueWatchingStore(private val sharedPrefs: SharedPreferences) {
             if (caught is kotlinx.coroutines.CancellationException &&
                 caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
         }
+        writeToRoom(items)
     }
 
     /** Replaces the whole shelf and persists it. */
@@ -111,6 +142,95 @@ class ContinueWatchingStore(private val sharedPrefs: SharedPreferences) {
         }
         if (cleaned.size != current.size) {
             replace(cleaned)
+        }
+    }
+
+    // ---- Room (phase D) ----
+
+    private fun entities(items: List<ContinueWatchingItem>): List<ContinueWatchingEntity> =
+        items.map {
+            ContinueWatchingEntity(
+                id = it.id,
+                parentId = it.parentId,
+                title = it.title,
+                episodeTitle = it.episodeTitle,
+                posterPath = it.posterPath,
+                imagePath = it.imagePath,
+                mediaType = it.mediaType,
+                season = it.season,
+                episode = it.episode,
+                positionMs = it.positionMs,
+                durationMs = it.durationMs,
+                updatedAt = it.updatedAt,
+                localFilePath = it.localFilePath,
+                isMovieBox = it.isMovieBox
+            )
+        }
+
+    private fun writeToRoom(items: List<ContinueWatchingItem>) {
+        mutatedBeforeRoomLoad = true
+        val d = dao ?: return
+        val s = scope ?: return
+        s.launch {
+            roomMutex.withLock {
+                try {
+                    d.replaceContinueWatching(entities(items))
+                } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException &&
+                        e !is kotlinx.coroutines.TimeoutCancellationException) throw e
+                    CrashReporter.nonFatal(e, "continue watching room write")
+                }
+            }
+        }
+    }
+
+    /**
+     * Migrates the shelf to Room behind the flag, or loads it from Room when
+     * the flag is already set. The JSON key is never deleted here.
+     */
+    suspend fun syncWithRoom(): Boolean {
+        val d = dao ?: return false
+        return roomMutex.withLock {
+            if (sharedPrefs.getBoolean(PrefsKeys.ROOM_MIGRATED_CONTINUE, false)) {
+                val rows = d.allContinueWatching()
+                if (!mutatedBeforeRoomLoad) {
+                    if (rows.isEmpty() && _continueWatching.value.isNotEmpty()) {
+                        d.replaceContinueWatching(entities(_continueWatching.value))
+                    } else {
+                        _continueWatching.value = shape(rows.map {
+                            ContinueWatchingItem(
+                                id = it.id,
+                                parentId = it.parentId,
+                                title = it.title,
+                                episodeTitle = it.episodeTitle,
+                                posterPath = it.posterPath,
+                                imagePath = it.imagePath,
+                                mediaType = it.mediaType,
+                                season = it.season,
+                                episode = it.episode,
+                                positionMs = it.positionMs,
+                                durationMs = it.durationMs,
+                                updatedAt = it.updatedAt,
+                                localFilePath = it.localFilePath,
+                                isMovieBox = it.isMovieBox
+                            )
+                        })
+                    }
+                }
+                mutatedBeforeRoomLoad = false
+                true
+            } else {
+                val current = _continueWatching.value
+                d.replaceContinueWatching(entities(current))
+                val verified = d.allContinueWatching().size == current.size
+                if (verified) {
+                    sharedPrefs.edit()
+                        .putBoolean(PrefsKeys.ROOM_MIGRATED_CONTINUE, true)
+                        .commit()
+                }
+                mutatedBeforeRoomLoad = false
+                verified
+            }
         }
     }
 }

@@ -16,7 +16,9 @@ import androidx.lifecycle.viewModelScope
 import com.aria.stream.data.local.ContinueWatchingItem
 import com.aria.stream.data.local.DownloadEntity
 import com.aria.stream.data.local.EpisodeWatchStatusEntity
+import com.aria.stream.data.local.LocalDataMigration
 import com.aria.stream.data.local.MovieDatabase
+import com.aria.stream.data.local.PlaybackPositionStore
 import com.aria.stream.data.local.RecentViewedItem
 import com.aria.stream.data.local.SubtitleDownloadEntity
 import com.aria.stream.data.local.WatchlistEntity
@@ -69,6 +71,9 @@ class MovieViewModel(
 
     // Settings Configuration
     private val sharedPrefs = com.aria.stream.utils.AriaPrefs.get(application)
+
+    /** Room access for the phase D stores, captured where application is in scope. */
+    private val localDataDao = MovieDatabase.getDatabase(application).localDataDao
 
     // Arabic vs English posters
     private val _isArabicPosters = MutableStateFlow(sharedPrefs.getBoolean(PrefsKeys.ARABIC_POSTERS, false))
@@ -364,7 +369,7 @@ class MovieViewModel(
     }
 
     // Recent search queries and recently viewed shows (stored in RecentHistoryStore)
-    private val recentHistory = RecentHistoryStore(sharedPrefs)
+    private val recentHistory = RecentHistoryStore(sharedPrefs, localDataDao, viewModelScope)
 
     val recentSearches: StateFlow<List<String>> = recentHistory.recentSearches
 
@@ -381,9 +386,9 @@ class MovieViewModel(
     fun clearRecentViewedShows() = recentHistory.clearRecentViewedShows()
 
     // Continue watching (stored in ContinueWatchingStore)
-    private val continueWatchingStore = ContinueWatchingStore(sharedPrefs)
+    private val continueWatchingStore = ContinueWatchingStore(sharedPrefs, localDataDao, viewModelScope)
 
-    private val likedShowsStore = LikedShowsStore(sharedPrefs)
+    private val likedShowsStore = LikedShowsStore(sharedPrefs, localDataDao, viewModelScope)
     val likedShows: StateFlow<List<LikedShow>> = likedShowsStore.liked
 
     // Runs after the stores above are built, so it can read the local cache.
@@ -489,7 +494,7 @@ class MovieViewModel(
 
     // ------------------------------------------------------------- watch stats
 
-    private val watchStatsStore = WatchStatsStore(sharedPrefs)
+    private val watchStatsStore = WatchStatsStore(sharedPrefs, localDataDao, viewModelScope)
     val watchStats: StateFlow<WatchStats> = watchStatsStore.stats
     private var statsSyncJob: Job? = null
     private var statsRestoreAttempted = false
@@ -556,7 +561,7 @@ class MovieViewModel(
     }
 
     // Manual MovieBox matches, keyed by the TMDB id of the title.
-    private val movieBoxOverrideStore = MovieBoxOverrideStore(sharedPrefs)
+    private val movieBoxOverrideStore = MovieBoxOverrideStore(sharedPrefs, localDataDao, viewModelScope)
     val movieBoxOverrides: StateFlow<Map<String, MovieBoxOverride>> =
         movieBoxOverrideStore.overrides
 
@@ -571,6 +576,30 @@ class MovieViewModel(
     fun clearMovieBoxOverride(parentId: String) {
         movieBoxOverrideStore.remove(parentId)
     }
+
+    // Phase D: migrate the JSON stores to Room, least risky first and the
+    // watch statistics last (cloud mirror). Each store dual-reads behind
+    // its flag and dual-writes its JSON mirror this release, so this runs
+    // quietly in the background and a failure only retries next launch.
+    init {
+        viewModelScope.launch(Dispatchers.IO) {
+            LocalDataMigration.runAll(
+                recentHistory = recentHistory,
+                movieBoxOverrides = movieBoxOverrideStore,
+                likedShows = likedShowsStore,
+                continueWatching = continueWatchingStore,
+                watchStats = watchStatsStore
+            )
+        }
+    }
+
+    /** How this playback started, for the watch log's session entry. */
+    fun notePlayback(source: String, quality: String, ttffMs: Long) =
+        watchStatsStore.notePlayback(source, quality, ttffMs)
+
+    /** The stream that failed, for the watch log's session entry. */
+    fun notePlaybackFailure(url: String, host: String, reason: String) =
+        watchStatsStore.notePlaybackFailure(url, host, reason)
 
     /**
      * Called periodically by the player. Keeps one entry per series (latest episode)
@@ -622,6 +651,10 @@ class MovieViewModel(
             episode = episode
         )
         scheduleStatsSync()
+
+        // The one pos/dur source of truth: the shelf, the player resume and
+        // the download rows all read the position written here.
+        PlaybackPositionStore.put(mediaId, positionMs, durationMs)
 
         // Finished or almost finished: remove it from the shelf
         val finished = progress >= 0.80f

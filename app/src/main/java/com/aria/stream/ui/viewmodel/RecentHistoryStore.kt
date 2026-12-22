@@ -3,14 +3,41 @@ package com.aria.stream.ui.viewmodel
 import com.aria.stream.utils.PrefsKeys
 
 import android.content.SharedPreferences
+import com.aria.stream.data.local.LocalDataDao
+import com.aria.stream.data.local.RecentSearchEntity
+import com.aria.stream.data.local.RecentViewedEntity
 import com.aria.stream.data.local.RecentViewedItem
+import com.aria.stream.utils.CrashReporter
 import com.aria.stream.utils.JsonPrefsBackup
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
-/** Local (SharedPreferences) store for recent search queries and recently viewed shows. */
-class RecentHistoryStore(private val sharedPrefs: SharedPreferences) {
+/**
+ * Recent search queries and recently viewed shows.
+ *
+ * Phase D: Room is the store once the migration flag is set; until then the
+ * SharedPreferences JSON is. Either way every change dual-writes the JSON
+ * mirror this release, so a rollback loses nothing and the JSON keys are
+ * only deleted after two stable releases. The initial value always comes
+ * from the JSON synchronously, so the first frame is never empty waiting on
+ * the database; [syncWithRoom] then migrates or loads behind the flag.
+ */
+class RecentHistoryStore(
+    private val sharedPrefs: SharedPreferences,
+    private val dao: LocalDataDao? = null,
+    private val scope: CoroutineScope? = null
+) {
+
+    private val roomMutex = Mutex()
+
+    /** Set by any change; a late Room load must not overwrite newer state. */
+    @Volatile
+    private var mutatedBeforeRoomLoad = false
 
     // Recent search queries
     private val _recentSearches = MutableStateFlow<List<String>>(loadRecentSearches())
@@ -42,31 +69,31 @@ class RecentHistoryStore(private val sharedPrefs: SharedPreferences) {
         current.add(0, q)
         val limited = current.take(12)
         _recentSearches.value = limited
-        try {
-            val arr = org.json.JSONArray(limited)
-            sharedPrefs.edit().putString(PrefsKeys.RECENT_SEARCH_QUERIES, arr.toString()).apply()
-        } catch (caught: Exception) {
-            if (caught is kotlinx.coroutines.CancellationException &&
-                caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
-            }
+        persistRecentSearches(limited)
     }
 
     fun removeRecentSearch(query: String) {
         val current = _recentSearches.value.toMutableList()
         current.remove(query)
         _recentSearches.value = current
-        try {
-            val arr = org.json.JSONArray(current)
-            sharedPrefs.edit().putString(PrefsKeys.RECENT_SEARCH_QUERIES, arr.toString()).apply()
-        } catch (caught: Exception) {
-            if (caught is kotlinx.coroutines.CancellationException &&
-                caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
-            }
+        persistRecentSearches(current)
     }
 
     fun clearRecentSearches() {
         _recentSearches.value = emptyList()
         sharedPrefs.edit().remove(PrefsKeys.RECENT_SEARCH_QUERIES).apply()
+        writeSearchesToRoom(emptyList())
+    }
+
+    private fun persistRecentSearches(list: List<String>) {
+        try {
+            val arr = org.json.JSONArray(list)
+            sharedPrefs.edit().putString(PrefsKeys.RECENT_SEARCH_QUERIES, arr.toString()).apply()
+        } catch (caught: Exception) {
+            if (caught is kotlinx.coroutines.CancellationException &&
+                caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
+        }
+        writeSearchesToRoom(list)
     }
 
     // Recently viewed shows
@@ -127,11 +154,123 @@ class RecentHistoryStore(private val sharedPrefs: SharedPreferences) {
         } catch (caught: Exception) {
             if (caught is kotlinx.coroutines.CancellationException &&
                 caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
-            }
+        }
+        writeViewedToRoom(limited)
     }
 
     fun clearRecentViewedShows() {
         _recentViewedShows.value = emptyList()
         sharedPrefs.edit().remove(PrefsKeys.RECENT_VIEWED_SHOWS).apply()
+        writeViewedToRoom(emptyList())
+    }
+
+    // ---- Room (phase D) ----
+
+    private fun searchEntities(list: List<String>): List<RecentSearchEntity> =
+        list.mapIndexed { index, query -> RecentSearchEntity(query, index) }
+
+    private fun viewedEntities(list: List<RecentViewedItem>): List<RecentViewedEntity> =
+        list.mapIndexed { index, item ->
+            RecentViewedEntity(
+                id = item.id,
+                title = item.title,
+                posterPath = item.posterPath,
+                mediaType = item.mediaType,
+                year = item.year,
+                rating = item.rating,
+                isMovieBox = item.isMovieBox,
+                viewedAt = item.viewedAt,
+                position = index
+            )
+        }
+
+    private fun writeSearchesToRoom(list: List<String>) {
+        mutatedBeforeRoomLoad = true
+        val d = dao ?: return
+        val s = scope ?: return
+        s.launch {
+            roomMutex.withLock {
+                try {
+                    d.replaceRecentSearches(searchEntities(list))
+                } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException &&
+                        e !is kotlinx.coroutines.TimeoutCancellationException) throw e
+                    CrashReporter.nonFatal(e, "recent searches room write")
+                }
+            }
+        }
+    }
+
+    private fun writeViewedToRoom(list: List<RecentViewedItem>) {
+        mutatedBeforeRoomLoad = true
+        val d = dao ?: return
+        val s = scope ?: return
+        s.launch {
+            roomMutex.withLock {
+                try {
+                    d.replaceRecentViewed(viewedEntities(list))
+                } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException &&
+                        e !is kotlinx.coroutines.TimeoutCancellationException) throw e
+                    CrashReporter.nonFatal(e, "recent viewed room write")
+                }
+            }
+        }
+    }
+
+    /**
+     * Migrates both lists to Room behind the flag, or loads them from Room
+     * when the flag is already set. The JSON keys are never deleted here.
+     * Returns true when Room holds the data (already did, or now does).
+     */
+    suspend fun syncWithRoom(): Boolean {
+        val d = dao ?: return false
+        return roomMutex.withLock {
+            if (sharedPrefs.getBoolean(PrefsKeys.ROOM_MIGRATED_RECENT, false)) {
+                val searches = d.allRecentSearches().map { it.query }
+                val viewed = d.allRecentViewed().map {
+                    RecentViewedItem(
+                        id = it.id,
+                        title = it.title,
+                        posterPath = it.posterPath,
+                        mediaType = it.mediaType,
+                        year = it.year,
+                        rating = it.rating,
+                        isMovieBox = it.isMovieBox,
+                        viewedAt = it.viewedAt
+                    )
+                }
+                if (!mutatedBeforeRoomLoad) {
+                    // An empty table beside a non-empty mirror means a write
+                    // was lost; the mirror wins and Room is rewritten.
+                    if (searches.isEmpty() && _recentSearches.value.isNotEmpty()) {
+                        d.replaceRecentSearches(searchEntities(_recentSearches.value))
+                    } else {
+                        _recentSearches.value = searches
+                    }
+                    if (viewed.isEmpty() && _recentViewedShows.value.isNotEmpty()) {
+                        d.replaceRecentViewed(viewedEntities(_recentViewedShows.value))
+                    } else {
+                        _recentViewedShows.value = viewed
+                    }
+                }
+                mutatedBeforeRoomLoad = false
+                true
+            } else {
+                val searches = _recentSearches.value
+                val viewed = _recentViewedShows.value
+                d.replaceRecentSearches(searchEntities(searches))
+                d.replaceRecentViewed(viewedEntities(viewed))
+                val verified = d.allRecentSearches().size == searches.size &&
+                    d.allRecentViewed().size == viewed.size
+                if (verified) {
+                    sharedPrefs.edit()
+                        .putBoolean(PrefsKeys.ROOM_MIGRATED_RECENT, true)
+                        .commit()
+                }
+                mutatedBeforeRoomLoad = false
+                verified
+            }
+        }
     }
 }

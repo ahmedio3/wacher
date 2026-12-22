@@ -45,6 +45,9 @@ class AriaApplication : Application(), ImageLoaderFactory {
             0
         }
         com.aria.stream.utils.CrashReporter.install(this, versionName, versionCode)
+        // The one playback-position store; its cache fills off the main
+        // thread so the player and the download rows can read synchronously.
+        com.aria.stream.data.local.PlaybackPositionStore.init(this)
         // One listener for the whole app, so a screen can say "no network" the
         // moment it is true instead of waiting for a socket to die.
         com.aria.stream.utils.NetworkMonitor.start(this)

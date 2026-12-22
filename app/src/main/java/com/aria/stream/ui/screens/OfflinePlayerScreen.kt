@@ -800,8 +800,7 @@ fun OfflinePlayerScreen(
         // .mpd plus chunks, and nothing can read its length off the file, which
         // is why the progress bar on the downloaded rows stopped appearing.
         val duration = exoPlayer.duration
-        prefs.edit().putLong("pos_$activeId", position).apply()
-        if (duration > 0L) prefs.edit().putLong("dur_$activeId", duration).apply()
+        com.aria.stream.data.local.PlaybackPositionStore.put(activeId, position, duration)
         viewModel.updatePlaybackProgress(
             mediaId = activeId,
             playbackTitle = activeTitle,
@@ -821,12 +820,12 @@ fun OfflinePlayerScreen(
         // Older builds could copy the outgoing position into the newly selected
         // episode's key while its stream link was still loading. Drop that copied
         // value so the selected episode resumes from its own progress (or 0).
-        val targetPosition = prefs.getLong("pos_$newId", 0L)
+        val targetPosition = com.aria.stream.data.local.PlaybackPositionStore.position(newId)
         if (outgoingPosition > 0L &&
             targetPosition > 0L &&
             abs(targetPosition - outgoingPosition) <= 2_000L
         ) {
-            prefs.edit().remove("pos_$newId").apply()
+            com.aria.stream.data.local.PlaybackPositionStore.clearPosition(newId)
         }
 
         activeId = newId
@@ -864,9 +863,7 @@ fun OfflinePlayerScreen(
                         else -> streamOrigin.ifBlank { "غير معروف" }
                     }
                     val quality = if (file.resolution > 0) "${file.resolution}p" else "غير معروفة"
-                    com.aria.stream.data.local.WatchStatsStore(
-                        com.aria.stream.utils.AriaPrefs.get(context)
-                    ).notePlayback(sourceName, quality, ttff)
+                    viewModel.notePlayback(sourceName, quality, ttff)
                 }
             }
             override fun onIsPlayingChanged(playing: Boolean) {
@@ -914,9 +911,7 @@ fun OfflinePlayerScreen(
                     // The host is in the trail on every failure, so a report says
                     // which one refused instead of just "the source failed".
                     playbackSteps.add("fail $source http=${status ?: "-"}")
-                    com.aria.stream.data.local.WatchStatsStore(
-                        com.aria.stream.utils.AriaPrefs.get(context)
-                    ).notePlaybackFailure(failedFile.url, source, reason)
+                    viewModel.notePlaybackFailure(failedFile.url, source, reason)
                 }
                 // The detail goes to the issue route the downloads already use;
                 // the screen only says which site failed and why.
@@ -1022,7 +1017,7 @@ fun OfflinePlayerScreen(
                 }
 
                 exoPlayer.setMediaItem(mediaItemBuilder.build())
-                val lastPos = prefs.getLong("pos_$activeId", 0L)
+                val lastPos = com.aria.stream.data.local.PlaybackPositionStore.position(activeId)
                 exoPlayer.seekTo(if (lastPos > 0L) lastPos else 0L)
                 exoPlayer.prepare()
                 loadedMediaId = activeId
@@ -1336,7 +1331,7 @@ fun OfflinePlayerScreen(
                     ?: videoList.firstOrNull()
 
                 if (chosenQuality != null) {
-                    val lastPos = prefs.getLong("pos_$activeId", 0L)
+                    val lastPos = com.aria.stream.data.local.PlaybackPositionStore.position(activeId)
                     playStreamFile(chosenQuality, seekPos = if (lastPos > 0) lastPos else -1L)
 
                     // Auto-fetch Arabic subtitle for online stream
@@ -1496,7 +1491,9 @@ fun OfflinePlayerScreen(
                     kotlin.math.abs(currentPosition - lastReportedPosition) >= 5_000L
                 ) {
                     lastReportedPosition = currentPosition
-                    prefs.edit().putLong("pos_$activeId", currentPosition).apply()
+                    com.aria.stream.data.local.PlaybackPositionStore.put(
+                        activeId, currentPosition, totalDuration
+                    )
                     viewModel.updatePlaybackProgress(
                         mediaId = activeId,
                         playbackTitle = activeTitle,
@@ -1519,8 +1516,9 @@ fun OfflinePlayerScreen(
             if (latestLoadedMediaId == latestActiveId) {
                 val finalPosition = exoPlayer.currentPosition
                 val finalDuration = exoPlayer.duration
-                prefs.edit().putLong("pos_$latestActiveId", finalPosition).apply()
-                if (finalDuration > 0L) prefs.edit().putLong("dur_$latestActiveId", finalDuration).apply()
+                com.aria.stream.data.local.PlaybackPositionStore.put(
+                    latestActiveId, finalPosition, finalDuration
+                )
                 if (finalPosition > 0L && finalDuration > 0L) {
                     viewModel.updatePlaybackProgress(
                         mediaId = latestActiveId,
@@ -1777,7 +1775,9 @@ fun OfflinePlayerScreen(
                             currentPosition = targetMs
                         },
                         onBack = {
-                            prefs.edit().putLong("pos_$activeId", exoPlayer.currentPosition).apply()
+                            com.aria.stream.data.local.PlaybackPositionStore.put(
+                                activeId, exoPlayer.currentPosition, exoPlayer.duration
+                            )
                             onBack()
                         },
                         onExpandToLandscape = {

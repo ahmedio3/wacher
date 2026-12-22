@@ -43,6 +43,17 @@ object PrefsKeys {
     const val HAS_FETCHED_SUBTITLE_ONCE = "has_fetched_subtitle_once"
     const val WATCH_STATS = "watch_stats_v1"
 
+    // Phase D (1.3.98): one flag per store, set only after its JSON data was
+    // written to Room and read back verified. While a flag is unset the JSON
+    // key above is the source; once set, Room is, and the JSON key becomes a
+    // dual-written mirror kept for rollback until two stable releases pass.
+    const val ROOM_MIGRATED_RECENT = "room_migrated_recent_v1"
+    const val ROOM_MIGRATED_OVERRIDES = "room_migrated_moviebox_overrides_v1"
+    const val ROOM_MIGRATED_LIKED = "room_migrated_liked_shows_v1"
+    const val ROOM_MIGRATED_CONTINUE = "room_migrated_continue_watching_v1"
+    const val ROOM_MIGRATED_POSITIONS = "room_migrated_playback_positions_v1"
+    const val ROOM_MIGRATED_STATS = "room_migrated_watch_stats_v1"
+
     // Keys in FILE_PLAYER.
     const val STREAM_SOURCE_ANIME = "stream_source_anime"
     const val STREAM_SOURCE_OTHER = "stream_source_other"
