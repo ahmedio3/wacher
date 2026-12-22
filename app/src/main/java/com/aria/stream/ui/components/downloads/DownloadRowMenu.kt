@@ -22,7 +22,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +38,7 @@ import com.aria.stream.ui.viewmodel.SubtitleSources
 import com.aria.stream.utils.userMessageFor
 import kotlinx.coroutines.launch
 import java.io.File
+import com.aria.stream.ui.components.AriaTextButton
 
 /**
  * The long-press menu for a downloaded row, shared by the movies tab and the
@@ -188,7 +188,7 @@ fun DownloadRowMenu(
             title = { Text("حذف الملف؟") },
             text = { Text("سيتم حذف «${item.title}» من التخزين نهائياً.") },
             confirmButton = {
-                TextButton(
+                AriaTextButton(
                     onClick = {
                         haptics(AriaHaptic.Delete)
                         showDeleteConfirm = false
@@ -198,7 +198,7 @@ fun DownloadRowMenu(
                 ) { Text("حذف") }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }) { Text("إلغاء") }
+                AriaTextButton(onClick = { showDeleteConfirm = false }) { Text("إلغاء") }
             }
         )
     }

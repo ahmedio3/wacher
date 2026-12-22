@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
-import androidx.compose.material3.TextButton
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -20,6 +19,7 @@ import com.aria.stream.data.remote.TmdbMediaItem
 import com.aria.stream.ui.components.SkeletonItem
 import com.aria.stream.ui.viewmodel.RequestState
 import com.aria.stream.utils.itemsByKey
+import com.aria.stream.ui.components.AriaTextButton
 
 @Composable
 fun MediaCategoryCarousel(
@@ -102,7 +102,7 @@ fun MediaCategoryCarousel(
                         color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                     )
                     if (onRetry != null) {
-                        TextButton(onClick = onRetry) {
+                        AriaTextButton(onClick = onRetry) {
                             Text(
                                 text = "إعادة المحاولة",
                                 style = MaterialTheme.typography.labelMedium

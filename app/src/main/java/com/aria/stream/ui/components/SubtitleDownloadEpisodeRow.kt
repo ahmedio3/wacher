@@ -69,7 +69,7 @@ fun SubtitleDownloadEpisodeRow(
         }
 
         // Delete button (iOS Trash icon)
-        IconButton(
+        AriaIconButton(
             onClick = { showDeleteConfirm = true },
             modifier = Modifier.size(48.dp)
         ) {
@@ -97,7 +97,7 @@ fun SubtitleDownloadEpisodeRow(
                 Text("هل أنت متأكد من حذف ترجمة ${if (item.episode > 0) "الحلقة ${item.episode}" else item.language}؟")
             },
             confirmButton = {
-                TextButton(
+                AriaTextButton(
                     onClick = {
                         haptics(AriaHaptic.Delete)
                         onDelete()
@@ -108,7 +108,7 @@ fun SubtitleDownloadEpisodeRow(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }) {
+                AriaTextButton(onClick = { showDeleteConfirm = false }) {
                     Text("إلغاء")
                 }
             }

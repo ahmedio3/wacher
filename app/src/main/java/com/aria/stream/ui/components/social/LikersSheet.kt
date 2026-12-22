@@ -23,7 +23,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,6 +46,7 @@ import com.aria.stream.data.social.SocialRepository
 import com.google.firebase.firestore.DocumentSnapshot
 import kotlinx.coroutines.launch
 import com.aria.stream.utils.itemsByKey
+import com.aria.stream.ui.components.AriaTextButton
 
 /** "منذ ٣ دقايق" style label for a like timestamp. */
 fun relativeLikeTime(millis: Long): String {
@@ -168,7 +168,7 @@ fun LikersSheet(
                                     .padding(top = 6.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                TextButton(
+                                AriaTextButton(
                                     enabled = !isLoadingMore,
                                     onClick = {
                                         val current = cursor ?: return@TextButton

@@ -33,7 +33,6 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -160,7 +159,7 @@ fun WatchlistPosterCard(
                         .align(Alignment.TopStart),
                     contentAlignment = Alignment.Center
                 ) {
-                    TouchTarget(width = 48.dp, height = 48.dp, onClick = { onRemove() })
+                    TouchTarget(width = 48.dp, height = 48.dp, onClick = { onRemove() }) {
                     Box(
                         modifier = Modifier
                             .size(28.dp)
@@ -174,6 +173,7 @@ fun WatchlistPosterCard(
                             tint = Color.White,
                             modifier = Modifier.size(16.dp)
                         )
+                    }
                     }
                 }
             }
@@ -222,7 +222,7 @@ fun ShowShareSheet(
                         .background(MaterialTheme.colorScheme.surfaceVariant)
                         .padding(12.dp)
                 )
-                Button(
+                AriaButton(
                     onClick = {
                         clipboardManager.setText(AnnotatedString(link))
                         onDismiss()
@@ -235,7 +235,7 @@ fun ShowShareSheet(
                 ) {
                     Text("نسخ الرابط", fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 }
-                Button(
+                AriaButton(
                     onClick = { onNativeShare(link) },
                     modifier = Modifier
                         .fillMaxWidth()

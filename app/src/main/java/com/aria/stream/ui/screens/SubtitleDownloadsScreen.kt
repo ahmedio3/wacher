@@ -80,6 +80,7 @@ import java.util.Locale
 import com.aria.stream.utils.itemsByKey
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.ui.graphics.Color
+import com.aria.stream.ui.components.pressCombinedClickable
 
 /** One title in the list, with every subtitle downloaded for it. */
 data class SubtitleWork(
@@ -210,9 +211,7 @@ internal fun SubtitleWorkCard(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(20.dp))
                 .background(MaterialTheme.colorScheme.surface)
-                .combinedClickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
+                .pressCombinedClickable(
                     onClick = onToggle,
                     onLongClick = { showCardMenu = true }
                 )
@@ -335,9 +334,7 @@ private fun SubtitleLine(
                 if (isActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
                 else Color.Transparent
             )
-            .combinedClickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
+            .pressCombinedClickable(
                 onClick = { onSelect?.invoke(item) },
                 onLongClick = onLongPress
             )

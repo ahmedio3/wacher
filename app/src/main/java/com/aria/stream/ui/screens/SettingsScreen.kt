@@ -62,6 +62,13 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import kotlinx.coroutines.launch
 import com.aria.stream.ui.components.AppVersionLabel
+import com.aria.stream.ui.components.AriaButton
+import com.aria.stream.ui.components.AriaIconButton
+import com.aria.stream.ui.components.AriaOutlinedButton
+import com.aria.stream.ui.components.AriaSwitch
+import com.aria.stream.ui.components.AriaTextButton
+import com.aria.stream.ui.components.pressClickable
+import com.aria.stream.ui.components.PressTier
 
 /**
  * Settings, iOS/Telegram style: one page, logical groups as separate cards
@@ -254,7 +261,7 @@ fun SettingsScreen(
                     showDownloadFab = next
                 },
                 trailing = {
-                    Switch(
+                    AriaSwitch(
                         checked = showDownloadFab,
                         onCheckedChange = {
                             prefs.edit().putBoolean(PrefsKeys.SHOW_DOWNLOAD_FAB, it).apply()
@@ -281,7 +288,7 @@ fun SettingsScreen(
                 title = "الوضع الليلي",
                 onClick = { viewModel.setDarkMode(!isDarkMode) },
                 trailing = {
-                    Switch(
+                    AriaSwitch(
                         checked = isDarkMode,
                         onCheckedChange = { viewModel.setDarkMode(it) }
                     )
@@ -315,7 +322,7 @@ fun SettingsScreen(
                     hapticsEnabled = next
                 },
                 trailing = {
-                    Switch(
+                    AriaSwitch(
                         checked = hapticsEnabled,
                         onCheckedChange = {
                             prefs.edit().putBoolean(PrefsKeys.HAPTICS_ENABLED, it).apply()
@@ -337,7 +344,7 @@ fun SettingsScreen(
                 subtitle = "صف يعرض ما توقفت عنده",
                 onClick = { viewModel.setShowContinueWatching(!showContinueWatching) },
                 trailing = {
-                    Switch(
+                    AriaSwitch(
                         checked = showContinueWatching,
                         onCheckedChange = { viewModel.setShowContinueWatching(it) }
                     )
@@ -351,7 +358,7 @@ fun SettingsScreen(
                 subtitle = "صف يعرض المحفوظات",
                 onClick = { viewModel.setShowMyList(!showMyList) },
                 trailing = {
-                    Switch(
+                    AriaSwitch(
                         checked = showMyList,
                         onCheckedChange = { viewModel.setShowMyList(it) }
                     )
@@ -547,7 +554,7 @@ private fun ProfileCard(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
-            .clickable(onClick = onClick)
+            .pressClickable(tier = PressTier.Large, onClick = onClick)
     ) {
         Box(
             modifier = Modifier
@@ -649,7 +656,7 @@ internal fun SettingsRow(
     trailing: (@Composable () -> Unit)? = null
 ) {
     val clickModifier = if (onClick != null) {
-        Modifier.clickable(onClick = onClick)
+        Modifier.pressClickable(tier = PressTier.Large, onClick = onClick)
     } else {
         Modifier
     }
@@ -763,7 +770,7 @@ internal fun SignOutRow(onClick: () -> Unit) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onClick)
+                .pressClickable(tier = PressTier.Large, onClick = onClick)
                 .padding(vertical = 15.dp),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
@@ -913,7 +920,7 @@ private fun LanguageOption(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .clickable(onClick = onClick)
+            .pressClickable(tier = PressTier.Large, onClick = onClick)
     ) {
         Row(
             modifier = Modifier
@@ -1035,7 +1042,7 @@ internal fun AuthSheet(
                     imeAction = ImeAction.Done
                 ),
                 trailingIcon = {
-                    IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                    AriaIconButton(onClick = { passwordVisible = !passwordVisible }) {
                         Icon(
                             imageVector = if (passwordVisible) {
                                 Icons.Default.VisibilityOff
@@ -1063,7 +1070,7 @@ internal fun AuthSheet(
                 )
             }
 
-            Button(
+            AriaButton(
                 onClick = {
                     errorMessage = null
                     isLoading = true
@@ -1130,7 +1137,7 @@ internal fun AuthSheet(
                 )
             }
 
-            OutlinedButton(
+            AriaOutlinedButton(
                 onClick = {
                     errorMessage = null
                     isLoading = true
@@ -1199,7 +1206,7 @@ internal fun LogoutConfirmDialog(
             )
         },
         confirmButton = {
-            TextButton(onClick = onConfirm) {
+            AriaTextButton(onClick = onConfirm) {
                 Text(
                     text = "تسجيل الخروج",
                     fontWeight = FontWeight.Bold,
@@ -1208,7 +1215,7 @@ internal fun LogoutConfirmDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            AriaTextButton(onClick = onDismiss) {
                 Text(
                     text = "إلغاء",
                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)

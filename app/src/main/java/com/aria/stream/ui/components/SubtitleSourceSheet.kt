@@ -160,7 +160,7 @@ fun SubtitleSourceSheet(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 if (subtitlePage > 0) {
-                    IconButton(
+                    AriaIconButton(
                         onClick = { currentSubPage = 0 },
                         modifier = Modifier
                             .size(36.dp)
@@ -195,7 +195,7 @@ fun SubtitleSourceSheet(
                     modifier = Modifier.weight(1f)
                 )
 
-                IconButton(
+                AriaIconButton(
                     onClick = onNavigateBack,
                     modifier = Modifier
                         .size(36.dp)
@@ -233,7 +233,7 @@ fun SubtitleSourceSheet(
                         Icon(Icons.Default.Warning, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(message, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                        IconButton(
+                        AriaIconButton(
                             onClick = { downloadError = null; subdlError = null; openSubError = null },
                             modifier = Modifier.size(28.dp)
                         ) {
@@ -657,7 +657,7 @@ private fun SubtitleSourcePage(
                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
             )
 
-            TextButton(
+            AriaTextButton(
                 onClick = {
                     scope.launch {
                         onBeforeRefresh()
@@ -719,7 +719,7 @@ private fun SourceOptionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .pressClickable(tier = PressTier.Large, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)

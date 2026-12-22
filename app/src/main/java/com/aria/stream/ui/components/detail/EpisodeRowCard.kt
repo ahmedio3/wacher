@@ -15,7 +15,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -41,6 +40,7 @@ import com.aria.stream.ui.components.episode.EpisodeBadges
 import com.aria.stream.ui.components.episode.EpisodeIndicators
 import com.aria.stream.ui.theme.JetBrainsMonoFontFamily
 import com.aria.stream.utils.isLatinText
+import com.aria.stream.ui.components.AriaButton
 
 /** Detail episode row: unified [EpisodeRowBase] + [EpisodeThumb]. */
 @Composable
@@ -138,7 +138,7 @@ fun EpisodeRowCard(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Button(
+            AriaButton(
                 onClick = onDownload,
                 modifier = Modifier.height(48.dp).width(72.dp),
                 shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),

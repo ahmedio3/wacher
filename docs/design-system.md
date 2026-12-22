@@ -29,6 +29,13 @@ template, and they are the reason it feels calm instead of busy.
   `ui/components/Feel.kt`): small round buttons scale to 0.88 / fade to 0.65,
   chips and tabs to 0.94 / 0.75, cards to 0.97 / 0.82. Pressing is a 120 ms
   tween; releasing springs back with a soft overshoot.
+- Every tappable element carries that feedback (1.4.22): plain Material
+  buttons, switches and chips go through the `Aria*` wrappers in `Feel.kt`
+  (`AriaIconButton`, `AriaButton`, `AriaTextButton`, `AriaOutlinedButton`,
+  `AriaSwitch`, and friends), and raw clickables through `pressClickable` /
+  `pressCombinedClickable` / `pressable`. Never a bare Material button or
+  `.clickable` — with the ripple gone it would feel dead. Dismiss scrims
+  and gesture surfaces (player, viewer) are the only exceptions.
 - Haptics are light and rare (`AriaHaptic` in `Feel.kt`): long press, menu or
   sheet opening, tab/season switching, hitting a volume/brightness limit,
   delete, skip-intro and quality choice. Nothing else vibrates, and the

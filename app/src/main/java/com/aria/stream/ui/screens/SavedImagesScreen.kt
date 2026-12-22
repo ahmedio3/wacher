@@ -57,6 +57,7 @@ import com.aria.stream.ui.components.detail.AppMenuAction
 import kotlinx.coroutines.launch
 import java.io.File
 import com.aria.stream.utils.itemsByKey
+import com.aria.stream.ui.components.pressCombinedClickable
 
 /**
  * Posters and backdrops saved from detail pages. Kept under Settings,
@@ -145,7 +146,7 @@ private fun SavedImageCard(
             .aspectRatio(2f / 3f)
             .clip(RoundedCornerShape(12.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
-            .combinedClickable(
+            .pressCombinedClickable(
                 onClick = onClick,
                 onLongClick = {
                     haptics(AriaHaptic.LongPress)

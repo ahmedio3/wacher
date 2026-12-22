@@ -66,7 +66,7 @@ fun SubtitleBatchSheet(
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         val haptics = rememberAriaHaptics()
-                        IconButton(
+                        AriaIconButton(
                             onClick = {
                                 haptics(AriaHaptic.Delete)
                                 onDeleteAll()

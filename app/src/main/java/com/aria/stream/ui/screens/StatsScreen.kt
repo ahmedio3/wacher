@@ -61,6 +61,7 @@ import com.aria.stream.data.local.WatchStatsStore
 import com.aria.stream.ui.components.AriaIcons
 import com.aria.stream.ui.theme.PaletteTertiary
 import java.util.Calendar
+import com.aria.stream.ui.components.pressClickable
 
 /**
  * The achievements page: how much he watched, how many episodes, and per title.
@@ -133,7 +134,7 @@ fun StatsScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(start = 4.dp, top = 6.dp)
-                            .clickable(onClick = onOpenLog),
+                            .pressClickable(tier = PressTier.Large, onClick = onOpenLog),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(

@@ -35,6 +35,6 @@ fun CircularSelectionIndicator(
                 CircleShape
             )
             .background(MaterialTheme.colorScheme.primary.copy(alpha = indicatorFill))
-            .clickable { onClick() }
+            .pressClickable(tier = PressTier.Small) { onClick() }
     )
 }

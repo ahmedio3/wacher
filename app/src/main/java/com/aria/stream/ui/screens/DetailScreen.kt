@@ -74,6 +74,7 @@ import com.aria.stream.data.remote.moviebox.viewmodel.MovieBoxViewModel
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.aria.stream.ui.viewmodel.ViewModelFactory
+import com.aria.stream.ui.components.pressClickable
 
 data class PendingWatchlist(
     val id: String,
@@ -502,8 +503,8 @@ fun DetailScreen(
                             .zIndex(2f)
                             .clip(RoundedCornerShape(50))
                             .background(MaterialTheme.colorScheme.primary)
-                            .clickable {
-                                if (resumeLoading) return@clickable
+                            .pressClickable {
+                                if (resumeLoading) return@pressClickable
                                 resumeLoading = true
                                 likeScope.launch {
                                     val item = resumeItem

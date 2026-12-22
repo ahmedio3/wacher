@@ -53,7 +53,7 @@ fun SubtitleBatchCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(onClick = onToggle)
+                    .pressClickable(tier = PressTier.Large, onClick = onToggle)
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -98,7 +98,7 @@ fun SubtitleBatchCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    IconButton(
+                    AriaIconButton(
                         onClick = { showDeleteAllConfirm = true },
                         modifier = Modifier.size(32.dp)
                     ) {
@@ -175,7 +175,7 @@ fun SubtitleBatchCard(
                 Text("هل أنت متأكد من حذف ${batchGroup.items.size} ملف ترجمة من هذه المجموعة؟")
             },
             confirmButton = {
-                TextButton(
+                AriaTextButton(
                     onClick = {
                         haptics(AriaHaptic.Delete)
                         onDeleteAll()
@@ -186,7 +186,7 @@ fun SubtitleBatchCard(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteAllConfirm = false }) {
+                AriaTextButton(onClick = { showDeleteAllConfirm = false }) {
                     Text("إلغاء")
                 }
             }

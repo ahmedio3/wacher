@@ -63,6 +63,7 @@ import com.aria.stream.ui.components.AriaIcons
 import com.aria.stream.ui.theme.JetBrainsMonoFontFamily
 import com.aria.stream.utils.formatRating
 import com.aria.stream.utils.isLatinText
+import com.aria.stream.ui.components.pressCombinedClickable
 
 /**
  * The header every detail page opens with: the full-width backdrop with its
@@ -147,7 +148,7 @@ fun DetailHeader(
     ) {
         Text(
             text = title,
-            modifier = Modifier.combinedClickable(
+            modifier = Modifier.pressCombinedClickable(tier = PressTier.Medium,
                 onClick = {},
                 onLongClick = {
                     haptics(AriaHaptic.LongPress)

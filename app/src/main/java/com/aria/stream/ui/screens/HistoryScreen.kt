@@ -60,6 +60,8 @@ import com.aria.stream.ui.viewmodel.MovieViewModel
 import com.aria.stream.utils.itemsByKey
 import androidx.compose.animation.togetherWith
 import com.aria.stream.ui.components.navigation.AriaSegmented
+import com.aria.stream.ui.components.pressClickable
+import com.aria.stream.ui.components.PressTier
 
 /**
  * "السجل": one page, two lists. A capsule segmented control switches between
@@ -169,7 +171,7 @@ fun HistoryScreen(
                     .size(44.dp)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f))
-                    .clickable(onClick = onBack),
+                    .pressClickable(tier = PressTier.Small, onClick = onBack),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(

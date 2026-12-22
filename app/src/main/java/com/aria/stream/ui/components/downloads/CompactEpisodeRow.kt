@@ -53,6 +53,7 @@ import com.aria.stream.ui.components.CircularSelectionIndicator
 import com.aria.stream.ui.viewmodel.SubtitleHelper
 import com.aria.stream.ui.viewmodel.SubtitleSources
 import com.aria.stream.ui.components.episode.FillerChip
+import com.aria.stream.ui.components.AriaIconButton
 
 // Compact row for bottom sheet episode list (no card background, larger thumb, gradient progress bar)
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
@@ -428,7 +429,7 @@ fun CompactEpisodeRow(
 
                 // Play/Pause button — hidden when completed (whole card is clickable)
                 if (!isCompleted) {
-                    IconButton(
+                    AriaIconButton(
                         onClick = {
                             if (isPaused) viewModel.resumeDownload(item.id)
                             else viewModel.pauseDownload(item.id, "row_button")

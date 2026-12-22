@@ -42,6 +42,10 @@ import com.aria.stream.data.local.LocalVideoFile
 import com.aria.stream.data.local.UserPickedFileList
 import com.aria.stream.ui.theme.PaletteMutedRed
 import com.aria.stream.utils.itemsByKey
+import com.aria.stream.ui.components.AriaIconButton
+import com.aria.stream.ui.components.AriaTextButton
+import com.aria.stream.ui.components.pressClickable
+import com.aria.stream.ui.components.PressTier
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -217,7 +221,7 @@ fun LocalFilesTab(
                 text = "فيديوهات الجهاز (${localFiles.size})",
                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
             )
-            IconButton(onClick = {
+            AriaIconButton(onClick = {
                 filePickerLauncher.launch(arrayOf("video/*"))
             }) {
                 Icon(Icons.Default.Add, contentDescription = "إضافة فيديو", tint = MaterialTheme.colorScheme.primary)
@@ -241,7 +245,7 @@ fun LocalFilesTab(
                     ElevatedCard(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { openPlaylist = pl },
+                            .pressClickable(tier = PressTier.Large) { openPlaylist = pl },
                         shape = RoundedCornerShape(10.dp)
                     ) {
                         Row(
@@ -298,7 +302,7 @@ fun LocalFilesTab(
                                 ElevatedCard(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable {
+                                        .pressClickable(tier = PressTier.Large) {
                                             openPlaylist = null
                                             onNavigateToPlayer(video.id, video.name, video.filePath)
                                         },
@@ -357,7 +361,7 @@ fun LocalFilesTab(
                     ElevatedCard(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable {
+                            .pressClickable(tier = PressTier.Large) {
                                 onNavigateToPlayer(video.id, video.name, video.filePath)
                             },
                         shape = RoundedCornerShape(12.dp)
@@ -396,7 +400,7 @@ fun LocalFilesTab(
                                 )
                             }
                             // Add to playlist button
-                            IconButton(onClick = {
+                            AriaIconButton(onClick = {
                                 selectedVideoForPlaylist = video.id
                                 showCreatePlaylistDialog = true
                             }) {
@@ -404,7 +408,7 @@ fun LocalFilesTab(
                             }
                             // Remove button
                             val haptics = rememberAriaHaptics()
-                            IconButton(onClick = {
+                            AriaIconButton(onClick = {
                                 haptics(AriaHaptic.Delete)
                                 removeFile(video.id)
                             }) {
@@ -437,7 +441,7 @@ fun LocalFilesTab(
                         Spacer(Modifier.height(12.dp))
                         Text("أو اختر من القوائم الموجودة:", style = MaterialTheme.typography.labelMedium)
                         playlists.forEach { pl ->
-                            TextButton(
+                            AriaTextButton(
                                 onClick = {
                                     val updatedPlaylists = playlists.map {
                                         if (it.id == pl.id && selectedVideoForPlaylist !in it.videoIds) {
@@ -457,7 +461,7 @@ fun LocalFilesTab(
             },
             confirmButton = {
                 if (currentPlaylistName.isNotBlank()) {
-                    TextButton(onClick = {
+                    AriaTextButton(onClick = {
                         val newPlaylist = com.aria.stream.data.local.LocalPlaylist(
                             id = java.util.UUID.randomUUID().toString(),
                             name = currentPlaylistName,
@@ -471,7 +475,7 @@ fun LocalFilesTab(
                     }) { Text("إنشاء") }
                 }
             },
-            dismissButton = { TextButton(onClick = { showCreatePlaylistDialog = false }) { Text("إلغاء") } }
+            dismissButton = { AriaTextButton(onClick = { showCreatePlaylistDialog = false }) { Text("إلغاء") } }
         )
     }
 

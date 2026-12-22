@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.aria.stream.ui.components.AriaIconButton
 
 @Composable
 fun PortraitPlayerVideoOverlay(
@@ -51,7 +52,7 @@ fun PortraitPlayerVideoOverlay(
                         .align(Alignment.TopStart),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(
+                    AriaIconButton(
                         onClick = onBack,
                         modifier = Modifier
                             .size(36.dp)
@@ -121,7 +122,7 @@ fun PortraitPlayerVideoOverlay(
                     )
 
                     // Expand to Landscape Fullscreen Button
-                    IconButton(
+                    AriaIconButton(
                         onClick = onExpandToLandscape,
                         modifier = Modifier
                             .size(28.dp)

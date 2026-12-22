@@ -60,6 +60,8 @@ import com.aria.stream.ui.components.episode.EpisodeEarlierRow
 import com.aria.stream.ui.components.episode.EPISODE_EARLIER_KEY
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import com.aria.stream.ui.components.AriaTextButton
+import com.aria.stream.ui.components.pressClickable
 
 data class PlayerEpisodeItem(
     val id: String,
@@ -619,7 +621,7 @@ fun PortraitPlayerBottomContent(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(14.dp))
-                                    .clickable { onSelectEpisode(ep) }
+                                    .pressClickable(tier = PressTier.Large) { onSelectEpisode(ep) }
                             ) {
                                 Row(
                                     modifier = Modifier
@@ -775,7 +777,7 @@ fun PortraitPlayerBottomContent(
                     }
 
                     if (parsedSubtitles.isNotEmpty()) {
-                        TextButton(onClick = onToggleSubtitleHidden) {
+                        AriaTextButton(onClick = onToggleSubtitleHidden) {
                             Text(
                                 text = if (isSubtitleHidden) "إظهار" else "إخفاء",
                                 fontSize = 13.sp,
@@ -820,35 +822,35 @@ fun PortraitPlayerBottomContent(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        TextButton(
+                        AriaTextButton(
                             onClick = { onSubtitleTimeOffsetChange(subtitleTimeOffsetMs - 500L) },
                             modifier = Modifier.weight(1f),
                             contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)
                         ) {
                             Text("-0.5s", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
                         }
-                        TextButton(
+                        AriaTextButton(
                             onClick = { onSubtitleTimeOffsetChange(subtitleTimeOffsetMs - 100L) },
                             modifier = Modifier.weight(1f),
                             contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)
                         ) {
                             Text("-0.1s", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
                         }
-                        TextButton(
+                        AriaTextButton(
                             onClick = { onSubtitleTimeOffsetChange(0L) },
                             modifier = Modifier.weight(1f),
                             contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)
                         ) {
                             Text("إعادة ضبط", fontSize = 11.sp, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f))
                         }
-                        TextButton(
+                        AriaTextButton(
                             onClick = { onSubtitleTimeOffsetChange(subtitleTimeOffsetMs + 100L) },
                             modifier = Modifier.weight(1f),
                             contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)
                         ) {
                             Text("+0.1s", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
                         }
-                        TextButton(
+                        AriaTextButton(
                             onClick = { onSubtitleTimeOffsetChange(subtitleTimeOffsetMs + 500L) },
                             modifier = Modifier.weight(1f),
                             contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)
@@ -881,7 +883,7 @@ fun PortraitPlayerBottomContent(
                 )
 
                 // Search Online Subtitles Button
-                TextButton(
+                AriaTextButton(
                     onClick = onOpenSubtitleSourceSheet,
                     modifier = Modifier
                         .fillMaxWidth()

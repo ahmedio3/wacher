@@ -64,6 +64,10 @@ import com.aria.stream.ui.components.rememberDelayedSkeleton
 import com.aria.stream.ui.theme.JetBrainsMonoFontFamily
 import com.aria.stream.ui.theme.PaletteSuccess
 import com.aria.stream.utils.itemsByKey
+import com.aria.stream.ui.components.AriaButton
+import com.aria.stream.ui.components.AriaCheckbox
+import com.aria.stream.ui.components.AriaOutlinedButton
+import com.aria.stream.ui.components.pressClickable
 
 /**
  * One ticked episode. The season is part of the key because episode numbers
@@ -354,7 +358,7 @@ fun MovieBoxDownloadSheet(
                         Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(12.dp))
-                                .clickable { qualityMenuExpanded = true }
+                                .pressClickable { qualityMenuExpanded = true }
                                 .padding(horizontal = 12.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -462,7 +466,7 @@ fun MovieBoxDownloadSheet(
                                                         color = MaterialTheme.colorScheme.surfaceVariant,
                                                         shape = RoundedCornerShape(19.dp)
                                                     )
-                                                    .clickable {
+                                                    .pressClickable {
                                                         if (selectedSeason != s) {
                                                             // The loader effect fetches this
                                                             // season (the requested episode's
@@ -570,7 +574,7 @@ fun MovieBoxDownloadSheet(
                                         file?.let { getDisplaySize(it, seasonLinks) } ?: 0L
                                     }
                                     Column(modifier = Modifier.fillMaxWidth()) {
-                                        Button(
+                                        AriaButton(
                                             onClick = {
                                                 validSelectedIds.forEach { epId ->
                                                     val file = seasonLinks.find { it.episode == epId && it.resolution == selectedQuality }
@@ -610,7 +614,7 @@ fun MovieBoxDownloadSheet(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    Checkbox(checked = allSelected, onCheckedChange = { toggleSelectAll() })
+                                    AriaCheckbox(checked = allSelected, onCheckedChange = { toggleSelectAll() })
                                     Text(
                                         text = if (allSelected) "إلغاء تحديد الكل" else "تحديد الكل",
                                         style = MaterialTheme.typography.bodyMedium,
@@ -625,7 +629,7 @@ fun MovieBoxDownloadSheet(
                                     // Load Previous Episodes Button (when started from page > 1)
                                     if (minLoadedPage > 1) {
                                         item(key = "load_prev_button") {
-                                            OutlinedButton(
+                                            AriaOutlinedButton(
                                                 onClick = {
                                                     val currentSubId = subjectId ?: initialSubjectId ?: overrideSubjectId ?: return@OutlinedButton
                                                     if (!isLoadingPrevious) {
@@ -756,7 +760,7 @@ fun MovieBoxDownloadSheet(
                                                                     .size(36.dp)
                                                                     .clip(RoundedCornerShape(10.dp))
                                                                     .background(MaterialTheme.colorScheme.primary)
-                                                                    .clickable {
+                                                                    .pressClickable {
                                                                         val still = episodeStillPaths[selectedSeason to episodeId] ?: ""
                                                                         onDownloadClick(exactFile.url, "${exactFile.resolution}p", selectedSeason, episodeId, still, exactFile.headers)
                                                                     },
@@ -811,7 +815,7 @@ fun MovieBoxDownloadSheet(
                                     }
                                     if (canHaveMore) {
                                         item(key = "load_more_button") {
-                                            Button(
+                                            AriaButton(
                                                 onClick = {
                                                     val currentSubId = subjectId ?: initialSubjectId ?: overrideSubjectId ?: return@Button
                                                     if (!isLoadingMore) {
@@ -912,10 +916,10 @@ private fun ErrorState(message: String, onTryOtherMethod: () -> Unit) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Button(onClick = onTryOtherMethod) {
+            AriaButton(onClick = onTryOtherMethod) {
                 Text("جرب الطريقة الأخرى")
             }
-            Button(
+            AriaButton(
                 onClick = {
                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                     val clip = android.content.ClipData.newPlainText("Error message", message)
@@ -973,7 +977,7 @@ private fun QualityItem(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        Button(
+        AriaButton(
             onClick = onClick,
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(8.dp)
@@ -1019,7 +1023,7 @@ private fun QualityBadge(resolution: Int, isAvailable: Boolean, onClick: () -> U
                 if (isAvailable) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
                 else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f)
             )
-            .clickable(enabled = isAvailable, onClick = onClick)
+            .pressClickable(enabled = isAvailable, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center
     ) {

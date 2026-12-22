@@ -154,10 +154,7 @@ fun AriaMenuRow(
             .fillMaxWidth()
             .widthIn(min = 200.dp)
             .height(48.dp)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null
-            ) {
+            .pressClickable(tier = PressTier.Large) {
                 if (destructive) haptics(AriaHaptic.Delete)
                 onClick()
             }

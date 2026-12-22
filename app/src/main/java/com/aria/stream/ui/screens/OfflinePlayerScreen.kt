@@ -1,6 +1,8 @@
 package com.aria.stream.ui.screens
 
 import com.aria.stream.ui.components.AriaMenu
+import com.aria.stream.ui.components.PressTier
+import com.aria.stream.ui.components.pressClickable
 import com.aria.stream.ui.components.AriaMenuRow
 
 import com.aria.stream.ui.components.touchTargetAtLeast
@@ -141,6 +143,10 @@ import com.aria.stream.ui.components.episode.EPISODE_EARLIER_KEY
 import com.aria.stream.ui.components.episode.fillerEpisodesBefore
 import com.aria.stream.ui.screens.SubtitleWorkCard
 import com.aria.stream.ui.screens.groupSubtitlesByWork
+import com.aria.stream.ui.components.AriaFilterChip
+import com.aria.stream.ui.components.AriaIconButton
+import com.aria.stream.ui.components.AriaOutlinedButton
+import com.aria.stream.ui.components.AriaTextButton
 
 /** Which value the unified center overlay is currently displaying. */
 private enum class AdjustMode { VOLUME, BRIGHTNESS }
@@ -2334,7 +2340,7 @@ fun OfflinePlayerScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             // In landscape this returns to portrait; it never leaves the episode.
-                            IconButton(
+                            AriaIconButton(
                                 onClick = { isPortrait = true },
                                 modifier = Modifier
                                     .size(40.dp)
@@ -2382,7 +2388,7 @@ fun OfflinePlayerScreen(
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             // Home button (exit to home screen, keep app alive)
-                            IconButton(
+                            AriaIconButton(
                                 onClick = {
                                     exoPlayer.pause()
                                     activity?.moveTaskToBack(true)
@@ -2400,7 +2406,7 @@ fun OfflinePlayerScreen(
                             val activeDlCount = downloadsList.count { it.status == "downloading" || it.status == "queued" }
                             if (activeDlCount > 0) {
                                 var showActiveDlSheet by remember { mutableStateOf(false) }
-                                IconButton(
+                                AriaIconButton(
                                     onClick = { showActiveDlSheet = true },
                                     modifier = Modifier
                                         .clip(CircleShape)
@@ -2433,7 +2439,7 @@ fun OfflinePlayerScreen(
                             }
 
                             // Subtitle Button
-                            IconButton(
+                            AriaIconButton(
                                 onClick = {
                                     showSubtitleDrawer = !showSubtitleDrawer
                                     showEpisodesDrawer = false
@@ -2449,7 +2455,7 @@ fun OfflinePlayerScreen(
                             if (availableVideoFiles.isNotEmpty()) {
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Box {
-                                    IconButton(
+                                    AriaIconButton(
                                         onClick = {
                                             haptics(AriaHaptic.MenuOpen)
                                             landscapeQualityMenuExpanded = true
@@ -2504,7 +2510,7 @@ fun OfflinePlayerScreen(
 
                             // Episodes Button
                             if (isTv) {
-                                IconButton(
+                                AriaIconButton(
                                     onClick = {
                                         showEpisodesDrawer = !showEpisodesDrawer
                                         showSubtitleDrawer = false
@@ -2527,7 +2533,7 @@ fun OfflinePlayerScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(40.dp)
                     ) {
-                        IconButton(
+                        AriaIconButton(
                             onClick = { handleDoubleTapSeek(false) },
                             modifier = Modifier.size(56.dp)
                         ) {
@@ -2548,7 +2554,7 @@ fun OfflinePlayerScreen(
                             loadingSize = 36.dp
                         )
 
-                        IconButton(
+                        AriaIconButton(
                             onClick = { handleDoubleTapSeek(true) },
                             modifier = Modifier.size(56.dp)
                         ) {
@@ -2639,7 +2645,7 @@ fun OfflinePlayerScreen(
                                         .filter { it.episode > currentEpisode && it.season == currentSeason }
                                         .minByOrNull { it.episode }
                                     if (nextEp != null) {
-                                        IconButton(
+                                        AriaIconButton(
                                             onClick = {
                                                 val baseSeriesTitle = activeTitle.substringBefore(" - ")
                                                 val newTitle = "$baseSeriesTitle - الموسم ${nextEp.season} الحلقة ${nextEp.episode}"
@@ -2661,7 +2667,7 @@ fun OfflinePlayerScreen(
                             }
 
                             // Right side: Switch to portrait mode icon button
-                            IconButton(
+                            AriaIconButton(
                                 onClick = {
                                     isPortrait = true
                                 },
@@ -2866,7 +2872,7 @@ fun OfflinePlayerScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 if (subtitlePage != 0) {
-                                    IconButton(onClick = {
+                                    AriaIconButton(onClick = {
                                         if (subtitlePage == 6 && folderNavStack.size > 1) {
                                             // Pop one folder level in the file browser
                                             folderNavStack = folderNavStack.dropLast(1)
@@ -2893,7 +2899,7 @@ fun OfflinePlayerScreen(
                                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                                     modifier = Modifier.weight(1f)
                                 )
-                                IconButton(onClick = { showSubtitleDrawer = false }) {
+                                AriaIconButton(onClick = { showSubtitleDrawer = false }) {
                                     Icon(AriaIcons.Close, "إغلاق")
                                 }
                             }
@@ -2951,7 +2957,7 @@ fun OfflinePlayerScreen(
                                                     Column(modifier = Modifier.padding(12.dp)) {
                                                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                                             Text(if (isSubtitleHidden) "الترجمة مخفية" else "إخفاء الترجمة", style = MaterialTheme.typography.bodyMedium)
-                                                            IconButton(onClick = { isSubtitleHidden = !isSubtitleHidden }) {
+                                                            AriaIconButton(onClick = { isSubtitleHidden = !isSubtitleHidden }) {
                                                                 Icon(if (isSubtitleHidden) Icons.Default.VisibilityOff else Icons.Default.Visibility, contentDescription = null)
                                                             }
                                                         }
@@ -2971,9 +2977,9 @@ fun OfflinePlayerScreen(
                                                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                                             Text("تزامن الوقت", style = MaterialTheme.typography.bodyMedium)
                                                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                                                IconButton(onClick = { subtitleTimeOffsetMs += 100L }, modifier = Modifier.size(36.dp)) { Icon(Icons.Default.Add, "تأخير") }
+                                                                AriaIconButton(onClick = { subtitleTimeOffsetMs += 100L }, modifier = Modifier.size(36.dp)) { Icon(Icons.Default.Add, "تأخير") }
                                                                 Text("${subtitleTimeOffsetMs / 1000f}s", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(50.dp), textAlign = TextAlign.Center)
-                                                                IconButton(onClick = { subtitleTimeOffsetMs -= 100L }, modifier = Modifier.size(36.dp)) { Icon(Icons.Default.Remove, "تقديم") }
+                                                                AriaIconButton(onClick = { subtitleTimeOffsetMs -= 100L }, modifier = Modifier.size(36.dp)) { Icon(Icons.Default.Remove, "تقديم") }
                                                             }
                                                         }
                                                     }
@@ -2989,7 +2995,7 @@ fun OfflinePlayerScreen(
                                                 modifier = Modifier.fillMaxWidth(),
                                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                                             ) {
-                                                OutlinedButton(
+                                                AriaOutlinedButton(
                                                     onClick = { subtitlePage = 1 },
                                                     modifier = Modifier.weight(1f)
                                                 ) {
@@ -2998,7 +3004,7 @@ fun OfflinePlayerScreen(
                                                     Text("بحث MovieBox", fontSize = 11.sp, maxLines = 1)
                                                 }
                                                 if (isTv) {
-                                                    OutlinedButton(
+                                                    AriaOutlinedButton(
                                                         onClick = {
                                                             scope.launch {
                                                                 isDownloadingSub = true
@@ -3055,7 +3061,7 @@ fun OfflinePlayerScreen(
                                             Spacer(modifier = Modifier.height(8.dp))
 
                                             // Local file picker — opens in-drawer file explorer (page 6)
-                                            OutlinedButton(
+                                            AriaOutlinedButton(
                                                 onClick = { subtitlePage = 6 },
                                                 modifier = Modifier.fillMaxWidth()
                                             ) {
@@ -3082,7 +3088,7 @@ fun OfflinePlayerScreen(
                                             }
 
                                             // Subdl button → page 2
-                                            OutlinedButton(
+                                            AriaOutlinedButton(
                                                 onClick = { subtitlePage = 2 },
                                                 modifier = Modifier.fillMaxWidth()
                                             ) {
@@ -3094,7 +3100,7 @@ fun OfflinePlayerScreen(
                                             Spacer(modifier = Modifier.height(8.dp))
 
                                             // OpenSubtitles button → page 3
-                                            OutlinedButton(
+                                            AriaOutlinedButton(
                                                 onClick = { subtitlePage = 3 },
                                                 modifier = Modifier.fillMaxWidth()
                                             ) {
@@ -3106,7 +3112,7 @@ fun OfflinePlayerScreen(
                                             Spacer(modifier = Modifier.height(8.dp))
 
                                             // TSDB button → page 7 (sheet page 4)
-                                            OutlinedButton(
+                                            AriaOutlinedButton(
                                                 onClick = { subtitlePage = 7 },
                                                 modifier = Modifier.fillMaxWidth()
                                             ) {
@@ -3118,7 +3124,7 @@ fun OfflinePlayerScreen(
                                             Spacer(modifier = Modifier.height(8.dp))
 
                                             // ترجمات محملة button → page 4
-                                            OutlinedButton(
+                                            AriaOutlinedButton(
                                                 onClick = { subtitlePage = 4 },
                                                 modifier = Modifier.fillMaxWidth()
                                             ) {
@@ -3130,7 +3136,7 @@ fun OfflinePlayerScreen(
                                             Spacer(modifier = Modifier.height(8.dp))
 
                                             // إدارة الباتشات button → page 5
-                                            OutlinedButton(
+                                            AriaOutlinedButton(
                                                 onClick = { subtitlePage = 5 },
                                                 modifier = Modifier.fillMaxWidth()
                                             ) {
@@ -3389,7 +3395,7 @@ fun OfflinePlayerScreen(
                                                     textAlign = TextAlign.Center
                                                 )
                                                 Spacer(Modifier.height(16.dp))
-                                                OutlinedButton(
+                                                AriaOutlinedButton(
                                                     onClick = { treeLauncher.launch(null) },
                                                     modifier = Modifier.fillMaxWidth()
                                                 ) {
@@ -3412,7 +3418,7 @@ fun OfflinePlayerScreen(
                                                     style = MaterialTheme.typography.bodyMedium
                                                 )
                                                 Spacer(Modifier.height(8.dp))
-                                                OutlinedButton(
+                                                AriaOutlinedButton(
                                                     onClick = { pickFolderLauncher.launch(null) },
                                                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
                                                 ) {
@@ -3448,9 +3454,8 @@ fun OfflinePlayerScreen(
                                                             modifier = Modifier
                                                                 .fillMaxWidth()
                                                                 .clip(RoundedCornerShape(8.dp))
-                                                                .clickable(
-                                                                    interactionSource = remember { MutableInteractionSource() },
-                                                                    indication = null,
+                                                                .pressClickable(
+                                                                    tier = PressTier.Large,
                                                                     onClick = {
                                                                         if (isDir) {
                                                                             folderNavStack = folderNavStack + entry.uri
@@ -3473,7 +3478,7 @@ fun OfflinePlayerScreen(
                                                                 modifier = Modifier.weight(1f)
                                                             )
                                                             if (!isDir) {
-                                                                TextButton(
+                                                                AriaTextButton(
                                                                     onClick = {
                                                                         scope.launch {
                                                                             try {
@@ -3602,7 +3607,7 @@ fun OfflinePlayerScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text("الحلقات", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
-                                IconButton(onClick = { showEpisodesDrawer = false }) {
+                                AriaIconButton(onClick = { showEpisodesDrawer = false }) {
                                     Icon(AriaIcons.Close, "إغلاق")
                                 }
                             }
@@ -3618,7 +3623,7 @@ fun OfflinePlayerScreen(
                                 ) {
                                     itemsByKey(availableSeasons, id = { it }) { sNo ->
                                         val selected = sNo == selectedSeason
-                                        FilterChip(
+                                        AriaFilterChip(
                                             selected = selected,
                                             onClick = { selectedSeason = sNo },
                                             label = { Text("الموسم $sNo", fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal) },
@@ -3651,7 +3656,7 @@ fun OfflinePlayerScreen(
                                                 .fillMaxWidth()
                                                 .clip(RoundedCornerShape(8.dp))
                                                 .background(if (isPlayingThis) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
-                                                .clickable {
+                                                .pressClickable(tier = PressTier.Large) {
                                                     val baseSeriesTitle = activeTitle.substringBefore(" - ")
                                                     val newTitle = if (ep.title.contains("الحلقة")) {
                                                         "$baseSeriesTitle - ${ep.title}"
@@ -3728,7 +3733,7 @@ fun OfflinePlayerScreen(
                 text = {
                     Column {
                         candidates.forEach { candidate ->
-                            TextButton(
+                            AriaTextButton(
                                 onClick = {
                                     com.aria.stream.data.remote.aniapi.AniApiSource
                                         .rememberMatch(
@@ -3768,7 +3773,7 @@ fun OfflinePlayerScreen(
                 },
                 confirmButton = {},
                 dismissButton = {
-                    TextButton(onClick = { aniAmbiguous = null }) { Text("إلغاء") }
+                    AriaTextButton(onClick = { aniAmbiguous = null }) { Text("إلغاء") }
                 }
             )
         }
@@ -3866,10 +3871,7 @@ fun SourceSubtitleCard(
                     stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
                 )
             )
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null
-            ) { expanded = !expanded }
+            .pressClickable(tier = PressTier.Large) { expanded = !expanded }
     ) {
         Row(
             modifier = Modifier
@@ -3944,7 +3946,7 @@ fun SourceSubtitleCard(
             if (isDownloading) {
                 CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
             } else {
-                IconButton(onClick = onDownload, modifier = Modifier.size(34.dp)) {
+                AriaIconButton(onClick = onDownload, modifier = Modifier.size(34.dp)) {
                     Icon(
                         imageVector = AriaIcons.Download,
                         contentDescription = "تنزيل",

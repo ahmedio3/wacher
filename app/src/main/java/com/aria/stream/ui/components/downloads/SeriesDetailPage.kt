@@ -59,6 +59,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.aria.stream.utils.itemsByKey
 import com.aria.stream.ui.components.episode.fillerEpisodesBefore
+import com.aria.stream.ui.components.AriaButton
+import com.aria.stream.ui.components.AriaTextButton
+import com.aria.stream.ui.components.pressClickable
 
 // FULL PAGE: per-series downloaded-episodes viewer + season switcher (replaces ModalBottomSheet)
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -427,7 +430,7 @@ fun SeriesDetailPage(
                             .padding(bottom = 18.dp)
                             .clip(RoundedCornerShape(50))
                             .background(MaterialTheme.colorScheme.primary)
-                            .clickable {
+                            .pressClickable {
                                 resumeScope.launch {
                                     if (selectedSeasonNumber != lastWatchedSeason) {
                                         selectedSeasonNumber = lastWatchedSeason
@@ -494,13 +497,13 @@ fun SeriesDetailPage(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = {
+                        AriaTextButton(onClick = {
                             selectionMode = false
                             selectedIds = emptySet()
                         }) {
                             Text("إلغاء التحديد", fontSize = 12.sp)
                         }
-                        Button(
+                        AriaButton(
                             onClick = { showBatchDeleteConfirm = true },
                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                             enabled = selectedIds.isNotEmpty(),
@@ -522,7 +525,7 @@ fun SeriesDetailPage(
                 .alpha(dimAlpha)
                 .padding(20.dp)
         ) {
-            Button(
+            AriaButton(
                 onClick = { showDownloadNewSheet = true },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -607,7 +610,7 @@ fun SeriesDetailPage(
                 title = { Text("حذف ${selectedIds.size} عنصر؟") },
                 text = { Text("سيتم حذف الحلقات المختارة بشكل دائم من التخزين.") },
                 confirmButton = {
-                    TextButton(
+                    AriaTextButton(
                         onClick = {
                             deleteHaptics(AriaHaptic.Delete)
                             selectedIds.forEach { id -> viewModel.deleteDownload(id) }
@@ -619,7 +622,7 @@ fun SeriesDetailPage(
                     ) { Text("حذف الكل") }
                 },
                 dismissButton = {
-                    TextButton(onClick = { showBatchDeleteConfirm = false }) { Text("إلغاء") }
+                    AriaTextButton(onClick = { showBatchDeleteConfirm = false }) { Text("إلغاء") }
                 }
             )
         }
@@ -633,7 +636,7 @@ fun SeriesDetailPage(
                 title = { Text("حذف جميع حلقات الموسم $seasonNo؟") },
                 text = { Text("سيتم حذف ${com.aria.stream.utils.ArabicPlural.episodes(count)} بشكل دائم من التخزين.") },
                 confirmButton = {
-                    TextButton(
+                    AriaTextButton(
                         onClick = {
                             deleteHaptics(AriaHaptic.Delete)
                             downloadedEpisodes.filter { it.season == seasonNo }.forEach { viewModel.deleteDownload(it.id) }
@@ -643,7 +646,7 @@ fun SeriesDetailPage(
                     ) { Text("حذف الكل") }
                 },
                 dismissButton = {
-                    TextButton(onClick = { showSeasonDeleteConfirm = null }) { Text("إلغاء") }
+                    AriaTextButton(onClick = { showSeasonDeleteConfirm = null }) { Text("إلغاء") }
                 }
             )
         }

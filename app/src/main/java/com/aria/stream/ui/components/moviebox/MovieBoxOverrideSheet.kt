@@ -40,6 +40,10 @@ import com.aria.stream.ui.viewmodel.MovieBoxOverride
 import com.aria.stream.ui.viewmodel.MovieViewModel
 import kotlinx.coroutines.delay
 import com.aria.stream.utils.itemsByKey
+import com.aria.stream.ui.components.AriaButton
+import com.aria.stream.ui.components.AriaFilledTonalIconButton
+import com.aria.stream.ui.components.pressClickable
+import com.aria.stream.ui.components.PressTier
 
 private fun posterUrlOf(url: String): String = when {
     url.isBlank() -> ""
@@ -284,7 +288,7 @@ fun MovieBoxOverrideSheet(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                FilledTonalIconButton(
+                                AriaFilledTonalIconButton(
                                     onClick = {
                                         episodeOffset -= 1
                                         saveNumbering()
@@ -300,7 +304,7 @@ fun MovieBoxOverrideSheet(
                                     modifier = Modifier.width(40.dp),
                                     textAlign = TextAlign.Center
                                 )
-                                FilledTonalIconButton(
+                                AriaFilledTonalIconButton(
                                     onClick = {
                                         episodeOffset += 1
                                         saveNumbering()
@@ -335,7 +339,7 @@ private fun OverrideResultRow(
                 if (isCurrent) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
                 else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
             )
-            .clickable(onClick = onClick)
+            .pressClickable(tier = PressTier.Large, onClick = onClick)
             .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -462,7 +466,7 @@ fun MovieBoxOverrideInfoSheet(
 
                 Spacer(modifier = Modifier.height(18.dp))
 
-                Button(
+                AriaButton(
                     onClick = {
                         viewModel.clearMovieBoxOverride(parentTmdbId)
                         Toast.makeText(context, "تم إرجاع المطابقة التلقائية", Toast.LENGTH_SHORT).show()

@@ -15,7 +15,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.WifiOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -23,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.aria.stream.ui.components.AriaIcons
+import com.aria.stream.ui.components.AriaOutlinedButton
 
 /**
  * What Home shows when the network failed and there is nothing stored to fall
@@ -53,7 +53,7 @@ fun HomeOfflineState(
             textAlign = TextAlign.Center
         )
         Spacer(modifier = Modifier.height(20.dp))
-        OutlinedButton(
+        AriaOutlinedButton(
             onClick = onRetry,
             shape = RoundedCornerShape(50)
         ) {

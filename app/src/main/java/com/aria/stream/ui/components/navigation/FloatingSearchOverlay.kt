@@ -59,6 +59,9 @@ import com.aria.stream.ui.screens.PendingShare
 import com.aria.stream.ui.viewmodel.MovieViewModel
 import com.aria.stream.ui.viewmodel.RequestState
 import com.aria.stream.utils.itemsByKey
+import com.aria.stream.ui.components.AriaSwitch
+import com.aria.stream.ui.components.AriaTextButton
+import com.aria.stream.ui.components.pressClickable
 
 @Composable
 fun FloatingSearchOverlay(
@@ -129,7 +132,7 @@ fun FloatingSearchOverlay(
                 .fillMaxSize()
                 .padding(bottom = 90.dp) // Leave room for floating bottom dock
         ) {
-            // Mode Header Indicator & Switch (Single Switch, labeled MB / TMDB)
+            // Mode Header Indicator & Switch (single switch, labeled MB / TMDB)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -351,7 +354,7 @@ fun FloatingSearchOverlay(
                                     color = textColor
                                 )
                             }
-                            TextButton(
+                            AriaTextButton(
                                 onClick = {
                                     haptics(AriaHaptic.Delete)
                                     viewModel.clearRecentSearches()
@@ -413,13 +416,14 @@ fun FloatingSearchOverlay(
                                                     haptics(AriaHaptic.Delete)
                                                     viewModel.removeRecentSearch(query)
                                                 }
-                                            )
+                                            ) {
                                             Icon(
                                                 imageVector = AriaIcons.Close,
                                                 contentDescription = "حذف",
                                                 tint = textColor.copy(alpha = 0.65f),
                                                 modifier = Modifier.size(11.dp)
                                             )
+                                            }
                                         }
                                     }
                                 }
@@ -442,7 +446,7 @@ fun FloatingSearchOverlay(
                                 fontWeight = FontWeight.Bold,
                                 color = textColor
                             )
-                            TextButton(
+                            AriaTextButton(
                                 onClick = { viewModel.clearRecentViewedShows() },
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                             ) {
@@ -888,7 +892,7 @@ private fun SearchV2TabRow(
                         MaterialTheme.colorScheme.outline.copy(alpha = 0.22f)
                     }
                 ),
-                modifier = Modifier.clickable { onSelect(key) }
+                modifier = Modifier.pressClickable { onSelect(key) }
             ) {
                 Text(
                     text = searchV2TabLabel(tab),

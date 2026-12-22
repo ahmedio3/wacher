@@ -31,7 +31,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -66,6 +65,7 @@ import com.aria.stream.ui.theme.PaletteSuccess
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.aria.stream.ui.components.AriaButton
 
 /**
  * Lets the signed-in user change the display name stored on the Firebase Auth
@@ -209,7 +209,7 @@ fun EditNameScreen(
                     }
                 }
 
-                Button(
+                AriaButton(
                     onClick = { submit() },
                     enabled = !isSaving && !saved,
                     shape = RoundedCornerShape(16.dp),

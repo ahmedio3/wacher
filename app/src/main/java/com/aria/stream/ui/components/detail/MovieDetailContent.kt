@@ -46,6 +46,7 @@ import com.aria.stream.data.remote.TmdbMovieDetails
 import com.aria.stream.ui.theme.JetBrainsMonoFontFamily
 import com.aria.stream.ui.viewmodel.MovieViewModel
 import com.aria.stream.utils.isLatinText
+import com.aria.stream.ui.components.AriaIconButton
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -91,7 +92,7 @@ fun MovieDetailContent(
                 )
 
                 // Offline download action
-                IconButton(
+                AriaIconButton(
                     onClick = {
                         onDownloadClick(
                             movie.id.toString(),

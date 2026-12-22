@@ -30,6 +30,7 @@ import com.aria.stream.ui.viewmodel.MovieViewModel
 import com.aria.stream.ui.viewmodel.RequestState
 import com.google.firebase.auth.FirebaseAuth
 import com.aria.stream.utils.itemsByKey
+import com.aria.stream.ui.components.AriaTextButton
 
 data class PendingShare(val title: String, val id: String, val mediaType: String)
 
@@ -292,7 +293,7 @@ fun HomeScreen(
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.onBackground
                 )
-                TextButton(onClick = onNavigateToWatchlist) {
+                AriaTextButton(onClick = onNavigateToWatchlist) {
                     Text("عرض الكل", style = MaterialTheme.typography.labelMedium)
                 }
             }

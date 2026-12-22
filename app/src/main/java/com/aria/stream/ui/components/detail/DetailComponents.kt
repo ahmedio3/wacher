@@ -42,6 +42,9 @@ import com.aria.stream.ui.components.PosterCard
 import com.aria.stream.ui.components.rememberPressState
 import com.aria.stream.ui.theme.JetBrainsMonoFontFamily
 import com.aria.stream.utils.isLatinText
+import com.aria.stream.ui.components.AriaButton
+import com.aria.stream.ui.components.AriaOutlinedButton
+import com.aria.stream.ui.components.pressClickable
 
 /**
  * The small "عروض مشابهة" chip that sits on the story heading row: the same
@@ -54,7 +57,7 @@ fun SimilarShowsChip(onClick: () -> Unit) {
             .clip(RoundedCornerShape(8.dp))
             .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f), RoundedCornerShape(8.dp))
             .background(MaterialTheme.colorScheme.surface)
-            .clickable(onClick = onClick)
+            .pressClickable(onClick = onClick)
             .padding(start = 8.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -188,7 +191,7 @@ fun ErrorContent(msg: String, onRetry: (() -> Unit)? = null) {
             )
             if (onRetry != null) {
                 Spacer(modifier = Modifier.height(16.dp))
-                OutlinedButton(onClick = onRetry, shape = RoundedCornerShape(50)) {
+                AriaOutlinedButton(onClick = onRetry, shape = RoundedCornerShape(50)) {
                     Text(text = "إعادة المحاولة")
                 }
             }
@@ -259,7 +262,7 @@ fun DetailPrimaryActionButton(
     fontSize: androidx.compose.ui.unit.TextUnit = 15.sp,
     iconSize: androidx.compose.ui.unit.Dp? = null
 ) {
-    Button(
+    AriaButton(
         onClick = onClick,
         modifier = modifier.height(52.dp),
         shape = RoundedCornerShape(14.dp),

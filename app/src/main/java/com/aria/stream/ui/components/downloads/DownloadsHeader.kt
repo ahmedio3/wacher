@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import com.aria.stream.ui.components.AriaIcons
 import com.aria.stream.ui.theme.JetBrainsMonoFontFamily
 import com.aria.stream.utils.isLatinText
+import com.aria.stream.ui.components.pressClickable
 
 @Composable
 fun PillHeader(
@@ -84,7 +85,7 @@ fun PillHeader(
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
                     .background(MaterialTheme.colorScheme.surface)
-                    .then(if (onPillClick != null) Modifier.clickable { onPillClick.invoke() } else Modifier)
+                    .then(if (onPillClick != null) Modifier.pressClickable { onPillClick.invoke() } else Modifier)
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -130,7 +131,7 @@ fun PlaylistFolderCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
-            .clickable { onClick() }
+            .pressClickable(tier = PressTier.Large) { onClick() }
     ) {
         Row(
             modifier = Modifier.padding(14.dp),

@@ -37,6 +37,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aria.stream.ui.components.SkeletonItem
 import com.aria.stream.ui.theme.PaletteMutedRed
+import com.aria.stream.ui.components.pressCombinedClickable
+import com.aria.stream.ui.components.PressTier
 
 /**
  * The like control that sits beside the main action button on a TMDB title.
@@ -71,7 +73,7 @@ fun DetailLikeButton(
             .animateContentSize()
             .clip(RoundedCornerShape(14.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
-            .combinedClickable(
+            .pressCombinedClickable(tier = PressTier.Medium,
                 onClick = onToggle,
                 onLongClick = {
                     haptics(AriaHaptic.LongPress)

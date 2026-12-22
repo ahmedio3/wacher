@@ -15,7 +15,6 @@ import com.aria.stream.ui.components.EmptyState
 
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.ui.platform.LocalContext
 import com.aria.stream.ui.components.PosterCard
 import com.aria.stream.ui.components.ShowShareSheet
@@ -72,13 +71,14 @@ import com.aria.stream.ui.viewmodel.RequestState
 import com.aria.stream.utils.itemsByKey
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
+import com.aria.stream.ui.components.AriaOutlinedButton
+import com.aria.stream.ui.components.AriaTextButton
 
 /**
  * "عروض مشابهة": the recommendations TMDB sends with the details call, laid out
@@ -169,7 +169,7 @@ fun SimilarShowsScreen(
                         color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.75f)
                     )
                     Spacer(modifier = Modifier.height(16.dp))
-                    OutlinedButton(
+                    AriaOutlinedButton(
                         onClick = {
                             com.aria.stream.utils.NetworkMonitor.requestRetry()
                             viewModel.ensureRecommendations(mediaId, mediaType)
@@ -245,7 +245,7 @@ fun SimilarShowsScreen(
                                 .padding(top = 6.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            TextButton(
+                            AriaTextButton(
                                 enabled = !loadingMore,
                                 onClick = {
                                     if (loadingMore) return@TextButton

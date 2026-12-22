@@ -75,6 +75,10 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.scale
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.aria.stream.utils.itemsByKey
+import com.aria.stream.ui.components.AriaButton
+import com.aria.stream.ui.components.AriaIconButton
+import com.aria.stream.ui.components.pressClickable
+import com.aria.stream.ui.components.PressTier
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun MovieBoxDetailScreen(
@@ -425,7 +429,7 @@ fun MovieBoxDetailScreen(
                                         modifier = Modifier.weight(1.5f)
                                     )
 
-                                    IconButton(
+                                    AriaIconButton(
                                         onClick = {
                                             pendingDownloadSeason = 0
                                             pendingDownloadEpisode = 0
@@ -457,7 +461,7 @@ fun MovieBoxDetailScreen(
                                     )
 
 
-                                    IconButton(
+                                    AriaIconButton(
                                         onClick = {
                                             pendingDownloadSeason = 0
                                             pendingDownloadEpisode = 0
@@ -502,7 +506,7 @@ fun MovieBoxDetailScreen(
                                                 modifier = Modifier
                                                     .clip(RoundedCornerShape(10.dp))
                                                     .background(if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
-                                                    .clickable { selectedSeason = s }
+                                                    .pressClickable { selectedSeason = s }
                                                     .padding(horizontal = 14.dp, vertical = 8.dp)
                                             ) {
                                                 Text(
@@ -601,7 +605,7 @@ fun MovieBoxDetailScreen(
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(12.dp))
                                             .background(MaterialTheme.colorScheme.surfaceVariant)
-                                            .clickable { visibleEpisodeCount += 10 }
+                                            .pressClickable(tier = PressTier.Large) { visibleEpisodeCount += 10 }
                                             .padding(vertical = 12.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
@@ -728,7 +732,7 @@ fun MovieBoxDetailScreen(
                     Spacer(Modifier.height(16.dp))
                     subtitleFiles.forEach { sub ->
                         Row(
-                            modifier = Modifier.fillMaxWidth().clickable {
+                            modifier = Modifier.fillMaxWidth().pressClickable(tier = PressTier.Large) {
                                 Toast.makeText(appContext, "رابط الترجمة: ${sub.url}", Toast.LENGTH_LONG).show()
                             }.padding(vertical = 8.dp),
                             horizontalArrangement = Arrangement.SpaceBetween
@@ -794,7 +798,7 @@ private fun MovieBoxEpisodeRowCard(
                 )
                 Spacer(modifier = Modifier.width(6.dp))
             }
-            Button(
+            AriaButton(
                 onClick = onDownload,
                 modifier = Modifier.height(48.dp).width(72.dp),
                 shape = RoundedCornerShape(12.dp),

@@ -44,6 +44,7 @@ import com.aria.stream.ui.components.pressable
 import com.aria.stream.ui.components.rememberAriaHaptics
 import com.aria.stream.ui.components.touchTargetAtLeast
 import kotlinx.coroutines.delay
+import com.aria.stream.ui.components.AriaButton
 
 data class NavigationTabItem(
     val route: String,
@@ -211,7 +212,7 @@ fun FloatingBottomNavBar(
                                             haptics(AriaHaptic.Selection)
                                             onSearchQueryChange("")
                                         }
-                                    )
+                                    ) {
                                     Box(
                                         modifier = Modifier
                                             .size(22.dp)
@@ -225,6 +226,7 @@ fun FloatingBottomNavBar(
                                             tint = scheme.onSurface,
                                             modifier = Modifier.size(11.dp)
                                         )
+                                    }
                                     }
                                 }
                             }

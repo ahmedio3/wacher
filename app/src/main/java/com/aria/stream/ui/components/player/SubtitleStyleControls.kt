@@ -13,7 +13,6 @@ import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,6 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aria.stream.ui.components.AriaIconButton
 
 /** The three subtitle look settings, the same in both orientations. */
 object SubtitleStyleLimits {
@@ -76,7 +76,7 @@ fun SubtitleStyleControls(
         ) {
             Text("حجم الخط", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = textColor)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(
+                AriaIconButton(
                     onClick = {
                         onSizeChange(
                             (sizeSp - SubtitleStyleLimits.SIZE_STEP)
@@ -95,7 +95,7 @@ fun SubtitleStyleControls(
                     textAlign = TextAlign.Center,
                     modifier = Modifier.width(52.dp)
                 )
-                IconButton(
+                AriaIconButton(
                     onClick = {
                         onSizeChange(
                             (sizeSp + SubtitleStyleLimits.SIZE_STEP)
@@ -122,7 +122,7 @@ fun SubtitleStyleControls(
         ) {
             Text("موضع الترجمة", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = textColor)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(
+                AriaIconButton(
                     onClick = {
                         onYOffsetChange(
                             (yOffsetDp - 10f).coerceAtLeast(SubtitleStyleLimits.MIN_OFFSET)
@@ -134,7 +134,7 @@ fun SubtitleStyleControls(
                     // number and the two buttons share that one direction.
                     Text("+10", fontSize = 10.sp, color = accent)
                 }
-                IconButton(
+                AriaIconButton(
                     onClick = {
                         onYOffsetChange(
                             (yOffsetDp - 1f).coerceAtLeast(SubtitleStyleLimits.MIN_OFFSET)
@@ -157,7 +157,7 @@ fun SubtitleStyleControls(
                     textAlign = TextAlign.Center,
                     modifier = Modifier.width(38.dp)
                 )
-                IconButton(
+                AriaIconButton(
                     onClick = {
                         onYOffsetChange(
                             (yOffsetDp + 1f).coerceAtMost(SubtitleStyleLimits.MAX_OFFSET)
@@ -172,7 +172,7 @@ fun SubtitleStyleControls(
                         modifier = Modifier.size(18.dp)
                     )
                 }
-                IconButton(
+                AriaIconButton(
                     onClick = {
                         onYOffsetChange(
                             (yOffsetDp + 10f).coerceAtMost(SubtitleStyleLimits.MAX_OFFSET)
@@ -199,7 +199,7 @@ fun SubtitleStyleControls(
         ) {
             Text("وزن الخط", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = textColor)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(
+                AriaIconButton(
                     onClick = {
                         val idx = weights.indexOf(weight).let { if (it < 0) 2 else it }
                         onWeightChange(weights[(idx - 1).coerceAtLeast(0)])
@@ -216,7 +216,7 @@ fun SubtitleStyleControls(
                     textAlign = TextAlign.Center,
                     modifier = Modifier.width(70.dp)
                 )
-                IconButton(
+                AriaIconButton(
                     onClick = {
                         val idx = weights.indexOf(weight).let { if (it < 0) 2 else it }
                         onWeightChange(weights[(idx + 1).coerceAtMost(weights.lastIndex)])

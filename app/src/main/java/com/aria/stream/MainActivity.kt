@@ -85,6 +85,7 @@ import com.aria.stream.ui.theme.MyApplicationTheme
 import com.aria.stream.ui.viewmodel.MovieViewModel
 import com.aria.stream.ui.viewmodel.ViewModelFactory
 import com.aria.stream.utils.itemsByKey
+import com.aria.stream.ui.components.AriaFloatingActionButton
 
 class MainActivity : ComponentActivity() {
 
@@ -340,7 +341,7 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                         else progresses.average().toFloat() / 100f
                     }
                     
-                    FloatingActionButton(
+                    AriaFloatingActionButton(
                         onClick = { showActiveDownloadsSheet = true },
                         shape = CircleShape,
                         containerColor = MaterialTheme.colorScheme.surface,

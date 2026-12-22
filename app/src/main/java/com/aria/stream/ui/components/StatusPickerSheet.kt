@@ -91,7 +91,7 @@ private fun StatusOption(
     onClick: () -> Unit,
     onSetAsDefault: () -> Unit
 ) {
-    Card(
+    AriaClickableCard(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
@@ -137,7 +137,7 @@ private fun StatusOption(
             } else {
                 // Wired for real (1.4.1): sets the default without picking
                 // the status for this title or closing the sheet.
-                TextButton(onClick = onSetAsDefault) {
+                AriaTextButton(onClick = onSetAsDefault) {
                     Text(
                         text = "اجعلها الافتراضية",
                         style = MaterialTheme.typography.labelMedium,
