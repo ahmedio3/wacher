@@ -80,7 +80,7 @@ fun FloatingSearchOverlay(
 
     // The phone itself says there is no network: search says that, instead of a
     // generic failure, and it says it before a socket has time to die.
-    val offline by com.aria.stream.utils.NetworkMonitor.online.collectAsStateWithLifecycle()
+    val online by com.aria.stream.utils.NetworkMonitor.online.collectAsStateWithLifecycle()
     val offlineLine = com.aria.stream.utils.NetworkMonitor.OFFLINE_MESSAGE
 
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
@@ -658,7 +658,7 @@ fun FloatingSearchOverlay(
                                 }
                                 is RequestState.Error -> {
                                     ErrorSearchState(
-                                        message = if (offline) offlineLine
+                                        message = if (!online) offlineLine
                                         else "فشل البحث في MB! تأكد من اتصالك بالإنترنت.",
                                         onRetry = { viewModel.performSearch(searchQuery, preserveTab = true) }
                                     )
@@ -727,7 +727,7 @@ fun FloatingSearchOverlay(
                         }
                         is RequestState.Error -> {
                             ErrorSearchState(
-                                message = if (offline) offlineLine
+                                message = if (!online) offlineLine
                                 else "حدث خطأ أثناء البحث، يرجى المحاولة ثانية.",
                                 onRetry = { viewModel.performSearch(searchQuery) }
                             )
