@@ -133,18 +133,47 @@ class MalParsingTest {
     }
 
     @Test
-    fun `episode parses number title and airdate`() {
+    fun `episode parses number title airdate and thumbnail`() {
+        // Shape verified live on Attack on Titan (MAL 16498, Kitsu
+        // 7442): thumbnail.original is the episode's real still.
         val node = mapper.readTree(
             """
-            {"id": "106778", "type": "episodes", "attributes":
-              {"number": 1, "canonicalTitle": "The Day I Became a Shinigami",
-               "airdate": "2004-10-05"}}
+            {"id": "104938", "type": "episodes", "attributes":
+              {"number": 1,
+               "canonicalTitle": "To You Two Thousand Years Later",
+               "airdate": "2013-04-06",
+               "thumbnail": {
+                 "original":
+                   "https://media.kitsu.app/episodes/thumbnails/104938/original.jpg",
+                 "meta": {"dimensions": {}}}}}
             """.trimIndent()
         )
         val episode = MalClient.parseEpisode(node)!!
         assertEquals(1, episode.number)
-        assertEquals("The Day I Became a Shinigami", episode.title)
-        assertEquals("2004-10-05", episode.aired)
+        assertEquals("To You Two Thousand Years Later", episode.title)
+        assertEquals("2013-04-06", episode.aired)
+        assertEquals(
+            "https://media.kitsu.app/episodes/thumbnails/104938/original.jpg",
+            episode.thumbnailUrl
+        )
+    }
+
+    @Test
+    fun `episode without a thumbnail keeps it null for the placeholder`() {
+        val missing = MalClient.parseEpisode(
+            mapper.readTree(
+                """{"id": "1", "type": "episodes", "attributes":
+                    {"number": 2, "canonicalTitle": "That Day"}}"""
+            )
+        )!!
+        assertNull(missing.thumbnailUrl)
+        val nullThumbnail = MalClient.parseEpisode(
+            mapper.readTree(
+                """{"id": "2", "type": "episodes", "attributes":
+                    {"number": 3, "thumbnail": null}}"""
+            )
+        )!!
+        assertNull(nullThumbnail.thumbnailUrl)
     }
 
     @Test

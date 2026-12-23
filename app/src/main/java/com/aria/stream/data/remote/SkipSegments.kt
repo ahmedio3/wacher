@@ -10,7 +10,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Opening, recap and credits timings from TheIntroDB.
+ * Opening, recap and credits timings: TheIntroDB by TMDB id, AniSkip by
+ * MAL id, both answered in the one shape the player consumes.
  *
  * Playback never waits on this: the lookup has a short budget of its own, a
  * failure is simply "no segments", and an answer is kept twice — for the session
@@ -44,51 +45,115 @@ object SkipSegments {
         val storedSeason = if (isTv) season else 0
         val storedEpisode = if (isTv) episode else 0
         val key = "$tmdbId-$storedSeason-$storedEpisode"
-        synchronized(cache) { cache[key] }?.let { return@withContext it }
+        cachedOrStored(key, tmdbId, storedSeason, storedEpisode, dao)
+            ?.let { return@withContext it }
 
-        val onDevice = try {
-            dao?.skipSegment(tmdbId, storedSeason, storedEpisode)
-        } catch (caught: Exception) {
-            if (caught is kotlinx.coroutines.CancellationException &&
-                caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
-            null
-        }
-        if (onDevice != null) {
-            val mapped = onDevice.toResponse()
-            synchronized(cache) { cache[key] = mapped }
-            return@withContext mapped
-        }
-
-        val answer = try {
-            networkGate.withLock {
-                val wait = MIN_REQUEST_GAP_MS - (System.currentTimeMillis() - lastRequestAt)
-                if (wait > 0) delay(wait)
-                lastRequestAt = System.currentTimeMillis()
-            }
-            withTimeoutOrNull(TIMEOUT_MS) {
-                RetrofitClient.introDbService.media(
-                    tmdbId = tmdbId,
-                    season = if (isTv) season else null,
-                    episode = if (isTv) episode else null,
-                    durationMs = durationMs.takeIf { it > 1_000L }
-                )
-            }
-        } catch (caught: Exception) {
-            if (caught is kotlinx.coroutines.CancellationException &&
-                caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
-            null
+        val answer = gatedCall {
+            RetrofitClient.introDbService.media(
+                tmdbId = tmdbId,
+                season = if (isTv) season else null,
+                episode = if (isTv) episode else null,
+                durationMs = durationMs.takeIf { it > 1_000L }
+            )
         }
         if (answer != null) {
-            synchronized(cache) { cache[key] = answer }
-            try {
-                dao?.putSkipSegment(answer.toEntity(tmdbId, storedSeason, storedEpisode))
-            } catch (caught: Exception) {
-                if (caught is kotlinx.coroutines.CancellationException &&
-                    caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
-                // A cache that cannot be written is not worth failing a screen over.
-            }
+            remember(key, tmdbId, storedSeason, storedEpisode, answer, dao)
         }
         answer
+    }
+
+    /**
+     * AniSkip timings for one episode of a MAL entry. The episode length
+     * is part of the request and AniSkip refuses it without one (400), so
+     * an unknown duration is answered here, before any request is made.
+     * A 404 — nobody submitted this episode — is just "no segments".
+     *
+     * The Room copy reuses the TheIntroDB table with no migration: TMDB
+     * ids are positive, so an AniSkip row is keyed by the negative MAL id
+     * (-malId) and can never collide with a TMDB row. Its season is 0
+     * because a MAL entry is one season and the episode number is the
+     * entry's own.
+     */
+    suspend fun loadAniSkip(
+        malId: Int,
+        episode: Int,
+        durationMs: Long,
+        dao: MovieDao? = null
+    ): IntroDbResponse? = withContext(Dispatchers.IO) {
+        if (malId <= 0 || episode <= 0 || durationMs <= 1_000L) {
+            return@withContext null
+        }
+        val storedId = -malId
+        val key = "mal-$malId-$episode"
+        cachedOrStored(key, storedId, season = 0, episode = episode, dao)
+            ?.let { return@withContext it }
+
+        val answer = gatedCall {
+            RetrofitClient.aniSkipService.skipTimes(
+                malId = malId,
+                episode = episode,
+                episodeLengthSeconds = durationMs / 1_000.0
+            ).toIntroDbResponse(episode)
+        }
+        if (answer != null) {
+            remember(key, storedId, season = 0, episode = episode, answer, dao)
+        }
+        answer
+    }
+
+    /** The session copy first, then the one stored on the device. */
+    private suspend fun cachedOrStored(
+        key: String,
+        storedId: Int,
+        season: Int,
+        episode: Int,
+        dao: MovieDao?
+    ): IntroDbResponse? {
+        synchronized(cache) { cache[key] }?.let { return it }
+        val onDevice = try {
+            dao?.skipSegment(storedId, season, episode)
+        } catch (caught: Exception) {
+            if (caught is kotlinx.coroutines.CancellationException &&
+                caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
+            null
+        } ?: return null
+        val mapped = onDevice.toResponse()
+        synchronized(cache) { cache[key] = mapped }
+        return mapped
+    }
+
+    /** One network call inside the shared rate gate and time budget. */
+    private suspend fun gatedCall(
+        call: suspend () -> IntroDbResponse?
+    ): IntroDbResponse? = try {
+        networkGate.withLock {
+            val wait = MIN_REQUEST_GAP_MS - (System.currentTimeMillis() - lastRequestAt)
+            if (wait > 0) delay(wait)
+            lastRequestAt = System.currentTimeMillis()
+        }
+        withTimeoutOrNull(TIMEOUT_MS) { call() }
+    } catch (caught: Exception) {
+        if (caught is kotlinx.coroutines.CancellationException &&
+            caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
+        null
+    }
+
+    private suspend fun remember(
+        key: String,
+        storedId: Int,
+        season: Int,
+        episode: Int,
+        answer: IntroDbResponse,
+        dao: MovieDao?
+    ) {
+        synchronized(cache) { cache[key] = answer }
+        try {
+            dao?.putSkipSegment(answer.toEntity(storedId, season, episode))
+        } catch (caught: Exception) {
+            if (caught is kotlinx.coroutines.CancellationException &&
+                caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
+            // A cache that cannot be written is not worth failing a screen over.
+        }
     }
 
     private fun SkipSegmentEntity.toResponse(): IntroDbResponse = IntroDbResponse(
@@ -103,12 +168,12 @@ object SkipSegments {
     private fun segment(start: Long?, end: Long?): IntroDbSegment? =
         if (start == null && end == null) null else IntroDbSegment(startMs = start, endMs = end)
 
-    private fun IntroDbResponse.toEntity(tmdbId: Int, season: Int, episode: Int): SkipSegmentEntity {
+    private fun IntroDbResponse.toEntity(storedId: Int, season: Int, episode: Int): SkipSegmentEntity {
         val intro = intro?.firstOrNull()
         val recap = recap?.firstOrNull()
         val credits = credits?.firstOrNull()
         return SkipSegmentEntity(
-            tmdbId = tmdbId,
+            tmdbId = storedId,
             season = season,
             episode = episode,
             introStart = intro?.startMs,

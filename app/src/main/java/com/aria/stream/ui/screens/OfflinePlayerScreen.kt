@@ -1649,7 +1649,10 @@ fun OfflinePlayerScreen(
                 detail.episodes
             },
             group = picked?.group ?: ref.group.takeIf { it.isNotBlank() },
-            malId = malId
+            // A direct extension work may only declare its MAL id on
+            // the detail page itself; keep it on the restored session
+            // so AniSkip still answers after process death.
+            malId = malId.takeIf { it > 0 } ?: detail.malId ?: 0
         )
         host.playbackSession = session
         host.rememberSession(context, session)
@@ -2352,13 +2355,19 @@ fun OfflinePlayerScreen(
                     )
                 }
 
-                // Skip intro / recap / credits from TheIntroDB. Draws nothing unless
-                // a segment covers the playhead, and the lookup runs beside playback.
+                // Skip intro / recap / credits: AniSkip when the work
+                // carries a MAL id (a MAL session, an ext_mal work, or a
+                // direct extension that declared one in syncData),
+                // TheIntroDB otherwise. Draws nothing unless a segment
+                // covers the playhead, and the lookup runs beside playback.
                 SkipSegmentOverlay(
                     tmdbId = parentTmdbId.toIntOrNull() ?: 0,
                     isTv = isTv,
                     season = currentSeason,
                     episode = currentEpisode,
+                    malId = extensionSession?.malId?.takeIf { it > 0 }
+                        ?: parentTmdbId.removePrefix("ext_mal")
+                            .toIntOrNull()?.takeIf { it > 0 } ?: 0,
                     positionState = currentPositionState,
                     durationState = totalDurationState,
                     viewModel = viewModel,

@@ -177,7 +177,8 @@ fun FloatingSearchOverlay(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
                     Icon(
                         imageVector = AriaIcons.Search,
@@ -188,14 +189,18 @@ fun FloatingSearchOverlay(
                     Text(
                         text = when {
                             isExtensionSearch -> "البحث في $extensionLabel"
-                            isMalSearch -> "البحث في MAL (أنمي)"
+                            isMalSearch -> "البحث في MAL"
                             searchMode == "moviebox" -> "البحث في سيرفرات MB"
                             else -> "البحث في سيرفرات TMDB"
                         },
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = textColor
+                        color = textColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
+
+                Spacer(modifier = Modifier.width(8.dp))
 
                 // Source picker for the search itself: TMDB or MB. The labels
                 // are the owner's own and ride in the bundled monospace face.
@@ -234,6 +239,7 @@ fun FloatingSearchOverlay(
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.widthIn(max = 110.dp),
                                 color = if (!isMovieBoxSearch && !isExtensionSearch && !isMalSearch) {
                                     textColor
                                 } else {
@@ -272,6 +278,36 @@ fun FloatingSearchOverlay(
                             )
                         }
                     }
+                }
+            }
+
+            val activeHasResults = when {
+                isMalSearch -> (malSearchResults as? RequestState.Success)
+                    ?.data?.isNotEmpty() == true
+                isExtensionSearch -> (extensionSearchResults
+                    as? RequestState.Success)?.data?.isNotEmpty() == true
+                isMovieBoxSearch -> (movieBoxSearchResults
+                    as? RequestState.Success)?.data?.isNotEmpty() == true
+                else -> (searchResultsState as? RequestState.Success)
+                    ?.data?.isNotEmpty() == true
+            }
+            // searchLoadingMore with no next page means a refresh of the
+            // results already shown (pagination keeps its own button).
+            val isRefreshingResults = searchLoadingMore && !searchHasNext &&
+                activeHasResults && searchQuery.isNotEmpty()
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.dp)
+            ) {
+                if (isRefreshingResults) {
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = Color.Transparent
+                    )
                 }
             }
 
@@ -647,13 +683,8 @@ fun FloatingSearchOverlay(
                                             title = item.title,
                                             posterRaw = item.posterUrl.orEmpty(),
                                             rating = item.score ?: 0.0,
-                                            subtitle = listOfNotNull(
-                                                item.year?.toString(),
-                                                malTypeLabel(item.type),
-                                                item.episodes?.let {
-                                                    "$it حلقة"
-                                                }
-                                            ).joinToString(" • "),
+                                            subtitle = item.year
+                                                ?.toString().orEmpty(),
                                             titleAlign = TextAlign.Center,
                                             isInMyList = watchlistItems.any {
                                                 it.id == parentId
@@ -692,10 +723,9 @@ fun FloatingSearchOverlay(
                                                 null
                                             },
                                             badges = {
-                                                PosterLabelBadge(
-                                                    if (item.isMovie) "فيلم أنمي"
-                                                    else "أنمي"
-                                                )
+                                                malBadgeLabel(item.type)?.let {
+                                                    PosterLabelBadge(it)
+                                                }
                                             },
                                             onClick = {
                                                 viewModel.recordRecentView(
@@ -1296,14 +1326,20 @@ private fun extensionBadgeLabel(
 }
 
 
-private fun malTypeLabel(type: String?): String? = when (type) {
-    "TV" -> "مسلسل"
-    "Movie" -> "فيلم"
-    "OVA" -> "OVA"
-    "ONA" -> "ONA"
-    "Special" -> "خاص"
-    else -> type
-}
+/**
+ * MAL poster badge: only a type that distinguishes the entry earns one.
+ * A plain series (TV) gets no tag; a film says so, and OVA/ONA/Special/
+ * Music keep their MAL names.
+ */
+internal fun malBadgeLabel(type: String?): String? =
+    when (type?.trim()?.lowercase()) {
+        "movie" -> "فيلم"
+        "ova" -> "OVA"
+        "ona" -> "ONA"
+        "special" -> "Special"
+        "music" -> "Music"
+        else -> null
+    }
 
 
 @Composable

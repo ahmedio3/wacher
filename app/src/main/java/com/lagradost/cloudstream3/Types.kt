@@ -319,10 +319,15 @@ interface LoadResponse {
         }
 
     companion object {
-        var malIdPrefix = ""
-        var kitsuIdPrefix = ""
-        var aniListIdPrefix = ""
-        var simklIdPrefix = ""
+        // The syncData keys extensions store tracker ids under. They must
+        // stay distinct and non-blank: with every prefix empty, addMalId,
+        // addAniListId and the rest all wrote the same "" key and each
+        // overwrote the one before it.
+        var malIdPrefix = "mal"
+        var kitsuIdPrefix = "kitsu"
+        var aniListIdPrefix = "anilist"
+        var simklIdPrefix = "simkl"
+        var imdbIdPrefix = "imdb"
         var isTrailersEnabled = true
 
         fun LoadResponse.isMovie(): Boolean =
@@ -351,6 +356,7 @@ interface LoadResponse {
         fun LoadResponse.getMalId(): String? = syncData[malIdPrefix]
         fun LoadResponse.getKitsuId(): String? = syncData[kitsuIdPrefix]
         fun LoadResponse.getAniListId(): String? = syncData[aniListIdPrefix]
+        fun LoadResponse.getImdbId(): String? = syncData[imdbIdPrefix]
 
         fun LoadResponse.addMalId(id: Int?) {
             if (id != null) syncData[malIdPrefix] = id.toString()
@@ -369,7 +375,7 @@ interface LoadResponse {
         }
 
         fun LoadResponse.addImdbId(id: String?) {
-            if (id != null) syncData[simklIdPrefix] = id
+            if (id != null) syncData[imdbIdPrefix] = id
         }
 
         fun LoadResponse.addImdbUrl(url: String?) = addImdbId(imdbUrlToIdNullable(url))

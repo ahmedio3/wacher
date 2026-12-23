@@ -12,6 +12,7 @@ import com.aria.stream.data.remote.moviebox.repository.MovieBoxRepository
 import com.aria.stream.data.repository.MovieRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
@@ -74,6 +75,8 @@ class SearchController(
     // means there may be more).
     private val _searchHasNext = MutableStateFlow(false)
     val searchHasNext: StateFlow<Boolean> = _searchHasNext.asStateFlow()
+    /** True while existing results refresh in place or a next page loads;
+     *  the overlay draws its light refresh bar from this. */
     private val _searchLoadingMore = MutableStateFlow(false)
     val searchLoadingMore: StateFlow<Boolean> = _searchLoadingMore.asStateFlow()
     private var extensionSearchPage = 1
@@ -116,7 +119,14 @@ class SearchController(
     }
 
     private var activeSearchJob: Job? = null
+    private var loadMoreJob: Job? = null
     private var suggestionsJob: Job? = null
+    /** Bumped by every new search and every clear, so a slow answer for an
+     *  older query/mode can never publish over the current one. */
+    private var searchGeneration = 0
+    /** Query+mode of the last executed search, so the typing debounce does
+     *  not re-run a search a mode switch or a submit already ran. */
+    private var lastExecutedSearch: Pair<String, String>? = null
     // Set when the user submits a suggestion/popular term so the debounce does
     // not immediately re-open the suggestion chips for that same text.
     private var suppressSuggestionQuery: String? = null
@@ -136,10 +146,15 @@ class SearchController(
         if (safe == "moviebox" && q.length >= 2) {
             fetchSuggestions(q)
         } else {
+            suggestionsJob?.cancel()
             _searchSuggestions.value = emptyList()
         }
         if (q.length >= 2) {
             performSearch(q, saveToHistory = false)
+        } else {
+            // Nothing to search in the new entry yet; an answer still in
+            // flight for the old entry must not land in it.
+            cancelActiveSearch()
         }
     }
 
@@ -148,8 +163,8 @@ class SearchController(
         if (query.trim() != suppressSuggestionQuery) {
             suppressSuggestionQuery = null
         }
-        if (query.trim().isEmpty()) {
-            activeSearchJob?.cancel()
+        if (query.trim().length < 2) {
+            cancelActiveSearch()
             suggestionsJob?.cancel()
             _searchResults.value = RequestState.Idle
             _movieBoxSearchResults.value = RequestState.Idle
@@ -164,6 +179,17 @@ class SearchController(
     }
 
     fun onSearchQueryChange(query: String) = setSearchQueryOnly(query)
+
+    /** Cancels the in-flight search/page and invalidates its answer. */
+    private fun cancelActiveSearch() {
+        searchGeneration++
+        activeSearchJob?.cancel()
+        activeSearchJob = null
+        loadMoreJob?.cancel()
+        loadMoreJob = null
+        _searchLoadingMore.value = false
+        lastExecutedSearch = null
+    }
 
     /** Called when the user taps an autocomplete chip. */
     fun applySearchSuggestion(text: String) {
@@ -209,7 +235,9 @@ class SearchController(
         suggestionsJob?.cancel()
         suggestionsJob = scope.launch {
             val response = movieBoxRepository.suggest(query, limit = 8)
-            if (_searchQuery.value.trim() != query) return@launch
+            if (_searchQuery.value.trim() != query ||
+                _searchMode.value != "moviebox"
+            ) return@launch
             response.onSuccess { _searchSuggestions.value = it }
         }
     }
@@ -229,11 +257,12 @@ class SearchController(
     ) {
         val q = query.trim()
         if (q.length < 2) {
-            activeSearchJob?.cancel()
+            cancelActiveSearch()
             _searchResults.value = RequestState.Idle
             _movieBoxSearchResults.value = RequestState.Idle
             _extensionSearchResults.value = RequestState.Idle
             _malSearchResults.value = RequestState.Idle
+            _searchHasNext.value = false
             _searchSuggestions.value = emptyList()
             _searchV2Groups.value = emptyList()
             return
@@ -246,110 +275,186 @@ class SearchController(
         if (!preserveTab) {
             _selectedSearchTab.value = "all"
         }
+        // Captured once: every publish below re-checks these against the
+        // live query/mode/tab (and the generation), so an answer that
+        // arrives after the user typed on or switched entry is dropped
+        // even when its request could not be cancelled.
+        val mode = _searchMode.value
+        val tab = _selectedSearchTab.value
+        val generation = ++searchGeneration
+        lastExecutedSearch = q to mode
         activeSearchJob?.cancel()
+        loadMoreJob?.cancel()
+        loadMoreJob = null
         _searchHasNext.value = false
         extensionSearchPage = 1
         malSearchOffset = 0
+        // Results already on screen stay while the new answer loads (the
+        // overlay shows a light refresh bar); only a first search with
+        // nothing to keep falls back to the skeleton.
+        val keepingPrevious = when (mode) {
+            "mal" -> (_malSearchResults.value as? RequestState.Success)
+                ?.data?.isNotEmpty() == true
+            "moviebox" -> (_movieBoxSearchResults.value
+                as? RequestState.Success)?.data?.isNotEmpty() == true
+            "tmdb" -> (_searchResults.value as? RequestState.Success)
+                ?.data?.isNotEmpty() == true
+            else -> (_extensionSearchResults.value
+                as? RequestState.Success)?.data?.isNotEmpty() == true
+        }
+        _searchLoadingMore.value = keepingPrevious
         activeSearchJob = scope.launch {
-            _searchResults.value = RequestState.Loading
-            _movieBoxSearchResults.value = RequestState.Loading
-            _extensionSearchResults.value = RequestState.Loading
-            _malSearchResults.value = RequestState.Loading
-            _searchV2Groups.value = emptyList()
-            val extensionProvider = ExtensionHost.providerFromMode(_searchMode.value)
-            if (_searchMode.value == "mal") {
-                MalClient.search(q)
-                    .onSuccess { items ->
-                        _malSearchResults.value = RequestState.Success(items)
-                        _searchHasNext.value = items.size >= 20
-                    }
-                    .onFailure { error ->
-                        if (error is kotlinx.coroutines.CancellationException) throw error
-                        _malSearchResults.value =
-                            RequestState.Error(MalClient.errorMessage(error))
-                    }
-            } else if (extensionProvider != null) {
-                // This extension alone answers; a failure is shown as
-                // its failure, never covered by another source.
-                extensionSearch(extensionProvider, q, 1)
-                    .onSuccess { result ->
-                        _extensionSearchResults.value =
-                            RequestState.Success(result.items)
-                        _searchHasNext.value = result.hasNext
-                    }
-                    .onFailure { error ->
-                        if (error is kotlinx.coroutines.CancellationException) throw error
-                        _extensionSearchResults.value =
-                            RequestState.Error(ExtensionHost.errorMessage(error))
-                    }
-            } else if (_isMovieBoxSearchMode.value) {
-                try {
-                    if (_selectedSearchTab.value == "all") {
-                        // The classic /search endpoint ranks the real titles first.
-                        // search_v2's "all" tab returns only a few "main" hits and
-                        // pads the rest with unrelated video groups, which made
-                        // searches like "game of thrones" look broken.
-                        val response = movieBoxRepository.search(q, limit = 15)
-                        _searchV2Groups.value = emptyList()
-                        if (response.isSuccess) {
-                            _movieBoxSearchResults.value =
-                                RequestState.Success(response.getOrNull().orEmpty())
-                        } else {
-                            _movieBoxSearchResults.value = RequestState.Error(
-                                userMessageFor(response.exceptionOrNull())
-                            )
-                        }
-                        // The tab row comes from search_v2; fetch it once (it is static).
-                        if (_searchV2Tabs.value.isEmpty()) {
-                            movieBoxRepository.searchV2(q).onSuccess { data ->
-                                if (data.tabs.isNotEmpty()) {
-                                    _searchV2Tabs.value = data.tabs
-                                }
-                            }
-                        }
-                    } else {
-                        val response = movieBoxRepository.searchV2(
-                            query = q,
-                            tab = _selectedSearchTab.value
-                        )
-                        if (response.isSuccess) {
-                            val data = response.getOrNull()
-                            if (data != null && data.tabs.isNotEmpty()) {
-                                _searchV2Tabs.value = data.tabs
-                            }
-                            _searchV2Groups.value = data?.groups ?: emptyList()
-                            _movieBoxSearchResults.value =
-                                RequestState.Success(data?.results ?: emptyList())
-                        } else {
+            fun isCurrent() = isCurrentSearch(
+                capturedQuery = q,
+                capturedMode = mode,
+                capturedTab = tab,
+                currentQuery = _searchQuery.value.trim(),
+                currentMode = _searchMode.value,
+                currentTab = _selectedSearchTab.value,
+                capturedGeneration = generation,
+                currentGeneration = searchGeneration
+            )
+            try {
+                if (!keepingPrevious) {
+                    when (mode) {
+                        "mal" -> _malSearchResults.value = RequestState.Loading
+                        "moviebox" -> {
+                            _movieBoxSearchResults.value = RequestState.Loading
                             _searchV2Groups.value = emptyList()
-                            _movieBoxSearchResults.value = RequestState.Error(
-                                userMessageFor(response.exceptionOrNull())
-                            )
                         }
-                    }
-                } catch (e: Exception) {
-                    if (e is kotlinx.coroutines.CancellationException &&
-                        e !is kotlinx.coroutines.TimeoutCancellationException) throw e
-                    if (e !is kotlinx.coroutines.CancellationException) {
-                        _searchV2Groups.value = emptyList()
-                        _movieBoxSearchResults.value =
-                            RequestState.Error(userMessageFor(e))
+                        "tmdb" -> _searchResults.value = RequestState.Loading
+                        else -> _extensionSearchResults.value =
+                            RequestState.Loading
                     }
                 }
-            } else {
-                try {
-                    val response = repository.searchMulti(q, language = currentLang())
-                    val filtered = response.results?.filter {
-                        (it.mediaType == "movie" || it.mediaType == "tv") &&
-                        !(it.title.isNullOrEmpty() && it.name.isNullOrEmpty())
-                    } ?: emptyList()
-                    _searchResults.value = RequestState.Success(filtered)
-                } catch (e: Exception) {
-                    if (e is kotlinx.coroutines.CancellationException &&
-                        e !is kotlinx.coroutines.TimeoutCancellationException) throw e
-                    if (e !is kotlinx.coroutines.CancellationException) {
-                        _searchResults.value = RequestState.Error(userMessageFor(e, "فشل البحث، حاول مرة أخرى"))
+                val extensionProvider = ExtensionHost.providerFromMode(mode)
+                if (mode == "mal") {
+                    val result = MalClient.search(q)
+                    result.onFailure { error ->
+                        if (error is kotlinx.coroutines.CancellationException) {
+                            throw error
+                        }
                     }
+                    if (!isCurrent()) return@launch
+                    result
+                        .onSuccess { items ->
+                            _malSearchResults.value = RequestState.Success(items)
+                            _searchHasNext.value = items.size >= 20
+                        }
+                        .onFailure { error ->
+                            _malSearchResults.value =
+                                RequestState.Error(MalClient.errorMessage(error))
+                        }
+                } else if (extensionProvider != null) {
+                    // This extension alone answers; a failure is shown as
+                    // its failure, never covered by another source.
+                    val result = extensionSearch(extensionProvider, q, 1)
+                    result.onFailure { error ->
+                        if (error is kotlinx.coroutines.CancellationException) {
+                            throw error
+                        }
+                    }
+                    if (!isCurrent()) return@launch
+                    result
+                        .onSuccess { page ->
+                            _extensionSearchResults.value =
+                                RequestState.Success(page.items)
+                            _searchHasNext.value = page.hasNext
+                        }
+                        .onFailure { error ->
+                            _extensionSearchResults.value = RequestState.Error(
+                                ExtensionHost.errorMessage(error)
+                            )
+                        }
+                } else if (mode == "moviebox") {
+                    try {
+                        if (tab == "all") {
+                            // The classic /search endpoint ranks the real titles first.
+                            // search_v2's "all" tab returns only a few "main" hits and
+                            // pads the rest with unrelated video groups, which made
+                            // searches like "game of thrones" look broken.
+                            val response = movieBoxRepository.search(q, limit = 15)
+                            if (!isCurrent()) return@launch
+                            _searchV2Groups.value = emptyList()
+                            if (response.isSuccess) {
+                                _movieBoxSearchResults.value = RequestState.Success(
+                                    response.getOrNull().orEmpty()
+                                )
+                            } else {
+                                _movieBoxSearchResults.value = RequestState.Error(
+                                    userMessageFor(response.exceptionOrNull())
+                                )
+                            }
+                            // The tab row comes from search_v2; fetch it once (it is static).
+                            if (_searchV2Tabs.value.isEmpty()) {
+                                val tabsResult = movieBoxRepository.searchV2(q)
+                                if (!isCurrent()) return@launch
+                                tabsResult.onSuccess { data ->
+                                    if (data.tabs.isNotEmpty()) {
+                                        _searchV2Tabs.value = data.tabs
+                                    }
+                                }
+                            }
+                        } else {
+                            val response = movieBoxRepository.searchV2(
+                                query = q,
+                                tab = tab
+                            )
+                            if (!isCurrent()) return@launch
+                            if (response.isSuccess) {
+                                val data = response.getOrNull()
+                                if (data != null && data.tabs.isNotEmpty()) {
+                                    _searchV2Tabs.value = data.tabs
+                                }
+                                _searchV2Groups.value = data?.groups ?: emptyList()
+                                _movieBoxSearchResults.value =
+                                    RequestState.Success(data?.results ?: emptyList())
+                            } else {
+                                _searchV2Groups.value = emptyList()
+                                _movieBoxSearchResults.value = RequestState.Error(
+                                    userMessageFor(response.exceptionOrNull())
+                                )
+                            }
+                        }
+                    } catch (e: Exception) {
+                        if (e is kotlinx.coroutines.CancellationException &&
+                            e !is kotlinx.coroutines.TimeoutCancellationException) throw e
+                        if (e !is kotlinx.coroutines.CancellationException &&
+                            isCurrent()
+                        ) {
+                            _searchV2Groups.value = emptyList()
+                            _movieBoxSearchResults.value =
+                                RequestState.Error(userMessageFor(e))
+                        }
+                    }
+                } else {
+                    try {
+                        val response = repository.searchMulti(
+                            q, language = currentLang()
+                        )
+                        if (!isCurrent()) return@launch
+                        val filtered = response.results?.filter {
+                            (it.mediaType == "movie" || it.mediaType == "tv") &&
+                            !(it.title.isNullOrEmpty() && it.name.isNullOrEmpty())
+                        } ?: emptyList()
+                        _searchResults.value = RequestState.Success(filtered)
+                    } catch (e: Exception) {
+                        if (e is kotlinx.coroutines.CancellationException &&
+                            e !is kotlinx.coroutines.TimeoutCancellationException) throw e
+                        if (e !is kotlinx.coroutines.CancellationException &&
+                            isCurrent()
+                        ) {
+                            _searchResults.value = RequestState.Error(
+                                userMessageFor(e, "فشل البحث، حاول مرة أخرى")
+                            )
+                        }
+                    }
+                }
+            } finally {
+                if (generation == searchGeneration &&
+                    loadMoreJob?.isActive != true
+                ) {
+                    _searchLoadingMore.value = false
                 }
             }
         }
@@ -360,38 +465,71 @@ class SearchController(
         if (_searchLoadingMore.value || !_searchHasNext.value) return
         val q = _searchQuery.value.trim()
         if (q.length < 2) return
-        val extensionProvider = ExtensionHost.providerFromMode(_searchMode.value)
+        val mode = _searchMode.value
+        val tab = _selectedSearchTab.value
+        val generation = searchGeneration
+        val extensionProvider = ExtensionHost.providerFromMode(mode)
+        if (mode != "mal" && extensionProvider == null) return
         _searchLoadingMore.value = true
-        scope.launch {
+        loadMoreJob = scope.launch {
+            fun isCurrent() = isCurrentSearch(
+                capturedQuery = q,
+                capturedMode = mode,
+                capturedTab = tab,
+                currentQuery = _searchQuery.value.trim(),
+                currentMode = _searchMode.value,
+                currentTab = _selectedSearchTab.value,
+                capturedGeneration = generation,
+                currentGeneration = searchGeneration
+            )
             try {
-                if (_searchMode.value == "mal") {
+                if (mode == "mal") {
                     val current = (_malSearchResults.value
                         as? RequestState.Success)?.data.orEmpty()
-                    malSearchOffset += 20
-                    MalClient.search(q, malSearchOffset)
-                        .onSuccess { items ->
-                            val merged = (current + items)
-                                .distinctBy { it.malId }
-                            _malSearchResults.value = RequestState.Success(merged)
-                            _searchHasNext.value = items.size >= 20
+                    // Committed only when the page lands for the still-
+                    // current search, so a stale page cannot move the
+                    // offset of the search that replaced it.
+                    val nextOffset = malSearchOffset + 20
+                    val result = MalClient.search(q, nextOffset)
+                    result.onFailure { error ->
+                        if (error is kotlinx.coroutines.CancellationException) {
+                            throw error
                         }
-                        .onFailure { malSearchOffset -= 20 }
+                    }
+                    if (!isCurrent()) return@launch
+                    result.onSuccess { items ->
+                        malSearchOffset = nextOffset
+                        val merged = (current + items)
+                            .distinctBy { it.malId }
+                        _malSearchResults.value = RequestState.Success(merged)
+                        _searchHasNext.value = items.size >= 20
+                    }
                 } else if (extensionProvider != null) {
                     val current = (_extensionSearchResults.value
                         as? RequestState.Success)?.data.orEmpty()
-                    extensionSearchPage += 1
-                    extensionSearch(extensionProvider, q, extensionSearchPage)
-                        .onSuccess { result ->
-                            val merged = (current + result.items)
-                                .distinctBy { it.url }
-                            _extensionSearchResults.value =
-                                RequestState.Success(merged)
-                            _searchHasNext.value = result.hasNext
+                    val nextPage = extensionSearchPage + 1
+                    val result = extensionSearch(extensionProvider, q, nextPage)
+                    result.onFailure { error ->
+                        if (error is kotlinx.coroutines.CancellationException) {
+                            throw error
                         }
-                        .onFailure { extensionSearchPage -= 1 }
+                    }
+                    if (!isCurrent()) return@launch
+                    result.onSuccess { page ->
+                        extensionSearchPage = nextPage
+                        val merged = (current + page.items)
+                            .distinctBy { it.url }
+                        _extensionSearchResults.value =
+                            RequestState.Success(merged)
+                        _searchHasNext.value = page.hasNext
+                    }
                 }
             } finally {
-                _searchLoadingMore.value = false
+                if (generation == searchGeneration &&
+                    activeSearchJob?.isActive != true
+                ) {
+                    _searchLoadingMore.value = false
+                }
             }
         }
     }
@@ -416,18 +554,34 @@ class SearchController(
                     }
                 }
         }
-        // Debounced auto-search: waits 750ms of inactivity, min 2 chars, cancels previous queries
+        // Instant search while typing, in every entry: a short pause
+        // after the last keystroke (longer for extensions, whose sites
+        // answer slower), cancelling the pending run on each new one.
+        // A mode switch or submit runs at once and records itself in
+        // lastExecutedSearch, so this collector never repeats it.
         scope.launch {
-            _searchQuery
-                .debounce(750)
-                .filter { it.trim().length >= 2 }
+            var pendingSearch: Job? = null
+            combine(_searchQuery, _searchMode) { query, mode ->
+                query.trim() to mode
+            }
                 .distinctUntilChanged()
-                .collect { query ->
-                    performSearch(query.trim(), saveToHistory = false)
+                .collect { (query, mode) ->
+                    pendingSearch?.cancel()
+                    if (query.length < 2) return@collect
+                    pendingSearch = scope.launch {
+                        delay(searchDebounceMillis(mode))
+                        if (lastExecutedSearch != query to mode &&
+                            _searchQuery.value.trim() == query &&
+                            _searchMode.value == mode
+                        ) {
+                            performSearch(query, saveToHistory = false)
+                        }
+                    }
                 }
         }
 
-        // Fast autocomplete for MovieBox: 250ms debounce, min 2 chars
+        // Fast autocomplete for MovieBox: 250ms debounce, min 2 chars.
+        // It rides alongside the instant MB search, unchanged.
         scope.launch {
             _searchQuery
                 .debounce(250)
@@ -436,13 +590,38 @@ class SearchController(
                 .collect { query ->
                     if (query.length >= 2 && _isMovieBoxSearchMode.value) {
                         fetchSuggestions(query)
-                    } else if (query.length < 2) {
+                    } else {
                         _searchSuggestions.value = emptyList()
                     }
                 }
         }
     }
 }
+
+/** Typing pause before the instant search fires, per entry. */
+internal fun searchDebounceMillis(mode: String): Long =
+    if (ExtensionHost.isExtensionMode(mode)) 500L else 300L
+
+/**
+ * Whether an answer may still publish: same query, same entry (and, for
+ * MovieBox, same tab) as when it was asked, and no newer search or clear
+ * since. Cancellation alone is not trusted, because some providers wrap
+ * it in a Result instead of throwing.
+ */
+internal fun isCurrentSearch(
+    capturedQuery: String,
+    capturedMode: String,
+    capturedTab: String,
+    currentQuery: String,
+    currentMode: String,
+    currentTab: String,
+    capturedGeneration: Int,
+    currentGeneration: Int
+): Boolean =
+    capturedGeneration == currentGeneration &&
+        capturedQuery == currentQuery &&
+        capturedMode == currentMode &&
+        (capturedMode != "moviebox" || capturedTab == currentTab)
 
 /** A stored or picked mode, kept only when it names a real entry. */
 private fun safeMode(mode: String): String = when {

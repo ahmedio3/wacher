@@ -110,6 +110,10 @@ internal fun LoadResponse.toDetailItem(): ExtensionDetailItem {
             .distinct(),
         comingSoon = comingSoon,
         dataUrl = dataUrl,
+        // The MAL id an extension stored through addMalId, read back under
+        // the same syncData key it was written with.
+        malId = syncData[LoadResponse.malIdPrefix]
+            ?.toIntOrNull()?.takeIf { it > 0 },
     )
 }
 

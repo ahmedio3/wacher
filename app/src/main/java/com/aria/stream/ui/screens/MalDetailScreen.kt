@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,18 +67,23 @@ import com.aria.stream.ui.components.AriaOutlinedButton
 import com.aria.stream.ui.components.AriaSheet
 import com.aria.stream.ui.components.EpisodeRowBase
 import com.aria.stream.ui.components.EpisodeThumb
+import com.aria.stream.ui.components.WatchedProgressOverlay
 import com.aria.stream.ui.components.detail.DetailActionCapsule
 import com.aria.stream.ui.components.detail.DetailBackButton
 import com.aria.stream.ui.components.detail.DetailLikeAction
 import com.aria.stream.ui.components.detail.DownloadQualitySheet
 import com.aria.stream.ui.components.detail.EpisodeStateBadges
-import com.aria.stream.ui.components.detail.SubtitleDownloadSheet
 import com.aria.stream.ui.components.detail.DetailHeader
 import com.aria.stream.ui.components.detail.DetailOverviewSection
 import com.aria.stream.ui.components.detail.DetailPrimaryActionButton
 import com.aria.stream.ui.components.detail.DetailSkeleton
 import com.aria.stream.ui.components.detail.ErrorContent
+import com.aria.stream.ui.components.detail.ResumeDirection
+import com.aria.stream.ui.components.detail.ResumeEpisodeButton
+import com.aria.stream.ui.components.detail.ResumePlacement
+import com.aria.stream.ui.components.detail.resumePlacement
 import com.aria.stream.ui.components.pressClickable
+import com.aria.stream.ui.theme.JetBrainsMonoFontFamily
 import com.aria.stream.ui.viewmodel.MovieViewModel
 import com.aria.stream.utils.ArabicPlural
 import kotlinx.coroutines.async
@@ -120,7 +125,6 @@ fun MalDetailScreen(
     var menuExpanded by remember { mutableStateOf(false) }
     BackHandler(enabled = menuExpanded) { menuExpanded = false }
     var showShareSheet by remember { mutableStateOf(false) }
-    var showSubtitleSheet by remember { mutableStateOf(false) }
     val continueWatching by viewModel.continueWatching.collectAsStateWithLifecycle()
     val downloads by viewModel.downloads.collectAsStateWithLifecycle(
         initialValue = emptyList()
@@ -201,6 +205,62 @@ fun MalDetailScreen(
         val index = shownEpisodes.indexOfFirst { it.number == resumeEpisode }
         if (index >= visibleCount) visibleCount = index + 30
     }
+    // Where the resume row sits relative to the screen, for the
+    // floating button, the same contract as the TMDB page: hidden
+    // while the row is on screen, arrow facing it otherwise. The
+    // LazyColumn layout info is the measure — header and
+    // episodes-head are the two rows above the episodes — and the
+    // placement only republishes when it actually changes, so
+    // scrolling does not recompose the page.
+    val resumeIndex = shownEpisodes.indexOfFirst { it.number == resumeEpisode }
+    var resumeRowPlacement by remember(malId) {
+        mutableStateOf<ResumePlacement?>(null)
+    }
+    var resumeLoading by remember(malId) { mutableStateOf(false) }
+    val resumeScope = rememberCoroutineScope()
+    LaunchedEffect(resumeIndex) {
+        if (resumeIndex < 0) {
+            resumeRowPlacement = null
+            return@LaunchedEffect
+        }
+        val itemIndex = resumeIndex + 2
+        var wasOnScreen = false
+        snapshotFlow { listState.layoutInfo }.collect { info ->
+            val visibleRow = info.visibleItemsInfo
+                .firstOrNull { it.index == itemIndex }
+            val placement = when {
+                info.visibleItemsInfo.isEmpty() -> null
+                visibleRow != null -> resumePlacement(
+                    resumeSeason = 1,
+                    selectedSeason = 1,
+                    rowTop = visibleRow.offset.toFloat(),
+                    rowHeight = visibleRow.size.toFloat(),
+                    viewportTop = info.viewportStartOffset.toFloat(),
+                    viewportBottom = info.viewportEndOffset.toFloat(),
+                    wasOnScreen = wasOnScreen
+                )
+                else -> resumePlacement(
+                    resumeSeason = 1,
+                    selectedSeason = 1,
+                    rowTop = null,
+                    rowHeight = 0f,
+                    viewportTop = 0f,
+                    viewportBottom = 0f,
+                    beyondWindow = if (
+                        itemIndex < info.visibleItemsInfo.first().index
+                    ) {
+                        ResumeDirection.Up
+                    } else {
+                        ResumeDirection.Down
+                    }
+                )
+            }
+            if (placement != null) {
+                wasOnScreen = placement.rowOnScreen
+                resumeRowPlacement = placement
+            }
+        }
+    }
     fun downloadedFile(episodeNumber: Int) = downloads.firstOrNull {
         it.mediaId == malParentId(malId) && it.season == 1 &&
             it.episode == episodeNumber && it.status == "completed" &&
@@ -267,9 +327,19 @@ fun MalDetailScreen(
                             centerPosterUrl = loaded.posterUrl ?: posterParams,
                             genresCentered = false
                         ) {
-                            loaded.titleEnglish
-                                ?.takeIf { it.isNotBlank() && it != loaded.title }
-                                ?.let { english ->
+                            // The English name with the facts that
+                            // belong to it — status, studio, episode
+                            // length — in two centred lines that wrap
+                            // instead of truncating. The badges row
+                            // above stays year, score and episode
+                            // count only, like TMDB's.
+                            val english = loaded.titleEnglish?.takeIf {
+                                it.isNotBlank() &&
+                                    !it.equals(loaded.title, ignoreCase = true)
+                            }
+                            val detailLine = malDetailLine(loaded)
+                            if (english != null || detailLine != null) {
+                                if (english != null) {
                                     Text(
                                         text = english,
                                         fontSize = 13.sp,
@@ -278,8 +348,22 @@ fun MalDetailScreen(
                                         textAlign = TextAlign.Center,
                                         modifier = Modifier.fillMaxWidth()
                                     )
-                                    Spacer(modifier = Modifier.height(12.dp))
                                 }
+                                if (detailLine != null) {
+                                    if (english != null) {
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                    }
+                                    Text(
+                                        text = detailLine,
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.onBackground
+                                            .copy(alpha = 0.65f),
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(12.dp))
+                            }
                             if (shownEpisodes.isNotEmpty()) {
                                 val resume = shownEpisodes.firstOrNull {
                                     it.number == resumeEpisode
@@ -340,7 +424,7 @@ fun MalDetailScreen(
                                         .copy(fontWeight = FontWeight.Bold)
                                 )
                                 Text(
-                                    text = "بترتيب MAL، والمصادر إضافات الأنمي المنزلة بس",
+                                    text = "بترتيب MAL",
                                     fontSize = 12.sp,
                                     color = MaterialTheme.colorScheme.onBackground
                                         .copy(alpha = 0.65f)
@@ -396,13 +480,56 @@ fun MalDetailScreen(
                                     horizontal = 6.dp, vertical = 6.dp
                                 )
                             ) {
+                                // Kitsu's real still for this
+                                // episode; when it has none, a clean
+                                // number placeholder — never the
+                                // work's poster repeated down the list.
                                 EpisodeThumb(
-                                    raw = loaded.posterUrl ?: posterParams
+                                    raw = episode.thumbnailUrl.orEmpty(),
+                                    placeholder = {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .background(
+                                                    MaterialTheme.colorScheme
+                                                        .primary
+                                                        .copy(alpha = 0.10f)
+                                                ),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = episode.number.toString(),
+                                                fontFamily = JetBrainsMonoFontFamily,
+                                                fontSize = 20.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme
+                                                    .primary
+                                            )
+                                        }
+                                    },
+                                    overlay = {
+                                        // How far he got, on the still
+                                        // itself with the history card's
+                                        // shared overlay — no bar under
+                                        // the row.
+                                        if (isResume && resumeItem != null) {
+                                            WatchedProgressOverlay(
+                                                positionMs = resumeItem.positionMs,
+                                                durationMs = resumeItem.durationMs,
+                                                barHeight = 5.dp,
+                                                pillFontSize = 8.sp,
+                                                pillInset = 6.dp,
+                                                pillBottom = 9.dp,
+                                                pillHorizontalPadding = 5.dp
+                                            )
+                                        }
+                                    }
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
+                                    val episodeTitle = episode.title
+                                        ?.takeIf { it.isNotBlank() }
                                     Text(
-                                        text = episode.title
-                                            ?.takeIf { it.isNotBlank() }
+                                        text = episodeTitle
                                             ?: "الحلقة ${episode.number}",
                                         fontSize = 14.sp,
                                         fontWeight = FontWeight.SemiBold,
@@ -410,30 +537,23 @@ fun MalDetailScreen(
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
-                                    Text(
-                                        text = malEpisodeSubtitle(episode),
-                                        fontSize = 11.sp,
-                                        color = MaterialTheme.colorScheme.onBackground
-                                            .copy(alpha = 0.65f),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                    malEpisodeSubtitle(
+                                        episode,
+                                        titleShown = episodeTitle != null
+                                    )?.let { subtitle ->
+                                        Text(
+                                            text = subtitle,
+                                            fontSize = 11.sp,
+                                            color = MaterialTheme.colorScheme
+                                                .onBackground
+                                                .copy(alpha = 0.65f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                     EpisodeStateBadges(
                                         isDownloaded = local != null,
                                         hasSubtitle = hasSubtitle(episode.number),
-                                        isLastWatched = isResume,
-                                        progressFraction = if (isResume) {
-                                            resumeItem?.let {
-                                                if (it.durationMs > 0) {
-                                                    it.positionMs.toFloat() /
-                                                        it.durationMs
-                                                } else {
-                                                    null
-                                                }
-                                            }
-                                        } else {
-                                            null
-                                        },
                                         modifier = Modifier.padding(top = 4.dp)
                                     )
                                 }
@@ -457,8 +577,10 @@ fun MalDetailScreen(
                                         .height(48.dp)
                                 ) {
                                     Text(
-                                        text = "عرض المزيد " +
-                                            "(${shownEpisodes.size - visibleCount} حلقة)",
+                                        text = "عرض المزيد (" +
+                                            ArabicPlural.episodes(
+                                                shownEpisodes.size - visibleCount
+                                            ) + ")",
                                         fontWeight = FontWeight.SemiBold
                                     )
                                 }
@@ -484,9 +606,11 @@ fun MalDetailScreen(
             )
         }
         // The real floating capsule, same as TMDB: share (positive MAL
-        // ids only — a Kitsu-only work has no MAL page to share),
-        // subtitle download, my list with the status long press, and
-        // poster/backdrop in the dots menu (MAL's cover is its poster).
+        // ids only — a Kitsu-only work has no MAL page to share), my
+        // list with the status long press, and poster/backdrop in the
+        // dots menu (MAL's cover is its poster). No subtitle button:
+        // MAL episodes play through the anime extensions, which bring
+        // their own subtitles.
         DetailActionCapsule(
             expanded = menuExpanded,
             onExpandedChange = { menuExpanded = it },
@@ -518,7 +642,6 @@ fun MalDetailScreen(
             } else {
                 null
             },
-            onDownloadSubtitle = { showSubtitleSheet = true },
             posterUrl = loaded?.posterUrl ?: posterParams,
             backdropUrl = loaded?.posterUrl ?: posterParams,
             imageTitle = loaded?.title ?: titleParams,
@@ -529,6 +652,48 @@ fun MalDetailScreen(
                 .statusBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 10.dp)
         )
+        // Out of sight is exactly when it is useful, like TMDB: one
+        // tap scrolls to the episode he stopped on. It hides while
+        // that row is on screen and its arrow faces the row.
+        if (loaded != null && !loaded.isMovie && resumeIndex >= 0) {
+            ResumeEpisodeButton(
+                visible = resumeLoading ||
+                    resumeRowPlacement?.rowOnScreen == false,
+                direction = resumeRowPlacement?.direction
+                    ?: ResumeDirection.Down,
+                loading = resumeLoading,
+                onClick = {
+                    if (!resumeLoading) {
+                        resumeLoading = true
+                        resumeScope.launch {
+                            try {
+                                if (resumeIndex >= visibleCount) {
+                                    visibleCount = resumeIndex + 30
+                                    kotlinx.coroutines.delay(80)
+                                }
+                                val info = listState.layoutInfo
+                                val viewport = info.viewportEndOffset -
+                                    info.viewportStartOffset
+                                // Land the row a third down the
+                                // screen, clear of the floating
+                                // controls above and this button below.
+                                listState.animateScrollToItem(
+                                    resumeIndex + 2,
+                                    scrollOffset = -viewport / 3
+                                )
+                            } finally {
+                                resumeLoading = false
+                            }
+                        }
+                    }
+                },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .zIndex(2f)
+                    .navigationBarsPadding()
+                    .padding(bottom = 18.dp)
+            )
+        }
     }
 
     val episode = sourceEpisode
@@ -562,19 +727,6 @@ fun MalDetailScreen(
                 shareShowUrl(context, loaded?.title ?: titleParams, url)
                 showShareSheet = false
             }
-        )
-    }
-    if (showSubtitleSheet) {
-        SubtitleDownloadSheet(
-            workId = malParentId(malId),
-            title = loaded?.title ?: titleParams,
-            posterPath = loaded?.posterUrl ?: posterParams,
-            isTv = loaded?.isMovie != true,
-            season = if (loaded?.isMovie == true) 0 else 1,
-            episode = if (loaded?.isMovie == true) 0
-            else resumeEpisode ?: 1,
-            viewModel = viewModel,
-            onDismiss = { showSubtitleSheet = false }
         )
     }
 }
@@ -1141,36 +1293,72 @@ private fun ProviderSourceRow(
     }
 }
 
-private fun malMetaText(anime: MalAnime, episodeCount: Int): String {
+/**
+ * The one short fact in the badges row, like TMDB's seasons/runtime:
+ * episode count, or the film's length. Everything else lives in
+ * [malDetailLine] under the English name, so this row never crowds
+ * or truncates, and never says «أنمي» on an anime page.
+ */
+private fun malMetaText(anime: MalAnime, episodeCount: Int): String = when {
+    anime.isMovie -> malDurationMinutes(anime.duration)
+        ?.let { ArabicPlural.minutes(it) } ?: "فيلم"
+    episodeCount > 0 -> ArabicPlural.episodes(episodeCount)
+    // The type (OVA/ONA/خاص) already sits in the detail line.
+    else -> "حلقات غير معلنة"
+}
+
+/**
+ * Status, studio and episode length in one wrapping Arabic line.
+ * A film's length already sits in the badges row, so it is not
+ * repeated here.
+ */
+private fun malDetailLine(anime: MalAnime): String? {
     val parts = mutableListOf<String>()
-    parts += when (anime.type) {
-        "TV" -> "أنمي"
-        "Movie" -> "فيلم أنمي"
-        "OVA" -> "OVA"
-        "ONA" -> "ONA"
-        "Special" -> "خاص"
-        else -> anime.type ?: "أنمي"
+    when (anime.type) {
+        "OVA" -> parts += "OVA"
+        "ONA" -> parts += "ONA"
+        "Special" -> parts += "خاص"
+        "Music" -> parts += "موسيقي"
     }
-    if (!anime.isMovie && episodeCount > 0) {
-        parts += ArabicPlural.episodes(episodeCount)
-    }
-    anime.duration?.let { parts += it }
     when (anime.status) {
         "Finished Airing" -> parts += "مكتمل"
         "Currently Airing" -> parts += "مستمر"
         "Not yet aired" -> parts += "لسه ما بدأش"
     }
     anime.studios.firstOrNull()?.let { parts += it }
-    return parts.joinToString(" • ")
+    if (!anime.isMovie) {
+        malDurationMinutes(anime.duration)?.let {
+            parts += "${ArabicPlural.minutes(it)} للحلقة"
+        }
+    }
+    return parts.joinToString(" • ").ifBlank { null }
 }
 
-private fun malEpisodeSubtitle(episode: MalEpisode): String {
-    val parts = mutableListOf("الحلقة ${episode.number}")
-    episode.aired?.take(10)?.let { parts += it }
+/** "24 min per ep" (both catalogs) as plain minutes. */
+private fun malDurationMinutes(duration: String?): Int? {
+    if (duration.isNullOrBlank()) return null
+    val hours = Regex("(\\d+)\\s*hr").find(duration)
+        ?.groupValues?.get(1)?.toIntOrNull() ?: 0
+    val minutes = Regex("(\\d+)\\s*min").find(duration)
+        ?.groupValues?.get(1)?.toIntOrNull() ?: 0
+    return (hours * 60 + minutes).takeIf { it > 0 }
+}
+
+/**
+ * The line under an episode title: its number and any filler/recap
+ * mark. No air date. Null when it would only repeat the title —
+ * an untitled episode already reads «الحلقة N» as its title.
+ */
+private fun malEpisodeSubtitle(
+    episode: MalEpisode,
+    titleShown: Boolean,
+): String? {
+    val parts = mutableListOf<String>()
+    if (titleShown) parts += "الحلقة ${episode.number}"
     episode.score?.takeIf { it > 0 }?.let {
-        parts += String.format(java.util.Locale.US, "%.1f", it)
+        parts += "★ " + String.format(java.util.Locale.US, "%.1f", it)
     }
     if (episode.filler) parts += "فلر"
     if (episode.recap) parts += "ملخص"
-    return parts.joinToString(" • ")
+    return parts.joinToString(" • ").ifBlank { null }
 }

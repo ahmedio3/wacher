@@ -288,6 +288,9 @@ fun ExtensionDetailScreen(
                 kind = "extension",
                 providerName = providerName,
                 detailUrl = detailUrl,
+                // Kept with the work so a restored session still knows
+                // its MAL id (AniSkip) after process death.
+                malId = loaded?.malId ?: 0,
                 title = loaded?.name ?: titleParams,
                 posterUrl = loaded?.posterUrl ?: posterParams,
                 mediaType = if (isTv) "tv" else "movie",
@@ -353,6 +356,9 @@ fun ExtensionDetailScreen(
                     selectedGroup == null || episode.group == selectedGroup
                 }.sortedBy { it.episode ?: Int.MAX_VALUE },
                 group = selectedGroup,
+                // The MAL id the extension itself declared, so the
+                // player can ask AniSkip for this work directly.
+                malId = current.malId ?: 0,
             ).also { ExtensionHost.rememberSession(context, it) }
             onPlayClick(mediaId, playTitle, "")
         }

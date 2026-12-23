@@ -334,15 +334,31 @@ class MovieViewModel(
         )
     }
 
-    /** Skip segments for one episode: on the device first, then the network. */
+    /**
+     * Skip segments for one episode: on the device first, then the
+     * network. A work with a MAL id asks AniSkip first — its timings are
+     * submitted per MAL entry — and TheIntroDB only when AniSkip has
+     * nothing for the episode.
+     */
     suspend fun skipSegmentsFor(
         tmdbId: Int,
         isTv: Boolean,
         season: Int,
         episode: Int,
-        durationMs: Long
+        durationMs: Long,
+        malId: Int = 0
     ): IntroDbResponse? = try {
-        SkipSegments.load(
+        val aniSkip = if (malId > 0 && episode > 0) {
+            SkipSegments.loadAniSkip(
+                malId = malId,
+                episode = episode,
+                durationMs = durationMs,
+                dao = appDao
+            )
+        } else {
+            null
+        }
+        aniSkip ?: SkipSegments.load(
             tmdbId = tmdbId,
             isTv = isTv,
             season = season,

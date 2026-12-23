@@ -165,6 +165,8 @@ data class ExtensionDetailItem(
     val comingSoon: Boolean,
     /** Playback data for movie/live responses, passed to loadLinks. */
     val dataUrl: String?,
+    /** MAL id the extension declared in syncData, when it declared one. */
+    val malId: Int? = null,
 )
 
 data class ExtensionActorItem(

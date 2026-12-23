@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,22 +23,29 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aria.stream.ui.theme.JetBrainsMonoFontFamily
+import com.aria.stream.utils.formatClockTime
 import com.aria.stream.utils.formatRating
 
 /**
@@ -309,6 +318,71 @@ fun ShowRow(
     }
 }
 
+/**
+ * The watched bar and watched/total pill drawn on an image, shared by
+ * the continue-watching card (home shelf and history row) and the
+ * resume row on detail pages, so how far he got reads the same
+ * everywhere. The pill sits bottom-left, fully inside the image and
+ * clear of the bar; durations read left to right even in RTL, watched
+ * first (9:08/24:29). Sizes are parameters because the shelf poster
+ * is bigger than a row thumb, never separate copies.
+ */
+@Composable
+fun BoxScope.WatchedProgressOverlay(
+    positionMs: Long,
+    durationMs: Long,
+    barHeight: Dp = 3.dp,
+    pillFontSize: TextUnit = 9.sp,
+    pillInset: Dp = 8.dp,
+    pillBottom: Dp = 8.dp,
+    pillHorizontalPadding: Dp = 6.dp
+) {
+    val progress = if (durationMs > 0L) {
+        (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+    Box(
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .fillMaxWidth()
+            .height(barHeight)
+            .background(Color.Black.copy(alpha = 0.35f))
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(progress)
+                .fillMaxHeight()
+                .background(MaterialTheme.colorScheme.primary)
+        )
+    }
+    Box(
+        modifier = Modifier
+            .align(AbsoluteAlignment.BottomLeft)
+            .absolutePadding(left = pillInset, bottom = pillBottom)
+            .clip(RoundedCornerShape(percent = 50))
+            .background(Color.Black.copy(alpha = 0.8f))
+            .padding(horizontal = pillHorizontalPadding, vertical = 1.dp)
+    ) {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Text(
+                text = if (durationMs > 0L) {
+                    "${formatClockTime(positionMs)}/${formatClockTime(durationMs)}"
+                } else {
+                    formatClockTime(positionMs)
+                },
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontSize = pillFontSize,
+                    fontWeight = FontWeight.SemiBold
+                ),
+                color = Color.White,
+                maxLines = 1
+            )
+        }
+    }
+}
+
 /** Episode thumbnail shared by every episode row variant. */
 @Composable
 fun EpisodeThumb(
@@ -317,7 +391,8 @@ fun EpisodeThumb(
     width: Dp = 100.dp,
     height: Dp = 64.dp,
     cornerRadius: Dp = 10.dp,
-    placeholder: @Composable BoxScope.() -> Unit = {}
+    placeholder: @Composable BoxScope.() -> Unit = {},
+    overlay: @Composable BoxScope.() -> Unit = {}
 ) {
     Box(
         modifier = modifier
@@ -326,6 +401,9 @@ fun EpisodeThumb(
             .clip(RoundedCornerShape(cornerRadius))
             .background(MaterialTheme.colorScheme.surfaceVariant)
     ) {
+        // Behind the image, so a missing, loading or failed still
+        // shows the placeholder instead of a blank box.
+        placeholder()
         if (raw.isNotBlank()) {
             SharedAsyncImage(
                 raw = raw,
@@ -333,9 +411,8 @@ fun EpisodeThumb(
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop
             )
-        } else {
-            placeholder()
         }
+        overlay()
     }
 }
 

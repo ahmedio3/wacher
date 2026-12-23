@@ -47,6 +47,8 @@ data class MalEpisode(
     val score: Double?,
     val filler: Boolean = false,
     val recap: Boolean = false,
+    /** Kitsu's real still for this episode; null when it has none. */
+    val thumbnailUrl: String? = null,
 )
 
 /** One saved link between a MAL title and one extension's own entry. */

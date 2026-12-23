@@ -11,9 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,35 +27,30 @@ import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aria.stream.data.local.ContinueWatchingItem
 import com.aria.stream.ui.components.AriaIcons
 import com.aria.stream.ui.components.SharedAsyncImage
+import com.aria.stream.ui.components.WatchedProgressOverlay
 import com.aria.stream.ui.components.detail.AppActionsMenu
 import com.aria.stream.ui.components.detail.AppMenuAction
 import com.aria.stream.ui.components.pressFeedback
 import com.aria.stream.ui.components.rememberPressState
 import com.aria.stream.ui.theme.JetBrainsMonoFontFamily
-import com.aria.stream.utils.formatClockTime
 
 /** The two shapes the continue-watching card takes: the home shelf and the history list. */
 enum class ContinueWatchingLayout { Shelf, Row }
@@ -78,9 +71,6 @@ internal fun ContinueWatchingCard(
     onViewPoster: () -> Unit = {},
     onRemove: () -> Unit = {}
 ) {
-    val progress = if (item.durationMs > 0L) {
-        (item.positionMs.toFloat() / item.durationMs.toFloat()).coerceIn(0f, 1f)
-    } else 0f
     val isTv = item.mediaType == "tv"
     // The shared local image both layouts read: one file, no reload.
     val poster = item.imagePath.ifBlank { item.posterPath }
@@ -106,7 +96,7 @@ internal fun ContinueWatchingCard(
                         }
                     )
             ) {
-                ContinueWatchingPoster(item, poster, progress, layout)
+                ContinueWatchingPoster(item, poster, layout)
 
                 Spacer(modifier = Modifier.height(7.dp))
 
@@ -165,7 +155,7 @@ internal fun ContinueWatchingCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                ContinueWatchingPoster(item, poster, progress, layout)
+                ContinueWatchingPoster(item, poster, layout)
 
                 Column(
                     modifier = Modifier.weight(1f),
@@ -228,7 +218,6 @@ internal fun ContinueWatchingCard(
 private fun ContinueWatchingPoster(
     item: ContinueWatchingItem,
     poster: String,
-    progress: Float,
     layout: ContinueWatchingLayout
 ) {
     val shelf = layout == ContinueWatchingLayout.Shelf
@@ -267,22 +256,18 @@ private fun ContinueWatchingPoster(
             }
         }
 
-        // Watched amount, on the poster in both layouts; taller in the row
-        // so it reads on the smaller poster.
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .height(if (shelf) 3.dp else 5.dp)
-                .background(Color.Black.copy(alpha = 0.35f))
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(progress)
-                    .fillMaxHeight()
-                    .background(MaterialTheme.colorScheme.primary)
-            )
-        }
+        // Watched bar and watched/total pill, the shared overlay;
+        // taller bar and smaller pill in the row, to read on its
+        // smaller poster.
+        WatchedProgressOverlay(
+            positionMs = item.positionMs,
+            durationMs = item.durationMs,
+            barHeight = if (shelf) 3.dp else 5.dp,
+            pillFontSize = if (shelf) 9.sp else 8.sp,
+            pillInset = if (shelf) 8.dp else 6.dp,
+            pillBottom = if (shelf) 8.dp else 9.dp,
+            pillHorizontalPadding = if (shelf) 6.dp else 5.dp
+        )
 
         if (shelf) {
             // Small resume affordance
@@ -301,42 +286,6 @@ private fun ContinueWatchingPoster(
                     modifier = Modifier
                         .size(14.dp)
                         .offset(x = 1.dp)
-                )
-            }
-        }
-
-        // Watched/total pill, bottom-left and fully inside the poster,
-        // smaller in the row to fit its smaller poster.
-        Surface(
-            shape = RoundedCornerShape(percent = 50),
-            color = Color.Black.copy(alpha = 0.8f),
-            modifier = Modifier
-                .align(AbsoluteAlignment.BottomLeft)
-                .absolutePadding(
-                    left = if (shelf) 8.dp else 6.dp,
-                    bottom = if (shelf) 8.dp else 9.dp
-                )
-        ) {
-            // Durations read left to right even inside the RTL layout:
-            // watched first, then the total, e.g. 9:08/24:29.
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                Text(
-                    text = if (item.durationMs > 0L) {
-                        "${formatClockTime(item.positionMs)}/${formatClockTime(item.durationMs)}"
-                    } else {
-                        formatClockTime(item.positionMs)
-                    },
-                    modifier = Modifier.padding(
-                        horizontal = if (shelf) 6.dp else 5.dp,
-                        vertical = 1.dp
-                    ),
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = if (shelf) 9.sp else 8.sp,
-                        fontWeight = FontWeight.SemiBold
-                    ),
-                    color = Color.White,
-                    maxLines = 1
                 )
             }
         }

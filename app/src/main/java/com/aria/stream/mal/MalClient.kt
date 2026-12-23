@@ -197,7 +197,8 @@ object MalClient {
 
     /**
      * Every episode in order. The official MAL API has no episode
-     * list under client-id auth, so titles come from Kitsu, which
+     * list under client-id auth, so titles and episode stills come
+     * from Kitsu, which
      * pages episodes 20 at a time, so
      * a long runner would cost a request per 20 episodes; past 60
      * the numbered list from the known count is returned at once
@@ -228,7 +229,7 @@ object MalClient {
             val root = getJson(
                 "$BASE/anime/$kitsuId/episodes?page[limit]=20" +
                     "&page[offset]=$offset" +
-                    "&fields[episodes]=number,canonicalTitle,airdate"
+                    "&fields[episodes]=number,canonicalTitle,airdate,thumbnail"
             ).getOrElse { error ->
                 // Titles are enrichment; the numbered list still
                 // opens the episode when the page fetch fails.
@@ -452,6 +453,11 @@ object MalClient {
             score = null,
             filler = false,
             recap = false,
+            // Kitsu carries a real still per episode (verified live
+            // on Attack on Titan, MAL 16498); absent stays null so
+            // the row shows its number placeholder, never the poster.
+            thumbnailUrl = attrs.path("thumbnail").path("original")
+                .asText("").trim().ifBlank { null },
         )
     }
 
