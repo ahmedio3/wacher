@@ -22,12 +22,16 @@ object PlaybackSettings {
     val qualityOptions: List<Int> = listOf(360, 480, 720, 1080)
 
     /** Stream sources that carry a default quality, in display order. */
-    val qualitySources: List<String>
-        get() = com.aria.stream.data.SourcePreference.allOptions
+    val qualitySources: List<String> = listOf("animeify", "hianime", "stremio", "moviebox")
 
     /** Full source name for a settings row; the short label stays in pills. */
-    fun sourceName(source: String): String =
-        com.aria.stream.data.SourcePreference.displayName(source)
+    fun sourceName(source: String): String = when (source) {
+        "animeify" -> "Animeify (AFY)"
+        "hianime" -> "HiAnime (HI)"
+        "stremio" -> "Stremio (ST)"
+        "moviebox" -> "MovieBox (MB)"
+        else -> source
+    }
 
     private fun prefs(context: Context) = AriaPrefs.get(context)
 

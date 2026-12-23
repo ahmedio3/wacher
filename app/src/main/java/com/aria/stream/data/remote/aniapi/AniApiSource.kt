@@ -46,15 +46,12 @@ object AniApiSource {
     private fun bases(provider: String): List<String> = listOf(VERCEL, WISPBYTE)
 
     /** Arabic hardsub providers: no external subtitle track on top. */
-    fun hasHardsub(provider: String): Boolean =
-        provider == ANIMEIFY ||
-            com.aria.stream.data.remote.rules.RulesCatalog.source(provider)?.hardsub == true
+    fun hasHardsub(provider: String): Boolean = provider == ANIMEIFY
 
     fun displayName(provider: String): String = when (provider) {
         ANIMEIFY -> "Animeify"
         HIANIME -> "HiAnime"
-        else -> com.aria.stream.data.remote.rules.RulesCatalog
-            .source(provider)?.name ?: provider
+        else -> provider
     }
 
     /** One search hit the user may have to pick between. */
@@ -71,7 +68,7 @@ object AniApiSource {
         data class Failed(val reason: String) : Outcome()
     }
 
-    internal data class Hit(
+    private data class Hit(
         val id: String,
         val titles: List<String>,
         val type: String,
@@ -327,7 +324,7 @@ object AniApiSource {
         return Regex("\\b(movie|ova|special|recap)\\b").containsMatchIn(joined)
     }
 
-    internal fun score(
+    private fun score(
         hit: Hit,
         titles: List<String>,
         season: Int,

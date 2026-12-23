@@ -15,7 +15,6 @@ import kotlinx.coroutines.launch
  * popular searches). Owned by [MovieViewModel].
  */
 class SearchController(
-    private val appContext: android.content.Context,
     private val repository: MovieRepository,
     private val movieBoxRepository: MovieBoxRepository,
     private val scope: CoroutineScope,
@@ -24,7 +23,7 @@ class SearchController(
     /** What was in the box when the app last closed, so a killed process does
      *  not put the empty search screen back. */
     initialQuery: String = "",
-    /** "tmdb", "moviebox", or "rules:<sourceId>": the entry that was chosen. */
+    /** "tmdb" or "moviebox": the entry that was chosen. */
     initialMode: String = "tmdb"
 ) {
 
@@ -40,15 +39,12 @@ class SearchController(
     private val _isMovieBoxSearchMode = MutableStateFlow(initialMode == "moviebox")
     val isMovieBoxSearchMode: StateFlow<Boolean> = _isMovieBoxSearchMode.asStateFlow()
 
-    /** "tmdb" | "moviebox" | "rules:<sourceId>": entries of the search picker. */
-    private val _searchMode = MutableStateFlow(sanitizeSearchMode(initialMode))
+    /** "tmdb" | "moviebox": the two entries of the search picker. */
+    private val _searchMode = MutableStateFlow(if (initialMode == "moviebox") "moviebox" else "tmdb")
     val searchMode: StateFlow<String> = _searchMode.asStateFlow()
 
     private val _movieBoxSearchResults = MutableStateFlow<RequestState<List<com.aria.stream.data.remote.moviebox.models.SearchResult>>>(RequestState.Idle)
     val movieBoxSearchResults: StateFlow<RequestState<List<com.aria.stream.data.remote.moviebox.models.SearchResult>>> = _movieBoxSearchResults.asStateFlow()
-
-    private val _ruleSearchResults = MutableStateFlow<RequestState<List<com.aria.stream.data.remote.rules.RuleItem>>>(RequestState.Idle)
-    val ruleSearchResults: StateFlow<RequestState<List<com.aria.stream.data.remote.rules.RuleItem>>> = _ruleSearchResults.asStateFlow()
 
     // Autocomplete suggestions from MovieBox `/suggest`
     private val _searchSuggestions = MutableStateFlow<List<SearchSuggestion>>(emptyList())
@@ -92,15 +88,12 @@ class SearchController(
     fun updateSearchMode(isMovieBox: Boolean) =
         updateSearchMode(if (isMovieBox) "moviebox" else "tmdb")
 
-    /** Switches the search entry: "tmdb", "moviebox", or "rules:<sourceId>". */
+    /** Switches the search entry: "tmdb" or "moviebox". */
     fun updateSearchMode(mode: String) {
-        // The picker only ever offers catalog entries, so a rules mode is
-        // the user's explicit choice and must stick even while the catalog
-        // is still loading or refreshing; validating it against the
-        // in-memory catalog here silently bounced the picker back to TMDB
-        // whenever the catalog had not landed yet. performSearch loads
-        // the catalog and reports clearly if the source is truly gone.
-        val safe = sanitizeSearchMode(mode)
+        val safe = when (mode) {
+            "moviebox" -> mode
+            else -> "tmdb"
+        }
         _searchMode.value = safe
         _isMovieBoxSearchMode.value = safe == "moviebox"
         _searchV2Tabs.value = emptyList()
@@ -127,7 +120,6 @@ class SearchController(
             suggestionsJob?.cancel()
             _searchResults.value = RequestState.Idle
             _movieBoxSearchResults.value = RequestState.Idle
-            _ruleSearchResults.value = RequestState.Idle
             _searchSuggestions.value = emptyList()
             _searchV2Tabs.value = emptyList()
             _searchV2Groups.value = emptyList()
@@ -204,7 +196,6 @@ class SearchController(
             activeSearchJob?.cancel()
             _searchResults.value = RequestState.Idle
             _movieBoxSearchResults.value = RequestState.Idle
-            _ruleSearchResults.value = RequestState.Idle
             _searchSuggestions.value = emptyList()
             _searchV2Groups.value = emptyList()
             return
@@ -219,30 +210,8 @@ class SearchController(
         activeSearchJob = scope.launch {
             _searchResults.value = RequestState.Loading
             _movieBoxSearchResults.value = RequestState.Loading
-            _ruleSearchResults.value = RequestState.Loading
             _searchV2Groups.value = emptyList()
-            val ruleSourceId = _searchMode.value.removePrefix("rules:")
-                .takeIf { _searchMode.value.startsWith("rules:") }
-            if (ruleSourceId != null) {
-                // Each rule source searches its own catalog on the phone;
-                // results open that source's own detail page.
-                val source = com.aria.stream.data.remote.rules.RulesCatalog
-                    .ensureSource(appContext, ruleSourceId)
-                if (source == null) {
-                    _ruleSearchResults.value = RequestState.Error(
-                        "المصدر $ruleSourceId غير موجود في فهرس المصادر الحالي"
-                    )
-                } else {
-                    com.aria.stream.data.remote.rules.RulesEngine
-                        .search(appContext, source, q)
-                        .onSuccess { _ruleSearchResults.value = RequestState.Success(it) }
-                        .onFailure {
-                            _ruleSearchResults.value = RequestState.Error(
-                                userMessageFor(it, "فشل البحث في ${'$'}{source.name}")
-                            )
-                        }
-                }
-            } else if (_isMovieBoxSearchMode.value) {
+            if (_isMovieBoxSearchMode.value) {
                 try {
                     if (_selectedSearchTab.value == "all") {
                         // The classic /search endpoint ranks the real titles first.
@@ -343,18 +312,4 @@ class SearchController(
                 }
         }
     }
-}
-
-/**
- * A search-picker entry the user chose: "tmdb", "moviebox", or
- * "rules:<sourceId>" with a catalog-shaped id. Anything else is not a
- * picker entry and falls back to TMDB. A well-formed rules entry is
- * kept as-is even if the catalog has not loaded yet, so the picker
- * never bounces back on its own.
- */
-internal fun sanitizeSearchMode(mode: String): String = when {
-    mode == "moviebox" -> mode
-    mode.startsWith("rules:") &&
-        Regex("[a-z0-9][a-z0-9_-]{1,40}").matches(mode.removePrefix("rules:")) -> mode
-    else -> "tmdb"
 }

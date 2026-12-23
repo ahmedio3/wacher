@@ -323,13 +323,8 @@ fun CompactEpisodeRow(
                                 fontFamily = JetBrainsMonoFontFamily
                             )
                         }
-                        val sourceTag = when (item.source) {
-                            "animeify" -> "AFY"
-                            else -> com.aria.stream.data.remote.rules.RulesCatalog
-                                .source(item.source)?.shortName
-                        }
-                        if (sourceTag != null) {
-                            // Source tag next to quality; MovieBox rows carry none.
+                        if (item.source == "animeify") {
+                            // AFY tag next to quality; MovieBox rows carry none.
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(4.dp))
@@ -337,7 +332,7 @@ fun CompactEpisodeRow(
                                     .padding(horizontal = 4.dp, vertical = 2.dp)
                             ) {
                                 Text(
-                                    text = sourceTag,
+                                    text = "AFY",
                                     color = MaterialTheme.colorScheme.tertiary,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.ExtraBold,

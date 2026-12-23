@@ -61,12 +61,10 @@ object SubtitleHelper {
     // Strict on purpose: local file paths/content URIs often contain "-s" in
     // their own names and must stay movies unless they end exactly like an
     // episode id.
-    // AFY and rule-source downloads carry a source suffix on the episode
-    // id so the same episode can exist from several sources; it is still
-    // that episode, and without this the player and continue-watching
-    // treated it as a movie.
-    private val TV_MEDIA_ID_REGEX =
-        Regex("""^(.+)-s(\d+)-e(\d+)(-(?:afy|a3r|r-[a-z0-9_-]+))?$""", RegexOption.IGNORE_CASE)
+    // AFY downloads carry an "-afy" suffix on the episode id so the same
+    // episode can exist from both sources; it is still that episode, and
+    // without this the player and continue-watching treated it as a movie.
+    private val TV_MEDIA_ID_REGEX = Regex("""^(.+)-s(\d+)-e(\d+)(-afy)?$""", RegexOption.IGNORE_CASE)
 
     /** Returns TV info only for ids shaped exactly like `<parent>-s<season>-e<episode>`. */
     fun parseTvMediaId(mediaId: String): TvMediaInfo? {

@@ -179,7 +179,7 @@ fun DownloadItemRow(
                             fontWeight = FontWeight.ExtraBold
                         )
                     }
-                    sourceTagLabel(item.source)?.let { SourceTag(it) }
+                    if (item.source == "animeify") AfyTag()
                 }
             } else {
                 // For movies: show the movie title
@@ -213,7 +213,7 @@ fun DownloadItemRow(
                             fontWeight = FontWeight.ExtraBold
                         )
                     }
-                    sourceTagLabel(item.source)?.let { SourceTag(it) }
+                    if (item.source == "animeify") AfyTag()
                 }
             }
 
@@ -394,15 +394,9 @@ fun DownloadItemRow(
     }
 }
 
-private fun sourceTagLabel(source: String): String? = when (source) {
-    "animeify" -> "AFY"
-    else -> com.aria.stream.data.remote.rules.RulesCatalog
-        .source(source)?.shortName
-}
-
-/** Small source tag beside the quality; MovieBox downloads carry none. */
+/** Small AFY tag beside the quality; MovieBox downloads carry no source tag. */
 @Composable
-private fun SourceTag(label: String) {
+private fun AfyTag() {
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(4.dp))
@@ -410,7 +404,7 @@ private fun SourceTag(label: String) {
             .padding(horizontal = 4.dp, vertical = 2.dp)
     ) {
         Text(
-            text = label,
+            text = "AFY",
             color = MaterialTheme.colorScheme.tertiary,
             fontSize = 10.sp,
             fontWeight = FontWeight.ExtraBold,

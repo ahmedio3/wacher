@@ -36,7 +36,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -144,14 +143,6 @@ fun PortraitPlayerBottomContent(
     // Tab state: 0 = "الحلقات", 1 = "الترجمة" (Default to Episodes for TV, Subtitles for movie)
     var selectedTab by remember(isTv) { mutableIntStateOf(if (isTv) 0 else 1) }
     val haptics = rememberAriaHaptics()
-    // Rule-driven sources join the picker from the remote catalog.
-    val ruleSources by com.aria.stream.data.remote.rules.RulesCatalog.sources
-        .collectAsStateWithLifecycle()
-    val sourceOptions = remember(ruleSources) {
-        com.aria.stream.data.SourcePreference.allOptions.map { key ->
-            key to com.aria.stream.data.SourcePreference.label(key)
-        }
-    }
 
     val episodesListState = rememberLazyListState()
     // Hoisted so switching tabs and back keeps the subtitle tab's scroll.
@@ -404,8 +395,13 @@ fun PortraitPlayerBottomContent(
                         expanded = sourceMenuExpanded,
                         onDismiss = { sourceMenuExpanded = false }
                         ) {
-                        // The owner's labels, in the bundled monospace face.
-                        sourceOptions.forEach { (key, label) ->
+                        // The owner's labels, in the bundled monospace face: Auto / 4Up / MB.
+                        listOf(
+                            "animeify" to "AFY",
+                            "hianime" to "HI",
+                            "stremio" to "ST",
+                            "moviebox" to "MB"
+                        ).forEach { (key, label) ->
                             AriaMenuRow(
                                 label = label,
                                 labelFontFamily = JetBrainsMonoFontFamily,

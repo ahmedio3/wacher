@@ -402,18 +402,6 @@ fun OfflinePlayerScreen(
     }
     val activeTvInfo = remember(activeId) { SubtitleHelper.parseTvMediaId(activeId) }
     val parentTmdbId = activeTvInfo?.parentId ?: activeId
-    // A rule-source work carries its identity inside its own source
-    // (rules:<sourceId>:<slug>); it has no TMDB id and needs no matching.
-    val rulesIdentity = remember(parentTmdbId) {
-        com.aria.stream.data.remote.rules.RulesIdentity.parseParent(parentTmdbId)
-    }
-    val ruleSources by com.aria.stream.data.remote.rules.RulesCatalog.sources
-        .collectAsStateWithLifecycle()
-    LaunchedEffect(Unit) {
-        com.aria.stream.data.remote.rules.RulesCatalog.load(context)
-    }
-    fun isRuleSource(id: String): Boolean =
-        com.aria.stream.data.remote.rules.RulesCatalog.source(id) != null
     val seriesEpisodes = remember(downloadsList, parentTmdbId) {
         downloadsList.filter { it.mediaId == parentTmdbId && it.status == "completed" }
     }
@@ -505,7 +493,7 @@ fun OfflinePlayerScreen(
     // season call below can never answer for it and the episodes tab sat on
     // "loading" forever. Its seasons come from MovieBox item_details, the
     // same source the detail page lists.
-    val isMovieBoxSeries = isTv && rulesIdentity == null &&
+    val isMovieBoxSeries = isTv &&
         (parentTmdbId.length >= 10 || parentTmdbId.toLongOrNull() == null)
     var mbSeasons by remember(parentTmdbId) {
         mutableStateOf<List<com.aria.stream.data.remote.moviebox.models.MovieBoxSeason>>(emptyList())
@@ -539,26 +527,8 @@ fun OfflinePlayerScreen(
             mbEpisodesLoading = false
         }
     }
-    // Rule-source episodes come from the source's own detail page, stills
-    // and titles included, the same listing its detail screen shows.
-    var ruleEpisodes by remember(parentTmdbId) {
-        mutableStateOf<List<com.aria.stream.data.remote.rules.RuleEpisode>>(emptyList())
-    }
-    var rulePoster by remember(parentTmdbId) { mutableStateOf("") }
-    LaunchedEffect(parentTmdbId, rulesIdentity, ruleSources) {
-        val identity = rulesIdentity ?: return@LaunchedEffect
-        val source = com.aria.stream.data.remote.rules.RulesCatalog
-            .source(identity.first) ?: return@LaunchedEffect
-        com.aria.stream.data.remote.rules.RulesEngine
-            .details(context, source, identity.second)
-            .onSuccess { data ->
-                ruleEpisodes = data.episodes
-                rulePoster = data.posterUrl
-            }
-    }
-    val playerAvailableSeasons = remember(mbSeasons, rulesIdentity) {
-        if (rulesIdentity != null) listOf(1)
-        else mbSeasons.map { it.number }.sorted()
+    val playerAvailableSeasons = remember(mbSeasons) {
+        mbSeasons.map { it.number }.sorted()
     }
 
     val seasonDetailsMap by viewModel.seasonDetails.collectAsStateWithLifecycle()
@@ -609,29 +579,9 @@ fun OfflinePlayerScreen(
 
     val episodesList: List<PlayerEpisodeItem> = remember(
         isTv, parentTmdbId, selectedSeason, tmdbSeasonState, seriesEpisodes, subtitleDownloads,
-        subtitleFilesOnDisk, mbSeasons, ruleEpisodes
+        subtitleFilesOnDisk, mbSeasons
     ) {
         if (!isTv) emptyList()
-        else if (ruleEpisodes.isNotEmpty()) {
-            ruleEpisodes.map { ep ->
-                val epId = "$parentTmdbId-s1-e${ep.number}"
-                val dl = seriesEpisodes.find {
-                    it.season == 1 && it.episode == ep.number
-                }
-                PlayerEpisodeItem(
-                    id = epId,
-                    season = 1,
-                    episode = ep.number,
-                    title = ep.title.ifBlank { "الحلقة ${ep.number}" },
-                    overview = ep.duration,
-                    stillPath = ep.posterUrl.ifBlank { null },
-                    localFilePath = dl?.localFilePath ?: "",
-                    streamUrl = "",
-                    isDownloaded = dl != null,
-                    hasSubtitle = true
-                )
-            }
-        }
         else if (mbSeasons.isNotEmpty()) {
             val season = mbSeasons.firstOrNull { it.number == selectedSeason }
             season?.episodeNumbers().orEmpty().map { epNum ->
@@ -641,13 +591,11 @@ fun OfflinePlayerScreen(
                 }
                 val hasSub = subtitleDownloads.any {
                     it.mediaId == epId || it.mediaId == "$epId-afy" ||
-                        it.mediaId == "$epId-a3r" ||
                         (it.tmdbId == parentTmdbId && it.season == selectedSeason &&
                             it.episode == epNum)
                 } || SUBTITLE_EXTENSIONS.any {
                     "${epId}$it" in subtitleFilesOnDisk ||
-                        "$epId-afy$it" in subtitleFilesOnDisk ||
-                        "$epId-a3r$it" in subtitleFilesOnDisk
+                        "$epId-afy$it" in subtitleFilesOnDisk
                 }
                 PlayerEpisodeItem(
                     id = epId,
@@ -674,13 +622,11 @@ fun OfflinePlayerScreen(
                 }
                 val hasSub = subtitleDownloads.any {
                     it.mediaId == epId || it.mediaId == "$epId-afy" ||
-                        it.mediaId == "$epId-a3r" ||
                         (it.tmdbId == parentTmdbId && it.season == selectedSeason &&
                             it.episode == epNum)
                 } || SUBTITLE_EXTENSIONS.any {
                     "${epId}$it" in subtitleFilesOnDisk ||
-                        "$epId-afy$it" in subtitleFilesOnDisk ||
-                        "$epId-a3r$it" in subtitleFilesOnDisk
+                        "$epId-afy$it" in subtitleFilesOnDisk
                 }
                 PlayerEpisodeItem(
                     id = epId,
@@ -977,59 +923,25 @@ fun OfflinePlayerScreen(
         exoPlayer.play()
     }
 
-    // One fresh anime-source lookup after a 403/404: Mediafire and
-    // Anime3rb links expire, and a fresh resolve is the fix before
-    // giving up on the source.
+    // One fresh ani-api lookup after a 403/404: Mediafire links expire,
+    // and a fresh resolve is the fix before giving up on the source.
     LaunchedEffect(aniRetryRequest) {
         if (aniRetryRequest == 0) return@LaunchedEffect
         val provider = streamOrigin
-        if (provider !in listOf("animeify", "hianime") && !isRuleSource(provider)) {
-            return@LaunchedEffect
-        }
+        if (provider !in listOf("animeify", "hianime")) return@LaunchedEffect
         val failedSeason = selectedVideoFile?.season ?: 0
         val failedEpisode = selectedVideoFile?.episode ?: 0
         val outcome = withTimeoutOrNull(60_000) {
             runCatching {
-                val ruleSource = com.aria.stream.data.remote.rules.RulesCatalog
-                    .source(provider)
-                if (ruleSource != null) {
-                    val identity = rulesIdentity
-                    if (identity != null && identity.first == provider) {
-                        val files = com.aria.stream.data.remote.rules.RulesEngine
-                            .streams(
-                                context, ruleSource, identity.second,
-                                if (failedSeason > 0) failedEpisode else 1,
-                                failedSeason > 0
-                            ).getOrNull().orEmpty()
-                        if (files.isEmpty()) {
-                            com.aria.stream.data.remote.aniapi.AniApiSource.Outcome
-                                .Failed("${ruleSource.name}: مفيش روابط")
-                        } else {
-                            com.aria.stream.data.remote.aniapi.AniApiSource.Outcome
-                                .Files(files)
-                        }
-                    } else {
-                        com.aria.stream.data.remote.rules.RulesEngine.resolveByTitles(
-                            context = context,
-                            source = ruleSource,
-                            tmdbId = parentTmdbId.toIntOrNull(),
-                            titles = aniTitles.ifEmpty { listOf(activeTitle) },
-                            season = failedSeason,
-                            episode = failedEpisode,
-                            isTv = failedSeason > 0
-                        )
-                    }
-                } else {
-                    com.aria.stream.data.remote.aniapi.AniApiSource.resolve(
-                        context = context,
-                        provider = provider,
-                        tmdbId = parentTmdbId.toIntOrNull(),
-                        titles = aniTitles.ifEmpty { listOf(activeTitle) },
-                        season = failedSeason,
-                        episode = failedEpisode,
-                        isTv = failedSeason > 0
-                    )
-                }
+                com.aria.stream.data.remote.aniapi.AniApiSource.resolve(
+                    context = context,
+                    provider = provider,
+                    tmdbId = parentTmdbId.toIntOrNull(),
+                    titles = aniTitles.ifEmpty { listOf(activeTitle) },
+                    season = failedSeason,
+                    episode = failedEpisode,
+                    isTv = failedSeason > 0
+                )
             }.getOrNull()
         }
         val freshFiles = (outcome as? com.aria.stream.data.remote.aniapi.AniApiSource.Outcome.Files)
@@ -1216,7 +1128,7 @@ fun OfflinePlayerScreen(
                 // hosts differ per quality, so a host jump there would skip
                 // the ordered quality fallback: skip it.
                 val aniOriginNow = streamOrigin in
-                    listOf("animeify", "hianime") || isRuleSource(streamOrigin)
+                    listOf("animeify", "hianime")
                 if (otherHost != null && !aniOriginNow) {
                     playbackSteps.add("host switch ${mediaHost(otherHost.url)}")
                     playStreamFile(otherHost, seekPos = exoPlayer.currentPosition)
@@ -1413,16 +1325,12 @@ fun OfflinePlayerScreen(
                 val isAnime = detailsKnown &&
                     genres.orEmpty().any { it.id == 16 } &&
                     (originalLanguage == "ja" || originCountry.orEmpty().contains("JP"))
-                // A rule-source work plays from its own source unless the
-                // picker chose another one for this playback.
                 val effectiveSource = sourceOverride
-                    ?: rulesIdentity?.first
                     ?: com.aria.stream.data.SourcePreference.get(context, isAnime)
                 resolvedSource = effectiveSource
-                // Anime providers serve anime only, one at a time: the
+                // ani-api providers serve anime only, one at a time: the
                 // chosen source alone, no silent chain behind it.
-                val aniProviders = if (effectiveSource in
-                    listOf("animeify", "hianime") || isRuleSource(effectiveSource)) {
+                val aniProviders = if (effectiveSource in listOf("animeify", "hianime")) {
                     listOf(effectiveSource)
                 } else {
                     emptyList()
@@ -1430,8 +1338,7 @@ fun OfflinePlayerScreen(
                 if (aniProviders.isNotEmpty()) {
                     // An explicit pick is the user saying "this is anime";
                     // the default only spends requests on a confirmed anime.
-                    if (isAnime || !detailsKnown || rulesIdentity != null ||
-                        sourceOverride != null) {
+                    if (isAnime || !detailsKnown) {
                         val titles = listOfNotNull(
                             if (isTv) tvData()?.originalName else movieData()?.originalTitle,
                             if (isTv) tvData()?.name else movieData()?.title,
@@ -1446,67 +1353,18 @@ fun OfflinePlayerScreen(
                             if (videoList.isNotEmpty()) break
                             val outcome = withTimeoutOrNull(70_000) {
                                 runCatching {
-                                    val ruleSource = com.aria.stream.data.remote
-                                        .rules.RulesCatalog.source(provider)
-                                    if (ruleSource != null) {
-                                        val identity = rulesIdentity
-                                        if (identity != null &&
-                                            identity.first == provider &&
-                                            aniForced == null) {
-                                            // Own identity: resolve directly,
-                                            // no title matching at all.
-                                            com.aria.stream.data.remote.rules
-                                                .RulesEngine.streams(
-                                                    context, ruleSource,
-                                                    identity.second,
-                                                    if (isTv) mbEpisode else 1,
-                                                    isTv
-                                                ).fold(
-                                                    onSuccess = { files ->
-                                                        com.aria.stream.data.remote
-                                                            .aniapi.AniApiSource
-                                                            .Outcome.Files(files)
-                                                    },
-                                                    onFailure = { failure ->
-                                                        com.aria.stream.data.remote
-                                                            .aniapi.AniApiSource
-                                                            .Outcome.Failed(
-                                                                failure.message
-                                                                    ?: "${'$'}{ruleSource.name}: مفيش روابط"
-                                                            )
-                                                    }
-                                                )
-                                        } else {
-                                            com.aria.stream.data.remote.rules
-                                                .RulesEngine.resolveByTitles(
-                                                    context = context,
-                                                    source = ruleSource,
-                                                    tmdbId = tmdbInt,
-                                                    titles = titles,
-                                                    season = if (isTv) mbSeason else 0,
-                                                    episode = if (isTv) mbEpisode else 0,
-                                                    isTv = isTv,
-                                                    episodeCount = seasonEpisodeCount,
-                                                    forcedSlug = aniForced
-                                                        ?.takeIf {
-                                                            it.first == provider
-                                                        }?.second
-                                                )
-                                        }
-                                    } else {
-                                        com.aria.stream.data.remote.aniapi.AniApiSource.resolve(
-                                            context = context,
-                                            provider = provider,
-                                            tmdbId = tmdbInt,
-                                            titles = titles,
-                                            season = if (isTv) mbSeason else 0,
-                                            episode = if (isTv) mbEpisode else 0,
-                                            isTv = isTv,
-                                            episodeCount = seasonEpisodeCount,
-                                            forcedAnimeId = aniForced
-                                                ?.takeIf { it.first == provider }?.second
-                                        )
-                                    }
+                                    com.aria.stream.data.remote.aniapi.AniApiSource.resolve(
+                                        context = context,
+                                        provider = provider,
+                                        tmdbId = tmdbInt,
+                                        titles = titles,
+                                        season = if (isTv) mbSeason else 0,
+                                        episode = if (isTv) mbEpisode else 0,
+                                        isTv = isTv,
+                                        episodeCount = seasonEpisodeCount,
+                                        forcedAnimeId = aniForced
+                                            ?.takeIf { it.first == provider }?.second
+                                    )
                                 }.getOrNull()
                             }
                             when (outcome) {
@@ -1666,7 +1524,7 @@ fun OfflinePlayerScreen(
                 // preference order (480, 720, 1080) and keep it, so a failed
                 // default quality falls forward in that order.
                 availableVideoFiles = if (streamOrigin in
-                    listOf("animeify", "hianime") || isRuleSource(streamOrigin)
+                    listOf("animeify", "hianime")
                 ) videoList else videoList.sortedByDescending { it.resolution }
 
                 // Start at this source's default quality from Settings
@@ -1687,9 +1545,7 @@ fun OfflinePlayerScreen(
                     playStreamFile(chosenQuality, seekPos = if (lastPos > 0) lastPos else -1L)
 
                     // Auto-fetch Arabic subtitle for online stream
-                    val hardsubOrigin = streamOrigin == "animeify" ||
-                        com.aria.stream.data.remote.rules.RulesCatalog
-                            .source(streamOrigin)?.hardsub == true
+                    val hardsubOrigin = streamOrigin in listOf("animeify")
                     val resolvedStreamSubtitle =
                         if (hardsubOrigin) null else resolveActiveSubtitleFile()
                     parsedSubtitles = if (resolvedStreamSubtitle != null) {
@@ -3107,16 +2963,14 @@ fun OfflinePlayerScreen(
                     availableVideoFiles = emptyList()
                     selectedVideoFile = null
                 },
-                // MovieBox opens its download sheet. AFY and rule sources
-                // download the file playing now directly (AFY through its
-                // ani-api proxy, rule sources from the CDN with their
-                // headers), and the existing download queue shows progress
-                // and cancel.
+                // MovieBox opens its download sheet. AFY downloads the file
+                // playing now directly: its url already relays through the
+                // ani-api proxy (Mediafire links are IP-bound), and the
+                // existing download queue shows progress and cancel.
                 onDownloadClick = if (
                     downloadsList.any {
-                        it.status == "completed" && it.id == when {
-                            streamOrigin == "animeify" -> "$activeId-afy"
-                            isRuleSource(streamOrigin) -> "$activeId-r-$streamOrigin"
+                        it.status == "completed" && it.id == when (streamOrigin) {
+                            "animeify" -> "$activeId-afy"
                             else -> activeId
                         }
                     } ||
@@ -3125,20 +2979,15 @@ fun OfflinePlayerScreen(
                     null
                 } else if (streamOrigin == "moviebox") {
                     { showDownloadSheet = true }
-                } else if ((streamOrigin == "animeify" || isRuleSource(streamOrigin)) &&
-                    selectedVideoFile != null &&
-                    selectedVideoFile?.streamType != "hls") {
+                } else if (streamOrigin == "animeify" && selectedVideoFile != null) {
                     {
                         val file = selectedVideoFile!!
-                        val dlSeason = if (activeTvInfo == null) 0
-                            else if (file.season > 0) file.season else currentSeason
-                        val dlEpisode = if (activeTvInfo == null) 0
-                            else if (file.episode > 0) file.episode else currentEpisode
+                        val dlSeason = if (file.season > 0) file.season else currentSeason
+                        val dlEpisode = if (file.episode > 0) file.episode else currentEpisode
                         viewModel.requestDownload(
                             mediaId = parentTmdbId,
                             title = activeTitle.split(" - ").firstOrNull()?.trim() ?: activeTitle,
-                            posterPath = playerPosterPath(downloadsList, parentTmdbId)
-                                .ifBlank { rulePoster },
+                            posterPath = playerPosterPath(downloadsList, parentTmdbId),
                             stillPath = episodeStillPath(dlSeason, dlEpisode),
                             mediaType = if (activeTvInfo != null) "tv" else "movie",
                             season = dlSeason,
@@ -3146,7 +2995,7 @@ fun OfflinePlayerScreen(
                             quality = "${file.resolution}p",
                             customUrl = file.url,
                             customHeaders = file.headers,
-                            source = streamOrigin,
+                            source = "animeify",
                             expectedSizeBytes = file.size
                         )
                     }

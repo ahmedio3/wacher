@@ -55,8 +55,6 @@ fun WatchlistScreen(
     onBackClick: (() -> Unit)? = null,
     onNavigateToDetails: (Int, String) -> Unit,
     onNavigateToMovieBoxDetails: (String, String, String, String) -> Unit = { _, _, _, _ -> },
-    onNavigateToRuleDetails: (String, String, String, String, String) -> Unit =
-        { _, _, _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val items by viewModel.watchlist.collectAsStateWithLifecycle()
@@ -282,14 +280,7 @@ fun WatchlistScreen(
                             WatchlistPosterCard(
                                 item = item,
                                 onClick = {
-                                    val ruleIdentity = com.aria.stream.data.remote
-                                        .rules.RulesIdentity.parseParent(item.id)
-                                    if (ruleIdentity != null) {
-                                        onNavigateToRuleDetails(
-                                            ruleIdentity.first, ruleIdentity.second,
-                                            item.mediaType, item.title, item.posterPath
-                                        )
-                                    } else if (item.id.startsWith("mb_")) {
+                                    if (item.id.startsWith("mb_")) {
                                         onNavigateToMovieBoxDetails(
                                             item.id.removePrefix("mb_"),
                                             item.mediaType,

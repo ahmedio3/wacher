@@ -200,10 +200,6 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
 
     LaunchedEffect(Unit) {
         movieViewModel.resumePendingDownloads()
-        // Rule-driven sources appear from the remote catalog; loading it
-        // here means search, settings and the player picker already know
-        // them by the time they are opened.
-        com.aria.stream.data.remote.rules.RulesCatalog.load(context)
     }
 
     // The download service needs POST_NOTIFICATIONS to show its progress card;
@@ -232,7 +228,6 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
 
     val isDetailRoute = currentRoute?.startsWith("detail") == true ||
                         currentRoute?.startsWith("mb_details") == true ||
-                        currentRoute?.startsWith("rule_details") == true ||
                         currentRoute?.startsWith("image_viewer") == true ||
                         currentRoute?.startsWith("player") == true ||
                         currentRoute?.startsWith("offline_player") == true
@@ -435,12 +430,6 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                             "mb_details/$id/$type?title=${java.net.URLEncoder.encode(title, "UTF-8")}&posterUrl=${java.net.URLEncoder.encode(posterUrl, "UTF-8")}"
                         )
                     },
-                    onNavigateToRuleDetails = { sourceId, slug, type, title, posterUrl ->
-                        navController.navigate(
-                            "rule_details/$sourceId/${Uri.encode(slug)}/$type" +
-                                "?title=${Uri.encode(title)}&posterUrl=${Uri.encode(posterUrl)}"
-                        )
-                    },
                     onNavigateToSettings = {
                         navController.navigate("settings")
                     },
@@ -477,12 +466,6 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                     onNavigateToMovieBoxDetails = { id, type, title, posterUrl ->
                         navController.navigate(
                             "mb_details/$id/$type?title=${java.net.URLEncoder.encode(title, "UTF-8")}&posterUrl=${java.net.URLEncoder.encode(posterUrl, "UTF-8")}"
-                        )
-                    },
-                    onNavigateToRuleDetails = { sourceId, slug, type, title, posterUrl ->
-                        navController.navigate(
-                            "rule_details/$sourceId/${Uri.encode(slug)}/$type" +
-                                "?title=${Uri.encode(title)}&posterUrl=${Uri.encode(posterUrl)}"
                         )
                     }
                 )
@@ -621,14 +604,7 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                         if (id != null) navController.navigate("detail/$id/${show.mediaType}")
                     },
                     onOpenDetails = { item ->
-                        val ruleIdentity = com.aria.stream.data.remote.rules
-                            .RulesIdentity.parseParent(item.parentId)
-                        if (ruleIdentity != null) {
-                            navController.navigate(
-                                "rule_details/${ruleIdentity.first}/${Uri.encode(ruleIdentity.second)}/${item.mediaType}" +
-                                    "?title=${Uri.encode(item.title)}&posterUrl=${Uri.encode(item.posterPath)}"
-                            )
-                        } else if (item.isMovieBox) {
+                        if (item.isMovieBox) {
                             navController.navigate(
                                 "mb_details/${item.parentId}/${item.mediaType}?title=${java.net.URLEncoder.encode(item.title, "UTF-8")}&posterUrl=${java.net.URLEncoder.encode(item.posterPath, "UTF-8")}"
                             )
@@ -798,48 +774,6 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                 )
             }
 
-
-            composable(
-                route = "rule_details/{sourceId}/{slug}/{mediaType}?title={title}&posterUrl={posterUrl}",
-                arguments = listOf(
-                    navArgument("sourceId") { type = NavType.StringType },
-                    navArgument("slug") { type = NavType.StringType },
-                    navArgument("mediaType") { type = NavType.StringType },
-                    navArgument("title") { type = NavType.StringType; defaultValue = "" },
-                    navArgument("posterUrl") { type = NavType.StringType; defaultValue = "" }
-                )
-            ) { backStackEntry ->
-                val sourceId = backStackEntry.arguments?.getString("sourceId") ?: ""
-                val slug = backStackEntry.arguments?.getString("slug") ?: ""
-                val mediaType = backStackEntry.arguments?.getString("mediaType") ?: "tv"
-                val title = backStackEntry.arguments?.getString("title") ?: ""
-                val posterUrl = backStackEntry.arguments?.getString("posterUrl") ?: ""
-
-                com.aria.stream.ui.screens.RuleDetailScreen(
-                    sourceId = sourceId,
-                    slug = slug,
-                    mediaType = mediaType,
-                    titleParams = title,
-                    posterParams = posterUrl,
-                    viewModel = movieViewModel,
-                    onBackClick = { navController.popBackStack() },
-                    onPlayClick = { id, playTitle, season, episode ->
-                        val routedId =
-                            if (season > 0 && episode > 0) "$id-s$season-e$episode" else id
-                        val encodedId = Uri.encode(routedId)
-                        val encodedTitle = Uri.encode(playTitle)
-                        navController.navigate(
-                            "offline_player/$encodedId/$encodedTitle?localFilePath="
-                        )
-                    },
-                    onViewImage = { url, imgTitle, kind ->
-                        navController.navigate(
-                            "image_viewer?imageUrl=${Uri.encode(url)}&title=${Uri.encode(imgTitle)}&kind=$kind"
-                        )
-                    }
-                )
-            }
-
             composable(
                 route = "mb_genre/{genre}",
                 arguments = listOf(
@@ -906,12 +840,6 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                 onNavigateToMovieBoxDetails = { id, type, title, posterUrl ->
                     navController.navigate(
                         "mb_details/$id/$type?title=${java.net.URLEncoder.encode(title, "UTF-8")}&posterUrl=${java.net.URLEncoder.encode(posterUrl, "UTF-8")}"
-                    )
-                },
-                onNavigateToRuleDetails = { sourceId, slug, type, title, posterUrl ->
-                    navController.navigate(
-                        "rule_details/$sourceId/${Uri.encode(slug)}/$type" +
-                            "?title=${Uri.encode(title)}&posterUrl=${Uri.encode(posterUrl)}"
                     )
                 }
             )
