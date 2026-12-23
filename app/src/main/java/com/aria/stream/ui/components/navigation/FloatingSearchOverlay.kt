@@ -68,6 +68,7 @@ fun FloatingSearchOverlay(
     viewModel: MovieViewModel,
     onNavigateToDetails: (Int, String) -> Unit,
     onNavigateToMovieBoxDetails: (String, String, String, String) -> Unit,
+    onNavigateToExtensionDetail: (String, String, String, String) -> Unit = { _, _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
@@ -86,12 +87,38 @@ fun FloatingSearchOverlay(
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val searchMode by viewModel.searchMode.collectAsStateWithLifecycle()
     val isMovieBoxSearch = searchMode == "moviebox"
+    // One picker entry per loaded extension provider, labelled with the
+    // extension's own name (the provider name when one extension
+    // registers several). Each is searched alone.
+    val extensionProviders by com.aria.stream.extensions.ExtensionHost.providers
+        .collectAsStateWithLifecycle()
+    val installedExtensions by com.aria.stream.extensions.ExtensionHost.installed
+        .collectAsStateWithLifecycle()
+    val extensionEntries = remember(extensionProviders, installedExtensions) {
+        val perExtension = extensionProviders.groupBy { it.extensionInternalName }
+        extensionProviders.map { provider ->
+            val label = if ((perExtension[provider.extensionInternalName]?.size ?: 0) > 1) {
+                provider.providerName
+            } else {
+                installedExtensions
+                    .firstOrNull { it.internalName == provider.extensionInternalName }
+                    ?.name ?: provider.providerName
+            }
+            com.aria.stream.extensions.ExtensionHost.searchModeFor(provider.providerName) to label
+        }
+    }
+    val extensionProviderName =
+        com.aria.stream.extensions.ExtensionHost.providerFromMode(searchMode)
+    val isExtensionSearch = extensionProviderName != null
+    val extensionLabel = extensionEntries.firstOrNull { it.first == searchMode }?.second
+        ?: extensionProviderName.orEmpty()
     val recentSearches by viewModel.recentSearches.collectAsStateWithLifecycle()
     val recentViewedShows by viewModel.recentViewedShows.collectAsStateWithLifecycle()
     val watchlistItems by viewModel.watchlist.collectAsStateWithLifecycle()
 
     val searchResultsState by viewModel.searchResults.collectAsStateWithLifecycle()
     val movieBoxSearchResults by viewModel.movieBoxSearchResults.collectAsStateWithLifecycle()
+    val extensionSearchResults by viewModel.extensionSearchResults.collectAsStateWithLifecycle()
 
     val searchSuggestions by viewModel.searchSuggestions.collectAsStateWithLifecycle()
     val searchV2Tabs by viewModel.searchV2Tabs.collectAsStateWithLifecycle()
@@ -151,8 +178,9 @@ fun FloatingSearchOverlay(
                         modifier = Modifier.size(20.dp)
                     )
                     Text(
-                        text = when (searchMode) {
-                            "moviebox" -> "البحث في سيرفرات MB"
+                        text = when {
+                            isExtensionSearch -> "البحث في $extensionLabel"
+                            searchMode == "moviebox" -> "البحث في سيرفرات MB"
                             else -> "البحث في سيرفرات TMDB"
                         },
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
@@ -166,8 +194,8 @@ fun FloatingSearchOverlay(
                     var modeMenuExpanded by remember { mutableStateOf(false) }
                     AriaChip(
                         shape = CircleShape,
-                        color = if (isMovieBoxSearch) MaterialTheme.colorScheme.primary else chipBg,
-                        borderColor = if (isMovieBoxSearch) Color.Transparent else chipBorder,
+                        color = if (!isMovieBoxSearch && !isExtensionSearch) chipBg else MaterialTheme.colorScheme.primary,
+                        borderColor = if (!isMovieBoxSearch && !isExtensionSearch) chipBorder else Color.Transparent,
                         onClick = {
                             haptics(AriaHaptic.MenuOpen)
                             modeMenuExpanded = true
@@ -181,18 +209,26 @@ fun FloatingSearchOverlay(
                             Icon(
                                 imageVector = AriaIcons.MovieBox,
                                 contentDescription = null,
-                                tint = if (isMovieBoxSearch) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+                                tint = if (!isMovieBoxSearch && !isExtensionSearch) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onPrimary,
                                 modifier = Modifier.size(14.dp)
                             )
                             Text(
-                                text = when (searchMode) {
-                                    "moviebox" -> "MB"
+                                text = when {
+                                    isExtensionSearch -> extensionLabel
+                                    searchMode == "moviebox" -> "MB"
                                     else -> "TMDB"
                                 },
-                                fontFamily = com.aria.stream.ui.theme.JetBrainsMonoFontFamily,
+                                fontFamily = if (isExtensionSearch) null
+                                else com.aria.stream.ui.theme.JetBrainsMonoFontFamily,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (isMovieBoxSearch) MaterialTheme.colorScheme.onPrimary else textColor
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                color = if (!isMovieBoxSearch && !isExtensionSearch) {
+                                    textColor
+                                } else {
+                                    MaterialTheme.colorScheme.onPrimary
+                                }
                             )
                         }
                     }
@@ -207,6 +243,16 @@ fun FloatingSearchOverlay(
                             AriaMenuRow(
                                 label = label,
                                 labelFontFamily = com.aria.stream.ui.theme.JetBrainsMonoFontFamily,
+                                selected = key == searchMode,
+                                onClick = {
+                                    modeMenuExpanded = false
+                                    viewModel.updateSearchMode(key)
+                                }
+                            )
+                        }
+                        extensionEntries.forEach { (key, label) ->
+                            AriaMenuRow(
+                                label = label,
                                 selected = key == searchMode,
                                 onClick = {
                                     modeMenuExpanded = false
@@ -515,7 +561,64 @@ fun FloatingSearchOverlay(
                 }
             } else {
                 // ACTIVE SEARCH RESULTS
-                if (isMovieBoxSearch) {
+                if (isExtensionSearch) {
+                    when (val extState = extensionSearchResults) {
+                        is RequestState.Success -> {
+                            val list = extState.data
+                            if (list.isEmpty()) {
+                                EmptySearchState(
+                                    message = "لم نجد نتائج في $extensionLabel للبحث: $searchQuery",
+                                    textColor = textColor
+                                )
+                            } else {
+                                LazyVerticalGrid(
+                                    columns = GridCells.Fixed(3),
+                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                                    modifier = Modifier.fillMaxSize()
+                                ) {
+                                    itemsByKey(list, id = { it.url }) { item ->
+                                        PosterCard(
+                                            title = item.name,
+                                            posterRaw = item.posterUrl.orEmpty(),
+                                            rating = item.score ?: 0.0,
+                                            subtitle = listOfNotNull(
+                                                item.year?.toString(),
+                                                extensionTypeLabel(item.type)
+                                            ).joinToString(" • "),
+                                            titleAlign = TextAlign.Center,
+                                            badges = {
+                                                val badge = extensionBadgeLabel(item)
+                                                if (badge != null) PosterLabelBadge(badge)
+                                            },
+                                            onClick = {
+                                                onNavigateToExtensionDetail(
+                                                    item.apiName.ifBlank {
+                                                        extensionProviderName.orEmpty()
+                                                    },
+                                                    item.url,
+                                                    item.name,
+                                                    item.posterUrl.orEmpty()
+                                                )
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        is RequestState.Loading -> {
+                            SearchGridSkeleton()
+                        }
+                        is RequestState.Error -> {
+                            ErrorSearchState(
+                                message = if (!online) offlineLine else extState.message,
+                                onRetry = { viewModel.performSearch(searchQuery) }
+                            )
+                        }
+                        else -> {}
+                    }
+                } else if (isMovieBoxSearch) {
                     Column(modifier = Modifier.fillMaxSize()) {
                         if (searchV2Tabs.isNotEmpty()) {
                             SearchV2TabRow(
@@ -908,4 +1011,26 @@ private fun SearchV2TabRow(
             }
         }
     }
+}
+
+/** Arabic label for an extension result type, when it says something. */
+private fun extensionTypeLabel(type: String?): String? = when (type) {
+    "Anime" -> "أنمي"
+    "AnimeMovie" -> "فيلم أنمي"
+    "TvSeries" -> "مسلسل"
+    "Movie" -> "فيلم"
+    "Cartoon" -> "كرتون"
+    "OVA" -> "OVA"
+    "AsianDrama" -> "دراما آسيوية"
+    "Live" -> "بث مباشر"
+    else -> null
+}
+
+/** Poster badge: episode count when the extension reports one. */
+private fun extensionBadgeLabel(
+    item: com.aria.stream.extensions.ExtensionSearchItem
+): String? {
+    val episodes = item.episodeCounts.values.maxOrNull()
+    if (episodes != null && episodes > 0) return "$episodes حلقة"
+    return extensionTypeLabel(item.type)
 }

@@ -204,7 +204,7 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
 
     // Enabled CloudStream extensions load once at start (each failure
     // stays its own); the search picker fills in as they arrive.
-    val hostActivity = LocalContext.current as? android.app.Activity
+    val hostActivity = androidx.activity.compose.LocalActivity.current
     LaunchedEffect(Unit) {
         hostActivity?.let {
             com.aria.stream.extensions.ExtensionHost.loadAllEnabled(it)
@@ -890,6 +890,14 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                 onNavigateToMovieBoxDetails = { id, type, title, posterUrl ->
                     navController.navigate(
                         "mb_details/$id/$type?title=${java.net.URLEncoder.encode(title, "UTF-8")}&posterUrl=${java.net.URLEncoder.encode(posterUrl, "UTF-8")}"
+                    )
+                },
+                onNavigateToExtensionDetail = { provider, url, title, posterUrl ->
+                    navController.navigate(
+                        "ext_details?provider=${Uri.encode(provider)}" +
+                            "&url=${Uri.encode(url)}" +
+                            "&title=${Uri.encode(title)}" +
+                            "&posterUrl=${Uri.encode(posterUrl)}"
                     )
                 }
             )

@@ -1,5 +1,7 @@
 package com.aria.stream.ui.viewmodel
 
+import com.aria.stream.extensions.ExtensionHost
+import com.aria.stream.extensions.ExtensionSearchItem
 import com.aria.stream.utils.userMessageFor
 import com.aria.stream.data.remote.*
 import com.aria.stream.data.remote.moviebox.models.*
@@ -23,8 +25,15 @@ class SearchController(
     /** What was in the box when the app last closed, so a killed process does
      *  not put the empty search screen back. */
     initialQuery: String = "",
-    /** "tmdb" or "moviebox": the entry that was chosen. */
-    initialMode: String = "tmdb"
+    /** "tmdb", "moviebox" or "ext:<provider>": the entry that was chosen. */
+    initialMode: String = "tmdb",
+    /** One extension's own search, by provider name. Each extension is
+     *  searched alone; there is no combined search and no fallback. */
+    private val extensionSearch: suspend (
+        providerName: String, query: String
+    ) -> Result<List<ExtensionSearchItem>> = { _, _ ->
+        Result.failure(IllegalStateException("extension search not wired"))
+    }
 ) {
 
     // Search query and results State
@@ -39,9 +48,14 @@ class SearchController(
     private val _isMovieBoxSearchMode = MutableStateFlow(initialMode == "moviebox")
     val isMovieBoxSearchMode: StateFlow<Boolean> = _isMovieBoxSearchMode.asStateFlow()
 
-    /** "tmdb" | "moviebox": the two entries of the search picker. */
-    private val _searchMode = MutableStateFlow(if (initialMode == "moviebox") "moviebox" else "tmdb")
+    /** "tmdb" | "moviebox" | "ext:<provider>": the search picker entries. */
+    private val _searchMode = MutableStateFlow(safeMode(initialMode))
     val searchMode: StateFlow<String> = _searchMode.asStateFlow()
+
+    private val _extensionSearchResults =
+        MutableStateFlow<RequestState<List<ExtensionSearchItem>>>(RequestState.Idle)
+    val extensionSearchResults: StateFlow<RequestState<List<ExtensionSearchItem>>> =
+        _extensionSearchResults.asStateFlow()
 
     private val _movieBoxSearchResults = MutableStateFlow<RequestState<List<com.aria.stream.data.remote.moviebox.models.SearchResult>>>(RequestState.Idle)
     val movieBoxSearchResults: StateFlow<RequestState<List<com.aria.stream.data.remote.moviebox.models.SearchResult>>> = _movieBoxSearchResults.asStateFlow()
@@ -88,12 +102,9 @@ class SearchController(
     fun updateSearchMode(isMovieBox: Boolean) =
         updateSearchMode(if (isMovieBox) "moviebox" else "tmdb")
 
-    /** Switches the search entry: "tmdb" or "moviebox". */
+    /** Switches the search entry: "tmdb", "moviebox" or one extension. */
     fun updateSearchMode(mode: String) {
-        val safe = when (mode) {
-            "moviebox" -> mode
-            else -> "tmdb"
-        }
+        val safe = safeMode(mode)
         _searchMode.value = safe
         _isMovieBoxSearchMode.value = safe == "moviebox"
         _searchV2Tabs.value = emptyList()
@@ -120,6 +131,7 @@ class SearchController(
             suggestionsJob?.cancel()
             _searchResults.value = RequestState.Idle
             _movieBoxSearchResults.value = RequestState.Idle
+            _extensionSearchResults.value = RequestState.Idle
             _searchSuggestions.value = emptyList()
             _searchV2Tabs.value = emptyList()
             _searchV2Groups.value = emptyList()
@@ -196,6 +208,7 @@ class SearchController(
             activeSearchJob?.cancel()
             _searchResults.value = RequestState.Idle
             _movieBoxSearchResults.value = RequestState.Idle
+            _extensionSearchResults.value = RequestState.Idle
             _searchSuggestions.value = emptyList()
             _searchV2Groups.value = emptyList()
             return
@@ -210,8 +223,22 @@ class SearchController(
         activeSearchJob = scope.launch {
             _searchResults.value = RequestState.Loading
             _movieBoxSearchResults.value = RequestState.Loading
+            _extensionSearchResults.value = RequestState.Loading
             _searchV2Groups.value = emptyList()
-            if (_isMovieBoxSearchMode.value) {
+            val extensionProvider = ExtensionHost.providerFromMode(_searchMode.value)
+            if (extensionProvider != null) {
+                // This extension alone answers; a failure is shown as
+                // its failure, never covered by another source.
+                extensionSearch(extensionProvider, q)
+                    .onSuccess { items ->
+                        _extensionSearchResults.value = RequestState.Success(items)
+                    }
+                    .onFailure { error ->
+                        if (error is kotlinx.coroutines.CancellationException) throw error
+                        _extensionSearchResults.value =
+                            RequestState.Error(ExtensionHost.errorMessage(error))
+                    }
+            } else if (_isMovieBoxSearchMode.value) {
                 try {
                     if (_selectedSearchTab.value == "all") {
                         // The classic /search endpoint ranks the real titles first.
@@ -286,6 +313,24 @@ class SearchController(
 
     /** Starts the debounced auto-search and the fast autocomplete collectors. */
     fun startDebouncedSearch() {
+        // The chosen extension was deleted or disabled: the picker falls
+        // back to TMDB instead of searching a provider that is gone.
+        // Before the startup load settles nothing is judged, so a saved
+        // choice survives the process being killed.
+        scope.launch {
+            combine(
+                ExtensionHost.providers,
+                ExtensionHost.loadFinished
+            ) { providers, loadFinished -> providers to loadFinished }
+                .collect { (providers, loadFinished) ->
+                    val provider = ExtensionHost.providerFromMode(_searchMode.value)
+                    if (loadFinished && provider != null &&
+                        providers.none { it.providerName == provider }
+                    ) {
+                        updateSearchMode("tmdb")
+                    }
+                }
+        }
         // Debounced auto-search: waits 750ms of inactivity, min 2 chars, cancels previous queries
         scope.launch {
             _searchQuery
@@ -312,4 +357,11 @@ class SearchController(
                 }
         }
     }
+}
+
+/** A stored or picked mode, kept only when it names a real entry. */
+private fun safeMode(mode: String): String = when {
+    mode == "moviebox" || mode == "tmdb" -> mode
+    ExtensionHost.isExtensionMode(mode) -> mode
+    else -> "tmdb"
 }

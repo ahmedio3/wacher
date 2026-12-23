@@ -1,6 +1,5 @@
 package com.aria.stream.ui.screens
 
-import android.app.Activity
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -74,7 +73,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun ExtensionsScreen(onBackClick: () -> Unit) {
     val context = LocalContext.current
-    val activity = context as? Activity
+    val activity = androidx.activity.compose.LocalActivity.current
     val scope = rememberCoroutineScope()
     val manager = remember { ExtensionHost.manager(context) }
 

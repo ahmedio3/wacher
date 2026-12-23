@@ -161,7 +161,13 @@ class MovieViewModel(
             { currentLang },
             { addRecentSearch(it) },
             initialQuery = sharedPrefs.getString(PrefsKeys.SEARCH_QUERY, "") ?: "",
-            initialMode = sharedPrefs.getString(PrefsKeys.SEARCH_MODE, "tmdb") ?: "tmdb"
+            initialMode = sharedPrefs.getString(PrefsKeys.SEARCH_MODE, "tmdb") ?: "tmdb",
+            extensionSearch = { providerName, query ->
+                com.aria.stream.extensions.ExtensionHost
+                    .manager(getApplication<Application>())
+                    .search(providerName, query)
+                    .map { it.items }
+            }
         )
     }
 
@@ -174,9 +180,13 @@ class MovieViewModel(
     val isMovieBoxSearchMode: StateFlow<Boolean>
         get() = search.isMovieBoxSearchMode
 
-    /** "tmdb" | "moviebox" — the search entry picker. */
+    /** "tmdb" | "moviebox" | "ext:<provider>" — the search entry picker. */
     val searchMode: StateFlow<String>
         get() = search.searchMode
+
+    val extensionSearchResults:
+        StateFlow<RequestState<List<com.aria.stream.extensions.ExtensionSearchItem>>>
+        get() = search.extensionSearchResults
 
 
     val movieBoxSearchResults: StateFlow<RequestState<List<com.aria.stream.data.remote.moviebox.models.SearchResult>>>
