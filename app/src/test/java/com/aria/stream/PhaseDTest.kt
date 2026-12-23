@@ -77,14 +77,38 @@ class PhaseDTest {
             sql.replace("IF NOT EXISTS ", "")
                 .replace(Regex("\\s+"), " ")
                 .trim()
+        // The 22->23 statements are historical: recent_searches has
+        // since gained its mode column in 24->25, so the current
+        // entity schema is the 22->23 create plus that later column,
+        // in entity order. Folding the actual 24->25 column
+        // definition in keeps this a real check of both migrations:
+        // if either drifts from the entity, the comparison fails.
+        // (Adding mode to the 22->23 create instead would break the
+        // 24->25 ALTER for anyone migrating through both.)
+        val modeAlter = MovieDatabase.MIGRATION_24_25_STATEMENTS.single()
+        assertTrue(
+            "24->25 must add the mode column to recent_searches: $modeAlter",
+            modeAlter.startsWith(
+                "ALTER TABLE `recent_searches` ADD COLUMN "
+            )
+        )
+        val modeColumn = modeAlter.substringAfter("ADD COLUMN ")
         for (statement in MovieDatabase.MIGRATION_22_23_STATEMENTS) {
             val table = Regex("`([a-z_]+)`").find(statement)!!.groupValues[1]
             val roomSql = generated[table]
             assertNotNull("Room did not create $table", roomSql)
+            val expected = if (table == "recent_searches") {
+                statement.replace(
+                    ", PRIMARY KEY",
+                    ", $modeColumn, PRIMARY KEY"
+                )
+            } else {
+                statement
+            }
             assertEquals(
                 "migration SQL for $table must match the entity schema",
                 normalize(roomSql!!),
-                normalize(statement)
+                normalize(expected)
             )
         }
         db.close()
