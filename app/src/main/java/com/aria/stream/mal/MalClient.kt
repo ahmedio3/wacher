@@ -6,37 +6,66 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import java.io.IOException
 import java.net.URLEncoder
+import java.util.concurrent.TimeUnit
 
 /**
- * MyAnimeList data through Jikan, the keyless public mirror of MAL's
- * own pages. The official MAL API needs a registered client id,
- * which needs a MAL account and a browser registration; Jikan needs
- * neither and carries the same titles, scores and episode order, so
- * it is the source until a client id exists. Its public limits
- * (about 3 requests a second) are respected with a minimum interval
- * and one patient retry on 429.
+ * Anime catalog data behind the MAL screens.
+ *
+ * Jikan, the keyless MAL mirror this used first, stopped answering:
+ * search sat on skeletons on the device and timed out from the build
+ * environment too (no response in 15 s, and its public status check
+ * reported no response in 20 s). AniList's GraphQL answered 403 from
+ * the build environment, so it could not be proven either.
+ *
+ * Kitsu's public JSON:API answered live in about a second for the
+ * same searches and, through its mappings, carries each title's real
+ * MyAnimeList id, so saved provider matches and MAL identity stay
+ * exactly as they were. Titles (romaji/english/native), episode
+ * counts and episode order are the catalog's own; the score shown is
+ * Kitsu's community rating out of 10. The official MAL API still
+ * needs a registered client id (a browser registration) and can
+ * replace this source behind the same interface later.
  *
  * Parsing is tree-based and fully optional-field tolerant: a shape
  * change degrades one field, never the whole screen.
  */
 object MalClient {
 
-    private const val BASE = "https://api.jikan.moe/v4"
-    private const val MIN_INTERVAL_MS = 400L
+    private const val BASE = "https://kitsu.io/api/edge"
+
+    // Sparse fields keep a 20-result search near 45 KB instead of
+    // the 109 KB full payload, which matters on a slow phone link.
+    private const val ANIME_FIELDS =
+        "canonicalTitle,titles,abbreviatedTitles,synopsis,averageRating," +
+            "subtype,episodeCount,episodeLength,startDate,status," +
+            "posterImage,mappings,categories"
+    private const val SEARCH_QUERY =
+        "include=mappings,categories" +
+            "&fields[anime]=$ANIME_FIELDS" +
+            "&fields[mappings]=externalSite,externalId" +
+            "&fields[categories]=title"
+
+    // One bounded call: a catalog search must answer or fail in
+    // seconds, never sit on skeletons through a 20 s read timeout
+    // twice. Derived from the shared client, like the TMDB client.
+    private val client = HttpClients.base.newBuilder()
+        .connectTimeout(5, TimeUnit.SECONDS)
+        .readTimeout(8, TimeUnit.SECONDS)
+        .callTimeout(10, TimeUnit.SECONDS)
+        .build()
 
     private val mapper = ObjectMapper()
-    private val gate = Mutex()
-    private var lastRequestAt = 0L
 
     private val searchCache = LinkedHashMap<String, List<MalAnime>>()
     private val detailCache = LinkedHashMap<Int, MalAnime>()
     private val episodesCache = LinkedHashMap<Int, List<MalEpisode>>()
+
+    /** MAL id (or negative Kitsu id when unmapped) to Kitsu id. */
+    private val kitsuIdByMalId = HashMap<Int, Int>()
 
     class MalException(message: String, cause: Throwable? = null) :
         Exception(message, cause)
@@ -47,113 +76,238 @@ object MalClient {
             return Result.success(it)
         }
         val encoded = URLEncoder.encode(query.trim(), "UTF-8")
-        return getJson("$BASE/anime?q=$encoded&limit=24&order_by=members&sort=desc")
-            .mapCatching { root ->
-                val items = root.path("data").mapNotNull { parseAnime(it) }
-                synchronized(searchCache) {
-                    searchCache[key] = items
-                    trim(searchCache)
-                }
-                items
+        return getJson(
+            "$BASE/anime?filter[text]=$encoded&page[limit]=20&$SEARCH_QUERY"
+        ).mapCatching { root ->
+            val included = includedByKey(root)
+            val items = root.path("data").mapNotNull {
+                parseAnime(it, included)
             }
+            synchronized(searchCache) {
+                searchCache[key] = items
+                trim(searchCache)
+            }
+            // Search rows already carry everything the detail screen
+            // shows, so opening one is instant instead of a second
+            // request.
+            synchronized(detailCache) {
+                items.forEach { detailCache[it.malId] = it }
+                trim(detailCache)
+            }
+            items
+        }
     }
 
     suspend fun detail(malId: Int): Result<MalAnime> {
         synchronized(detailCache) { detailCache[malId] }?.let {
             return Result.success(it)
         }
-        return getJson("$BASE/anime/$malId").mapCatching { root ->
-            val anime = parseAnime(root.path("data"))
-                ?: throw MalException("MAL مرجّعش بيانات للعمل ده")
-            synchronized(detailCache) {
-                detailCache[malId] = anime
-                trim(detailCache)
-            }
-            anime
+        val root = if (malId < 0) {
+            getJson("$BASE/anime/${-malId}?$SEARCH_QUERY")
+        } else {
+            // Cold open (history, continue watching): resolve the
+            // MAL id through Kitsu's mappings to its own entry.
+            getJson(
+                "$BASE/mappings?filter[externalSite]=myanimelist/anime" +
+                    "&filter[externalId]=$malId&include=item"
+            )
+        }.getOrElse { return Result.failure(it) }
+        val included = includedByKey(root)
+        val node = if (malId < 0) {
+            root.path("data")
+        } else {
+            root.path("included").firstOrNull { it.path("type").asText() == "anime" }
         }
+        val anime = node?.let { parseAnime(it, included) }
+            ?: return Result.failure(
+                MalException("العمل ده مش موجود في كتالوج الأنمي")
+            )
+        synchronized(detailCache) {
+            detailCache[anime.malId] = anime
+            trim(detailCache)
+        }
+        return Result.success(anime)
     }
 
     /**
-     * Every MAL episode in order. Jikan pages 100 at a time; a long
-     * runner costs a few paced requests, then the cache serves it.
+     * Every episode in order. Kitsu pages episodes 20 at a time, so
+     * a long runner would cost a request per 20 episodes; past 60
+     * the numbered list from the known count is returned at once
+     * (the detail screen already renders that shape) instead of
+     * making the viewer wait on a dozen pages for titles.
      */
     suspend fun episodes(malId: Int): Result<List<MalEpisode>> {
         synchronized(episodesCache) { episodesCache[malId] }?.let {
             return Result.success(it)
         }
+        val kitsuId = resolveKitsuId(malId)
+            .getOrElse { return Result.failure(it) }
+        val knownCount = synchronized(detailCache) { detailCache[malId]?.episodes }
+        if (knownCount != null && knownCount > 60) {
+            return cacheEpisodes(malId, numbered(knownCount))
+        }
         val all = mutableListOf<MalEpisode>()
-        var page = 1
+        var offset = 0
         while (true) {
-            val root = getJson("$BASE/anime/$malId/episodes?page=$page")
-                .getOrElse { return Result.failure(it) }
+            val root = getJson(
+                "$BASE/anime/$kitsuId/episodes?page[limit]=20" +
+                    "&page[offset]=$offset" +
+                    "&fields[episodes]=number,canonicalTitle,airdate"
+            ).getOrElse { error ->
+                // Titles are enrichment; the numbered list still
+                // opens the episode when the page fetch fails.
+                return if (knownCount != null && knownCount > 0) {
+                    cacheEpisodes(malId, numbered(knownCount))
+                } else {
+                    Result.failure(error)
+                }
+            }
+            val total = root.path("meta").path("count").asInt(0)
+            if (total > 60) return cacheEpisodes(malId, numbered(total))
             val data = root.path("data")
             if (!data.isArray || data.size() == 0) break
             data.forEach { node -> parseEpisode(node)?.let { all += it } }
-            val hasNext = root.path("pagination").path("has_next_page")
-                .asBoolean(false)
-            if (!hasNext || page >= 30) break
-            page++
+            offset += data.size()
+            if (offset >= total || offset >= 60) break
         }
-        val ordered = all.sortedBy { it.number }
+        return cacheEpisodes(malId, all.sortedBy { it.number })
+    }
+
+    private fun numbered(count: Int): List<MalEpisode> =
+        (1..count).map { MalEpisode(it, null, null, null) }
+
+    private fun cacheEpisodes(
+        malId: Int,
+        episodes: List<MalEpisode>,
+    ): Result<List<MalEpisode>> {
         synchronized(episodesCache) {
-            episodesCache[malId] = ordered
+            episodesCache[malId] = episodes
             trim(episodesCache)
         }
-        return Result.success(ordered)
+        return Result.success(episodes)
+    }
+
+    private suspend fun resolveKitsuId(malId: Int): Result<Int> {
+        if (malId < 0) return Result.success(-malId)
+        synchronized(kitsuIdByMalId) { kitsuIdByMalId[malId] }?.let {
+            return Result.success(it)
+        }
+        // detail() through the mapping records the Kitsu id.
+        return detail(malId).mapCatching {
+            synchronized(kitsuIdByMalId) { kitsuIdByMalId[malId] }
+                ?: throw MalException("العمل ده مش موجود في كتالوج الأنمي")
+        }
     }
 
     // ------------------------------------------------------------- parsing
 
-    internal fun parseAnime(node: JsonNode): MalAnime? {
+    private fun includedByKey(root: JsonNode): Map<String, JsonNode> =
+        root.path("included").associateBy {
+            "${it.path("type").asText()}:${it.path("id").asText()}"
+        }
+
+    internal fun parseAnime(
+        node: JsonNode,
+        included: Map<String, JsonNode> = emptyMap(),
+    ): MalAnime? {
         if (!node.isObject) return null
-        val malId = node.path("mal_id").asInt(0)
-        val title = node.path("title").asText("").trim()
-        if (malId <= 0 || title.isBlank()) return null
-        val images = node.path("images").path("jpg")
-        val poster = images.path("large_image_url").asText("")
-            .ifBlank { images.path("image_url").asText("") }
-            .ifBlank { null }
+        val kitsuId = node.path("id").asText("").toIntOrNull() ?: return null
+        val attrs = node.path("attributes")
+        val titles = attrs.path("titles")
+        val romaji = titles.path("en_jp").asText("").trim()
+        val canonical = attrs.path("canonicalTitle").asText("").trim()
+        val title = romaji.ifBlank { canonical }
+        if (title.isBlank()) return null
+
+        val relationships = node.path("relationships")
+        val malId = relationships.path("mappings").path("data")
+            .mapNotNull { included["mappings:${it.path("id").asText()}"] }
+            .firstOrNull {
+                it.path("attributes").path("externalSite").asText() ==
+                    "myanimelist/anime"
+            }
+            ?.path("attributes")?.path("externalId")?.asText("")
+            ?.toIntOrNull()
+            // Unmapped on MAL: keep the entry reachable under a
+            // negative Kitsu id instead of dropping it.
+            ?: -kitsuId
+        synchronized(kitsuIdByMalId) { kitsuIdByMalId[malId] = kitsuId }
+
+        val genres = relationships.path("categories").path("data")
+            .mapNotNull { included["categories:${it.path("id").asText()}"] }
+            .mapNotNull {
+                it.path("attributes").path("title").asText("")
+                    .trim().ifBlank { null }
+            }
+        val poster = attrs.path("posterImage")
+        val startDate = attrs.path("startDate").asText("").trim()
+        val year = startDate.take(4).toIntOrNull()
+        val month = startDate.drop(5).take(2).toIntOrNull()
         return MalAnime(
             malId = malId,
             title = title,
-            titleEnglish = node.path("title_english").asText("").trim()
+            titleEnglish = titles.path("en").asText("").trim()
+                .ifBlank { titles.path("en_us").asText("").trim() }
                 .ifBlank { null },
-            titleJapanese = node.path("title_japanese").asText("").trim()
+            titleJapanese = titles.path("ja_jp").asText("").trim()
                 .ifBlank { null },
-            synonyms = node.path("title_synonyms").mapNotNull {
+            synonyms = attrs.path("abbreviatedTitles").mapNotNull {
                 it.asText("").trim().ifBlank { null }
+            } + listOfNotNull(canonical.ifBlank { null }),
+            posterUrl = poster.path("large").asText("")
+                .ifBlank { poster.path("medium").asText("") }
+                .ifBlank { poster.path("original").asText("") }
+                .ifBlank { null },
+            // Kitsu rates out of 100; the screens show out of 10.
+            score = attrs.path("averageRating").asText("").toDoubleOrNull()
+                ?.div(10.0),
+            type = when (attrs.path("subtype").asText("").trim()) {
+                "movie" -> "Movie"
+                "special" -> "Special"
+                "music" -> "Music"
+                else -> attrs.path("subtype").asText("").trim()
+                    .ifBlank { null }
             },
-            posterUrl = poster,
-            score = node.path("score").takeIf { it.isNumber }?.asDouble(),
-            type = node.path("type").asText("").trim().ifBlank { null },
-            episodes = node.path("episodes").takeIf { it.isNumber }?.asInt(),
-            year = node.path("year").takeIf { it.isNumber }?.asInt()
-                ?: node.path("aired").path("prop").path("from")
-                    .path("year").takeIf { it.isNumber }?.asInt(),
-            season = node.path("season").asText("").trim().ifBlank { null },
-            status = node.path("status").asText("").trim().ifBlank { null },
-            synopsis = node.path("synopsis").asText("").trim().ifBlank { null },
-            genres = node.path("genres").mapNotNull {
-                it.path("name").asText("").trim().ifBlank { null }
+            episodes = attrs.path("episodeCount")
+                .takeIf { it.isNumber }?.asInt(),
+            year = year,
+            season = when (month) {
+                12, 1, 2 -> "winter"
+                3, 4, 5 -> "spring"
+                6, 7, 8 -> "summer"
+                9, 10, 11 -> "fall"
+                else -> null
             },
-            studios = node.path("studios").mapNotNull {
-                it.path("name").asText("").trim().ifBlank { null }
+            status = when (attrs.path("status").asText("").trim()) {
+                "finished" -> "Finished Airing"
+                "current" -> "Currently Airing"
+                "upcoming", "unreleased", "tba" -> "Not yet aired"
+                else -> attrs.path("status").asText("").trim()
+                    .ifBlank { null }
             },
-            duration = node.path("duration").asText("").trim().ifBlank { null },
+            synopsis = attrs.path("synopsis").asText("").trim()
+                .ifBlank { null },
+            genres = genres,
+            studios = emptyList(),
+            duration = attrs.path("episodeLength")
+                .takeIf { it.isNumber }?.asInt()
+                ?.let { "$it min per ep" },
         )
     }
 
     internal fun parseEpisode(node: JsonNode): MalEpisode? {
         if (!node.isObject) return null
-        val number = node.path("mal_id").asInt(0)
+        val attrs = node.path("attributes")
+        val number = attrs.path("number").asInt(0)
         if (number <= 0) return null
         return MalEpisode(
             number = number,
-            title = node.path("title").asText("").trim().ifBlank { null },
-            aired = node.path("aired").asText("").trim().ifBlank { null },
-            score = node.path("score").takeIf { it.isNumber }?.asDouble(),
-            filler = node.path("filler").asBoolean(false),
-            recap = node.path("recap").asBoolean(false),
+            title = attrs.path("canonicalTitle").asText("").trim()
+                .ifBlank { null },
+            aired = attrs.path("airdate").asText("").trim().ifBlank { null },
+            score = null,
+            filler = false,
+            recap = false,
         )
     }
 
@@ -169,59 +323,57 @@ object MalClient {
             } catch (e: MalException) {
                 lastFailure = e
                 // Only a rate limit or a server wobble earns a retry;
-                // a 404 will still be a 404 in a second.
+                // a 404 will still be a 404 in a second, and a timeout
+                // retry would just double the skeleton time.
                 if (e.message?.contains("429") != true &&
                     e.message?.contains("50") != true
                 ) {
                     return Result.failure(e)
                 }
             } catch (e: IOException) {
-                lastFailure = e
+                return Result.failure(e)
             }
-            if (attempt == 0) delay(1_200L)
+            if (attempt == 0) delay(600L)
         }
         return Result.failure(
-            lastFailure ?: MalException("تعذر الاتصال بـMAL، حاول مرة أخرى")
+            lastFailure
+                ?: MalException("تعذر الاتصال بكتالوج الأنمي، حاول مرة أخرى")
         )
     }
 
-    private suspend fun requestJson(url: String): JsonNode {
-        // Pace requests under Jikan's public limit.
-        gate.withLock {
-            val wait = lastRequestAt + MIN_INTERVAL_MS -
-                System.currentTimeMillis()
-            if (wait > 0) delay(wait)
-            lastRequestAt = System.currentTimeMillis()
-        }
-        return withContext(Dispatchers.IO) {
+    private suspend fun requestJson(url: String): JsonNode =
+        withContext(Dispatchers.IO) {
             val request = Request.Builder()
                 .url(url)
-                .header("Accept", "application/json")
+                .header("Accept", "application/vnd.api+json")
+                .header("User-Agent", "ARIA")
                 .build()
-            HttpClients.base.newCall(request).execute().use { response ->
+            client.newCall(request).execute().use { response ->
                 val body = response.body?.string().orEmpty()
                 when {
                     response.code == 429 -> throw MalException(
-                        "MAL بيحدد الطلبات دلوقتي (429)، استنى ثواني وحاول تاني"
+                        "كتالوج الأنمي بيحدد الطلبات دلوقتي (429)، " +
+                            "استنى ثواني وحاول تاني"
                     )
                     response.code == 404 -> throw MalException(
-                        "العمل ده مش موجود على MAL"
+                        "العمل ده مش موجود في كتالوج الأنمي"
                     )
                     !response.isSuccessful -> throw MalException(
-                        "MAL رد بخطأ ${response.code}، حاول مرة أخرى"
+                        "كتالوج الأنمي رد بخطأ ${response.code}، حاول مرة أخرى"
                     )
                     body.isBlank() -> throw MalException(
-                        "MAL رد من غير بيانات، حاول مرة أخرى"
+                        "كتالوج الأنمي رد من غير بيانات، حاول مرة أخرى"
                     )
                     else -> try {
                         mapper.readTree(body)
                     } catch (e: Exception) {
-                        throw MalException("بيانات MAL مش مقروءة، حاول مرة أخرى", e)
+                        throw MalException(
+                            "بيانات كتالوج الأنمي مش مقروءة، حاول مرة أخرى", e
+                        )
                     }
                 }
             }
         }
-    }
 
     private fun <K, V> trim(cache: LinkedHashMap<K, V>) {
         while (cache.size > 40) {
@@ -229,15 +381,16 @@ object MalClient {
         }
     }
 
-    /** One plain Arabic line for a MAL failure. */
+    /** One plain Arabic line for a catalog failure. */
     fun errorMessage(error: Throwable?): String = when (error) {
-        is MalException -> error.message ?: "تعذر الاتصال بـMAL، حاول مرة أخرى"
+        is MalException -> error.message
+            ?: "تعذر الاتصال بكتالوج الأنمي، حاول مرة أخرى"
         is java.net.UnknownHostException ->
-            "تعذر الوصول لـMAL، تحقق من الشبكة وحاول مرة أخرى"
+            "تعذر الوصول لكتالوج الأنمي، تحقق من الشبكة وحاول مرة أخرى"
         is java.net.SocketTimeoutException, is java.net.ConnectException ->
-            "MAL ما ردش في الوقت المناسب، حاول مرة أخرى"
+            "كتالوج الأنمي ما ردش في الوقت المناسب، حاول مرة أخرى"
         else -> com.aria.stream.utils.userMessageFor(
-            error, "تعذر الاتصال بـMAL، حاول مرة أخرى"
+            error, "تعذر الاتصال بكتالوج الأنمي، حاول مرة أخرى"
         )
     }
 }
