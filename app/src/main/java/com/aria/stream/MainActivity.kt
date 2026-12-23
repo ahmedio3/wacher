@@ -202,6 +202,15 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
         movieViewModel.resumePendingDownloads()
     }
 
+    // Enabled CloudStream extensions load once at start (each failure
+    // stays its own); the search picker fills in as they arrive.
+    val hostActivity = LocalContext.current as? android.app.Activity
+    LaunchedEffect(Unit) {
+        hostActivity?.let {
+            com.aria.stream.extensions.ExtensionHost.loadAllEnabled(it)
+        }
+    }
+
     // The download service needs POST_NOTIFICATIONS to show its progress card;
     // ask when the first download starts, not on app launch.
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -228,6 +237,8 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
 
     val isDetailRoute = currentRoute?.startsWith("detail") == true ||
                         currentRoute?.startsWith("mb_details") == true ||
+                        currentRoute?.startsWith("ext_details") == true ||
+                        currentRoute?.startsWith("extensions") == true ||
                         currentRoute?.startsWith("image_viewer") == true ||
                         currentRoute?.startsWith("player") == true ||
                         currentRoute?.startsWith("offline_player") == true
@@ -547,7 +558,14 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                     onNavigateToSavedImages = { navController.navigate("saved-images") },
                     onNavigateToTopLiked = { navController.navigate("top-liked") },
                     onNavigateToHistory = { navController.navigate("history") },
-                    onNavigateToStats = { navController.navigate("stats") }
+                    onNavigateToStats = { navController.navigate("stats") },
+                    onNavigateToExtensions = { navController.navigate("extensions") }
+                )
+            }
+
+            composable("extensions") {
+                ExtensionsScreen(
+                    onBackClick = { navController.popBackStack() }
                 )
             }
 

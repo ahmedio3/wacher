@@ -85,6 +85,7 @@ fun SettingsScreen(
     onNavigateToTopLiked: () -> Unit = {},
     onNavigateToHistory: () -> Unit = {},
     onNavigateToStats: () -> Unit = {},
+    onNavigateToExtensions: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -433,6 +434,28 @@ fun SettingsScreen(
                 title = "مسح الكاش",
                 subtitle = if (clearingCache) "جاري المسح…" else "لا يمس التنزيلات ولا الإعدادات",
                 onClick = { if (!clearingCache) showClearCacheDialog = true }
+            )
+        }
+
+        Spacer(modifier = Modifier.height(24.dp))
+        SectionLabel(text = "الإضافات")
+        Spacer(modifier = Modifier.height(8.dp))
+        SettingsGroup {
+            val installedExtensions by com.aria.stream.extensions.ExtensionHost.installed
+                .collectAsStateWithLifecycle()
+            val enabledExtensions = installedExtensions.count { it.enabled }
+            SettingsRow(
+                icon = Icons.Default.Extension,
+                iconBackground = PaletteTertiary,
+                title = "إضافات CloudStream",
+                subtitle = when {
+                    installedExtensions.isEmpty() ->
+                        "مستودعات وإضافات خارجية، بحث كل إضافة لوحدها"
+                    enabledExtensions > 0 ->
+                        "$enabledExtensions مفعّلة من ${installedExtensions.size} منزّلة"
+                    else -> "${installedExtensions.size} منزّلة، كلها معطّلة"
+                },
+                onClick = onNavigateToExtensions
             )
         }
 

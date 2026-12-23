@@ -36,6 +36,9 @@ object PrefsKeys {
     const val HOME_SHOW_MY_LIST = "home_show_mylist"
     const val SEARCH_QUERY = "search_query"
     const val SEARCH_MODE = "search_mode"
+    // Set once the user accepted the extension trust warning (external
+    // code running with the app's permissions); never asked again.
+    const val EXTENSIONS_TRUST_ACK = "extensions_trust_ack"
     const val LIKED_SHOWS = "liked_shows_v1"
     const val MOVIEBOX_OVERRIDES = "moviebox_overrides_v1"
     const val RECENT_SEARCH_QUERIES = "recent_search_queries"
