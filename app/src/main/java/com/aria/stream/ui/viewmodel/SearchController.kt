@@ -226,12 +226,12 @@ class SearchController(
             if (ruleSourceId != null) {
                 // Each rule source searches its own catalog on the phone;
                 // results open that source's own detail page.
-                com.aria.stream.data.remote.rules.RulesCatalog.load(appContext)
                 val source = com.aria.stream.data.remote.rules.RulesCatalog
-                    .source(ruleSourceId)
+                    .ensureSource(appContext, ruleSourceId)
                 if (source == null) {
-                    _ruleSearchResults.value =
-                        RequestState.Error("المصدر غير متاح حاليًا")
+                    _ruleSearchResults.value = RequestState.Error(
+                        "المصدر $ruleSourceId غير موجود في فهرس المصادر الحالي"
+                    )
                 } else {
                     com.aria.stream.data.remote.rules.RulesEngine
                         .search(appContext, source, q)

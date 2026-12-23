@@ -5,6 +5,7 @@ import com.aria.stream.data.remote.rules.RulesCatalog
 import com.aria.stream.data.remote.rules.RulesEngine
 import com.aria.stream.data.remote.rules.RulesIdentity
 import com.aria.stream.ui.viewmodel.sanitizeSearchMode
+import com.aria.stream.utils.userMessageFor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -296,6 +297,41 @@ class RulesSourceTest {
         assertEquals("tmdb", sanitizeSearchMode("rules:"))
         assertEquals("tmdb", sanitizeSearchMode("rules:../etc"))
         assertEquals("tmdb", sanitizeSearchMode("garbage"))
+    }
+
+    @Test
+    fun bundledSourceSurvivesCatalogThatOmitsIt() {
+        // Regression (1.4.45): on the owner's phone A3R stayed selected
+        // but search said "source unavailable" — the catalog in memory
+        // did not contain anime3rb, so the chosen source vanished even
+        // though its bundled entry and rules ship in the APK. The
+        // bundled floor must survive a cached/remote catalog that
+        // omits it, while the newer catalog still wins per id.
+        val bundled = RulesCatalog.parseIndex(indexJson)!!
+        val other = bundled.second.first().copy(
+            id = "othersrc", name = "Other", shortName = "OTH", order = 5
+        )
+        val renamed = bundled.second.first().copy(name = "Anime3rb New")
+        val chosen = (bundled.first + 1) to listOf(other, renamed)
+        val merged = RulesCatalog.mergeWithBundled(bundled, chosen)!!
+        assertEquals(listOf("othersrc", "anime3rb"), merged.second.map { it.id })
+        assertEquals("Anime3rb New", merged.second.last().name)
+
+        val omitting = (bundled.first + 1) to listOf(other)
+        val floored = RulesCatalog.mergeWithBundled(bundled, omitting)!!
+        assertEquals(listOf("othersrc", "anime3rb"), floored.second.map { it.id })
+    }
+
+    @Test
+    fun engineFailureMessageReachesTheUser() {
+        // Distinct causes must not collapse into one generic line:
+        // a rules-file failure, a Cloudflare block and a shape change
+        // each carry their own message through userMessageFor.
+        val failure = RulesEngine.Failure("Anime3rb: ملف قواعد المصدر غير متاح")
+        assertEquals(
+            "Anime3rb: ملف قواعد المصدر غير متاح",
+            userMessageFor(failure, "فشل البحث في Anime3rb")
+        )
     }
 
     @Test

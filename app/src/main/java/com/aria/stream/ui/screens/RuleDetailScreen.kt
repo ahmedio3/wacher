@@ -86,7 +86,7 @@ fun RuleDetailScreen(
         if (current == null) {
             // Catalog may still be loading from disk or network.
             if (retryTrigger == 0) return@LaunchedEffect
-            errorMessage = "المصدر غير متاح حاليًا"
+            errorMessage = "المصدر $sourceId غير موجود في فهرس المصادر الحالي"
             return@LaunchedEffect
         }
         errorMessage = null

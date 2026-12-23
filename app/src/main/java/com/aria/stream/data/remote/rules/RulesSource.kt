@@ -5,6 +5,7 @@ import com.aria.stream.data.remote.HttpClients
 import com.aria.stream.data.remote.aniapi.AniApiSource
 import com.aria.stream.data.remote.moviebox.models.VideoFile
 import com.aria.stream.utils.PrefsKeys
+import com.aria.stream.utils.UserMessageException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -125,6 +126,16 @@ object RulesCatalog {
     @Volatile
     private var currentVersion = 0L
 
+    /** Sources shipped inside the APK: the floor a cached or remote
+     *  catalog may update per id but never silently drop. A catalog
+     *  cached by an older build (or a refresh that landed mid-search)
+     *  used to replace the list wholesale, so a source the user had
+     *  explicitly chosen vanished from the catalog and search reported
+     *  a generic "source unavailable" even though its bundled rules
+     *  were sitting in the APK. */
+    @Volatile
+    private var bundledSources: List<RuleSource> = emptyList()
+
     fun source(id: String): RuleSource? = _sources.value.firstOrNull { it.id == id }
 
     fun isRuleSource(id: String): Boolean = source(id) != null
@@ -158,7 +169,10 @@ object RulesCatalog {
                     }
                 }
             }
-            val current = chooseCatalog(bundled, cached)
+            if (bundled != null && bundled.second.isNotEmpty()) {
+                bundledSources = bundled.second
+            }
+            val current = mergeWithBundled(bundled, chooseCatalog(bundled, cached))
             if (current != null && current.second.isNotEmpty()) {
                 _sources.value = current.second
                 currentVersion = current.first
@@ -183,6 +197,42 @@ object RulesCatalog {
         bundled.second.isEmpty() -> cached
         cached.first >= bundled.first -> cached
         else -> bundled
+    }
+
+    /**
+     * Union of the bundled floor and the chosen catalog: the chosen
+     * catalog wins per id (so remote updates apply), but a bundled
+     * source it omits stays available instead of vanishing.
+     */
+    internal fun mergeWithBundled(
+        bundled: Pair<Long, List<RuleSource>>?,
+        chosen: Pair<Long, List<RuleSource>>?
+    ): Pair<Long, List<RuleSource>>? {
+        if (bundled == null || bundled.second.isEmpty()) return chosen
+        if (chosen == null || chosen.second.isEmpty()) return bundled
+        val byId = LinkedHashMap<String, RuleSource>()
+        bundled.second.forEach { byId[it.id] = it }
+        chosen.second.forEach { byId[it.id] = it }
+        return maxOf(bundled.first, chosen.first) to
+            byId.values.sortedBy { it.order }
+    }
+
+    /**
+     * The source the user explicitly chose, loading the catalog first
+     * and falling back to the bundled entry when a cached/remote
+     * catalog does not list it. Null only when the id is in neither.
+     */
+    suspend fun ensureSource(context: Context, id: String): RuleSource? {
+        load(context)
+        source(id)?.let { return it }
+        val bundled = runCatching {
+            context.assets.open(INDEX_ASSET).bufferedReader().use { it.readText() }
+        }.getOrNull()?.let { parseIndex(it) } ?: return null
+        val entry = bundled.second.firstOrNull { it.id == id } ?: return null
+        bundledSources = bundled.second
+        _sources.value = mergeWithBundled(bundled, currentVersion to _sources.value)
+            ?.second ?: listOf(entry)
+        return entry
     }
 
     private suspend fun refresh(context: Context) = withContext(Dispatchers.IO) {
@@ -217,7 +267,11 @@ object RulesCatalog {
                     cacheFile.writeText(body)
                     tmp.delete()
                 }
-                _sources.value = remote.second
+                _sources.value = mergeWithBundled(
+                    bundledSources.takeIf { it.isNotEmpty() }
+                        ?.let { currentVersion to it },
+                    remote
+                )?.second ?: remote.second
                 currentVersion = remote.first
                 loaded = true
             }
@@ -290,7 +344,7 @@ object RulesEngine {
     private val FIELD_NAME = Regex("[A-Za-z][A-Za-z0-9_]{0,63}")
     private val SLUG = Regex("[A-Za-z0-9._~%!$&'()*+,;=:@-]{1,180}")
 
-    class Failure(message: String) : Exception(message)
+    class Failure(message: String) : UserMessageException(message)
 
     internal data class Rules(
         val version: Long,

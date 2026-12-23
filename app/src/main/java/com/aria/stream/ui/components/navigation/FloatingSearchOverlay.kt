@@ -495,7 +495,7 @@ fun FloatingSearchOverlay(
                     if (source == null) {
                         ErrorSearchState(
                             message = if (!online) offlineLine
-                                else "المصدر غير متاح حاليًا",
+                                else "المصدر $ruleModeId غير موجود في فهرس المصادر الحالي",
                             onRetry = { viewModel.performSearch(searchQuery) }
                         )
                     } else when (val ruleState = ruleSearchResults) {
