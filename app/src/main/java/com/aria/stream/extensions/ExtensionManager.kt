@@ -287,13 +287,19 @@ class ExtensionManager(context: Context) {
         query: String,
         page: Int = 1,
     ): Result<ExtensionSearchResult> = providerCall(providerName) { provider ->
-        val result = try {
-            provider.search(query, page)
-        } catch (_: NotImplementedError) {
-            provider.search(query)?.let {
-                com.lagradost.cloudstream3.SearchResponseList(it, false)
+        val timeout = provider.searchTimeoutMs ?: DEFAULT_SEARCH_TIMEOUT_MS
+        val result = withTimeoutOrNull(timeout) {
+            try {
+                provider.search(query, page)
+            } catch (_: NotImplementedError) {
+                provider.search(query)?.let {
+                    com.lagradost.cloudstream3.SearchResponseList(it, false)
+                }
             }
-        }
+        } ?: throw ExtensionException(
+            ExtensionErrorKind.ProviderFailed,
+            "$providerName search timed out after ${timeout}ms"
+        )
         ExtensionSearchResult(
             items = result?.items?.map { it.toSearchItem() } ?: emptyList(),
             hasNext = result?.hasNext ?: false,
@@ -304,7 +310,13 @@ class ExtensionManager(context: Context) {
         providerName: String,
         query: String,
     ): Result<List<ExtensionSearchItem>> = providerCall(providerName) { provider ->
-        provider.quickSearch(query)?.map { it.toSearchItem() } ?: emptyList()
+        val timeout = provider.quickSearchTimeoutMs ?: DEFAULT_SEARCH_TIMEOUT_MS
+        val result = withTimeoutOrNull(timeout) { provider.quickSearch(query) }
+            ?: throw ExtensionException(
+                ExtensionErrorKind.ProviderFailed,
+                "$providerName quick search timed out after ${timeout}ms"
+            )
+        result?.map { it.toSearchItem() } ?: emptyList()
     }
 
     suspend fun getMainPage(
@@ -312,9 +324,15 @@ class ExtensionManager(context: Context) {
         section: MainPageSection,
         page: Int = 1,
     ): Result<ExtensionHomeResult> = providerCall(providerName) { provider ->
-        val response = provider.getMainPage(
-            page,
-            MainPageRequest(section.name, section.data, section.horizontalImages)
+        val timeout = provider.getMainPageTimeoutMs ?: DEFAULT_SEARCH_TIMEOUT_MS
+        val response = withTimeoutOrNull(timeout) {
+            provider.getMainPage(
+                page,
+                MainPageRequest(section.name, section.data, section.horizontalImages)
+            )
+        } ?: throw ExtensionException(
+            ExtensionErrorKind.ProviderFailed,
+            "$providerName main page timed out after ${timeout}ms"
         )
         ExtensionHomeResult(
             sections = response?.items?.map { list ->
@@ -332,12 +350,22 @@ class ExtensionManager(context: Context) {
         providerName: String,
         url: String,
     ): Result<ExtensionDetailItem> = providerCall(providerName) { provider ->
-        val detail = provider.load(url)
-            ?: throw ExtensionException(
+        val timeout = provider.loadTimeoutMs ?: DEFAULT_LOAD_TIMEOUT_MS
+        var timedOut = true
+        val detail = withTimeoutOrNull(timeout) {
+            provider.load(url).also { timedOut = false }
+        }
+        if (timedOut) {
+            throw ExtensionException(
                 ExtensionErrorKind.ProviderFailed,
-                "$providerName returned no details for $url"
+                "$providerName load timed out after ${timeout}ms"
             )
-        detail.toDetailItem()
+        }
+        val loaded = detail ?: throw ExtensionException(
+            ExtensionErrorKind.ProviderFailed,
+            "$providerName returned no details for $url"
+        )
+        loaded.toDetailItem()
     }
 
     suspend fun loadLinks(
@@ -370,5 +398,7 @@ class ExtensionManager(context: Context) {
 
     companion object {
         const val DEFAULT_LOAD_LINKS_TIMEOUT_MS: Long = 120_000L
+        const val DEFAULT_SEARCH_TIMEOUT_MS: Long = 60_000L
+        const val DEFAULT_LOAD_TIMEOUT_MS: Long = 60_000L
     }
 }

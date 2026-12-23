@@ -68,6 +68,10 @@ object ExtensionLoader {
         installed: InstalledExtension,
         file: File,
     ): Result<LoadedExtension> {
+        // Extensions reach for the foreground activity and app context
+        // through these holders, exactly as they do in CloudStream.
+        com.lagradost.cloudstream3.CommonActivity.activity = activity
+        com.lagradost.cloudstream3.CloudStreamApp.context = activity
         val manifest = readManifest(file).getOrElse { return Result.failure(it) }
         if (manifest.requiresResources) {
             return failure(

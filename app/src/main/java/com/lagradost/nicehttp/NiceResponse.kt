@@ -26,10 +26,12 @@ class NiceResponse(
 
     val url: String get() = okHttpResponse.request.url.toString()
 
-    val headers: Map<String, String>
-        get() = okHttpResponse.headers.names().associateWith { name ->
-            okHttpResponse.headers[name] ?: ""
-        }
+    /** Raw OkHttp headers, exactly as extensions compiled against nicehttp expect. */
+    val headers: okhttp3.Headers
+        get() = okHttpResponse.headers
+
+    val body: okhttp3.ResponseBody?
+        get() = okHttpResponse.body
 
     val cookies: Map<String, String>
         get() = okHttpResponse.headers("Set-Cookie").mapNotNull { header ->
@@ -39,9 +41,7 @@ class NiceResponse(
         }.toMap()
 
     val size: Long?
-        get() = headers.entries
-            .firstOrNull { it.key.equals("Content-Length", ignoreCase = true) }
-            ?.value?.toLongOrNull()
+        get() = headers["Content-Length"]?.toLongOrNull()
 
     fun <T : Any> parsed(kClass: KClass<T>): T {
         val p = parser ?: throw IllegalStateException("No response parser is set")

@@ -212,12 +212,45 @@ object ExtensionHost {
                 "ملف الإضافة مش صالح"
             ExtensionErrorKind.LoadFailed ->
                 "الإضافة اتنزّلت بس مقدرتش تشتغل، واتعطّلت"
-            ExtensionErrorKind.ProviderFailed ->
-                "الإضافة مقدرتش تجيب النتيجة، حاول مرة أخرى"
+            ExtensionErrorKind.ProviderFailed -> providerFailureMessage(extensionError)
             ExtensionErrorKind.NotFound ->
                 "الإضافة دي مش متاحة حاليًا"
             ExtensionErrorKind.Disabled ->
                 "الإضافة دي معطّلة"
+        }
+    }
+
+    /**
+     * The actual reason a provider call failed, in one Arabic line.
+     * A generic line hid a missing host method behind every search
+     * failure once; never again.
+     */
+    private fun providerFailureMessage(error: ExtensionException): String {
+        val cause = generateSequence(error.cause) { it.cause }.lastOrNull()
+        val detail = cause?.message?.takeIf { it.isNotBlank() }
+        return when (cause) {
+            is NoSuchMethodError, is NoClassDefFoundError, is AbstractMethodError ->
+                "الإضافة محتاجة حاجة مش موجودة في طبقة التوافق: " +
+                    (detail ?: cause.javaClass.simpleName)
+            is java.net.UnknownHostException ->
+                "تعذر الوصول للموقع، تحقق من الشبكة وحاول مرة أخرى"
+            is java.net.SocketTimeoutException, is java.net.ConnectException ->
+                "الموقع ما ردش في الوقت المناسب، حاول مرة أخرى"
+            is javax.net.ssl.SSLException ->
+                "مشكلة في اتصال الموقع الآمن (SSL)"
+            is NotImplementedError ->
+                "الإضافة دي مش بتدعم العملية دي"
+            is com.lagradost.cloudstream3.ErrorLoadingException ->
+                detail ?: "الإضافة مقدرتش تحمّل النتيجة"
+            else -> when {
+                detail == null -> "الإضافة مقدرتش تجيب النتيجة، حاول مرة أخرى"
+                detail.contains("cloudflare", ignoreCase = true) ||
+                    detail.contains("challenge", ignoreCase = true) ->
+                    "الموقع محجوب على شبكتك حاليًا (Cloudflare)"
+                detail.contains("timed out", ignoreCase = true) ->
+                    "الإضافة أخدت وقت طويل، حاول مرة أخرى"
+                else -> "الإضافة مقدرتش تجيب النتيجة: $detail"
+            }
         }
     }
 }

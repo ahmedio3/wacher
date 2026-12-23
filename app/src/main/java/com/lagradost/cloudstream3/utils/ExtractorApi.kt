@@ -333,3 +333,6 @@ suspend fun loadExtractor(
 
 private fun stripSchema(url: String): String =
     url.removePrefix("https://").removePrefix("http://").removePrefix("www.")
+
+/** Regex that strips scheme and www. from a URL, as extensions use it. */
+val schemaStripRegex: Regex = Regex("^(?:https?://)?(?:www\\.)?")

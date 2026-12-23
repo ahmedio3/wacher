@@ -161,16 +161,6 @@ data class SubtitleFile(
         }
 }
 
-suspend fun newSubtitleFile(
-    lang: String,
-    url: String,
-    initializer: suspend SubtitleFile.() -> Unit = { },
-): SubtitleFile {
-    val builder = SubtitleFile(lang, url, null)
-    builder.initializer()
-    return builder
-}
-
 data class AudioFile(
     @JsonProperty("url") var url: String,
     @JsonProperty("headers") var headers: Map<String, String>? = null,

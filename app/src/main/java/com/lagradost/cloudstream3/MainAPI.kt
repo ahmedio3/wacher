@@ -702,3 +702,25 @@ fun isUpcoming(dateString: String?): Boolean {
 fun String?.toRatingInt(): Int? =
     this?.replace(" ", "")?.trim()?.toDoubleOrNull()
         ?.let { kotlin.math.abs(it) }?.times(1000f)?.toInt()
+
+
+/** Adds episodes under one dub status, merging with what is already there. */
+fun AnimeLoadResponse.addEpisodes(
+    status: DubStatus,
+    newEpisodes: List<Episode>,
+) {
+    val existing = episodes[status].orEmpty()
+    episodes = episodes.toMutableMap().apply {
+        put(status, existing + newEpisodes)
+    }
+}
+
+suspend fun newSubtitleFile(
+    lang: String,
+    url: String,
+    initializer: suspend SubtitleFile.() -> Unit = { },
+): SubtitleFile {
+    val builder = SubtitleFile(lang, url, null)
+    builder.initializer()
+    return builder
+}
