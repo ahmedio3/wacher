@@ -498,8 +498,7 @@ fun FloatingSearchOverlay(
                                 else "المصدر غير متاح حاليًا",
                             onRetry = { viewModel.performSearch(searchQuery) }
                         )
-                    } else
-                    when (val ruleState = ruleSearchResults) {
+                    } else when (val ruleState = ruleSearchResults) {
                         is RequestState.Success -> {
                             val list = ruleState.data
                             if (list.isEmpty()) {
