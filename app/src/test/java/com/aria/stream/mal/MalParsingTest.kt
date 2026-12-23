@@ -7,10 +7,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Kitsu JSON:API shape fixtures, from live responses measured
- * 2026-12-23 (search bleach/shingeki answered in about a second
- * while Jikan timed out). These pin the parser, the MAL-id mapping
- * and the score/type/status conversions the screens rely on.
+ * Catalog shape fixtures: official MAL API v2 nodes (live-measured
+ * 2026-12-23, search about 1.3-1.5 s) and Kitsu JSON:API, the
+ * silent fallback for episode titles and MAL outages. These pin
+ * the parsers and the score/type/status conversions screens rely on.
  */
 class MalParsingTest {
 
@@ -145,5 +145,51 @@ class MalParsingTest {
         assertEquals(1, episode.number)
         assertEquals("The Day I Became a Shinigami", episode.title)
         assertEquals("2004-10-05", episode.aired)
+    }
+
+    @Test
+    fun `official MAL node parses with real score studio and status`() {
+        val node = mapper.readTree(
+            """
+            {"id": 16498, "title": "Shingeki no Kyojin",
+             "main_picture": {"medium": "https://cdn.example/m.jpg",
+                              "large": "https://cdn.example/l.jpg"},
+             "alternative_titles": {"synonyms": ["AoT", "SnK"],
+               "en": "Attack on Titan", "ja": "進撃の巨人"},
+             "start_date": "2013-04-07", "mean": 8.58,
+             "media_type": "tv", "status": "finished_airing",
+             "genres": [{"id": 1, "name": "Action"}],
+             "num_episodes": 25,
+             "start_season": {"year": 2013, "season": "spring"},
+             "studios": [{"id": 858, "name": "Wit Studio"}],
+             "average_episode_duration": 1440,
+             "synopsis": "Centuries ago..."}
+            """.trimIndent()
+        )
+        val anime = MalClient.parseMalAnime(node)!!
+        assertEquals(16498, anime.malId)
+        assertEquals("Shingeki no Kyojin", anime.title)
+        assertEquals("Attack on Titan", anime.titleEnglish)
+        assertEquals(8.58, anime.score!!, 0.001)
+        assertEquals("TV", anime.type)
+        assertEquals(25, anime.episodes)
+        assertEquals(2013, anime.year)
+        assertEquals("spring", anime.season)
+        assertEquals("Finished Airing", anime.status)
+        assertEquals(listOf("Wit Studio"), anime.studios)
+        assertEquals("24 min per ep", anime.duration)
+        assertEquals("https://cdn.example/l.jpg", anime.posterUrl)
+    }
+
+    @Test
+    fun `official MAL zero episodes means unannounced`() {
+        val node = mapper.readTree(
+            """{"id": 58934, "title": "Mashle 3", "media_type": "tv",
+                "status": "not_yet_aired", "num_episodes": 0}"""
+        )
+        val anime = MalClient.parseMalAnime(node)!!
+        assertNull(anime.episodes)
+        assertNull(anime.score)
+        assertEquals("Not yet aired", anime.status)
     }
 }

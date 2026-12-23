@@ -15,25 +15,33 @@ import java.util.concurrent.TimeUnit
 /**
  * Anime catalog data behind the MAL screens.
  *
- * Jikan, the keyless MAL mirror this used first, stopped answering:
- * search sat on skeletons on the device and timed out from the build
- * environment too (no response in 15 s, and its public status check
- * reported no response in 20 s). AniList's GraphQL answered 403 from
- * the build environment, so it could not be proven either.
+ * Primary source is the official MyAnimeList API v2 (registered
+ * client id, read-only header auth): search, detail, the real MAL
+ * score, studios and status, measured live 2026-12-23 at about
+ * 1.3-1.5 s per search. Jikan, the keyless mirror tried first,
+ * stopped answering on the device and from the build environment.
  *
- * Kitsu's public JSON:API answered live in about a second for the
- * same searches and, through its mappings, carries each title's real
- * MyAnimeList id, so saved provider matches and MAL identity stay
- * exactly as they were. Titles (romaji/english/native), episode
- * counts and episode order are the catalog's own; the score shown is
- * Kitsu's community rating out of 10. The official MAL API still
- * needs a registered client id (a browser registration) and can
- * replace this source behind the same interface later.
+ * The official API exposes no episode list under client-id auth
+ * (401), only the episode count, so episode titles/order still
+ * come from Kitsu's public JSON:API, whose mappings carry each
+ * title's real MAL id. Kitsu is also the silent fallback when the
+ * official API fails, so a MAL outage degrades to the previous
+ * catalog instead of an error screen. Saved provider matches key
+ * on the MAL id and stay valid across both sources.
  *
  * Parsing is tree-based and fully optional-field tolerant: a shape
  * change degrades one field, never the whole screen.
  */
 object MalClient {
+
+    private const val MAL_BASE = "https://api.myanimelist.net/v2"
+    // Public client id for read-only catalog requests, registered
+    // for ARIA; same exposure class as the TMDB key in the app.
+    private const val MAL_CLIENT_ID = "6ec0f34b1b729d224a525be0cfcbb5af"
+    private const val MAL_FIELDS =
+        "id,title,main_picture,alternative_titles,start_date,synopsis," +
+            "mean,media_type,status,genres,num_episodes,start_season," +
+            "studios,average_episode_duration"
 
     private const val BASE = "https://kitsu.io/api/edge"
 
@@ -75,14 +83,9 @@ object MalClient {
         synchronized(searchCache) { searchCache[key] }?.let {
             return Result.success(it)
         }
-        val encoded = URLEncoder.encode(query.trim(), "UTF-8")
-        return getJson(
-            "$BASE/anime?filter[text]=$encoded&page[limit]=20&$SEARCH_QUERY"
-        ).mapCatching { root ->
-            val included = includedByKey(root)
-            val items = root.path("data").mapNotNull {
-                parseAnime(it, included)
-            }
+        val official = searchOfficial(query)
+        val result = if (official.isSuccess) official else searchKitsu(query)
+        return result.onSuccess { items ->
             synchronized(searchCache) {
                 searchCache[key] = items
                 trim(searchCache)
@@ -94,7 +97,26 @@ object MalClient {
                 items.forEach { detailCache[it.malId] = it }
                 trim(detailCache)
             }
-            items
+        }
+    }
+
+    private suspend fun searchOfficial(query: String): Result<List<MalAnime>> {
+        val encoded = URLEncoder.encode(query.trim(), "UTF-8")
+        return getJson(
+            "$MAL_BASE/anime?q=$encoded&limit=20&fields=$MAL_FIELDS",
+            official = true,
+        ).mapCatching { root ->
+            root.path("data").mapNotNull { parseMalAnime(it.path("node")) }
+        }
+    }
+
+    private suspend fun searchKitsu(query: String): Result<List<MalAnime>> {
+        val encoded = URLEncoder.encode(query.trim(), "UTF-8")
+        return getJson(
+            "$BASE/anime?filter[text]=$encoded&page[limit]=20&$SEARCH_QUERY"
+        ).mapCatching { root ->
+            val included = includedByKey(root)
+            root.path("data").mapNotNull { parseAnime(it, included) }
         }
     }
 
@@ -102,6 +124,29 @@ object MalClient {
         synchronized(detailCache) { detailCache[malId] }?.let {
             return Result.success(it)
         }
+        if (malId > 0) {
+            val official = getJson(
+                "$MAL_BASE/anime/$malId?fields=$MAL_FIELDS",
+                official = true,
+            ).mapCatching { root ->
+                parseMalAnime(root) ?: throw MalException(
+                    "العمل ده مش موجود في كتالوج الأنمي"
+                )
+            }
+            if (official.isSuccess) {
+                return official.onSuccess { anime ->
+                    synchronized(detailCache) {
+                        detailCache[anime.malId] = anime
+                        trim(detailCache)
+                    }
+                }
+            }
+            // Silent fallback: Kitsu below.
+        }
+        return detailKitsu(malId)
+    }
+
+    private suspend fun detailKitsu(malId: Int): Result<MalAnime> {
         val root = if (malId < 0) {
             getJson("$BASE/anime/${-malId}?$SEARCH_QUERY")
         } else {
@@ -130,7 +175,9 @@ object MalClient {
     }
 
     /**
-     * Every episode in order. Kitsu pages episodes 20 at a time, so
+     * Every episode in order. The official MAL API has no episode
+     * list under client-id auth, so titles come from Kitsu, which
+     * pages episodes 20 at a time, so
      * a long runner would cost a request per 20 episodes; past 60
      * the numbered list from the known count is returned at once
      * (the detail screen already renders that shape) instead of
@@ -140,9 +187,17 @@ object MalClient {
         synchronized(episodesCache) { episodesCache[malId] }?.let {
             return Result.success(it)
         }
-        val kitsuId = resolveKitsuId(malId)
-            .getOrElse { return Result.failure(it) }
         val knownCount = synchronized(detailCache) { detailCache[malId]?.episodes }
+            ?: detail(malId).getOrNull()?.episodes
+        val kitsuId = resolveKitsuId(malId).getOrElse { error ->
+            // No Kitsu mapping: the official count still gives the
+            // numbered list, which is all playback needs.
+            return if (knownCount != null && knownCount > 0) {
+                cacheEpisodes(malId, numbered(knownCount))
+            } else {
+                Result.failure(error)
+            }
+        }
         if (knownCount != null && knownCount > 60) {
             return cacheEpisodes(malId, numbered(knownCount))
         }
@@ -192,10 +247,18 @@ object MalClient {
         synchronized(kitsuIdByMalId) { kitsuIdByMalId[malId] }?.let {
             return Result.success(it)
         }
-        // detail() through the mapping records the Kitsu id.
-        return detail(malId).mapCatching {
-            synchronized(kitsuIdByMalId) { kitsuIdByMalId[malId] }
+        // The official detail path never records a Kitsu id, so
+        // resolve through Kitsu's mappings directly.
+        return getJson(
+            "$BASE/mappings?filter[externalSite]=myanimelist/anime" +
+                "&filter[externalId]=$malId&include=item"
+        ).mapCatching { root ->
+            val anime = root.path("included")
+                .firstOrNull { it.path("type").asText() == "anime" }
+            val kitsuId = anime?.path("id")?.asText("")?.toIntOrNull()
                 ?: throw MalException("العمل ده مش موجود في كتالوج الأنمي")
+            synchronized(kitsuIdByMalId) { kitsuIdByMalId[malId] = kitsuId }
+            kitsuId
         }
     }
 
@@ -205,6 +268,66 @@ object MalClient {
         root.path("included").associateBy {
             "${it.path("type").asText()}:${it.path("id").asText()}"
         }
+
+
+    /** Official MAL API v2 anime node. */
+    internal fun parseMalAnime(node: JsonNode): MalAnime? {
+        if (!node.isObject) return null
+        val malId = node.path("id").takeIf { it.isNumber }?.asInt()
+            ?: return null
+        val title = node.path("title").asText("").trim()
+        if (title.isBlank()) return null
+        val alt = node.path("alternative_titles")
+        val picture = node.path("main_picture")
+        val season = node.path("start_season")
+        val startDate = node.path("start_date").asText("").trim()
+        val durationSeconds = node.path("average_episode_duration")
+            .takeIf { it.isNumber }?.asInt()
+        return MalAnime(
+            malId = malId,
+            title = title,
+            titleEnglish = alt.path("en").asText("").trim().ifBlank { null },
+            titleJapanese = alt.path("ja").asText("").trim().ifBlank { null },
+            synonyms = alt.path("synonyms").mapNotNull {
+                it.asText("").trim().ifBlank { null }
+            },
+            posterUrl = picture.path("large").asText("")
+                .ifBlank { picture.path("medium").asText("") }
+                .ifBlank { null },
+            score = node.path("mean").takeIf { it.isNumber }?.asDouble(),
+            type = when (node.path("media_type").asText("").trim()) {
+                "tv" -> "TV"
+                "movie" -> "Movie"
+                "ova" -> "OVA"
+                "ona" -> "ONA"
+                "special" -> "Special"
+                "music" -> "Music"
+                else -> node.path("media_type").asText("").trim()
+                    .ifBlank { null }
+            },
+            // MAL reports 0 while the total is unannounced.
+            episodes = node.path("num_episodes")
+                .takeIf { it.isNumber }?.asInt()?.takeIf { it > 0 },
+            year = season.path("year").takeIf { it.isNumber }?.asInt()
+                ?: startDate.take(4).toIntOrNull(),
+            season = season.path("season").asText("").trim().ifBlank { null },
+            status = when (node.path("status").asText("").trim()) {
+                "finished_airing" -> "Finished Airing"
+                "currently_airing" -> "Currently Airing"
+                "not_yet_aired" -> "Not yet aired"
+                else -> node.path("status").asText("").trim().ifBlank { null }
+            },
+            synopsis = node.path("synopsis").asText("").trim().ifBlank { null },
+            genres = node.path("genres").mapNotNull {
+                it.path("name").asText("").trim().ifBlank { null }
+            },
+            studios = node.path("studios").mapNotNull {
+                it.path("name").asText("").trim().ifBlank { null }
+            },
+            duration = durationSeconds?.takeIf { it > 0 }
+                ?.let { "${(it + 30) / 60} min per ep" },
+        )
+    }
 
     internal fun parseAnime(
         node: JsonNode,
@@ -313,11 +436,14 @@ object MalClient {
 
     // --------------------------------------------------------------- http
 
-    private suspend fun getJson(url: String): Result<JsonNode> {
+    private suspend fun getJson(
+        url: String,
+        official: Boolean = false,
+    ): Result<JsonNode> {
         var lastFailure: Throwable? = null
         repeat(2) { attempt ->
             try {
-                return Result.success(requestJson(url))
+                return Result.success(requestJson(url, official))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: MalException) {
@@ -341,13 +467,17 @@ object MalClient {
         )
     }
 
-    private suspend fun requestJson(url: String): JsonNode =
+    private suspend fun requestJson(url: String, official: Boolean): JsonNode =
         withContext(Dispatchers.IO) {
-            val request = Request.Builder()
+            val builder = Request.Builder()
                 .url(url)
-                .header("Accept", "application/vnd.api+json")
                 .header("User-Agent", "ARIA")
-                .build()
+            if (official) {
+                builder.header("X-MAL-CLIENT-ID", MAL_CLIENT_ID)
+            } else {
+                builder.header("Accept", "application/vnd.api+json")
+            }
+            val request = builder.build()
             client.newCall(request).execute().use { response ->
                 val body = response.body?.string().orEmpty()
                 when {
