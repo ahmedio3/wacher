@@ -100,6 +100,17 @@ fun portraitVideoContainerAspect(
  */
 const val PLAYER_PROGRESS_SAVE_INTERVAL_MS = 10_000L
 
+/**
+ * How much already-played media the player keeps behind the playhead.
+ * Without a back buffer every ten-second rewind threw the played
+ * part away and loaded it again; thirty seconds covers the rewind
+ * (and a second one) from memory, YouTube-style, while staying
+ * small enough for a low-memory phone. It is memory only: nothing
+ * is written to disk, and an expired stream link is never revived
+ * from a stale disk cache.
+ */
+const val PLAYER_BACK_BUFFER_MS = 30_000
+
 @Composable
 fun PlayerSeekBar(
     positionState: State<Long>,

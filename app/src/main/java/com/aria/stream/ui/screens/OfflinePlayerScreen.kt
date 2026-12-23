@@ -1039,6 +1039,15 @@ fun OfflinePlayerScreen(
                         500,    // buffer needed to start
                         1_000   // buffer needed after a rebuffer
                     )
+                    // Keep the last stretch behind the playhead in
+                    // memory: the default back buffer is zero, so a
+                    // ten-second rewind discarded what had just
+                    // played and loaded it all over again.
+                    .setBackBufferDurationsMs(
+                        com.aria.stream.ui.components.player
+                            .PLAYER_BACK_BUFFER_MS,
+                        true // retain from the keyframe before it
+                    )
                     .build()
             )
             .build()

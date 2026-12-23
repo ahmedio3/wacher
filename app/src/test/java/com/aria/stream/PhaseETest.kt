@@ -1,5 +1,6 @@
 package com.aria.stream
 
+import com.aria.stream.ui.components.player.PLAYER_BACK_BUFFER_MS
 import com.aria.stream.ui.components.player.PLAYER_PROGRESS_SAVE_INTERVAL_MS
 import com.aria.stream.ui.components.player.playerTickerDelayMs
 import com.aria.stream.ui.components.player.portraitVideoContainerAspect
@@ -51,6 +52,15 @@ class PhaseETest {
             portraitVideoContainerAspect(0.9f, 360f, 740f),
             0.001f
         )
+    }
+
+    @Test
+    fun backBufferCoversARewindFromMemory() {
+        // At least two ten-second rewinds stay in memory instead of
+        // loading again, without growing without bound on a small
+        // phone.
+        assertTrue(PLAYER_BACK_BUFFER_MS >= 20_000)
+        assertTrue(PLAYER_BACK_BUFFER_MS <= 60_000)
     }
 
     @Test

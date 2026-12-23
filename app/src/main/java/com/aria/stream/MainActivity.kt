@@ -74,8 +74,6 @@ import androidx.activity.compose.BackHandler
 import com.aria.stream.data.local.DownloadEntity
 import com.aria.stream.ui.screens.*
 import com.aria.stream.ui.components.AriaIcons
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Extension
 import com.aria.stream.ui.components.downloads.DownloadItemRow
 import com.aria.stream.ui.components.downloads.SeriesDetailPage
 import com.aria.stream.ui.components.navigation.FloatingBottomNavBar
