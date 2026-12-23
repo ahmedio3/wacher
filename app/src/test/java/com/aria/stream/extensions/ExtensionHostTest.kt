@@ -92,6 +92,30 @@ class ExtensionHostTest {
     }
 
     @Test
+    fun `unknown sentinel quality reads the height from the link name`() {
+        // Anime3rb never sets a numeric quality: all three links
+        // arrive as Qualities.Unknown (400) named "Anime3rb 1080p"
+        // and friends, as CloudStream's picker shows them. Reading
+        // 400 as a height collapsed them into one "400p" row.
+        val heights = listOf("Anime3rb 1080p", "Anime3rb 720p", "Anime3rb 480p")
+            .map { name ->
+                ExtensionHost.streamToVideoFile(
+                    stream(quality = ExtensionHost.UNKNOWN_QUALITY, name = name), 1, 1
+                ).resolution
+            }
+        assertEquals(listOf(1080, 720, 480), heights)
+    }
+
+    @Test
+    fun `unknown sentinel without a named height stays unspecified`() {
+        val file = ExtensionHost.streamToVideoFile(
+            stream(quality = ExtensionHost.UNKNOWN_QUALITY, name = "Anime3rb"), 1, 1
+        )
+        assertEquals(0, file.resolution)
+        assertEquals("Anime3rb", file.sizeString)
+    }
+
+    @Test
     fun `existing referer header is not overwritten`() {
         val file = ExtensionHost.streamToVideoFile(
             stream(headers = mapOf("referer" to "https://keep.example/")), 0, 0

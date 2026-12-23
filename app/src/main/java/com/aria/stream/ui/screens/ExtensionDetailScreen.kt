@@ -19,6 +19,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -142,11 +144,19 @@ fun ExtensionDetailScreen(
             selectedGroup = groups.firstOrNull { it.equals("Subbed", true) } ?: groups.first()
         }
     }
-    val visibleEpisodes = remember(loaded, selectedSeason, selectedGroup) {
-        loaded?.episodes.orEmpty().filter { episode ->
+    // Some providers list newest first (Anime3rb starts at the last
+    // episode); the flip is the viewer's, remembered per provider.
+    var episodesReversed by remember(providerName) {
+        mutableStateOf(ExtensionHost.episodesReversed(context, providerName))
+    }
+    val visibleEpisodes = remember(
+        loaded, selectedSeason, selectedGroup, episodesReversed
+    ) {
+        val filtered = loaded?.episodes.orEmpty().filter { episode ->
             (episode.season ?: 1) == selectedSeason &&
                 (selectedGroup == null || episode.group == selectedGroup)
         }
+        if (episodesReversed) filtered.reversed() else filtered
     }
     var visibleCount by remember(selectedSeason, selectedGroup) { mutableIntStateOf(30) }
 
@@ -202,6 +212,10 @@ fun ExtensionDetailScreen(
                 isTv = isTv,
                 files = files,
                 subtitles = subtitles,
+                detailUrl = detailUrl,
+                episodes = current.episodes.filter { episode ->
+                    selectedGroup == null || episode.group == selectedGroup
+                },
             )
             onPlayClick(mediaId, playTitle)
         }
@@ -270,7 +284,7 @@ fun ExtensionDetailScreen(
                                     modifier = Modifier.fillMaxWidth()
                                 )
                             } else if (isTv) {
-                                val first = visibleEpisodes.firstOrNull()
+                                val first = visibleEpisodes.minByOrNull { it.episode ?: Int.MAX_VALUE }
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -354,12 +368,42 @@ fun ExtensionDetailScreen(
                                     .padding(horizontal = 20.dp)
                             ) {
                                 Spacer(modifier = Modifier.height(24.dp))
-                                Text(
-                                    text = "الحلقات",
-                                    style = MaterialTheme.typography.titleMedium
-                                        .copy(fontWeight = FontWeight.Bold),
-                                    modifier = Modifier.fillMaxWidth()
-                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "الحلقات",
+                                        style = MaterialTheme.typography.titleMedium
+                                            .copy(fontWeight = FontWeight.Bold),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    AriaIconButton(
+                                        onClick = {
+                                            episodesReversed = !episodesReversed
+                                            ExtensionHost.setEpisodesReversed(
+                                                context, providerName, episodesReversed
+                                            )
+                                        },
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(
+                                                if (episodesReversed) {
+                                                    MaterialTheme.colorScheme.primary
+                                                        .copy(alpha = 0.16f)
+                                                } else {
+                                                    MaterialTheme.colorScheme.surfaceVariant
+                                                }
+                                            )
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.SwapVert,
+                                            contentDescription = "عكس ترتيب الحلقات",
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
                                 if (groups.size > 1) {
                                     Spacer(modifier = Modifier.height(10.dp))
                                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

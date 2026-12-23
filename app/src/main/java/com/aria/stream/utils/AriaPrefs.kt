@@ -39,6 +39,9 @@ object PrefsKeys {
     // Set once the user accepted the extension trust warning (external
     // code running with the app's permissions); never asked again.
     const val EXTENSIONS_TRUST_ACK = "extensions_trust_ack"
+    // Per-provider episode order on extension detail pages: some
+    // providers list newest first, and the viewer flips it once.
+    const val EXTENSION_EPISODES_REVERSED_PREFIX = "ext_episodes_reversed_"
     const val LIKED_SHOWS = "liked_shows_v1"
     const val MOVIEBOX_OVERRIDES = "moviebox_overrides_v1"
     const val RECENT_SEARCH_QUERIES = "recent_search_queries"

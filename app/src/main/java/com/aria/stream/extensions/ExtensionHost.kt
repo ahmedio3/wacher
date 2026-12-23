@@ -118,6 +118,14 @@ object ExtensionHost {
         val isTv: Boolean,
         val files: List<VideoFile>,
         val subtitles: List<ExtensionSubtitleItem>,
+        /** The detail page this session came from, for episode switches. */
+        val detailUrl: String = "",
+        /**
+         * Every episode the detail page listed (one dub/sub group), so
+         * the player's episodes tab and next-episode switch resolve
+         * through this same extension instead of MovieBox/TMDB.
+         */
+        val episodes: List<ExtensionEpisodeItem> = emptyList(),
     )
 
     @Volatile
@@ -150,10 +158,17 @@ object ExtensionHost {
         ) {
             headers["Referer"] = stream.referer
         }
+        // CloudStream's Qualities.Unknown is the sentinel 400, not a
+        // real height: Anime3rb never sets a numeric quality and
+        // carries it in the link name ("Anime3rb 1080p"), exactly how
+        // CloudStream's own picker shows it. Treating 400 as a height
+        // collapsed its three links into one "400p" row here.
         val resolution = when {
-            stream.quality > 0 -> stream.quality
+            stream.quality > 0 && stream.quality != UNKNOWN_QUALITY ->
+                stream.quality
             else -> Regex("""(\d{3,4})\s*p""", RegexOption.IGNORE_CASE)
-                .find(stream.name)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+                .find(stream.name)?.groupValues?.get(1)?.toIntOrNull()
+                ?.takeIf { it != UNKNOWN_QUALITY } ?: 0
         }
         val lowerUrl = stream.url.lowercase()
         val streamType = when {
@@ -165,7 +180,7 @@ object ExtensionHost {
             url = stream.url,
             resolution = resolution,
             size = 0L,
-            sizeString = stream.name.takeIf { it.isNotBlank() && resolution == 0 } ?: "",
+            sizeString = stream.name.trim(),
             season = season,
             episode = episode,
             resourceId = "ext:${stream.source}:${stream.name}",
@@ -180,6 +195,23 @@ object ExtensionHost {
             cookie = null,
             headers = headers.ifEmpty { null },
         )
+    }
+
+    /** CloudStream Qualities.Unknown value; a sentinel, never a height. */
+    const val UNKNOWN_QUALITY: Int = 400
+
+    /** Whether this provider's episodes are shown reversed, per viewer. */
+    fun episodesReversed(context: Context, providerName: String): Boolean =
+        AriaPrefs.get(context).getBoolean(
+            PrefsKeys.EXTENSION_EPISODES_REVERSED_PREFIX + providerName, false
+        )
+
+    fun setEpisodesReversed(context: Context, providerName: String, reversed: Boolean) {
+        AriaPrefs.get(context).edit()
+            .putBoolean(
+                PrefsKeys.EXTENSION_EPISODES_REVERSED_PREFIX + providerName, reversed
+            )
+            .apply()
     }
 
     /** Download-row source value carrying the extension's own label. */

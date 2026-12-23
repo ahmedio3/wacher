@@ -169,6 +169,18 @@ private fun mediaHost(url: String): String =
 internal fun keepScreenOn(isPlaying: Boolean, isBuffering: Boolean): Boolean =
     isPlaying || isBuffering
 
+/**
+ * Files behind the quality rows. Built-in sources collapse to one
+ * row per height; extension links stay one row per link, the way
+ * CloudStream lists them, because their heights may all be the
+ * Unknown sentinel and collapsing hid every link but one.
+ */
+internal fun qualityRowFiles(
+    files: List<com.aria.stream.data.remote.moviebox.models.VideoFile>,
+    perLink: Boolean,
+): List<com.aria.stream.data.remote.moviebox.models.VideoFile> =
+    if (perLink) files else files.distinctBy { it.resolution }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
@@ -493,7 +505,18 @@ fun OfflinePlayerScreen(
     // season call below can never answer for it and the episodes tab sat on
     // "loading" forever. Its seasons come from MovieBox item_details, the
     // same source the detail page lists.
-    val isMovieBoxSeries = isTv &&
+    // An extension title's parent id is "ext_<hash>": non-numeric like
+    // a MovieBox subject id, which is exactly how its episodes tab
+    // used to ask MovieBox and show its error. It is neither TMDB nor
+    // MovieBox; its episodes come from the extension session.
+    val isExtensionPlayback = activeId.startsWith("ext_")
+    val extensionSession = if (isExtensionPlayback) {
+        com.aria.stream.extensions.ExtensionHost.playbackSession
+            ?.takeIf { it.parentId == parentTmdbId }
+    } else {
+        null
+    }
+    val isMovieBoxSeries = isTv && !isExtensionPlayback &&
         (parentTmdbId.length >= 10 || parentTmdbId.toLongOrNull() == null)
     var mbSeasons by remember(parentTmdbId) {
         mutableStateOf<List<com.aria.stream.data.remote.moviebox.models.MovieBoxSeason>>(emptyList())
@@ -527,8 +550,11 @@ fun OfflinePlayerScreen(
             mbEpisodesLoading = false
         }
     }
-    val playerAvailableSeasons = remember(mbSeasons) {
-        mbSeasons.map { it.number }.sorted()
+    val playerAvailableSeasons = remember(mbSeasons, extensionSession) {
+        val fromExtension = extensionSession?.episodes
+            ?.map { it.season ?: 1 }?.distinct()?.sorted().orEmpty()
+        if (fromExtension.isNotEmpty()) fromExtension
+        else mbSeasons.map { it.number }.sorted()
     }
 
     val seasonDetailsMap by viewModel.seasonDetails.collectAsStateWithLifecycle()
@@ -579,9 +605,46 @@ fun OfflinePlayerScreen(
 
     val episodesList: List<PlayerEpisodeItem> = remember(
         isTv, parentTmdbId, selectedSeason, tmdbSeasonState, seriesEpisodes, subtitleDownloads,
-        subtitleFilesOnDisk, mbSeasons
+        subtitleFilesOnDisk, mbSeasons, extensionSession
     ) {
         if (!isTv) emptyList()
+        else if (extensionSession != null && extensionSession.episodes.isNotEmpty()) {
+            // The extension's own episodes, in the order the viewer
+            // chose on its detail page, stills and titles included.
+            val ordered = extensionSession.episodes
+                .filter { (it.season ?: 1) == selectedSeason }
+                .sortedBy { it.episode ?: Int.MAX_VALUE }
+            val shown = if (
+                com.aria.stream.extensions.ExtensionHost
+                    .episodesReversed(context, extensionSession.providerName)
+            ) {
+                ordered.reversed()
+            } else {
+                ordered
+            }
+            shown.map { ep ->
+                val epSeason = ep.season ?: 1
+                val epNum = ep.episode ?: 1
+                val epId = com.aria.stream.extensions.ExtensionHost
+                    .mediaIdFor(parentTmdbId, epSeason, epNum, true)
+                val dl = seriesEpisodes.find {
+                    it.season == epSeason && it.episode == epNum
+                }
+                PlayerEpisodeItem(
+                    id = epId,
+                    season = epSeason,
+                    episode = epNum,
+                    title = ep.name?.takeIf { it.isNotBlank() }
+                        ?: "الحلقة $epNum",
+                    overview = ep.description.orEmpty(),
+                    stillPath = ep.posterUrl,
+                    localFilePath = dl?.localFilePath ?: "",
+                    streamUrl = "",
+                    isDownloaded = dl != null,
+                    hasSubtitle = false
+                )
+            }
+        }
         else if (mbSeasons.isNotEmpty()) {
             val season = mbSeasons.firstOrNull { it.number == selectedSeason }
             season?.episodeNumbers().orEmpty().map { epNum ->
@@ -995,6 +1058,63 @@ fun OfflinePlayerScreen(
         selectedVideoFile = null
     }
 
+    // Switching episode inside an extension title resolves the new
+    // episode's links through the same extension and swaps the
+    // session, so the player never falls through to TMDB/MovieBox.
+    var extensionSwitching by remember { mutableStateOf(false) }
+    fun switchExtensionEpisode(item: PlayerEpisodeItem) {
+        val session = com.aria.stream.extensions.ExtensionHost.playbackSession
+            ?.takeIf { it.parentId == parentTmdbId } ?: return
+        val episode = session.episodes.firstOrNull {
+            (it.season ?: 1) == item.season && (it.episode ?: 1) == item.episode
+        } ?: return
+        if (extensionSwitching || item.id == activeId) return
+        extensionSwitching = true
+        scope.launch {
+            com.aria.stream.extensions.ExtensionHost.manager(context)
+                .loadLinks(session.providerName, episode.data)
+                .onSuccess { links ->
+                    val files = links.streams
+                        .map {
+                            com.aria.stream.extensions.ExtensionHost
+                                .streamToVideoFile(it, item.season, item.episode)
+                        }
+                        .sortedByDescending { it.resolution }
+                    if (files.isEmpty()) {
+                        Toast.makeText(
+                            context,
+                            "${session.extensionLabel} مرجّعش روابط تشغيل للحلقة دي",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    } else {
+                        com.aria.stream.extensions.ExtensionHost.playbackSession =
+                            session.copy(
+                                mediaId = item.id,
+                                season = item.season,
+                                episode = item.episode,
+                                files = files,
+                                subtitles = links.subtitles,
+                            )
+                        val baseSeriesTitle = activeTitle.substringBefore(" - ")
+                        val newTitle = if (item.title.contains("الحلقة")) {
+                            "$baseSeriesTitle - ${item.title}"
+                        } else {
+                            "$baseSeriesTitle - الموسم ${item.season} الحلقة ${item.episode}"
+                        }
+                        switchEpisode(item.id, newTitle, item.localFilePath)
+                    }
+                }
+                .onFailure {
+                    Toast.makeText(
+                        context,
+                        com.aria.stream.extensions.ExtensionHost.errorMessage(it),
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            extensionSwitching = false
+        }
+    }
+
     // Auto-play the next episode (1.4.3 setting): the same switch the
     // next-episode button makes, fired by STATE_ENDED when the setting is
     // on. Kept in rememberUpdatedState because the player listener below
@@ -1023,9 +1143,13 @@ fun OfflinePlayerScreen(
                 }
             if (nextEp != null) {
                 autoNextFiredFor = activeId
-                val baseSeriesTitle = activeTitle.substringBefore(" - ")
-                val newTitle = "$baseSeriesTitle - الموسم ${nextEp.season} الحلقة ${nextEp.episode}"
-                switchEpisode(nextEp.id, newTitle, nextEp.localFilePath)
+                if (isExtensionPlayback) {
+                    switchExtensionEpisode(nextEp)
+                } else {
+                    val baseSeriesTitle = activeTitle.substringBefore(" - ")
+                    val newTitle = "$baseSeriesTitle - الموسم ${nextEp.season} الحلقة ${nextEp.episode}"
+                    switchEpisode(nextEp.id, newTitle, nextEp.localFilePath)
+                }
             }
         }
     }
@@ -2874,9 +2998,13 @@ fun OfflinePlayerScreen(
                                     if (nextEp != null) {
                                         AriaIconButton(
                                             onClick = {
-                                                val baseSeriesTitle = activeTitle.substringBefore(" - ")
-                                                val newTitle = "$baseSeriesTitle - الموسم ${nextEp.season} الحلقة ${nextEp.episode}"
-                                                switchEpisode(nextEp.id, newTitle, nextEp.localFilePath)
+                                                if (isExtensionPlayback) {
+                                                    switchExtensionEpisode(nextEp)
+                                                } else {
+                                                    val baseSeriesTitle = activeTitle.substringBefore(" - ")
+                                                    val newTitle = "$baseSeriesTitle - الموسم ${nextEp.season} الحلقة ${nextEp.episode}"
+                                                    switchEpisode(nextEp.id, newTitle, nextEp.localFilePath)
+                                                }
                                             },
                                             modifier = Modifier
                                                 .size(32.dp)
@@ -2943,13 +3071,17 @@ fun OfflinePlayerScreen(
                 onRetryEpisodes = { mbEpisodesRetryTick++ },
                 onSelectSeason = { s -> selectedSeason = s },
                 onSelectEpisode = { epItem ->
-                    val baseSeriesTitle = activeTitle.substringBefore(" - ")
-                    val newTitle = if (epItem.title.contains("الحلقة")) {
-                        "$baseSeriesTitle - ${epItem.title}"
+                    if (isExtensionPlayback) {
+                        switchExtensionEpisode(epItem)
                     } else {
-                        "$baseSeriesTitle - الموسم ${epItem.season} الحلقة ${epItem.episode}"
+                        val baseSeriesTitle = activeTitle.substringBefore(" - ")
+                        val newTitle = if (epItem.title.contains("الحلقة")) {
+                            "$baseSeriesTitle - ${epItem.title}"
+                        } else {
+                            "$baseSeriesTitle - الموسم ${epItem.season} الحلقة ${epItem.episode}"
+                        }
+                        switchEpisode(epItem.id, newTitle, epItem.localFilePath)
                     }
-                    switchEpisode(epItem.id, newTitle, epItem.localFilePath)
                 },
                 parsedSubtitles = parsedSubtitles,
                 subtitleStatusText = subtitleStatusText,
@@ -2965,17 +3097,37 @@ fun OfflinePlayerScreen(
                 isSubtitleHidden = isSubtitleHidden,
                 onToggleSubtitleHidden = { isSubtitleHidden = !isSubtitleHidden },
                 onOpenSubtitleSourceSheet = { openSubtitleDrawer() },
-                // One row per quality: several files can share a height
-                // (different hosts), and listing each one repeats the row.
-                qualityLabels = availableVideoFiles.distinctBy { it.resolution }.map { file ->
-                    val base = if (file.resolution > 0) "${file.resolution}p" else "جودة غير محددة"
-                    if (file.sizeString.isBlank()) base else "$base · ${file.sizeString}"
-                },
-                selectedQualityIndex = availableVideoFiles.distinctBy { it.resolution }
-                    .indexOfFirst { it.resolution == selectedVideoFile?.resolution }
+                // One row per quality for the built-in sources: several
+                // files can share a height (different hosts), and
+                // listing each one repeats the row. Extension links are
+                // listed one per link by name, as CloudStream does:
+                // their heights may all be the Unknown sentinel, and
+                // collapsing by height hid every link but one.
+                qualityLabels = qualityRowFiles(availableVideoFiles, isExtensionPlayback)
+                    .map { file ->
+                        val base = if (file.resolution > 0) {
+                            "${file.resolution}p"
+                        } else {
+                            "جودة غير محددة"
+                        }
+                        val name = file.sizeString.trim()
+                        when {
+                            name.isBlank() -> base
+                            file.resolution > 0 && name.contains("${file.resolution}p") -> name
+                            else -> "$base · $name"
+                        }
+                    },
+                selectedQualityIndex = qualityRowFiles(availableVideoFiles, isExtensionPlayback)
+                    .indexOfFirst { file ->
+                        if (isExtensionPlayback) {
+                            file.url == selectedVideoFile?.url
+                        } else {
+                            file.resolution == selectedVideoFile?.resolution
+                        }
+                    }
                     .takeIf { it >= 0 },
                 onSelectQualityIndex = { index ->
-                    val target = availableVideoFiles.distinctBy { it.resolution }
+                    val target = qualityRowFiles(availableVideoFiles, isExtensionPlayback)
                         .getOrNull(index)
                     if (target != null && target != selectedVideoFile) {
                         playStreamFile(target, seekPos = exoPlayer.currentPosition)
@@ -4033,13 +4185,17 @@ fun OfflinePlayerScreen(
                                                 .clip(RoundedCornerShape(8.dp))
                                                 .background(if (isPlayingThis) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
                                                 .pressClickable(tier = PressTier.Large) {
-                                                    val baseSeriesTitle = activeTitle.substringBefore(" - ")
-                                                    val newTitle = if (ep.title.contains("الحلقة")) {
-                                                        "$baseSeriesTitle - ${ep.title}"
+                                                    if (isExtensionPlayback) {
+                                                        switchExtensionEpisode(ep)
                                                     } else {
-                                                        "$baseSeriesTitle - الموسم ${ep.season} الحلقة ${ep.episode}"
+                                                        val baseSeriesTitle = activeTitle.substringBefore(" - ")
+                                                        val newTitle = if (ep.title.contains("الحلقة")) {
+                                                            "$baseSeriesTitle - ${ep.title}"
+                                                        } else {
+                                                            "$baseSeriesTitle - الموسم ${ep.season} الحلقة ${ep.episode}"
+                                                        }
+                                                        switchEpisode(ep.id, newTitle, ep.localFilePath)
                                                     }
-                                                    switchEpisode(ep.id, newTitle, ep.localFilePath)
                                                     showEpisodesDrawer = false
                                                 }
                                                 .padding(12.dp),
