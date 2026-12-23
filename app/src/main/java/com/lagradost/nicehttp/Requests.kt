@@ -176,9 +176,9 @@ class Requests(
             val response = client.newCall(request).execute()
             // Read the whole body now and hand back a response carrying those
             // bytes, so .text and .document can both be read afterwards.
-            val bytes = response.body.bytes()
+            val bytes = response.body?.bytes() ?: ByteArray(0)
             val rebuilt = response.newBuilder()
-                .body(bytes.toResponseBody(response.body.contentType()))
+                .body(bytes.toResponseBody(response.body?.contentType()))
                 .build()
             NiceResponse(rebuilt, responseParser)
         }

@@ -166,7 +166,7 @@ suspend fun newSubtitleFile(
     url: String,
     initializer: suspend SubtitleFile.() -> Unit = { },
 ): SubtitleFile {
-    val builder = SubtitleFile(lang, url)
+    val builder = SubtitleFile(lang, url, null)
     builder.initializer()
     return builder
 }

@@ -5,6 +5,7 @@ import com.lagradost.nicehttp.Requests
 import com.lagradost.nicehttp.ResponseParser
 import kotlin.reflect.KClass
 
+@OptIn(InternalAPI::class)
 private val jsonResponseParser = object : ResponseParser {
     override fun <T : Any> parse(text: String, kClass: KClass<T>): T =
         AppUtils.parseJson(text, kClass)

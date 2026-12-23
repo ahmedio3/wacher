@@ -12,6 +12,7 @@ import kotlinx.serialization.serializerOrNull
 import kotlin.reflect.KClass
 
 /** JSON conversion extensions expect: kotlinx first, Jackson as fallback. */
+@OptIn(InternalAPI::class, kotlinx.serialization.InternalSerializationApi::class)
 object AppUtils {
     fun Any.toJson(): String {
         if (this is String) return this

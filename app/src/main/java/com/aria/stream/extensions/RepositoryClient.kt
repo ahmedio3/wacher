@@ -104,7 +104,7 @@ class RepositoryClient(
                         "HTTP ${response.code} for $url"
                     )
                 }
-                response.body.string()
+                response.body?.string() ?: ""
             }
         }.mapError(ExtensionErrorKind.Network)
     }
@@ -123,7 +123,7 @@ class RepositoryClient(
                             "HTTP ${response.code} for $url"
                         )
                     }
-                    val bytes = response.body.bytes()
+                    val bytes = response.body?.bytes() ?: ByteArray(0)
                     if (bytes.size > maxBytes) {
                         throw ExtensionException(
                             ExtensionErrorKind.InvalidPackage,

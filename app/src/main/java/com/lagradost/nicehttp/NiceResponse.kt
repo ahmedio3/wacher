@@ -15,7 +15,7 @@ class NiceResponse(
     @PublishedApi internal val parser: ResponseParser? = null,
 ) {
     val text: String by lazy {
-        runCatching { okHttpResponse.body.string() }.getOrDefault("")
+        runCatching { okHttpResponse.body?.string() ?: "" }.getOrDefault("")
     }
 
     val document: Document by lazy { Jsoup.parse(text, url) }
