@@ -22,7 +22,11 @@ fun SharedAsyncImage(
     raw: String,
     contentDescription: String?,
     modifier: Modifier = Modifier,
-    contentScale: ContentScale = ContentScale.Crop
+    contentScale: ContentScale = ContentScale.Crop,
+    /** Intrinsic pixel size once loaded, for layouts that follow the
+     * image's real shape (a landscape poster shown 16:9, never a
+     * portrait one cropped to pretend). */
+    onImageSize: ((width: Int, height: Int) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val model = remember(raw) {
@@ -37,6 +41,14 @@ fun SharedAsyncImage(
         model = model,
         contentDescription = contentDescription,
         modifier = modifier,
-        contentScale = contentScale
+        contentScale = contentScale,
+        onSuccess = { state ->
+            val size = state.painter.intrinsicSize
+            if (size.width > 0f && size.height > 0f &&
+                size.width.isFinite() && size.height.isFinite()
+            ) {
+                onImageSize?.invoke(size.width.toInt(), size.height.toInt())
+            }
+        }
     )
 }

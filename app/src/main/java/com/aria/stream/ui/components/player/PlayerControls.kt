@@ -70,6 +70,30 @@ fun playerTickerDelayMs(controlsVisible: Boolean, subtitlesVisible: Boolean): Lo
     if (controlsVisible || subtitlesVisible) 500L else 1_000L
 
 /**
+ * Aspect ratio (width / height) of the portrait video container for a
+ * video of [videoAspect]. The container follows the video's real
+ * shape instead of forcing 16:9: a vertical TikTok-style video gets
+ * a tall container at nearly full width instead of a small picture
+ * boxed in black, and a 4:3 or ultrawide video gets its own shape.
+ * The height is capped at 80% of the screen so the content below
+ * the video keeps room; inside the cap the player fits the video
+ * undistorted. Unknown size keeps the old 16:9.
+ */
+fun portraitVideoContainerAspect(
+    videoAspect: Float?,
+    screenWidthDp: Float,
+    screenHeightDp: Float,
+): Float {
+    val fallback = 16f / 9f
+    if (videoAspect == null || !videoAspect.isFinite() || videoAspect <= 0f) {
+        return fallback
+    }
+    if (screenWidthDp <= 0f || screenHeightDp <= 0f) return videoAspect
+    val minAspect = screenWidthDp / (screenHeightDp * 0.80f)
+    return videoAspect.coerceAtLeast(minAspect)
+}
+
+/**
  * How much playback must pass between progress saves. The exact position is
  * still saved on pause, on leaving the player and on switching episodes, so
  * resume accuracy does not depend on this cadence.

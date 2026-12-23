@@ -14,6 +14,9 @@ import com.aria.stream.ui.components.AriaChip
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 import com.aria.stream.ui.components.PosterCard
+import com.aria.stream.ui.components.WideListModeToggle
+import com.aria.stream.ui.components.SearchResultCard
+import com.aria.stream.ui.components.rememberWideListMode
 
 import com.aria.stream.ui.components.TouchTarget
 import androidx.compose.foundation.BorderStroke
@@ -153,6 +156,8 @@ fun FloatingSearchOverlay(
     }
 
     val context = LocalContext.current
+    // Grid or wide rows, the one choice the extensions section shares.
+    val (wide, setWide) = rememberWideListMode()
     var showShareSheet by remember { mutableStateOf(false) }
     var pendingShare by remember { mutableStateOf<PendingShare?>(null) }
 
@@ -199,6 +204,10 @@ fun FloatingSearchOverlay(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                WideListModeToggle(wide = wide, onChange = setWide)
 
                 Spacer(modifier = Modifier.width(8.dp))
 
@@ -666,7 +675,7 @@ fun FloatingSearchOverlay(
                                 )
                             } else {
                                 LazyVerticalGrid(
-                                    columns = GridCells.Fixed(3),
+                                    columns = GridCells.Fixed(if (wide) 1 else 3),
                                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -679,13 +688,32 @@ fun FloatingSearchOverlay(
                                         } else {
                                             "tv"
                                         }
-                                        PosterCard(
+                                        SearchResultCard(
+                                            wide = wide,
                                             title = item.title,
                                             posterRaw = item.posterUrl.orEmpty(),
                                             rating = item.score ?: 0.0,
                                             subtitle = item.year
                                                 ?.toString().orEmpty(),
-                                            titleAlign = TextAlign.Center,
+                                            meta = listOf(
+                                                listOfNotNull(
+                                                    item.titleEnglish?.takeIf {
+                                                        !it.equals(item.title, true)
+                                                    },
+                                                    malBadgeLabel(item.type),
+                                                    item.year?.toString(),
+                                                    item.season,
+                                                    item.episodes?.let { "$it حلقة" },
+                                                    item.duration
+                                                ).joinToString(" • "),
+                                                listOfNotNull(
+                                                    malStatusLabel(item.status),
+                                                    item.studios.joinToString("، ")
+                                                        .takeIf { it.isNotBlank() }
+                                                ).joinToString(" • "),
+                                                item.genres.joinToString("، ")
+                                            ),
+                                            description = item.synopsis.orEmpty(),
                                             isInMyList = watchlistItems.any {
                                                 it.id == parentId
                                             },
@@ -787,7 +815,7 @@ fun FloatingSearchOverlay(
                                 )
                             } else {
                                 LazyVerticalGrid(
-                                    columns = GridCells.Fixed(3),
+                                    columns = GridCells.Fixed(if (wide) 1 else 3),
                                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -808,7 +836,8 @@ fun FloatingSearchOverlay(
                                         } else {
                                             "tv"
                                         }
-                                        PosterCard(
+                                        SearchResultCard(
+                                            wide = wide,
                                             title = item.name,
                                             posterRaw = item.posterUrl.orEmpty(),
                                             rating = item.score ?: 0.0,
@@ -816,7 +845,26 @@ fun FloatingSearchOverlay(
                                                 item.year?.toString(),
                                                 extensionTypeLabel(item.type)
                                             ).joinToString(" • "),
-                                            titleAlign = TextAlign.Center,
+                                            meta = listOf(
+                                                listOfNotNull(
+                                                    extensionTypeLabel(item.type),
+                                                    item.year?.toString(),
+                                                    item.episodeCounts.values
+                                                        .maxOrNull()
+                                                        ?.takeIf { it > 0 }
+                                                        ?.let { "$it حلقة" },
+                                                    item.quality
+                                                        ?.takeIf { it.isNotBlank() }
+                                                ).joinToString(" • "),
+                                                listOfNotNull(
+                                                    extensionLabel
+                                                        .takeIf { it.isNotBlank() }
+                                                        ?.let { "من $it" },
+                                                    item.dubStatus
+                                                        .takeIf { it.isNotEmpty() }
+                                                        ?.joinToString("، ")
+                                                ).joinToString(" • ")
+                                            ),
                                             isInMyList = watchlistItems.any {
                                                 it.id == parentId
                                             },
@@ -930,7 +978,7 @@ fun FloatingSearchOverlay(
                                         EmptySearchState(message = "لم نجد نتائج في MB للبحث: $searchQuery", textColor = textColor)
                                     } else {
                                         LazyVerticalGrid(
-                                            columns = GridCells.Fixed(3),
+                                            columns = GridCells.Fixed(if (wide) 1 else 3),
                                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                                             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -943,12 +991,44 @@ fun FloatingSearchOverlay(
                                                 val watchlistId = "mb_${item.subjectId}"
                                                 val inList = watchlistItems.any { it.id == watchlistId }
 
-                                                com.aria.stream.ui.components.PosterCard(
+                                                SearchResultCard(
+                                                    wide = wide,
                                                     title = item.title,
                                                     posterRaw = posterUrl,
                                                     rating = item.rating,
                                                     subtitle = item.year,
-                                                    titleAlign = TextAlign.Center,
+                                                    meta = listOf(
+                                                        listOfNotNull(
+                                                            if (isTv) "مسلسل" else "فيلم",
+                                                            item.year.takeIf {
+                                                                it.isNotBlank()
+                                                            },
+                                                            item.seasons
+                                                                .takeIf { it > 0 }
+                                                                ?.let { "$it موسم" },
+                                                            item.durationSeconds
+                                                                .takeIf { it > 0 }
+                                                                ?.let {
+                                                                    "${it / 60} دقيقة"
+                                                                }
+                                                        ).joinToString(" • "),
+                                                        listOfNotNull(
+                                                            item.country.takeIf {
+                                                                it.isNotBlank()
+                                                            },
+                                                            item.languages
+                                                                .takeIf {
+                                                                    it.isNotEmpty()
+                                                                }
+                                                                ?.joinToString("، "),
+                                                            item.genre
+                                                                .takeIf {
+                                                                    it.isNotEmpty()
+                                                                }
+                                                                ?.joinToString("، ")
+                                                        ).joinToString(" • ")
+                                                    ),
+                                                    description = item.description,
                                                     isInMyList = inList,
                                                     badges = {
                                                         PosterLabelBadge(
@@ -1068,7 +1148,7 @@ fun FloatingSearchOverlay(
                                 EmptySearchState(message = "لم يتم العثور على أي نتائج في TMDB لـ: $searchQuery", textColor = textColor)
                             } else {
                                 LazyVerticalGrid(
-                                    columns = GridCells.Fixed(3),
+                                    columns = GridCells.Fixed(if (wide) 1 else 3),
                                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -1081,6 +1161,7 @@ fun FloatingSearchOverlay(
 
                                         SearchGridCard(
                                             item = item,
+                                            wide = wide,
                                             onClick = {
                                                 val year = item.releaseDate?.take(4) ?: item.firstAirDate?.take(4) ?: ""
                                                 viewModel.recordRecentView(
@@ -1304,7 +1385,7 @@ private fun SearchV2TabRow(
 }
 
 /** Arabic label for an extension result type, when it says something. */
-private fun extensionTypeLabel(type: String?): String? = when (type) {
+internal fun extensionTypeLabel(type: String?): String? = when (type) {
     "Anime" -> "أنمي"
     "AnimeMovie" -> "فيلم أنمي"
     "TvSeries" -> "مسلسل"
@@ -1317,7 +1398,7 @@ private fun extensionTypeLabel(type: String?): String? = when (type) {
 }
 
 /** Poster badge: episode count when the extension reports one. */
-private fun extensionBadgeLabel(
+internal fun extensionBadgeLabel(
     item: com.aria.stream.extensions.ExtensionSearchItem
 ): String? {
     val episodes = item.episodeCounts.values.maxOrNull()
@@ -1356,4 +1437,13 @@ private fun LoadMoreSearchButton(loading: Boolean, onClick: () -> Unit) {
             fontWeight = FontWeight.SemiBold
         )
     }
+}
+
+
+/** Arabic MAL airing status, when MAL reported one. */
+internal fun malStatusLabel(status: String?): String? = when (status) {
+    "Finished Airing" -> "مكتمل"
+    "Currently Airing" -> "مستمر"
+    "Not yet aired" -> "لم يعرض بعد"
+    else -> null
 }

@@ -148,6 +148,37 @@ class WorkIdentityTest {
     }
 
     @Test
+    fun pendingWorkRefIsVisibleBeforeRoomWritesIt() {
+        // First tap on an extension card: nothing stored or cached
+        // yet, only the write putAsync just handed over. The open
+        // that follows in the same tap must already see provider
+        // and url, instead of failing until a second tap.
+        val pending = WorkRefEntity(
+            parentId = "ext_first_tap",
+            kind = "extension",
+            providerName = "Anime3rb",
+            detailUrl = "https://example.com/one-piece",
+            title = "One Piece",
+            mediaType = "tv"
+        )
+        val visible = WorkRefStore.visibleRef(null, null, pending)
+        assertNotNull(visible)
+        assertEquals("Anime3rb", visible!!.providerName)
+        assertEquals("https://example.com/one-piece", visible.detailUrl)
+
+        // A pending partial write merges over the stored row instead
+        // of blanking what it does not know.
+        val stored = pending.copy(lastProvider = "Anime3rb", lastEpisode = 12)
+        val partial = WorkRefEntity(
+            parentId = "ext_first_tap",
+            title = "One Piece"
+        )
+        val merged = WorkRefStore.visibleRef(stored, null, partial)
+        assertEquals("Anime3rb", merged!!.providerName)
+        assertEquals(12, merged.lastEpisode)
+    }
+
+    @Test
     fun migration2324MatchesRoomSchema() {
         val context = RuntimeEnvironment.getApplication()
         val db = Room.inMemoryDatabaseBuilder(context, MovieDatabase::class.java)

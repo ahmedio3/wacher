@@ -74,6 +74,8 @@ import androidx.activity.compose.BackHandler
 import com.aria.stream.data.local.DownloadEntity
 import com.aria.stream.ui.screens.*
 import com.aria.stream.ui.components.AriaIcons
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Extension
 import com.aria.stream.ui.components.downloads.DownloadItemRow
 import com.aria.stream.ui.components.downloads.SeriesDetailPage
 import com.aria.stream.ui.components.navigation.FloatingBottomNavBar
@@ -317,7 +319,8 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                         currentRoute?.startsWith("mb_details") == true ||
                         currentRoute?.startsWith("ext_details") == true ||
                         currentRoute?.startsWith("mal_details") == true ||
-                        currentRoute?.startsWith("extensions") == true ||
+                        currentRoute == "extensions" ||
+                        currentRoute?.startsWith("ext_browse") == true ||
                         currentRoute?.startsWith("image_viewer") == true ||
                         currentRoute?.startsWith("player") == true ||
                         currentRoute?.startsWith("offline_player") == true
@@ -334,6 +337,12 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
             outlinedIcon = AriaIcons.HomeOutline
         ),
         NavigationTabItem(
+            route = "extensions-home",
+            label = "الإضافات",
+            filledIcon = Icons.Filled.Extension,
+            outlinedIcon = Icons.Filled.Extension
+        ),
+        NavigationTabItem(
             route = "downloads",
             label = "التنزيلات",
             filledIcon = AriaIcons.Library,
@@ -347,7 +356,9 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
         )
     )
 
-    val shouldShowBottomBar = currentRoute in listOf("home", "downloads", "settings")
+    val shouldShowBottomBar = currentRoute in listOf(
+        "home", "extensions-home", "downloads", "settings"
+    )
 
     LaunchedEffect(deepLinkState.value, currentRoute) {
         if (deepLinkState.value != null && currentRoute != null) {
@@ -651,6 +662,48 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
             composable("extensions") {
                 ExtensionsScreen(
                     onBackClick = { navController.popBackStack() }
+                )
+            }
+
+            // The extensions section: their main-page rails live here,
+            // not on home, which stays TMDB and MAL only.
+            composable("extensions-home") {
+                ExtensionsHomeScreen(
+                    viewModel = movieViewModel,
+                    onOpenWork = { parentId, type, workTitle, poster ->
+                        openWork(parentId, type, workTitle, poster)
+                    },
+                    onSeeAll = { provider, label ->
+                        navController.navigate(
+                            "ext_browse?provider=${Uri.encode(provider)}" +
+                                "&label=${Uri.encode(label)}"
+                        )
+                    },
+                    onOpenManagement = { navController.navigate("extensions") }
+                )
+            }
+
+            composable(
+                route = "ext_browse?provider={provider}&label={label}",
+                arguments = listOf(
+                    navArgument("provider") {
+                        type = NavType.StringType; defaultValue = ""
+                    },
+                    navArgument("label") {
+                        type = NavType.StringType; defaultValue = ""
+                    }
+                )
+            ) { backStackEntry ->
+                ExtensionBrowseScreen(
+                    providerName = backStackEntry.arguments
+                        ?.getString("provider") ?: "",
+                    label = backStackEntry.arguments
+                        ?.getString("label") ?: "",
+                    viewModel = movieViewModel,
+                    onBackClick = { navController.popBackStack() },
+                    onOpenWork = { parentId, type, workTitle, poster ->
+                        openWork(parentId, type, workTitle, poster)
+                    }
                 )
             }
 

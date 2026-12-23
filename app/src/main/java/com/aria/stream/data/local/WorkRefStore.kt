@@ -8,6 +8,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -31,10 +32,22 @@ object WorkRefStore {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
 
+    /**
+     * Writes handed to [putAsync] that Room has not stored yet, keyed
+     * by parent id and updated synchronously on the caller's thread.
+     * A card tap saves the ref and immediately asks to open the work;
+     * without this the open raced the IO write, found nothing on the
+     * first tap of every extension work, and only worked from the
+     * second tap once the write had landed.
+     */
+    private val pending = MutableStateFlow<Map<String, WorkRefEntity>>(emptyMap())
+
     /** The saved description for [parentId], or null when none was kept. */
     suspend fun get(context: Context, parentId: String): WorkRefEntity? {
         if (parentId.isBlank()) return null
-        _refs.value[parentId]?.let { return it }
+        val cached = _refs.value[parentId]
+        val pendingRef = pending.value[parentId]
+        if (cached != null && pendingRef == null) return cached
         val row = try {
             MovieDatabase.getDatabase(context).localDataDao.workRef(parentId)
         } catch (e: Exception) {
@@ -44,8 +57,27 @@ object WorkRefStore {
             CrashReporter.nonFatal(e, "work ref read")
             null
         }
-        if (row != null) _refs.value = _refs.value + (parentId to row)
-        return row
+        if (row != null && pendingRef == null) {
+            _refs.value = _refs.value + (parentId to row)
+        }
+        return visibleRef(row, cached, pendingRef)
+    }
+
+    /**
+     * What a reader sees: the stored row, then the in-memory cache,
+     * then a write still on its way to Room, each merging over the
+     * last so a pending provider/url is visible at once and blank
+     * fields keep whatever was already known.
+     */
+    internal fun visibleRef(
+        row: WorkRefEntity?,
+        cached: WorkRefEntity?,
+        pendingRef: WorkRefEntity?,
+    ): WorkRefEntity? {
+        var visible = row
+        if (cached != null) visible = merge(visible, cached)
+        if (pendingRef != null) visible = merge(visible, pendingRef)
+        return visible
     }
 
     /**
@@ -58,16 +90,35 @@ object WorkRefStore {
         if (ref.parentId.isBlank()) return
         mutex.withLock {
             val dao = MovieDatabase.getDatabase(context).localDataDao
-            val existing = _refs.value[ref.parentId] ?: dao.workRef(ref.parentId)
+            val stored = _refs.value[ref.parentId] ?: dao.workRef(ref.parentId)
+            // A newer pending write for the same work must not be
+            // erased by this one landing after it was handed over.
+            val pendingRef = pending.value[ref.parentId]
+                ?.takeIf { it != ref }
+            val existing = if (pendingRef != null) {
+                merge(stored, pendingRef)
+            } else {
+                stored
+            }
             val merged = merge(existing, ref)
             dao.upsertWorkRef(merged)
             _refs.value = _refs.value + (merged.parentId to merged)
+            pending.update { current ->
+                if (current[ref.parentId] == ref) {
+                    current - ref.parentId
+                } else {
+                    current
+                }
+            }
         }
     }
 
     /** Fire-and-forget [put] for UI call sites that must not wait on Room. */
     fun putAsync(context: Context, ref: WorkRefEntity) {
         if (ref.parentId.isBlank()) return
+        // Visible to get() from this instant, before Room writes it:
+        // the tap that saves a work is usually the tap that opens it.
+        pending.update { it + (ref.parentId to ref) }
         val app = context.applicationContext
         scope.launch {
             try {

@@ -48,6 +48,9 @@ object PrefsKeys {
     // over the old factory default, so a later deliberate choice of
     // TMDB is never overridden again.
     const val MAL_SEARCH_DEFAULT_APPLIED = "mal_search_default_applied"
+    // Wide (one work per row) instead of the poster grid, shared by
+    // search results and the extensions section so the choice is one.
+    const val WIDE_LIST_MODE = "wide_list_mode"
     const val LIKED_SHOWS = "liked_shows_v1"
     const val MOVIEBOX_OVERRIDES = "moviebox_overrides_v1"
     const val RECENT_SEARCH_QUERIES = "recent_search_queries"

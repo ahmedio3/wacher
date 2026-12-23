@@ -407,9 +407,9 @@ fun HomeScreen(
             onRetry = if (showOfflineState) null else retryHome
         )
 
-        // 7. Extension main-page rails and the MAL ranking, below
-        // the TMDB sections so those stay exactly as they were.
-        ExtensionHomeRails(
+        // 7. The MAL ranking, below the TMDB sections. Home is TMDB
+        // and MAL only; extension rails have their own section.
+        MalHomeRail(
             viewModel = viewModel,
             watchlistItems = watchlistItems,
             onOpenWork = onOpenWork,

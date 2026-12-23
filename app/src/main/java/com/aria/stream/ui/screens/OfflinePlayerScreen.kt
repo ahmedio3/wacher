@@ -261,6 +261,10 @@ fun OfflinePlayerScreen(
     var landscapeQualityMenuExpanded by remember { mutableStateOf(false) }
     var isPlaying by remember { mutableStateOf(true) }
     var isBuffering by remember { mutableStateOf(false) }
+    // The playing video's real aspect (width / height), reported by
+    // the player; the portrait container follows it so a vertical
+    // video plays tall instead of small inside a 16:9 box.
+    var videoAspect by remember { mutableStateOf<Float?>(null) }
     // Awake while playing or buffering, allowed to sleep while paused: a
     // paused player forgotten on the table must not burn the battery down.
     // The dispose effect above still clears the flag on exit.
@@ -2128,6 +2132,17 @@ fun OfflinePlayerScreen(
     // it, and saves progress every ten seconds of playback (pause, leaving
     // and episode switches save the exact position immediately).
     DisposableEffect(exoPlayer, activeId) {
+        // A new episode starts from the neutral shape until its own
+        // size is reported; it must not inherit the last one's.
+        val currentSize = exoPlayer.videoSize
+        videoAspect = if (currentSize.width > 0 && currentSize.height > 0 &&
+            loadedMediaId == activeId
+        ) {
+            currentSize.width * currentSize.pixelWidthHeightRatio /
+                currentSize.height
+        } else {
+            null
+        }
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
@@ -2158,6 +2173,17 @@ fun OfflinePlayerScreen(
                 isBuffering = playbackState == Player.STATE_BUFFERING
                 val dur = exoPlayer.duration
                 if (dur > 0) totalDurationState.longValue = dur
+            }
+
+            override fun onVideoSizeChanged(
+                videoSize: androidx.media3.common.VideoSize
+            ) {
+                videoAspect = if (videoSize.width > 0 && videoSize.height > 0) {
+                    videoSize.width * videoSize.pixelWidthHeightRatio /
+                        videoSize.height
+                } else {
+                    null
+                }
             }
 
             override fun onPositionDiscontinuity(
@@ -2268,12 +2294,24 @@ fun OfflinePlayerScreen(
                 .fillMaxSize()
                 .then(if (isPortrait) Modifier.statusBarsPadding() else Modifier)
         ) {
-            // Video surface container Box (16:9 in portrait, fillMaxSize in landscape)
+            // Video surface container: in portrait it follows the
+            // video's real aspect (16:9 until the size is known, tall
+            // for a vertical video), in landscape it fills the screen
+            // and the player fits the video inside undistorted.
+            val playerConfig = androidx.compose.ui.platform
+                .LocalConfiguration.current
             Box(
                 modifier = if (isPortrait) {
                     Modifier
                         .fillMaxWidth()
-                        .aspectRatio(16f / 9f)
+                        .aspectRatio(
+                            com.aria.stream.ui.components.player
+                                .portraitVideoContainerAspect(
+                                    videoAspect,
+                                    playerConfig.screenWidthDp.toFloat(),
+                                    playerConfig.screenHeightDp.toFloat()
+                                )
+                        )
                         .background(Color.Black)
                 } else {
                     Modifier
@@ -2286,6 +2324,8 @@ fun OfflinePlayerScreen(
                     factory = { ctx ->
                         PlayerView(ctx).apply {
                             player = exoPlayer
+                            resizeMode = androidx.media3.ui.AspectRatioFrameLayout
+                                .RESIZE_MODE_FIT
                             useController = false
                             isClickable = false
                             isFocusable = false
