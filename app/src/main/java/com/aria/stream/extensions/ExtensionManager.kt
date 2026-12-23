@@ -1,0 +1,361 @@
+package com.aria.stream.extensions
+
+import android.app.Activity
+import android.content.Context
+import com.lagradost.cloudstream3.MainAPI
+import com.lagradost.cloudstream3.MainPageRequest
+import com.lagradost.cloudstream3.SubtitleFile
+import com.lagradost.cloudstream3.utils.ExtractorLink
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.File
+import java.util.Collections
+
+/**
+ * The one entry point the UI phase uses for extensions: repositories,
+ * install/update/remove, enable/disable, and per-provider search, home,
+ * detail and link calls. Every extension call is isolated; one broken
+ * extension returns a failure instead of crashing or switching sources.
+ * Nothing here updates silently: [checkForUpdates] only reports, and
+ * [install] runs when the user asks.
+ */
+class ExtensionManager(context: Context) {
+    private val store = ExtensionStore(context.filesDir)
+    private val repositoryClient = RepositoryClient()
+    private val mutex = Mutex()
+    private val loaded = mutableMapOf<String, LoadedExtension>()
+
+    // ---------------------------------------------------------- repositories
+
+    fun repositories(): List<SavedRepository> = store.repositories()
+
+    suspend fun addRepository(input: String): Result<RepositoryInfo> {
+        val url = repositoryClient.resolveRepoUrl(input)
+            .getOrElse { return Result.failure(it) }
+        val repository = repositoryClient.fetchRepository(url)
+            .getOrElse { return Result.failure(it) }
+        store.addRepository(SavedRepository(url = url, name = repository.name))
+        return Result.success(repository)
+    }
+
+    fun removeRepository(url: String) = store.removeRepository(url)
+
+    suspend fun fetchRepositoryPlugins(
+        repositoryUrl: String,
+    ): Result<Pair<RepositoryInfo, List<SitePluginInfo>>> {
+        val repository = repositoryClient.fetchRepository(repositoryUrl)
+            .getOrElse { return Result.failure(it) }
+        val plugins = repositoryClient.fetchPlugins(repository)
+            .getOrElse { return Result.failure(it) }
+        return Result.success(repository to plugins)
+    }
+
+    suspend fun fetchAllRepositoryPlugins(
+    ): Result<List<Pair<RepositoryInfo, List<SitePluginInfo>>>> {
+        val results = mutableListOf<Pair<RepositoryInfo, List<SitePluginInfo>>>()
+        for (saved in store.repositories()) {
+            fetchRepositoryPlugins(saved.url)
+                .onSuccess { results.add(it) }
+                .onFailure { return Result.failure(it) }
+        }
+        return Result.success(results)
+    }
+
+    // ------------------------------------------------------------- installed
+
+    fun installed(): List<InstalledExtension> = store.installed()
+
+    fun installed(internalName: String): InstalledExtension? = store.installed(internalName)
+
+    fun isLoaded(internalName: String): Boolean = synchronized(loaded) {
+        loaded.containsKey(internalName)
+    }
+
+    /**
+     * Downloads, hash-checks and loads one extension. Used for both a
+     * first install and a manual update the user confirmed.
+     */
+    suspend fun install(
+        plugin: SitePluginInfo,
+        repositoryUrl: String?,
+        activity: Activity,
+    ): Result<InstalledExtension> = mutex.withLock {
+        val bytes = repositoryClient.downloadBytes(plugin.url)
+            .getOrElse { return@withLock Result.failure(it) }
+        if (!plugin.fileHash.isNullOrBlank() &&
+            !RepositoryClient.verifyHash(plugin.fileHash, bytes)
+        ) {
+            return@withLock failure(
+                ExtensionErrorKind.HashMismatch,
+                "Downloaded ${plugin.name} does not match the index hash; not installed"
+            )
+        }
+        val computedHash = "sha256-" + RepositoryClient.sha256Hex(bytes)
+        withContext(Dispatchers.IO) {
+            store.extensionsDir.mkdirs()
+            val tmp = File(store.extensionsDir, "download-${System.nanoTime()}.cs3")
+            try {
+                tmp.writeBytes(bytes)
+                val manifest = ExtensionLoader.readManifest(tmp)
+                    .getOrElse { return@withContext Result.failure(it) }
+                if (manifest.requiresResources) {
+                    return@withContext failure(
+                        ExtensionErrorKind.RequiresResources,
+                        "Extension ${plugin.name} needs bundled resources, which this host does not support"
+                    )
+                }
+                val fileName = ExtensionStore.fileNameFor(plugin.internalName)
+                val target = File(store.extensionsDir, fileName)
+                synchronized(loaded) { loaded.remove(plugin.internalName) }
+                    ?.let { ExtensionLoader.unload(it) }
+                if (target.exists()) {
+                    target.setWritable(true)
+                    target.delete()
+                }
+                if (!tmp.renameTo(target)) {
+                    tmp.copyTo(target, overwrite = true)
+                    tmp.delete()
+                }
+                target.setReadOnly()
+                val record = InstalledExtension(
+                    internalName = plugin.internalName,
+                    name = plugin.name,
+                    version = plugin.version,
+                    fileName = fileName,
+                    fileHash = plugin.fileHash ?: computedHash,
+                    repositoryUrl = repositoryUrl,
+                    pluginUrl = plugin.url,
+                    enabled = true,
+                    installedAt = System.currentTimeMillis(),
+                )
+                store.upsertInstalled(record)
+                loadLocked(activity, record).fold(
+                    onSuccess = { Result.success(record) },
+                    onFailure = { error ->
+                        // Keep the file and record, disabled, so the UI can
+                        // show why it failed instead of it vanishing.
+                        store.setEnabled(record.internalName, false)
+                        Result.failure(error)
+                    }
+                )
+            } finally {
+                if (tmp.exists()) tmp.delete()
+            }
+        }
+    }
+
+    /** Reports available updates; installs nothing. */
+    suspend fun checkForUpdates(): Result<List<UpdateInfo>> {
+        val installed = store.installed()
+        if (installed.isEmpty()) return Result.success(emptyList())
+        val repositories = fetchAllRepositoryPlugins()
+            .getOrElse { return Result.failure(it) }
+        val updates = mutableListOf<UpdateInfo>()
+        for (record in installed) {
+            for ((repository, plugins) in repositories) {
+                val available = plugins.firstOrNull { it.internalName == record.internalName }
+                    ?: continue
+                val newerVersion = available.version > record.version
+                val changedHash = !available.fileHash.isNullOrBlank() &&
+                    !record.fileHash.isNullOrBlank() &&
+                    available.fileHash.lowercase() != record.fileHash.lowercase()
+                if (newerVersion || (available.version == record.version && changedHash)) {
+                    updates.add(UpdateInfo(record, available, repository.sourceUrl))
+                }
+                break
+            }
+        }
+        return Result.success(updates)
+    }
+
+    suspend fun uninstall(internalName: String): Result<Unit> = mutex.withLock {
+        val record = store.installed(internalName)
+            ?: return@withLock failure(
+                ExtensionErrorKind.NotFound, "Extension $internalName is not installed"
+            )
+        synchronized(loaded) { loaded.remove(internalName) }
+            ?.let { ExtensionLoader.unload(it) }
+        withContext(Dispatchers.IO) {
+            val file = store.extensionFile(record)
+            if (file.exists()) {
+                file.setWritable(true)
+                file.delete()
+            }
+        }
+        store.removeInstalled(internalName)
+        Result.success(Unit)
+    }
+
+    suspend fun setEnabled(
+        internalName: String,
+        enabled: Boolean,
+        activity: Activity,
+    ): Result<InstalledExtension> = mutex.withLock {
+        val record = store.setEnabled(internalName, enabled)
+            ?: return@withLock failure(
+                ExtensionErrorKind.NotFound, "Extension $internalName is not installed"
+            )
+        if (enabled) {
+            loadLocked(activity, record).map { record }
+        } else {
+            synchronized(loaded) { loaded.remove(internalName) }
+                ?.let { ExtensionLoader.unload(it) }
+            Result.success(record)
+        }
+    }
+
+    /** Loads every enabled extension; each failure stays its own. */
+    suspend fun loadAllEnabled(
+        activity: Activity,
+    ): List<Pair<InstalledExtension, Result<Unit>>> = mutex.withLock {
+        store.installed().filter { it.enabled }.map { record ->
+            record to loadLocked(activity, record).map { }
+        }
+    }
+
+    private fun loadLocked(
+        activity: Activity,
+        record: InstalledExtension,
+    ): Result<LoadedExtension> {
+        synchronized(loaded) { loaded[record.internalName] }?.let {
+            return Result.success(it)
+        }
+        val result = ExtensionLoader.load(activity, record, store.extensionFile(record))
+        result.onSuccess { extension ->
+            synchronized(loaded) { loaded[record.internalName] = extension }
+        }
+        return result
+    }
+
+    // -------------------------------------------------------------- providers
+
+    fun providers(): List<ExtensionProviderInfo> = synchronized(loaded) {
+        loaded.values.flatMap { extension ->
+            extension.providers.map { it.toProviderInfo(extension.installed.internalName) }
+        }
+    }
+
+    private fun provider(providerName: String): MainAPI? = synchronized(loaded) {
+        loaded.values.firstNotNullOfOrNull { extension ->
+            extension.providers.firstOrNull { it.name == providerName }
+        }
+    }
+
+    private suspend fun <T> providerCall(
+        providerName: String,
+        block: suspend (MainAPI) -> T,
+    ): Result<T> {
+        val provider = provider(providerName)
+            ?: return failure(
+                ExtensionErrorKind.NotFound,
+                "Provider $providerName is not loaded"
+            )
+        return try {
+            Result.success(block(provider))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            Result.failure(
+                ExtensionException(
+                    ExtensionErrorKind.ProviderFailed,
+                    "$providerName failed: ${t.message ?: t.javaClass.simpleName}",
+                    t,
+                )
+            )
+        }
+    }
+
+    suspend fun search(
+        providerName: String,
+        query: String,
+        page: Int = 1,
+    ): Result<ExtensionSearchResult> = providerCall(providerName) { provider ->
+        val result = try {
+            provider.search(query, page)
+        } catch (_: NotImplementedError) {
+            provider.search(query)?.let {
+                com.lagradost.cloudstream3.SearchResponseList(it, false)
+            }
+        }
+        ExtensionSearchResult(
+            items = result?.items?.map { it.toSearchItem() } ?: emptyList(),
+            hasNext = result?.hasNext ?: false,
+        )
+    }
+
+    suspend fun quickSearch(
+        providerName: String,
+        query: String,
+    ): Result<List<ExtensionSearchItem>> = providerCall(providerName) { provider ->
+        provider.quickSearch(query)?.map { it.toSearchItem() } ?: emptyList()
+    }
+
+    suspend fun getMainPage(
+        providerName: String,
+        section: MainPageSection,
+        page: Int = 1,
+    ): Result<ExtensionHomeResult> = providerCall(providerName) { provider ->
+        val response = provider.getMainPage(
+            page,
+            MainPageRequest(section.name, section.data, section.horizontalImages)
+        )
+        ExtensionHomeResult(
+            sections = response?.items?.map { list ->
+                ExtensionHomeSection(
+                    name = list.name,
+                    items = list.list.map { it.toSearchItem() },
+                    horizontalImages = list.isHorizontalImages,
+                )
+            } ?: emptyList(),
+            hasNext = response?.hasNext ?: false,
+        )
+    }
+
+    suspend fun loadDetail(
+        providerName: String,
+        url: String,
+    ): Result<ExtensionDetailItem> = providerCall(providerName) { provider ->
+        val detail = provider.load(url)
+            ?: throw ExtensionException(
+                ExtensionErrorKind.ProviderFailed,
+                "$providerName returned no details for $url"
+            )
+        detail.toDetailItem()
+    }
+
+    suspend fun loadLinks(
+        providerName: String,
+        data: String,
+        isCasting: Boolean = false,
+    ): Result<ExtensionLinksResult> = providerCall(providerName) { provider ->
+        val streams = Collections.synchronizedList(mutableListOf<ExtractorLink>())
+        val subtitles = Collections.synchronizedList(mutableListOf<SubtitleFile>())
+        val timeout = provider.loadLinksTimeoutMs ?: DEFAULT_LOAD_LINKS_TIMEOUT_MS
+        val finished = withTimeoutOrNull(timeout) {
+            provider.loadLinks(
+                data,
+                isCasting,
+                { subtitle -> subtitles.add(subtitle) },
+                { link -> streams.add(link) },
+            )
+        }
+        if (finished == null && streams.isEmpty()) {
+            throw ExtensionException(
+                ExtensionErrorKind.ProviderFailed,
+                "$providerName timed out while finding links"
+            )
+        }
+        ExtensionLinksResult(
+            streams = synchronized(streams) { streams.map { it.toStreamItem() } },
+            subtitles = synchronized(subtitles) { subtitles.map { it.toSubtitleItem() } },
+        )
+    }
+
+    companion object {
+        const val DEFAULT_LOAD_LINKS_TIMEOUT_MS: Long = 120_000L
+    }
+}
