@@ -238,6 +238,7 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
     val isDetailRoute = currentRoute?.startsWith("detail") == true ||
                         currentRoute?.startsWith("mb_details") == true ||
                         currentRoute?.startsWith("ext_details") == true ||
+                        currentRoute?.startsWith("mal_details") == true ||
                         currentRoute?.startsWith("extensions") == true ||
                         currentRoute?.startsWith("image_viewer") == true ||
                         currentRoute?.startsWith("player") == true ||
@@ -601,6 +602,29 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                 )
             }
 
+            composable(
+                route = "mal_details/{malId}?title={title}&posterUrl={posterUrl}",
+                arguments = listOf(
+                    navArgument("malId") { type = NavType.IntType },
+                    navArgument("title") { type = NavType.StringType; defaultValue = "" },
+                    navArgument("posterUrl") { type = NavType.StringType; defaultValue = "" }
+                )
+            ) { backStackEntry ->
+                com.aria.stream.ui.screens.MalDetailScreen(
+                    malId = backStackEntry.arguments?.getInt("malId") ?: 0,
+                    titleParams = backStackEntry.arguments?.getString("title") ?: "",
+                    posterParams = backStackEntry.arguments?.getString("posterUrl") ?: "",
+                    viewModel = movieViewModel,
+                    onBackClick = { navController.popBackStack() },
+                    onPlayClick = { mediaId, playTitle ->
+                        navController.navigate(
+                            "offline_player/$mediaId/${Uri.encode(playTitle)}?localFilePath="
+                        )
+                    },
+                    onOpenExtensions = { navController.navigate("extensions") }
+                )
+            }
+
             composable("stats") {
                 val stats by movieViewModel.watchStats.collectAsStateWithLifecycle()
                 LaunchedEffect(Unit) {
@@ -897,6 +921,13 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                         "ext_details?provider=${Uri.encode(provider)}" +
                             "&url=${Uri.encode(url)}" +
                             "&title=${Uri.encode(title)}" +
+                            "&posterUrl=${Uri.encode(posterUrl)}"
+                    )
+                },
+                onNavigateToMalDetail = { malId, title, posterUrl ->
+                    navController.navigate(
+                        "mal_details/$malId" +
+                            "?title=${Uri.encode(title)}" +
                             "&posterUrl=${Uri.encode(posterUrl)}"
                     )
                 }

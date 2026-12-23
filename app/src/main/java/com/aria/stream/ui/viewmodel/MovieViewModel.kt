@@ -152,6 +152,22 @@ class MovieViewModel(
         }
     }
 
+    /**
+     * MAL is the anime-default search entry. It replaces only the old
+     * factory default (TMDB) and only once: a deliberate later choice
+     * of TMDB, MB or an extension is the viewer's and stays.
+     */
+    private fun initialSearchMode(): String {
+        val saved = sharedPrefs.getString(PrefsKeys.SEARCH_MODE, null)
+        if (!sharedPrefs.getBoolean(PrefsKeys.MAL_SEARCH_DEFAULT_APPLIED, false)) {
+            sharedPrefs.edit()
+                .putBoolean(PrefsKeys.MAL_SEARCH_DEFAULT_APPLIED, true)
+                .apply()
+            if (saved == null || saved == "tmdb") return "mal"
+        }
+        return saved ?: "mal"
+    }
+
     // Search state and logic (owned by SearchController, created before init so init can start it)
     private val search: SearchController by lazy {
         SearchController(
@@ -161,7 +177,7 @@ class MovieViewModel(
             { currentLang },
             { addRecentSearch(it) },
             initialQuery = sharedPrefs.getString(PrefsKeys.SEARCH_QUERY, "") ?: "",
-            initialMode = sharedPrefs.getString(PrefsKeys.SEARCH_MODE, "tmdb") ?: "tmdb",
+            initialMode = initialSearchMode(),
             extensionSearch = { providerName, query ->
                 com.aria.stream.extensions.ExtensionHost
                     .manager(getApplication<Application>())
@@ -187,6 +203,10 @@ class MovieViewModel(
     val extensionSearchResults:
         StateFlow<RequestState<List<com.aria.stream.extensions.ExtensionSearchItem>>>
         get() = search.extensionSearchResults
+
+    val malSearchResults:
+        StateFlow<RequestState<List<com.aria.stream.mal.MalAnime>>>
+        get() = search.malSearchResults
 
 
     val movieBoxSearchResults: StateFlow<RequestState<List<com.aria.stream.data.remote.moviebox.models.SearchResult>>>

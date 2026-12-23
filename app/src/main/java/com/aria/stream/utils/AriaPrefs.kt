@@ -42,6 +42,13 @@ object PrefsKeys {
     // Per-provider episode order on extension detail pages: some
     // providers list newest first, and the viewer flips it once.
     const val EXTENSION_EPISODES_REVERSED_PREFIX = "ext_episodes_reversed_"
+    // Saved MAL title -> extension entry match, one key per
+    // (malId, provider); value is "manual|title|url" or "auto|title|url".
+    const val MAL_MATCH_PREFIX = "mal_match_"
+    // Set once the anime-default search entry (MAL) has been applied
+    // over the old factory default, so a later deliberate choice of
+    // TMDB is never overridden again.
+    const val MAL_SEARCH_DEFAULT_APPLIED = "mal_search_default_applied"
     const val LIKED_SHOWS = "liked_shows_v1"
     const val MOVIEBOX_OVERRIDES = "moviebox_overrides_v1"
     const val RECENT_SEARCH_QUERIES = "recent_search_queries"

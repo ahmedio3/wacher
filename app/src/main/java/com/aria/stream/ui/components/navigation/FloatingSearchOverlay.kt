@@ -69,6 +69,7 @@ fun FloatingSearchOverlay(
     onNavigateToDetails: (Int, String) -> Unit,
     onNavigateToMovieBoxDetails: (String, String, String, String) -> Unit,
     onNavigateToExtensionDetail: (String, String, String, String) -> Unit = { _, _, _, _ -> },
+    onNavigateToMalDetail: (Int, String, String) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
@@ -119,6 +120,8 @@ fun FloatingSearchOverlay(
     val searchResultsState by viewModel.searchResults.collectAsStateWithLifecycle()
     val movieBoxSearchResults by viewModel.movieBoxSearchResults.collectAsStateWithLifecycle()
     val extensionSearchResults by viewModel.extensionSearchResults.collectAsStateWithLifecycle()
+    val malSearchResults by viewModel.malSearchResults.collectAsStateWithLifecycle()
+    val isMalSearch = searchMode == "mal"
 
     val searchSuggestions by viewModel.searchSuggestions.collectAsStateWithLifecycle()
     val searchV2Tabs by viewModel.searchV2Tabs.collectAsStateWithLifecycle()
@@ -180,6 +183,7 @@ fun FloatingSearchOverlay(
                     Text(
                         text = when {
                             isExtensionSearch -> "البحث في $extensionLabel"
+                            isMalSearch -> "البحث في MAL (أنمي)"
                             searchMode == "moviebox" -> "البحث في سيرفرات MB"
                             else -> "البحث في سيرفرات TMDB"
                         },
@@ -194,8 +198,8 @@ fun FloatingSearchOverlay(
                     var modeMenuExpanded by remember { mutableStateOf(false) }
                     AriaChip(
                         shape = CircleShape,
-                        color = if (!isMovieBoxSearch && !isExtensionSearch) chipBg else MaterialTheme.colorScheme.primary,
-                        borderColor = if (!isMovieBoxSearch && !isExtensionSearch) chipBorder else Color.Transparent,
+                        color = if (!isMovieBoxSearch && !isExtensionSearch && !isMalSearch) chipBg else MaterialTheme.colorScheme.primary,
+                        borderColor = if (!isMovieBoxSearch && !isExtensionSearch && !isMalSearch) chipBorder else Color.Transparent,
                         onClick = {
                             haptics(AriaHaptic.MenuOpen)
                             modeMenuExpanded = true
@@ -209,12 +213,13 @@ fun FloatingSearchOverlay(
                             Icon(
                                 imageVector = AriaIcons.MovieBox,
                                 contentDescription = null,
-                                tint = if (!isMovieBoxSearch && !isExtensionSearch) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onPrimary,
+                                tint = if (!isMovieBoxSearch && !isExtensionSearch && !isMalSearch) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onPrimary,
                                 modifier = Modifier.size(14.dp)
                             )
                             Text(
                                 text = when {
                                     isExtensionSearch -> extensionLabel
+                                    isMalSearch -> "MAL"
                                     searchMode == "moviebox" -> "MB"
                                     else -> "TMDB"
                                 },
@@ -224,7 +229,7 @@ fun FloatingSearchOverlay(
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                color = if (!isMovieBoxSearch && !isExtensionSearch) {
+                                color = if (!isMovieBoxSearch && !isExtensionSearch && !isMalSearch) {
                                     textColor
                                 } else {
                                     MaterialTheme.colorScheme.onPrimary
@@ -237,6 +242,7 @@ fun FloatingSearchOverlay(
                         onDismiss = { modeMenuExpanded = false }
                         ) {
                         listOf(
+                            "mal" to "MAL",
                             "tmdb" to "TMDB",
                             "moviebox" to "MB"
                         ).forEach { (key, label) ->
@@ -561,7 +567,66 @@ fun FloatingSearchOverlay(
                 }
             } else {
                 // ACTIVE SEARCH RESULTS
-                if (isExtensionSearch) {
+                if (isMalSearch) {
+                    when (val malState = malSearchResults) {
+                        is RequestState.Success -> {
+                            val list = malState.data
+                            if (list.isEmpty()) {
+                                EmptySearchState(
+                                    message = "لم نجد نتائج في MAL للبحث: $searchQuery",
+                                    textColor = textColor
+                                )
+                            } else {
+                                LazyVerticalGrid(
+                                    columns = GridCells.Fixed(3),
+                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                                    modifier = Modifier.fillMaxSize()
+                                ) {
+                                    itemsByKey(list, id = { it.malId }) { item ->
+                                        PosterCard(
+                                            title = item.title,
+                                            posterRaw = item.posterUrl.orEmpty(),
+                                            rating = item.score ?: 0.0,
+                                            subtitle = listOfNotNull(
+                                                item.year?.toString(),
+                                                malTypeLabel(item.type),
+                                                item.episodes?.let {
+                                                    "$it حلقة"
+                                                }
+                                            ).joinToString(" • "),
+                                            titleAlign = TextAlign.Center,
+                                            badges = {
+                                                PosterLabelBadge(
+                                                    if (item.isMovie) "فيلم أنمي"
+                                                    else "أنمي"
+                                                )
+                                            },
+                                            onClick = {
+                                                onNavigateToMalDetail(
+                                                    item.malId,
+                                                    item.title,
+                                                    item.posterUrl.orEmpty()
+                                                )
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        is RequestState.Loading -> {
+                            SearchGridSkeleton()
+                        }
+                        is RequestState.Error -> {
+                            ErrorSearchState(
+                                message = if (!online) offlineLine else malState.message,
+                                onRetry = { viewModel.performSearch(searchQuery) }
+                            )
+                        }
+                        else -> {}
+                    }
+                } else if (isExtensionSearch) {
                     when (val extState = extensionSearchResults) {
                         is RequestState.Success -> {
                             val list = extState.data
@@ -1033,4 +1098,14 @@ private fun extensionBadgeLabel(
     val episodes = item.episodeCounts.values.maxOrNull()
     if (episodes != null && episodes > 0) return "$episodes حلقة"
     return extensionTypeLabel(item.type)
+}
+
+
+private fun malTypeLabel(type: String?): String? = when (type) {
+    "TV" -> "مسلسل"
+    "Movie" -> "فيلم"
+    "OVA" -> "OVA"
+    "ONA" -> "ONA"
+    "Special" -> "خاص"
+    else -> type
 }

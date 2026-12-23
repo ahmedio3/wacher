@@ -2,6 +2,8 @@ package com.aria.stream.ui.viewmodel
 
 import com.aria.stream.extensions.ExtensionHost
 import com.aria.stream.extensions.ExtensionSearchItem
+import com.aria.stream.mal.MalAnime
+import com.aria.stream.mal.MalClient
 import com.aria.stream.utils.userMessageFor
 import com.aria.stream.data.remote.*
 import com.aria.stream.data.remote.moviebox.models.*
@@ -56,6 +58,15 @@ class SearchController(
         MutableStateFlow<RequestState<List<ExtensionSearchItem>>>(RequestState.Idle)
     val extensionSearchResults: StateFlow<RequestState<List<ExtensionSearchItem>>> =
         _extensionSearchResults.asStateFlow()
+
+    /** MAL is the anime catalog: one entry, episodes from its own
+     *  detail page, sources from the installed anime extensions. */
+    private val _malSearchResults =
+        MutableStateFlow<RequestState<List<MalAnime>>>(RequestState.Idle)
+    val malSearchResults: StateFlow<RequestState<List<MalAnime>>> =
+        _malSearchResults.asStateFlow()
+
+    val isMalSearchMode: Boolean get() = _searchMode.value == "mal"
 
     private val _movieBoxSearchResults = MutableStateFlow<RequestState<List<com.aria.stream.data.remote.moviebox.models.SearchResult>>>(RequestState.Idle)
     val movieBoxSearchResults: StateFlow<RequestState<List<com.aria.stream.data.remote.moviebox.models.SearchResult>>> = _movieBoxSearchResults.asStateFlow()
@@ -132,6 +143,7 @@ class SearchController(
             _searchResults.value = RequestState.Idle
             _movieBoxSearchResults.value = RequestState.Idle
             _extensionSearchResults.value = RequestState.Idle
+            _malSearchResults.value = RequestState.Idle
             _searchSuggestions.value = emptyList()
             _searchV2Tabs.value = emptyList()
             _searchV2Groups.value = emptyList()
@@ -209,6 +221,7 @@ class SearchController(
             _searchResults.value = RequestState.Idle
             _movieBoxSearchResults.value = RequestState.Idle
             _extensionSearchResults.value = RequestState.Idle
+            _malSearchResults.value = RequestState.Idle
             _searchSuggestions.value = emptyList()
             _searchV2Groups.value = emptyList()
             return
@@ -224,9 +237,20 @@ class SearchController(
             _searchResults.value = RequestState.Loading
             _movieBoxSearchResults.value = RequestState.Loading
             _extensionSearchResults.value = RequestState.Loading
+            _malSearchResults.value = RequestState.Loading
             _searchV2Groups.value = emptyList()
             val extensionProvider = ExtensionHost.providerFromMode(_searchMode.value)
-            if (extensionProvider != null) {
+            if (_searchMode.value == "mal") {
+                MalClient.search(q)
+                    .onSuccess { items ->
+                        _malSearchResults.value = RequestState.Success(items)
+                    }
+                    .onFailure { error ->
+                        if (error is kotlinx.coroutines.CancellationException) throw error
+                        _malSearchResults.value =
+                            RequestState.Error(MalClient.errorMessage(error))
+                    }
+            } else if (extensionProvider != null) {
                 // This extension alone answers; a failure is shown as
                 // its failure, never covered by another source.
                 extensionSearch(extensionProvider, q)
@@ -361,7 +385,7 @@ class SearchController(
 
 /** A stored or picked mode, kept only when it names a real entry. */
 private fun safeMode(mode: String): String = when {
-    mode == "moviebox" || mode == "tmdb" -> mode
+    mode == "moviebox" || mode == "tmdb" || mode == "mal" -> mode
     ExtensionHost.isExtensionMode(mode) -> mode
     else -> "tmdb"
 }
