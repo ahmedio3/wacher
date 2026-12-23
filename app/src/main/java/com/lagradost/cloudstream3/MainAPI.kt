@@ -284,11 +284,13 @@ fun base64Decode(string: String): String {
     }
 }
 
+@OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
 fun base64DecodeArray(string: String): ByteArray =
-    java.util.Base64.getDecoder().decode(string)
+    kotlin.io.encoding.Base64.decode(string)
 
+@OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
 fun base64Encode(array: ByteArray): String =
-    java.util.Base64.getEncoder().encodeToString(array)
+    kotlin.io.encoding.Base64.encode(array)
 
 fun MainAPI.fixUrlNull(url: String?): String? =
     if (url.isNullOrEmpty()) null else fixUrl(url)
@@ -618,18 +620,25 @@ fun <T> MainAPI.newEpisode(
 
 fun Episode.addDate(date: String?, format: String = "yyyy-MM-dd") {
     if (date.isNullOrBlank()) return
+    val trimmed = date.trim()
     this.date = runCatching {
-        runCatching { java.time.Instant.parse(date).toEpochMilli() }.getOrElse {
-            val formatter = java.time.format.DateTimeFormatter.ofPattern(format)
-            val trimmed = date.trim()
-            runCatching {
-                java.time.LocalDateTime.parse(trimmed, formatter)
-                    .atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
-            }.getOrElse {
-                java.time.LocalDate.parse(trimmed.take(format.length), formatter)
-                    .atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
-            }
+        // ISO instant first, then the caller's format, then its date part.
+        val patterns = listOf(
+            "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
+            "yyyy-MM-dd'T'HH:mm:ssXXX",
+            format,
+        )
+        for (pattern in patterns) {
+            val parsed = runCatching {
+                java.text.SimpleDateFormat(pattern, java.util.Locale.US).apply {
+                    isLenient = false
+                }.parse(trimmed)
+            }.getOrNull()
+            if (parsed != null) return@runCatching parsed.time
         }
+        java.text.SimpleDateFormat(format, java.util.Locale.US).apply {
+            isLenient = false
+        }.parse(trimmed.take(format.length))?.time
     }.getOrNull()
 }
 
@@ -683,12 +692,10 @@ fun fetchUrls(text: String?): List<String> {
 fun isUpcoming(dateString: String?): Boolean {
     if (dateString.isNullOrBlank()) return false
     return runCatching {
-        val date = java.time.LocalDate.parse(
-            dateString.trim().take(10),
-            java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd")
-        )
-        date.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant()
-            .toEpochMilli() > System.currentTimeMillis()
+        val parsed = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).apply {
+            isLenient = false
+        }.parse(dateString.trim().take(10)) ?: return false
+        parsed.time > System.currentTimeMillis()
     }.getOrDefault(false)
 }
 
