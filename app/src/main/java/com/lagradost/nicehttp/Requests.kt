@@ -198,7 +198,7 @@ class Requests(
         verify: Boolean = true,
         responseParser: ResponseParser? = null,
     ): NiceResponse {
-        val effectiveParser = responseParser ?: parser
+        val effectiveParser = responseParser ?: this.responseParser
         val request = buildRequest(
             method, url, headers, referer, params, cookies, data,
             files, json, requestBody, effectiveParser,
