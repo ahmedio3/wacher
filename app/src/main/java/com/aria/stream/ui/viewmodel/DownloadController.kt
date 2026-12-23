@@ -200,6 +200,7 @@ class DownloadController private constructor(
         // the caller called it: recording it as a movie hid its episode list.
         val effectiveMediaType = if (season > 0 && episode > 0 &&
             (mediaType == "tv" || resolvedSource == "animeify" ||
+                resolvedSource.startsWith("ext:") ||
                 SubtitleHelper.parseTvMediaId(mediaId) != null)
         ) "tv" else mediaType
         val parentId = SubtitleHelper.parseTvMediaId(mediaId)?.parentId
@@ -763,13 +764,21 @@ class DownloadController private constructor(
                 url.contains("provider=animeify"))
         ) "animeify" else ""
 
-    /** AFY rows get their own id so the same episode can exist from both sources. */
+    /** AFY and extension rows get their own id so the same episode can
+     *  exist from more than one source. */
     private fun downloadIdFor(
         parentId: String, mediaType: String, season: Int, episode: Int, source: String
-    ): String = if (mediaType == "tv") {
-        "$parentId-s$season-e$episode" + if (source == "animeify") "-afy" else ""
-    } else {
-        parentId + if (source == "animeify") "-afy" else ""
+    ): String {
+        val suffix = when {
+            source == "animeify" -> "-afy"
+            source.startsWith("ext:") -> "-ext"
+            else -> ""
+        }
+        return if (mediaType == "tv") {
+            "$parentId-s$season-e$episode$suffix"
+        } else {
+            parentId + suffix
+        }
     }
 
     /**

@@ -569,6 +569,38 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                 )
             }
 
+            composable(
+                route = "ext_details?provider={provider}&url={url}&title={title}&posterUrl={posterUrl}",
+                arguments = listOf(
+                    navArgument("provider") { type = NavType.StringType; defaultValue = "" },
+                    navArgument("url") { type = NavType.StringType; defaultValue = "" },
+                    navArgument("title") { type = NavType.StringType; defaultValue = "" },
+                    navArgument("posterUrl") { type = NavType.StringType; defaultValue = "" }
+                )
+            ) { backStackEntry ->
+                ExtensionDetailScreen(
+                    providerName = backStackEntry.arguments?.getString("provider") ?: "",
+                    detailUrl = backStackEntry.arguments?.getString("url") ?: "",
+                    titleParams = backStackEntry.arguments?.getString("title") ?: "",
+                    posterParams = backStackEntry.arguments?.getString("posterUrl") ?: "",
+                    viewModel = movieViewModel,
+                    onBackClick = { navController.popBackStack() },
+                    onPlayClick = { mediaId, playTitle ->
+                        navController.navigate(
+                            "offline_player/$mediaId/${Uri.encode(playTitle)}?localFilePath="
+                        )
+                    },
+                    onOpenExtensionDetail = { provider, url, itemTitle, itemPoster ->
+                        navController.navigate(
+                            "ext_details?provider=${Uri.encode(provider)}" +
+                                "&url=${Uri.encode(url)}" +
+                                "&title=${Uri.encode(itemTitle)}" +
+                                "&posterUrl=${Uri.encode(itemPoster)}"
+                        )
+                    }
+                )
+            }
+
             composable("stats") {
                 val stats by movieViewModel.watchStats.collectAsStateWithLifecycle()
                 LaunchedEffect(Unit) {

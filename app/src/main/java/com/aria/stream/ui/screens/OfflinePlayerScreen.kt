@@ -1325,8 +1325,31 @@ fun OfflinePlayerScreen(
                 val isAnime = detailsKnown &&
                     genres.orEmpty().any { it.id == 16 } &&
                     (originalLanguage == "ja" || originCountry.orEmpty().contains("JP"))
-                val effectiveSource = sourceOverride
-                    ?: com.aria.stream.data.SourcePreference.get(context, isAnime)
+                // An extension title arrives with its streams already
+                // resolved by its detail page (a session in memory, since
+                // extension links expire). It never falls through to the
+                // TMDB sources below: no silent switching, and a dead
+                // session (process death) says so instead of guessing.
+                val extensionSession = if (activeId.startsWith("ext_")) {
+                    com.aria.stream.extensions.ExtensionHost.playbackSession
+                        ?.takeIf { it.mediaId == activeId }
+                        ?: throw com.aria.stream.utils.UserMessageException(
+                            "انتهت جلسة الإضافة، ارجع لصفحة التفاصيل وشغّل من جديد"
+                        )
+                } else {
+                    null
+                }
+                if (extensionSession != null) {
+                    streamOrigin = com.aria.stream.extensions.ExtensionHost
+                        .downloadSourceFor(extensionSession.extensionLabel)
+                    videoList = extensionSession.files
+                }
+                val effectiveSource = if (extensionSession != null) {
+                    streamOrigin
+                } else {
+                    sourceOverride
+                        ?: com.aria.stream.data.SourcePreference.get(context, isAnime)
+                }
                 resolvedSource = effectiveSource
                 // ani-api providers serve anime only, one at a time: the
                 // chosen source alone, no silent chain behind it.
@@ -1509,7 +1532,11 @@ fun OfflinePlayerScreen(
                 // A stream whose label says nothing is probed once (cached per url)
                 // so a real 480p is not ranked as unknown.
                 videoList = videoList.map { file ->
-                    if (file.resolution > 0) return@map file
+                    // Extension qualities come labelled by the extension;
+                    // probing each unknown one would stall playback.
+                    if (file.resolution > 0 || streamOrigin.startsWith("ext:")) {
+                        return@map file
+                    }
                     val real = withTimeoutOrNull(6_000) {
                         com.aria.stream.data.remote.stremio.StremioAddon.probeResolution(
                             file.url,
@@ -1563,6 +1590,35 @@ fun OfflinePlayerScreen(
                         } ?: SubtitleProvenance(source = "ملف محمّل", name = resolvedStreamSubtitle.name, automatic = true)
                     } else {
                         null
+                    }
+
+                    // Subtitles the extension itself returned (Arabic
+                    // first). Burned-in Arabic needs none of this; when
+                    // the extension sends none, nothing is fetched.
+                    val sessionSubtitles =
+                        com.aria.stream.extensions.ExtensionHost.playbackSession
+                            ?.takeIf { it.mediaId == activeId }?.subtitles.orEmpty()
+                    if (parsedSubtitles.isEmpty() &&
+                        streamOrigin.startsWith("ext:") &&
+                        sessionSubtitles.isNotEmpty()
+                    ) {
+                        launch(Dispatchers.IO) {
+                            val preferred = sessionSubtitles.firstOrNull {
+                                it.lang.contains("arab", ignoreCase = true) ||
+                                    it.lang.contains("عرب") ||
+                                    it.lang.equals("ar", ignoreCase = true)
+                            } ?: sessionSubtitles.first()
+                            val subFile = SubtitleDownloader
+                                .downloadAndExtractSubtitle(context, preferred.url, activeId)
+                            if (subFile != null && subFile.exists()) {
+                                parsedSubtitles = SubtitleParser.parseBlock(subFile)
+                                subtitleProvenance = SubtitleProvenance(
+                                    source = streamOrigin.removePrefix("ext:"),
+                                    name = subFile.name,
+                                    automatic = true
+                                )
+                            }
+                        }
                     }
 
                     // Stremio streams often have Arabic burned into the picture, so an
@@ -2954,14 +3010,23 @@ fun OfflinePlayerScreen(
                 // and the download then shows up in the downloads list like any other.
                 // Opens the very same sheet as the download button on an episode
                 // row, quality choices included; hidden once the episode is here.
-                sourceLabel = com.aria.stream.data.SourcePreference.label(
-                    sourceOverride ?: resolvedSource
-                ),
+                sourceLabel = if (streamOrigin.startsWith("ext:")) {
+                    streamOrigin.removePrefix("ext:")
+                } else {
+                    com.aria.stream.data.SourcePreference.label(
+                        sourceOverride ?: resolvedSource
+                    )
+                },
                 onSourceSelected = { picked ->
-                    // For this playback only; defaults change in Settings.
-                    sourceOverride = picked
-                    availableVideoFiles = emptyList()
-                    selectedVideoFile = null
+                    // An extension playback stays on its extension: the
+                    // pill names it, and picking a TMDB source here would
+                    // silently switch away from what the user opened.
+                    if (!activeId.startsWith("ext_")) {
+                        // For this playback only; defaults change in Settings.
+                        sourceOverride = picked
+                        availableVideoFiles = emptyList()
+                        selectedVideoFile = null
+                    }
                 },
                 // MovieBox opens its download sheet. AFY downloads the file
                 // playing now directly: its url already relays through the
@@ -2969,8 +3034,9 @@ fun OfflinePlayerScreen(
                 // existing download queue shows progress and cancel.
                 onDownloadClick = if (
                     downloadsList.any {
-                        it.status == "completed" && it.id == when (streamOrigin) {
-                            "animeify" -> "$activeId-afy"
+                        it.status == "completed" && it.id == when {
+                            streamOrigin == "animeify" -> "$activeId-afy"
+                            streamOrigin.startsWith("ext:") -> "$activeId-ext"
                             else -> activeId
                         }
                     } ||
@@ -2979,6 +3045,37 @@ fun OfflinePlayerScreen(
                     null
                 } else if (streamOrigin == "moviebox") {
                     { showDownloadSheet = true }
+                } else if (streamOrigin.startsWith("ext:") && selectedVideoFile != null) {
+                    {
+                        // Same direct path as AFY, tagged with the
+                        // extension's name; HLS never reaches here.
+                        val file = selectedVideoFile!!
+                        val session = com.aria.stream.extensions.ExtensionHost
+                            .playbackSession?.takeIf { it.mediaId == activeId }
+                        val dlSeason = if (file.season > 0) file.season else currentSeason
+                        val dlEpisode = if (file.episode > 0) file.episode else currentEpisode
+                        viewModel.requestDownload(
+                            mediaId = session?.parentId ?: parentTmdbId,
+                            title = session?.title
+                                ?: activeTitle.split(" - ").firstOrNull()?.trim()
+                                ?: activeTitle,
+                            posterPath = session?.posterUrl?.takeIf { it.isNotBlank() }
+                                ?: playerPosterPath(downloadsList, parentTmdbId),
+                            stillPath = "",
+                            mediaType = if (activeTvInfo != null) "tv" else "movie",
+                            season = if (activeTvInfo != null) dlSeason else 0,
+                            episode = if (activeTvInfo != null) dlEpisode else 0,
+                            quality = if (file.resolution > 0) {
+                                "${file.resolution}p"
+                            } else {
+                                "جودة غير محددة"
+                            },
+                            customUrl = file.url,
+                            customHeaders = file.headers,
+                            source = streamOrigin,
+                            expectedSizeBytes = file.size
+                        )
+                    }
                 } else if (streamOrigin == "animeify" && selectedVideoFile != null) {
                     {
                         val file = selectedVideoFile!!

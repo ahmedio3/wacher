@@ -323,23 +323,9 @@ fun CompactEpisodeRow(
                                 fontFamily = JetBrainsMonoFontFamily
                             )
                         }
-                        if (item.source == "animeify") {
-                            // AFY tag next to quality; MovieBox rows carry none.
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .background(MaterialTheme.colorScheme.tertiary.copy(alpha = 0.14f))
-                                    .padding(horizontal = 4.dp, vertical = 2.dp)
-                            ) {
-                                Text(
-                                    text = "AFY",
-                                    color = MaterialTheme.colorScheme.tertiary,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontFamily = JetBrainsMonoFontFamily
-                                )
-                            }
-                        }
+                        // Source tag next to quality (AFY or the
+                        // extension's name); MovieBox rows carry none.
+                        sourceTagLabel(item.source)?.let { SourceTag(it) }
                         if (fillerKind == "filler" || fillerKind == "mixed") {
                             FillerChip(partial = fillerKind == "mixed")
                         }

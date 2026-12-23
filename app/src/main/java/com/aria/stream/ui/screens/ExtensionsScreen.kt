@@ -160,15 +160,16 @@ fun ExtensionsScreen(onBackClick: () -> Unit) {
 
     fun toggle(record: InstalledExtension, enabled: Boolean) {
         val act = activity ?: return
-        val run = {
-            if (record.internalName in busy) return@run
-            busy = busy + record.internalName
-            bannerError = null
-            scope.launch {
-                manager.setEnabled(record.internalName, enabled, act)
-                    .onFailure { bannerError = ExtensionHost.errorMessage(it) }
-                ExtensionHost.refresh(context)
-                busy = busy - record.internalName
+        val run: () -> Unit = {
+            if (record.internalName !in busy) {
+                busy = busy + record.internalName
+                bannerError = null
+                scope.launch {
+                    manager.setEnabled(record.internalName, enabled, act)
+                        .onFailure { bannerError = ExtensionHost.errorMessage(it) }
+                    ExtensionHost.refresh(context)
+                    busy = busy - record.internalName
+                }
             }
         }
         if (enabled) withTrust(run) else run()
