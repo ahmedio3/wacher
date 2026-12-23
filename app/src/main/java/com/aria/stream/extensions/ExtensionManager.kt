@@ -75,6 +75,13 @@ class ExtensionManager(context: Context) {
         loaded.containsKey(internalName)
     }
 
+    /** Runs the extension's own settings entry point, if it has one. */
+    fun openSettings(internalName: String, activity: Activity): Boolean {
+        val extension = synchronized(loaded) { loaded[internalName] } ?: return false
+        val opener = extension.plugin.openSettings ?: return false
+        return runCatching { opener(activity) }.isSuccess
+    }
+
     /**
      * Downloads, hash-checks and loads one extension. Used for both a
      * first install and a manual update the user confirmed.
@@ -95,7 +102,7 @@ class ExtensionManager(context: Context) {
             )
         }
         val computedHash = "sha256-" + RepositoryClient.sha256Hex(bytes)
-        withContext(Dispatchers.IO) {
+        val prepared = withContext(Dispatchers.IO) {
             store.extensionsDir.mkdirs()
             val tmp = File(store.extensionsDir, "download-${System.nanoTime()}.cs3")
             try {
@@ -133,19 +140,23 @@ class ExtensionManager(context: Context) {
                     installedAt = System.currentTimeMillis(),
                 )
                 store.upsertInstalled(record)
-                loadLocked(activity, record).fold(
-                    onSuccess = { Result.success(record) },
-                    onFailure = { error ->
-                        // Keep the file and record, disabled, so the UI can
-                        // show why it failed instead of it vanishing.
-                        store.setEnabled(record.internalName, false)
-                        Result.failure(error)
-                    }
-                )
+                Result.success(record)
             } finally {
                 if (tmp.exists()) tmp.delete()
             }
         }
+        val record = prepared.getOrElse { return@withLock Result.failure(it) }
+        // Plugin.load receives the Activity and may touch UI, so it runs
+        // on the main thread even though the download did not.
+        withContext(Dispatchers.Main) { loadLocked(activity, record) }.fold(
+            onSuccess = { Result.success(record) },
+            onFailure = { error ->
+                // Keep the file and record, disabled, so the UI can
+                // show why it failed instead of it vanishing.
+                store.setEnabled(record.internalName, false)
+                Result.failure(error)
+            }
+        )
     }
 
     /** Reports available updates; installs nothing. */
@@ -200,7 +211,7 @@ class ExtensionManager(context: Context) {
                 ExtensionErrorKind.NotFound, "Extension $internalName is not installed"
             )
         if (enabled) {
-            loadLocked(activity, record).map { record }
+            withContext(Dispatchers.Main) { loadLocked(activity, record) }.map { record }
         } else {
             synchronized(loaded) { loaded.remove(internalName) }
                 ?.let { ExtensionLoader.unload(it) }
@@ -213,7 +224,9 @@ class ExtensionManager(context: Context) {
         activity: Activity,
     ): List<Pair<InstalledExtension, Result<Unit>>> = mutex.withLock {
         store.installed().filter { it.enabled }.map { record ->
-            record to loadLocked(activity, record).map { }
+            record to withContext(Dispatchers.Main) {
+                loadLocked(activity, record)
+            }.map { }
         }
     }
 
