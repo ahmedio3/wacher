@@ -607,8 +607,9 @@ fun OfflinePlayerScreen(
         .collectAsStateWithLifecycle()
     val installedExtensions by com.aria.stream.extensions.ExtensionHost.installed
         .collectAsStateWithLifecycle()
-    val isMalPlayback = parentTmdbId.startsWith("ext_mal") ||
-        (extensionSession?.malId ?: 0) > 0
+    // A declared MAL id on a direct extension work is for AniSkip
+    // only; the MAL source-switch slot belongs to ext_mal works.
+    val isMalPlayback = parentTmdbId.startsWith("ext_mal")
     val malProviders = remember(extensionProviders, isMalPlayback) {
         if (isMalPlayback) {
             com.aria.stream.mal.MalMatching.animeProviders(extensionProviders)
@@ -1555,13 +1556,17 @@ fun OfflinePlayerScreen(
             )
         val malId = ref.malId.takeIf { it > 0 }
             ?: parentTmdbId.removePrefix("ext_mal").toIntOrNull() ?: 0
+        // Only an ext_mal parent restores through MAL matching. A
+        // direct extension work keeps its own season/group episode
+        // selection; its declared MAL id serves AniSkip alone.
+        val isMalWork = parentTmdbId.startsWith("ext_mal")
         val provider = ref.lastProvider.ifBlank { ref.providerName }
         if (provider.isBlank()) {
             throw com.aria.stream.utils.UserMessageException(
                 "مش عارف آخر مصدر للعمل ده، ارجع لصفحة التفاصيل واختار مصدر"
             )
         }
-        val detailUrl = if (malId > 0) {
+        val detailUrl = if (isMalWork && malId > 0) {
             com.aria.stream.mal.MalMatchStore.saved(context, malId, provider)
                 ?.detailUrl?.takeIf { it.isNotBlank() } ?: ref.detailUrl
         } else {
@@ -1580,7 +1585,7 @@ fun OfflinePlayerScreen(
         val episode = if (isTv) currentEpisode else 0
         val picked = when {
             !isTv -> null
-            malId > 0 -> com.aria.stream.mal.MalMatching
+            isMalWork -> com.aria.stream.mal.MalMatching
                 .pickEpisode(detail.episodes, episode)
             else -> {
                 val inGroup = if (ref.group.isNotBlank()) {
@@ -1639,7 +1644,7 @@ fun OfflinePlayerScreen(
             files = files,
             subtitles = links.subtitles,
             detailUrl = detailUrl,
-            episodes = if (malId > 0) {
+            episodes = if (isMalWork) {
                 com.aria.stream.mal.MalMatching.orderedEpisodes(detail.episodes)
                     .map { it.copy(season = 1) }
             } else if (ref.group.isNotBlank()) {

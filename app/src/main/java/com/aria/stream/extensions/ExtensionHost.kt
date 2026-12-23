@@ -141,7 +141,10 @@ object ExtensionHost {
      * nothing that expires. Stream links are never persisted.
      */
     fun rememberSession(context: Context, session: PlaybackSession) {
-        val isMal = session.malId > 0 || session.parentId.startsWith("ext_mal")
+        // Only an ext_mal parent is a MAL work. A direct extension
+        // work may carry a declared MAL id for AniSkip, but it stays
+        // an extension work and must reopen on its own page.
+        val isMal = session.parentId.startsWith("ext_mal")
         com.aria.stream.data.local.WorkRefStore.putAsync(
             context,
             com.aria.stream.data.local.WorkRefEntity(
