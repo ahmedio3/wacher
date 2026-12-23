@@ -216,6 +216,28 @@ fun DetailScreen(
     var menuExpanded by remember { mutableStateOf(false) }
     BackHandler(enabled = menuExpanded) { menuExpanded = false }
     val likeScope = rememberCoroutineScope()
+    // Bumped on every tap of the resume button; the season list answers it.
+    var resumeRequest by remember { mutableIntStateOf(0) }
+    // The jump can take a moment on a long season: the button shows a spinner
+    // until the list reports that it has arrived.
+    var resumeLoading by remember { mutableStateOf(false) }
+    // Where the scrolling column starts on screen, so the season list can work out
+    // the exact content offset of the resume row before scrolling once.
+    var scrollViewportTop by remember { mutableFloatStateOf(0f) }
+    val continueWatchingNow by viewModel.continueWatching.collectAsStateWithLifecycle()
+    val resumeItem = remember(continueWatchingNow, mediaId) {
+        continueWatchingNow.firstOrNull { it.parentId == mediaId.toString() }
+    }
+    // Where the resume episode sits relative to the screen, reported by the
+    // season list as he scrolls. Null until the list first answers; the
+    // button then points down, where the episodes are.
+    var resumePlacement by remember(mediaId) {
+        mutableStateOf<ResumePlacement?>(null)
+    }
+    // The season that placement was measured in: after switching seasons a
+    // stale answer must not hide or mis-point the button while the new
+    // season is still loading.
+    var resumePlacementSeason by remember(mediaId) { mutableIntStateOf(-1) }
     var overrideSheetMessage by remember { mutableStateOf<String?>(null) }
 
     val originalTitle = remember(mediaType, movieDetailsMap[mediaId], tvDetailsMap[mediaId]) {

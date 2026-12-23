@@ -1111,7 +1111,7 @@ fun OfflinePlayerScreen(
         val duration = exoPlayer.duration
         com.aria.stream.data.local.PlaybackPositionStore.put(activeId, position, duration)
         viewModel.updatePlaybackProgress(
-            mediaId = activeId,
+            rawMediaId = activeId,
             playbackTitle = activeTitle,
             positionMs = position,
             durationMs = exoPlayer.duration
@@ -1626,7 +1626,7 @@ fun OfflinePlayerScreen(
             host.installed.value.firstOrNull { it.internalName == internalName }?.name
                 ?: provider
         }
-        val session = host.PlaybackSession(
+        val session = com.aria.stream.extensions.ExtensionHost.PlaybackSession(
             mediaId = activeId,
             parentId = parentTmdbId,
             title = ref.title.ifBlank { activeTitle.substringBefore(" - ").trim() },
@@ -2137,7 +2137,7 @@ fun OfflinePlayerScreen(
                             latestActiveId, position, duration
                         )
                         viewModel.updatePlaybackProgress(
-                            mediaId = latestActiveId,
+                            rawMediaId = latestActiveId,
                             playbackTitle = latestActiveTitle,
                             positionMs = position,
                             durationMs = duration
@@ -2188,7 +2188,7 @@ fun OfflinePlayerScreen(
                         activeId, position, totalDurationState.longValue
                     )
                     viewModel.updatePlaybackProgress(
-                        mediaId = activeId,
+                        rawMediaId = activeId,
                         playbackTitle = activeTitle,
                         positionMs = position,
                         durationMs = totalDurationState.longValue
@@ -2217,7 +2217,7 @@ fun OfflinePlayerScreen(
                 )
                 if (finalPosition > 0L && finalDuration > 0L) {
                     viewModel.updatePlaybackProgress(
-                        mediaId = latestActiveId,
+                        rawMediaId = latestActiveId,
                         playbackTitle = latestActiveTitle,
                         positionMs = finalPosition,
                         durationMs = finalDuration
