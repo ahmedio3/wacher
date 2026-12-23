@@ -1,6 +1,5 @@
 package com.aria.stream.extensions
 
-import com.aria.stream.data.remote.HttpClients
 import com.lagradost.nicehttp.Requests
 import kotlinx.coroutines.runBlocking
 import okhttp3.Interceptor
@@ -33,7 +32,10 @@ class NiceHttpTest {
             for ((key, value) in headers) builder.header(key, value)
             builder.build()
         }
-        val client = HttpClients.base.newBuilder().addInterceptor(interceptor).build()
+        // A bare client for the fake transport only: deriving from
+        // HttpClients.base would keep its debug Log interceptor, which
+        // throws on the unit-test android stub.
+        val client = okhttp3.OkHttpClient.Builder().addInterceptor(interceptor).build()
         return Requests(baseClient = client).apply {
             defaultHeaders = mapOf("user-agent" to "TestAgent")
         }
