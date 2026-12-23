@@ -72,7 +72,8 @@ import com.aria.stream.ui.components.pressClickable
 fun StatsScreen(
     stats: WatchStats,
     onBackClick: () -> Unit,
-    onOpenTitle: (mediaKey: String, mediaType: String) -> Unit = { _, _ -> },
+    onOpenTitle: (mediaKey: String, mediaType: String, title: String, poster: String) -> Unit =
+        { _, _, _, _ -> },
     onOpenLog: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -120,10 +121,9 @@ fun StatsScreen(
                     TitleStatRow(
                         title = title,
                         onClick = {
-                            // Only TMDB ids can be opened; a MovieBox id has no page yet.
-                            if (title.mediaKey.toIntOrNull() != null) {
-                                onOpenTitle(title.mediaKey, title.mediaType)
-                            }
+                            onOpenTitle(
+                                title.mediaKey, title.mediaType, title.title, title.posterPath
+                            )
                         }
                     )
                 }
@@ -365,7 +365,8 @@ private fun StreakCard(streakDays: Int) {
 
 @Composable
 private fun TitleStatRow(title: TitleWatchStat, onClick: () -> Unit) {
-    val openable = title.mediaKey.toIntOrNull() != null
+    // Every origin opens now: TMDB, MovieBox subject, MAL, extension.
+    val openable = title.mediaKey.isNotBlank()
     ShowRow(
         title = title.title,
         posterRaw = title.posterPath,

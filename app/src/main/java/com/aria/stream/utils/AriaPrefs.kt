@@ -20,7 +20,6 @@ object PrefsKeys {
     const val FILE_QUALITY = "quality_prefs"
     const val FILE_SERIES_SEASON = "series_season_prefs"
     const val FILE_LOCAL_VIDEOS = "local_videos"
-    const val FILE_ANIAPI_MATCHES = "aniapi_matches"
 
     // Keys in FILE_MAIN.
     const val LEGACY_COPIED = "legacy_prefs_copied"
@@ -52,6 +51,9 @@ object PrefsKeys {
     const val LIKED_SHOWS = "liked_shows_v1"
     const val MOVIEBOX_OVERRIDES = "moviebox_overrides_v1"
     const val RECENT_SEARCH_QUERIES = "recent_search_queries"
+    // Search mode per recent query ({"query":"mal"}), beside the
+    // queries array so the array itself keeps its old shape.
+    const val RECENT_SEARCH_MODES = "recent_search_modes"
     const val RECENT_VIEWED_SHOWS = "recent_viewed_shows"
     const val CONTINUE_WATCHING = "continue_watching_v1"
     const val HAS_FETCHED_SUBTITLE_ONCE = "has_fetched_subtitle_once"
@@ -81,10 +83,6 @@ object PrefsKeys {
     const val ROOM_MIGRATED_STATS = "room_migrated_watch_stats_v1"
 
     // Keys in FILE_PLAYER.
-    const val STREAM_SOURCE_ANIME = "stream_source_anime"
-    const val STREAM_SOURCE_OTHER = "stream_source_other"
-    // Pre-1.3.3 single app-wide choice, read once as a migration hint.
-    const val STREAM_SOURCE_LEGACY = "stream_source"
     const val SUBTITLE_Y_OFFSET = "sub_y"
     const val SUBTITLE_SIZE = "sub_size"
     const val SUBTITLE_WEIGHT = "sub_weight"
@@ -102,8 +100,6 @@ object PrefsKeys {
     fun playerDuration(itemId: String): String = "dur_$itemId"
     fun subtitleOffset(itemId: String): String = "sub_offset_$itemId"
     fun subtitleHidden(itemId: String): String = "sub_hidden_$itemId"
-    fun aniapiMatch(tmdbId: Int, season: Int, provider: String): String =
-        "$tmdbId:$season:$provider"
     fun defaultQuality(source: String): String = "default_quality_$source"
     fun subtitleProviderFor(workId: String): String =
         "subtitle_provider_${workId.replace(Regex("[^A-Za-z0-9_-]"), "_")}"

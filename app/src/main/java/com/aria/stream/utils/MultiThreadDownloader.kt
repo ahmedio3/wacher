@@ -847,10 +847,10 @@ object MultiThreadDownloader {
         }
         randomAccessFile.close()
 
-        // ani-api proxy downloads (AFY) relay through a serverless
-        // function with a time ceiling: fewer threads, and each request
-        // below is capped at 4 MiB like playback, so no single request
-        // runs long enough to be cut.
+        // A legacy download relayed through a "/api/proxy" serverless
+        // function has a time ceiling: fewer threads, and each request
+        // below is capped at 4 MiB, so no single request runs long
+        // enough to be cut. Kept so such a download can still finish.
         val isProxy = url.contains("/api/proxy")
         val numThreads = if (isProxy) 4 else 8
         val chunkSize = fileSize / numThreads

@@ -19,7 +19,6 @@ class PhaseCTest {
         assertEquals("quality_prefs", PrefsKeys.FILE_QUALITY)
         assertEquals("series_season_prefs", PrefsKeys.FILE_SERIES_SEASON)
         assertEquals("local_videos", PrefsKeys.FILE_LOCAL_VIDEOS)
-        assertEquals("aniapi_matches", PrefsKeys.FILE_ANIAPI_MATCHES)
     }
 
     @Test
@@ -43,9 +42,6 @@ class PhaseCTest {
         assertEquals("continue_watching_v1", PrefsKeys.CONTINUE_WATCHING)
         assertEquals("has_fetched_subtitle_once", PrefsKeys.HAS_FETCHED_SUBTITLE_ONCE)
         assertEquals("watch_stats_v1", PrefsKeys.WATCH_STATS)
-        assertEquals("stream_source_anime", PrefsKeys.STREAM_SOURCE_ANIME)
-        assertEquals("stream_source_other", PrefsKeys.STREAM_SOURCE_OTHER)
-        assertEquals("stream_source", PrefsKeys.STREAM_SOURCE_LEGACY)
         assertEquals("sub_y", PrefsKeys.SUBTITLE_Y_OFFSET)
         assertEquals("sub_size", PrefsKeys.SUBTITLE_SIZE)
         assertEquals("sub_weight", PrefsKeys.SUBTITLE_WEIGHT)
@@ -63,6 +59,5 @@ class PhaseCTest {
         assertEquals("dur_7", PrefsKeys.playerDuration("7"))
         assertEquals("sub_offset_7", PrefsKeys.subtitleOffset("7"))
         assertEquals("sub_hidden_7", PrefsKeys.subtitleHidden("7"))
-        assertEquals("123:2:animeify", PrefsKeys.aniapiMatch(123, 2, "animeify"))
     }
 }

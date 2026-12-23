@@ -74,7 +74,7 @@ import com.aria.stream.utils.itemsByKey
 @Composable
 fun TopLikedScreen(
     onBackClick: () -> Unit,
-    onOpenShow: (tmdbId: String, mediaType: String) -> Unit,
+    onOpenShow: (tmdbId: String, mediaType: String, title: String, poster: String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var shows by remember { mutableStateOf<List<TopLikedShow>>(emptyList()) }
@@ -174,7 +174,11 @@ fun TopLikedScreen(
                 itemsByKey(shows, id = { it.mediaKey }) { show ->
                     TopLikedRow(
                         show = show,
-                        onClick = { onOpenShow(show.tmdbId, show.mediaType) }
+                        onClick = {
+                            onOpenShow(
+                                show.tmdbId, show.mediaType, show.title, show.posterPath.orEmpty()
+                            )
+                        }
                     )
                 }
             }

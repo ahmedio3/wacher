@@ -126,16 +126,67 @@ object ExtensionHost {
          * through this same extension instead of MovieBox/TMDB.
          */
         val episodes: List<ExtensionEpisodeItem> = emptyList(),
+        /** Dub/sub group these episodes were listed under, when grouped. */
+        val group: String? = null,
+        /** MAL id when this session plays a MAL work, else 0. */
+        val malId: Int = 0,
     )
 
     @Volatile
     var playbackSession: PlaybackSession? = null
+
+    /**
+     * Saves everything needed to rebuild this session after process
+     * death — provider, detail url, group, season, episode — and
+     * nothing that expires. Stream links are never persisted.
+     */
+    fun rememberSession(context: Context, session: PlaybackSession) {
+        val isMal = session.malId > 0 || session.parentId.startsWith("ext_mal")
+        com.aria.stream.data.local.WorkRefStore.putAsync(
+            context,
+            com.aria.stream.data.local.WorkRefEntity(
+                parentId = session.parentId,
+                kind = if (isMal) "mal" else "extension",
+                providerName = session.providerName,
+                detailUrl = session.detailUrl,
+                malId = session.malId,
+                title = session.title,
+                posterUrl = session.posterUrl,
+                mediaType = if (session.isTv) "tv" else "movie",
+                lastProvider = session.providerName,
+                group = session.group.orEmpty(),
+                extensionLabel = session.extensionLabel,
+                lastSeason = session.season,
+                lastEpisode = session.episode
+            )
+        )
+    }
 
     /** Stable work id for one extension title, safe in routes and rows. */
     fun parentIdFor(providerName: String, detailUrl: String): String {
         val digest = MessageDigest.getInstance("SHA-256")
             .digest("$providerName\n$detailUrl".toByteArray(Charsets.UTF_8))
         return "ext_" + digest.joinToString("") { "%02x".format(it) }.take(16)
+    }
+
+    /**
+     * Display/switch numbers for one ordered episode list, aligned
+     * with [episodes]. A numbered episode keeps its number; an
+     * unnumbered one takes its position in the ordered list as a
+     * temporary number (skipping numbers already taken), instead
+     * of every unnumbered episode pretending to be episode 1. The
+     * episode's own data still does the fetching.
+     */
+    fun displayNumbers(episodes: List<ExtensionEpisodeItem>): List<Int> {
+        val used = episodes.mapNotNull { it.episode }.toMutableSet()
+        return episodes.mapIndexed { index, episode ->
+            episode.episode ?: run {
+                var candidate = index + 1
+                while (candidate in used) candidate++
+                used += candidate
+                candidate
+            }
+        }
     }
 
     fun mediaIdFor(parentId: String, season: Int, episode: Int, isTv: Boolean): String =
@@ -212,6 +263,25 @@ object ExtensionHost {
                 PrefsKeys.EXTENSION_EPISODES_REVERSED_PREFIX + providerName, reversed
             )
             .apply()
+    }
+
+    /**
+     * The name a provider is shown by: the extension's own name,
+     * unless the extension registers several providers, in which
+     * case the provider name is the only one that tells them apart.
+     */
+    fun labelFor(
+        provider: ExtensionProviderInfo,
+        providers: List<ExtensionProviderInfo>,
+        installed: List<InstalledExtension>,
+    ): String {
+        val siblings = providers.count {
+            it.extensionInternalName == provider.extensionInternalName
+        }
+        return if (siblings > 1) provider.providerName
+        else installed.firstOrNull {
+            it.internalName == provider.extensionInternalName
+        }?.name ?: provider.providerName
     }
 
     /** Download-row source value carrying the extension's own label. */

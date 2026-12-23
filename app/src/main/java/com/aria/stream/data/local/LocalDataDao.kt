@@ -111,6 +111,16 @@ interface LocalDataDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertPlaybackPositions(items: List<PlaybackPositionEntity>)
 
+    // ---- Work descriptions (reopen / re-resolve identity) ----
+    @Query("SELECT * FROM work_refs WHERE parentId = :parentId LIMIT 1")
+    suspend fun workRef(parentId: String): WorkRefEntity?
+
+    @Query("SELECT * FROM work_refs")
+    suspend fun allWorkRefs(): List<WorkRefEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertWorkRef(item: WorkRefEntity)
+
     // ---- Watch statistics ----
     @Query("SELECT * FROM watch_stats_totals WHERE id = 1 LIMIT 1")
     suspend fun watchStatsTotals(): WatchStatsTotalsEntity?

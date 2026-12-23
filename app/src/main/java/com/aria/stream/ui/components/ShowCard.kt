@@ -1,5 +1,7 @@
 package com.aria.stream.ui.components
 
+import kotlinx.coroutines.launch
+
 import com.aria.stream.ui.components.TouchTarget
 import com.aria.stream.ui.components.AriaIcons
 import android.content.Context
@@ -90,6 +92,33 @@ fun ShowCardContextMenu(
             icon = AriaIcons.Share,
             onClick = { onDismiss(); onShare() }
         )
+    }
+}
+
+/**
+ * Shares an extension work from a list that only holds its parent id:
+ * the saved work description names the provider and detail url, and
+ * the link is the same aria://ext the detail page shares.
+ */
+fun shareExtensionWork(context: Context, title: String, parentId: String) {
+    kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+        val ref = com.aria.stream.data.local.WorkRefStore.get(context, parentId)
+        val provider = ref?.providerName?.ifBlank { ref.lastProvider }.orEmpty()
+        val url = ref?.detailUrl.orEmpty()
+        if (provider.isNotBlank() && url.isNotBlank()) {
+            shareShowUrl(
+                context,
+                title,
+                com.aria.stream.utils.ShareLinks
+                    .extensionUrl(provider, url, title) + "\n" + url
+            )
+        } else {
+            android.widget.Toast.makeText(
+                context,
+                "مش قادر أشارك العمل ده، افتحه من البحث مرة",
+                android.widget.Toast.LENGTH_LONG
+            ).show()
+        }
     }
 }
 
@@ -217,7 +246,17 @@ fun ShowShareSheet(
 ) {
     if (visible) {
         val clipboardManager = LocalClipboardManager.current
-        val link = com.aria.stream.utils.ShareLinks.webUrl(mediaType, id)
+        // Watchlist rows carry their parent id (mb_<subject>, ext_mal<id>);
+        // the share link wants the bare subject id, or the MAL form.
+        val link = when {
+            id.startsWith("ext_mal") ->
+                com.aria.stream.utils.ShareLinks.malWebUrl(
+                    id.removePrefix("ext_mal").toIntOrNull() ?: 0
+                )
+            else -> com.aria.stream.utils.ShareLinks.webUrl(
+                mediaType, id.removePrefix("mb_")
+            )
+        }
         AriaSheet(
             onDismissRequest = onDismiss,
             shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),

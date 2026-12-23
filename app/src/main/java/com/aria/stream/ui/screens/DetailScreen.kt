@@ -17,7 +17,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.aria.stream.ui.components.AppMenuItem
-import com.aria.stream.ui.components.AppMenuCapsule
 import com.aria.stream.ui.components.MenuDismissLayer
 import com.aria.stream.ui.components.rememberPressState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -26,17 +25,11 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.outlined.Landscape
-import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.ui.graphics.graphicsLayer
-import com.aria.stream.data.social.SocialRepository
-import com.aria.stream.ui.components.social.LikersSheet
-import com.aria.stream.ui.theme.PaletteMutedRed
-import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.SyncAlt
@@ -67,8 +60,6 @@ import com.aria.stream.ui.components.moviebox.MovieBoxOverrideInfoSheet
 import com.aria.stream.ui.components.moviebox.MovieBoxOverrideSheet
 import com.aria.stream.ui.viewmodel.MovieViewModel
 import com.aria.stream.ui.viewmodel.RequestState
-import com.aria.stream.ui.components.StatusPickerSheet
-import com.aria.stream.ui.components.SubtitleSourceSheet
 import com.aria.stream.ui.components.moviebox.MovieBoxDownloadSheet
 import com.aria.stream.data.remote.moviebox.viewmodel.MovieBoxViewModel
 import androidx.compose.ui.platform.LocalContext
@@ -122,10 +113,6 @@ fun DetailScreen(
     var subtitleSheetEpisode by remember { mutableIntStateOf(0) }
     var subtitleSheetTitle by remember { mutableStateOf("") }
     var subtitleSheetPoster by remember { mutableStateOf("") }
-
-    // Status picker sheet state
-    var showStatusPicker by remember { mutableStateOf(false) }
-    var pendingWatchlist by remember { mutableStateOf<PendingWatchlist?>(null) }
 
     // Share sheet state
     var showShareSheet by remember { mutableStateOf(false) }
@@ -220,124 +207,15 @@ fun DetailScreen(
         PendingShare(title = it.title, id = it.id, mediaType = it.mediaType)
     }
 
-    // Original-quality poster/backdrop for the header three-dots image menu.
-    var showPosterMenu by remember { mutableStateOf(false) }
-
     // Manual MovieBox match for this title (keyed by the TMDB id).
     val movieBoxOverrides by viewModel.movieBoxOverrides.collectAsStateWithLifecycle()
     val currentMovieBoxOverride = movieBoxOverrides[mediaId.toString()]
     var showOverrideSheet by remember { mutableStateOf(false) }
     var showOverrideInfo by remember { mutableStateOf(false) }
 
-    // Likes on this TMDB title, stored in Firestore (one document per account).
-    var currentUid by remember { mutableStateOf(FirebaseAuth.getInstance().currentUser?.uid) }
-    var isLiked by remember { mutableStateOf(false) }
-    var likeCount by remember { mutableStateOf(0) }
-    var likeCountLoading by remember { mutableStateOf(true) }
-    var showLikers by remember { mutableStateOf(false) }
-    var showLikeAuthSheet by remember { mutableStateOf(false) }
     var menuExpanded by remember { mutableStateOf(false) }
     BackHandler(enabled = menuExpanded) { menuExpanded = false }
-    val likeMediaKey = remember(mediaType, mediaId) {
-        SocialRepository.mediaKey(mediaType, mediaId.toString())
-    }
     val likeScope = rememberCoroutineScope()
-    // Bumped on every tap of the resume button; the season list answers it.
-    var resumeRequest by remember { mutableIntStateOf(0) }
-    // The jump can take a moment on a long season: the button shows a spinner
-    // until the list reports that it has arrived.
-    var resumeLoading by remember { mutableStateOf(false) }
-    // Where the scrolling column starts on screen, so the season list can work out
-    // the exact content offset of the resume row before scrolling once.
-    var scrollViewportTop by remember { mutableFloatStateOf(0f) }
-    val continueWatchingNow by viewModel.continueWatching.collectAsStateWithLifecycle()
-    val resumeItem = remember(continueWatchingNow, mediaId) {
-        continueWatchingNow.firstOrNull { it.parentId == mediaId.toString() }
-    }
-    // Where the resume episode sits relative to the screen, reported by the
-    // season list as he scrolls. Null until the list first answers; the
-    // button then points down, where the episodes are.
-    var resumePlacement by remember(mediaId) {
-        mutableStateOf<ResumePlacement?>(null)
-    }
-    // The season that placement was measured in: after switching seasons a
-    // stale answer must not hide or mis-point the button while the new
-    // season is still loading.
-    var resumePlacementSeason by remember(mediaId) { mutableIntStateOf(-1) }
-
-    DisposableEffect(Unit) {
-        val auth = FirebaseAuth.getInstance()
-        val listener = FirebaseAuth.AuthStateListener { currentUid = it.currentUser?.uid }
-        auth.addAuthStateListener(listener)
-        onDispose { auth.removeAuthStateListener(listener) }
-    }
-
-    // A listener rather than a one-shot read: the heart and the number follow
-    // other accounts liking the same title while the page is open, and the first
-    // emission comes from the local cache when the device is offline.
-    LaunchedEffect(likeMediaKey, currentUid) {
-        if (currentUid == null) {
-            isLiked = false
-            likeCount = 0
-            likeCountLoading = false
-            return@LaunchedEffect
-        }
-        likeCountLoading = true
-        try {
-            SocialRepository.observeLikeState(likeMediaKey).collect { state ->
-                isLiked = state.liked
-                likeCount = state.count
-                likeCountLoading = false
-            }
-        } catch (caught: Exception) {
-            if (caught is kotlinx.coroutines.CancellationException &&
-                caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
-            // offline, or the rules are not deployed yet: leave the heart neutral
-            likeCountLoading = false
-        }
-    }
-
-    fun toggleLike() {
-        if (currentUid == null) {
-            showLikeAuthSheet = true
-            return
-        }
-        val target = watchlistTarget ?: return
-        val next = !isLiked
-        isLiked = next
-        likeCount = (likeCount + if (next) 1 else -1).coerceAtLeast(0)
-        likeScope.launch {
-            try {
-                SocialRepository.setLiked(
-                    mediaKey = likeMediaKey,
-                    tmdbId = mediaId.toString(),
-                    mediaType = mediaType,
-                    title = target.title,
-                    posterPath = target.posterPath,
-                    liked = next
-                )
-                // The listener above lands the confirmed state and count; this
-                // only keeps the local mirror in step for "أعجبني".
-                if (next) {
-                    viewModel.recordLike(
-                        mediaKey = likeMediaKey,
-                        tmdbId = mediaId.toString(),
-                        mediaType = mediaType,
-                        title = target.title,
-                        posterPath = target.posterPath
-                    )
-                } else {
-                    viewModel.forgetLike(likeMediaKey)
-                }
-            } catch (e: Exception) {
-                if (e is kotlinx.coroutines.CancellationException &&
-                    e !is kotlinx.coroutines.TimeoutCancellationException) throw e
-                isLiked = !next
-                likeCount = (likeCount + if (next) -1 else 1).coerceAtLeast(0)
-                Toast.makeText(shareContext, userMessageFor(e, "تعذّر تحديث اللايك"), Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
     var overrideSheetMessage by remember { mutableStateOf<String?>(null) }
 
     val originalTitle = remember(mediaType, movieDetailsMap[mediaId], tvDetailsMap[mediaId]) {
@@ -422,28 +300,38 @@ fun DetailScreen(
 
                 // Floating action capsule: share / subtitles / favorite
                 if (watchlistTarget != null && shareTarget != null) {
-                    AppMenuCapsule(
+                    DetailActionCapsule(
                         expanded = menuExpanded,
                         onExpandedChange = { menuExpanded = it },
-                        items = listOfNotNull(
-                            if (detailImageUrls != null) AppMenuItem(
-                                label = "عرض البوستر",
-                                icon = Icons.Outlined.Image,
-                                onClick = {
-                                    detailImageUrls?.let {
-                                        onViewImage(it.first, watchlistTarget?.title ?: "", "poster")
-                                    }
-                                }
-                            ) else null,
-                            if (detailImageUrls != null) AppMenuItem(
-                                label = "عرض الغلاف",
-                                icon = Icons.Outlined.Landscape,
-                                onClick = {
-                                    detailImageUrls?.let {
-                                        onViewImage(it.second, watchlistTarget?.title ?: "", "backdrop")
-                                    }
-                                }
-                            ) else null,
+                        viewModel = viewModel,
+                        isInMyList = isFavorited,
+                        onToggleMyList = {
+                            viewModel.toggleWatchlist(
+                                id = watchlistTarget.id,
+                                title = watchlistTarget.title,
+                                posterPath = watchlistTarget.posterPath,
+                                mediaType = watchlistTarget.mediaType,
+                                rating = watchlistTarget.rating
+                            )
+                        },
+                        onSaveWithStatus = { status ->
+                            viewModel.saveToWatchlistWithStatus(
+                                watchlistTarget.id, watchlistTarget.title,
+                                watchlistTarget.posterPath,
+                                watchlistTarget.mediaType,
+                                watchlistTarget.rating, status
+                            )
+                        },
+                        onShare = {
+                            pendingShare = shareTarget
+                            showShareSheet = true
+                        },
+                        onDownloadSubtitle = openSubtitleSheet,
+                        posterUrl = detailImageUrls?.first,
+                        backdropUrl = detailImageUrls?.second,
+                        imageTitle = watchlistTarget.title,
+                        onViewImage = onViewImage,
+                        extraMenuItems = listOf(
                             AppMenuItem(
                                 label = "تخصيص النتيجة",
                                 icon = Icons.Outlined.SyncAlt,
@@ -459,45 +347,6 @@ fun DetailScreen(
                             .statusBarsPadding()
                             .padding(horizontal = 16.dp, vertical = 10.dp)
                     ) {
-                        DetailCapsuleAction(
-                            icon = AriaIcons.Share,
-                            contentDescription = "مشاركة العرض",
-                            tint = MaterialTheme.colorScheme.onBackground,
-                            onClick = {
-                                shareTarget?.let {
-                                    pendingShare = it
-                                    showShareSheet = true
-                                }
-                            }
-                        )
-                        DetailCapsuleAction(
-                            icon = AriaIcons.ClosedCaptions,
-                            contentDescription = "تنزيل ترجمة",
-                            tint = MaterialTheme.colorScheme.onBackground,
-                            onClick = openSubtitleSheet
-                        )
-                        DetailCapsuleAction(
-                            icon = if (isFavorited) AriaIcons.BookmarkFilled else AriaIcons.Bookmark,
-                            contentDescription = "قائمتي",
-                            tint = if (isFavorited) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground,
-                            onClick = {
-                                watchlistTarget?.let {
-                                    viewModel.toggleWatchlist(
-                                        id = it.id,
-                                        title = it.title,
-                                        posterPath = it.posterPath,
-                                        mediaType = it.mediaType,
-                                        rating = it.rating
-                                    )
-                                }
-                            },
-                            onLongClick = {
-                                watchlistTarget?.let {
-                                    pendingWatchlist = it
-                                    showStatusPicker = true
-                                }
-                            }
-                        )
                         if (currentMovieBoxOverride != null) {
                             DetailCapsuleAction(
                                 icon = Icons.Outlined.Link,
@@ -593,12 +442,12 @@ fun DetailScreen(
                                         onNavigateToDetails = { id, type -> onNavigateToDetails(id, type) },
                                         onOpenSimilar = { onOpenSimilar(mediaId, mediaType) },
                                         likeAction = {
-                                            DetailLikeButton(
-                                                liked = isLiked,
-                                                count = likeCount,
-                                                countLoading = likeCountLoading,
-                                                onToggle = { toggleLike() },
-                                                onLongPress = { showLikers = true }
+                                            DetailLikeAction(
+                                                workId = mediaId.toString(),
+                                                mediaType = mediaType,
+                                                title = watchlistTarget?.title ?: "",
+                                                posterPath = watchlistTarget?.posterPath ?: "",
+                                                viewModel = viewModel
                                             )
                                         }
                                     )
@@ -682,12 +531,12 @@ fun DetailScreen(
                                         onNavigateToDetails = { id, type -> onNavigateToDetails(id, type) },
                                         onOpenSimilar = { onOpenSimilar(mediaId, mediaType) },
                                         likeAction = {
-                                            DetailLikeButton(
-                                                liked = isLiked,
-                                                count = likeCount,
-                                                countLoading = likeCountLoading,
-                                                onToggle = { toggleLike() },
-                                                onLongPress = { showLikers = true }
+                                            DetailLikeAction(
+                                                workId = mediaId.toString(),
+                                                mediaType = mediaType,
+                                                title = watchlistTarget?.title ?: "",
+                                                posterPath = watchlistTarget?.posterPath ?: "",
+                                                viewModel = viewModel
                                             )
                                         }
                                     )
@@ -774,72 +623,18 @@ fun DetailScreen(
             )
         }
 
-        // STATUS PICKER BOTTOM SHEET (long-press on bookmark)
-        if (showStatusPicker && pendingWatchlist != null) {
-            val p = pendingWatchlist!!
-            val defaultStatus by viewModel.defaultWatchStatus.collectAsStateWithLifecycle()
-            StatusPickerSheet(
-                currentDefault = defaultStatus,
-                onDismiss = { showStatusPicker = false; pendingWatchlist = null },
-                onStatusSelected = { status ->
-                    viewModel.saveToWatchlistWithStatus(p.id, p.title, p.posterPath, p.mediaType, p.rating, status)
-                    showStatusPicker = false
-                    pendingWatchlist = null
-                    Toast.makeText(context, "تم الحفظ في قائمتي: ${com.aria.stream.utils.watchStatusLabel(status)}", Toast.LENGTH_SHORT).show()
-                },
-                onSetAsDefault = { status ->
-                    viewModel.setDefaultWatchStatus(status)
-                }
-            )
-        }
-
         // SUBTITLE DOWNLOAD BOTTOM SHEET
         if (showSubtitleSheet) {
-            AriaSheet(
-                onDismissRequest = { showSubtitleSheet = false },
-                dragHandle = null,  // Remove default drag handle to avoid scroll conflicts
-                containerColor = MaterialTheme.colorScheme.background
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(500.dp)
-                        .padding(horizontal = 16.dp)
-                        .padding(bottom = 32.dp)
-                ) {
-                    SubtitleSourceSheet(
-                        tmdbId = subtitleSheetTmdbId,
-                        isTv = subtitleSheetIsTv,
-                        season = subtitleSheetSeason,
-                        episode = subtitleSheetEpisode,
-                        titleFallback = subtitleSheetTitle,
-                        onNavigateBack = { showSubtitleSheet = false },
-                        onSubtitleLoaded = { file, language, langCode, source, name, matchedEpisode, batchId ->
-                            viewModel.saveSubtitleDownload(
-                                tmdbId = subtitleSheetTmdbId,
-                                title = subtitleSheetTitle,
-                                posterPath = subtitleSheetPoster,
-                                language = language,
-                                languageCode = langCode,
-                                source = source,
-                                localFilePath = file.absolutePath,
-                                mediaType = if (subtitleSheetIsTv) "tv" else "movie",
-                                season = subtitleSheetSeason,
-                                episode = if (matchedEpisode > 0) matchedEpisode else subtitleSheetEpisode,
-                                fileName = name,
-                                batchId = batchId,
-                                releaseName = name
-                            )
-                            // Keep sheet open so user can download more subtitles
-                        },
-                        onBatchComplete = { batchId, count, releaseName ->
-                            val msg = if (count > 1) "تم تنزيل $count ترجمة ($releaseName)"
-                                      else "تم تنزيل الترجمة ($releaseName)"
-                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                        }
-                    )
-                }
-            }
+            SubtitleDownloadSheet(
+                workId = subtitleSheetTmdbId,
+                title = subtitleSheetTitle,
+                posterPath = subtitleSheetPoster,
+                isTv = subtitleSheetIsTv,
+                season = subtitleSheetSeason,
+                episode = subtitleSheetEpisode,
+                viewModel = viewModel,
+                onDismiss = { showSubtitleSheet = false }
+            )
         }
 
         // MANUAL MOVIEBOX MATCH SHEETS
@@ -853,21 +648,6 @@ fun DetailScreen(
             message = overrideSheetMessage,
             onDismiss = { showOverrideSheet = false }
         )
-
-        if (showLikers) {
-            LikersSheet(
-                mediaKey = likeMediaKey,
-                totalCount = likeCount,
-                onDismiss = { showLikers = false }
-            )
-        }
-
-        if (showLikeAuthSheet) {
-            AuthSheet(
-                onDismiss = { showLikeAuthSheet = false },
-                onSignedIn = { showLikeAuthSheet = false }
-            )
-        }
 
         if (currentMovieBoxOverride != null) {
             MovieBoxOverrideInfoSheet(

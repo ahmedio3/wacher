@@ -74,7 +74,10 @@ fun HistoryScreen(
     onResume: (ContinueWatchingItem) -> Unit,
     onOpenLiked: (LikedShow) -> Unit,
     onOpenDetails: (ContinueWatchingItem) -> Unit = {},
-    onViewPoster: (ContinueWatchingItem) -> Unit = {}
+    onViewPoster: (ContinueWatchingItem) -> Unit = {},
+    /** Opens any work's detail page from its parent id, whatever its origin. */
+    onOpenWork: (parentId: String, mediaType: String, title: String, poster: String) -> Unit =
+        { _, _, _, _ -> }
 ) {
     // Same as the downloads tabs: the chosen list comes back after the process
     // is killed, instead of resetting to the first one.
@@ -126,7 +129,9 @@ fun HistoryScreen(
                             item = item,
                             layout = ContinueWatchingLayout.Row,
                             onClick = { onResume(item) },
-                            onOpenDetails = { onOpenDetails(item) },
+                            onOpenDetails = {
+                                onOpenWork(item.parentId, item.mediaType, item.title, item.posterPath)
+                            },
                             onViewPoster = { onViewPoster(item) },
                             onRemove = { viewModel.removeFromContinueWatching(item.id) }
                         )
@@ -148,7 +153,12 @@ fun HistoryScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     itemsByKey(liked, id = { it.mediaKey }) { show ->
-                        LikedShowRow(show = show, onClick = { onOpenLiked(show) })
+                        LikedShowRow(
+                            show = show,
+                            onClick = {
+                                onOpenWork(show.tmdbId, show.mediaType, show.title, show.posterPath)
+                            }
+                        )
                     }
                 }
             }

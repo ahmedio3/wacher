@@ -323,8 +323,8 @@ fun CompactEpisodeRow(
                                 fontFamily = JetBrainsMonoFontFamily
                             )
                         }
-                        // Source tag next to quality (AFY or the
-                        // extension's name); MovieBox rows carry none.
+                        // Source tag next to quality (legacy AFY rows or
+                        // the extension's name); MovieBox rows carry none.
                         sourceTagLabel(item.source)?.let { SourceTag(it) }
                         if (fillerKind == "filler" || fillerKind == "mixed") {
                             FillerChip(partial = fillerKind == "mixed")

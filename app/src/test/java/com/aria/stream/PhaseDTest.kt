@@ -124,7 +124,10 @@ class PhaseDTest {
         val reopened = RecentHistoryStore(prefs, db.localDataDao, scope)
         assertTrue(reopened.recentSearches.value.isEmpty())
         assertTrue(reopened.syncWithRoom())
-        assertEquals(listOf("dune", "attack on titan"), reopened.recentSearches.value)
+        assertEquals(
+            listOf("dune", "attack on titan"),
+            reopened.recentSearches.value.map { it.query }
+        )
         assertEquals("Dune", reopened.recentViewedShows.value.single().title)
         db.close()
     }

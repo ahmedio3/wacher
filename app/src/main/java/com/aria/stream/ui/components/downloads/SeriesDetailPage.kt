@@ -76,7 +76,7 @@ fun SeriesDetailPage(
     viewModel: MovieViewModel,
     onNavigateToPlayer: (String, String, String) -> Unit,
     onBack: () -> Unit,
-    onPillClick: () -> Unit = {}
+    onPillClick: (title: String, poster: String) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
     val downloads by viewModel.downloads.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -260,7 +260,7 @@ fun SeriesDetailPage(
             title = seriesTitle,
             subtitle = totalSizeText,
             onBack = onBack,
-            onPillClick = onPillClick,
+            onPillClick = { onPillClick(seriesTitle, posterPath) },
             modifier = Modifier.alpha(dimAlpha)
         )
 

@@ -148,7 +148,8 @@ data class DownloadEntity(
     val downloadSpeed: String = "",
     val addedAt: Long = System.currentTimeMillis(),
     val sourceUrl: String = "",
-    // "animeify" for AFY downloads; "" for MovieBox (no source tag shown).
+    // Legacy "animeify" rows keep their tag; "ext:<name>" for extension
+    // downloads; "" for MovieBox (no source tag shown).
     @ColumnInfo(defaultValue = "") val source: String = ""
 )
 

@@ -78,13 +78,13 @@ object MalClient {
     class MalException(message: String, cause: Throwable? = null) :
         Exception(message, cause)
 
-    suspend fun search(query: String): Result<List<MalAnime>> {
-        val key = query.trim().lowercase()
+    suspend fun search(query: String, offset: Int = 0): Result<List<MalAnime>> {
+        val key = query.trim().lowercase() + "|" + offset
         synchronized(searchCache) { searchCache[key] }?.let {
             return Result.success(it)
         }
-        val official = searchOfficial(query)
-        val result = if (official.isSuccess) official else searchKitsu(query)
+        val official = searchOfficial(query, offset)
+        val result = if (official.isSuccess) official else searchKitsu(query, offset)
         return result.onSuccess { items ->
             synchronized(searchCache) {
                 searchCache[key] = items
@@ -100,20 +100,41 @@ object MalClient {
         }
     }
 
-    private suspend fun searchOfficial(query: String): Result<List<MalAnime>> {
+    /**
+     * MAL's own ranking for the home rail (official API
+     * /anime/ranking). Rows carry everything the detail page
+     * needs, like search rows, and seed its cache the same way.
+     */
+    suspend fun ranking(limit: Int = 20): Result<List<MalAnime>> {
+        val result = getJson(
+            "$MAL_BASE/anime/ranking?ranking_type=all" +
+                "&limit=$limit&fields=$MAL_FIELDS",
+            official = true,
+        ).mapCatching { root ->
+            root.path("data").mapNotNull { parseMalAnime(it.path("node")) }
+        }
+        return result.onSuccess { items ->
+            synchronized(detailCache) {
+                items.forEach { detailCache[it.malId] = it }
+                trim(detailCache)
+            }
+        }
+    }
+
+    private suspend fun searchOfficial(query: String, offset: Int): Result<List<MalAnime>> {
         val encoded = URLEncoder.encode(query.trim(), "UTF-8")
         return getJson(
-            "$MAL_BASE/anime?q=$encoded&limit=20&fields=$MAL_FIELDS",
+            "$MAL_BASE/anime?q=$encoded&limit=20&offset=$offset&fields=$MAL_FIELDS",
             official = true,
         ).mapCatching { root ->
             root.path("data").mapNotNull { parseMalAnime(it.path("node")) }
         }
     }
 
-    private suspend fun searchKitsu(query: String): Result<List<MalAnime>> {
+    private suspend fun searchKitsu(query: String, offset: Int): Result<List<MalAnime>> {
         val encoded = URLEncoder.encode(query.trim(), "UTF-8")
         return getJson(
-            "$BASE/anime?filter[text]=$encoded&page[limit]=20&$SEARCH_QUERY"
+            "$BASE/anime?filter[text]=$encoded&page[limit]=20&page[offset]=$offset&$SEARCH_QUERY"
         ).mapCatching { root ->
             val included = includedByKey(root)
             root.path("data").mapNotNull { parseAnime(it, included) }

@@ -171,7 +171,8 @@ fun SubtitleSourceSheet(
                 videoFps = videoFps ?: fingerprint?.fps,
                 movieHash = fingerprint?.movieHash,
                 movieFileSize = fingerprint?.fileSize,
-                onError = onError
+                onError = onError,
+                searchTitle = titleFallback
             )
         }
     }
@@ -568,7 +569,8 @@ fun SubtitleSourceSheet(
                                     episode = episode,
                                     videoFileName = effectiveVideoFileName,
                                     videoFps = videoFps,
-                                    onError = onError
+                                    onError = onError,
+                                    searchTitle = titleFallback
                                 )
                             }
                         },

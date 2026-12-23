@@ -159,9 +159,18 @@ data class ExtensionDetailItem(
     val showStatus: String?,
     val episodes: List<ExtensionEpisodeItem>,
     val recommendations: List<ExtensionSearchItem>,
+    val actors: List<ExtensionActorItem> = emptyList(),
+    /** Trailer urls the extension declared, opened externally. */
+    val trailers: List<String> = emptyList(),
     val comingSoon: Boolean,
     /** Playback data for movie/live responses, passed to loadLinks. */
     val dataUrl: String?,
+)
+
+data class ExtensionActorItem(
+    val name: String,
+    val imageUrl: String?,
+    val role: String?,
 )
 
 data class ExtensionStreamItem(

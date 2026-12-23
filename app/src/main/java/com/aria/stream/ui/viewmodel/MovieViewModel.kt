@@ -175,14 +175,13 @@ class MovieViewModel(
             movieBoxRepository,
             viewModelScope,
             { currentLang },
-            { addRecentSearch(it) },
+            { query, mode -> addRecentSearch(query, mode) },
             initialQuery = sharedPrefs.getString(PrefsKeys.SEARCH_QUERY, "") ?: "",
             initialMode = initialSearchMode(),
-            extensionSearch = { providerName, query ->
+            extensionSearch = { providerName, query, page ->
                 com.aria.stream.extensions.ExtensionHost
                     .manager(getApplication<Application>())
-                    .search(providerName, query)
-                    .map { it.items }
+                    .search(providerName, query, page)
             }
         )
     }
@@ -207,6 +206,14 @@ class MovieViewModel(
     val malSearchResults:
         StateFlow<RequestState<List<com.aria.stream.mal.MalAnime>>>
         get() = search.malSearchResults
+
+    val searchHasNext: StateFlow<Boolean>
+        get() = search.searchHasNext
+
+    val searchLoadingMore: StateFlow<Boolean>
+        get() = search.searchLoadingMore
+
+    fun loadMoreSearchResults() = search.loadMoreSearchResults()
 
 
     val movieBoxSearchResults: StateFlow<RequestState<List<com.aria.stream.data.remote.moviebox.models.SearchResult>>>
@@ -401,9 +408,10 @@ class MovieViewModel(
     // Recent search queries and recently viewed shows (stored in RecentHistoryStore)
     private val recentHistory = RecentHistoryStore(sharedPrefs, localDataDao, viewModelScope)
 
-    val recentSearches: StateFlow<List<String>> = recentHistory.recentSearches
+    val recentSearches: StateFlow<List<RecentSearch>> = recentHistory.recentSearches
 
-    fun addRecentSearch(query: String) = recentHistory.addRecentSearch(query)
+    fun addRecentSearch(query: String, mode: String = "") =
+        recentHistory.addRecentSearch(query, mode)
 
     fun removeRecentSearch(query: String) = recentHistory.removeRecentSearch(query)
 
@@ -636,11 +644,14 @@ class MovieViewModel(
      * and one per movie, and drops entries that are effectively finished.
      */
     fun updatePlaybackProgress(
-        mediaId: String,
+        rawMediaId: String,
         playbackTitle: String,
         positionMs: Long,
         durationMs: Long
     ) {
+        // Continue watching and positions use the source-less
+        // identity; only the download row keeps its "-ext" suffix.
+        val mediaId = SubtitleHelper.canonicalMediaId(rawMediaId)
         if (mediaId.isBlank() || positionMs <= 0L || durationMs <= 0L) return
         if (positionMs < 5_000L) return
 
@@ -661,7 +672,10 @@ class MovieViewModel(
         } else {
             existing
         }
-        val download = downloads.value.firstOrNull { it.id == mediaId && it.status == "completed" }
+        val download = downloads.value.firstOrNull {
+            it.status == "completed" &&
+                (it.id == mediaId || it.id == "$mediaId-ext" || it.id == "$mediaId-afy")
+        }
 
         // Statistics are recorded before the shelf cleanup below, because a
         // finished episode is still a watched one. Time is added as it plays, so
@@ -951,11 +965,36 @@ class MovieViewModel(
         WatchlistController(repository, viewModelScope, { _defaultWatchStatus.value }, { currentLang })
     }
 
-    fun toggleWatchlist(id: String, title: String, posterPath: String, mediaType: String, rating: Double) =
+    fun toggleWatchlist(id: String, title: String, posterPath: String, mediaType: String, rating: Double) {
+        rememberWorkRef(id, title, posterPath, mediaType)
         watchlistController.toggleWatchlist(id, title, posterPath, mediaType, rating)
+    }
 
-    fun saveToWatchlistWithStatus(id: String, title: String, posterPath: String, mediaType: String, rating: Double, status: String) =
+    /**
+     * Keeps a work's description when it is saved to the list, so the
+     * list can reopen it later whatever its origin. The merge in the
+     * store preserves provider/detail url written by its detail page.
+     */
+    private fun rememberWorkRef(id: String, title: String, posterPath: String, mediaType: String) {
+        if (id.isBlank()) return
+        val parentId = SubtitleHelper.parentMediaId(id)
+        com.aria.stream.data.local.WorkRefStore.putAsync(
+            getApplication(),
+            com.aria.stream.data.local.WorkRefEntity(
+                parentId = parentId,
+                kind = com.aria.stream.utils.WorkRouting.kindNameFor(parentId),
+                malId = parentId.removePrefix("ext_mal").toIntOrNull() ?: 0,
+                title = title,
+                posterUrl = posterPath,
+                mediaType = mediaType
+            )
+        )
+    }
+
+    fun saveToWatchlistWithStatus(id: String, title: String, posterPath: String, mediaType: String, rating: Double, status: String) {
+        rememberWorkRef(id, title, posterPath, mediaType)
         watchlistController.saveToWatchlistWithStatus(id, title, posterPath, mediaType, rating, status)
+    }
 
     fun deleteFromWatchlist(id: String) = watchlistController.deleteFromWatchlist(id)
 

@@ -70,6 +70,9 @@ fun FloatingSearchOverlay(
     onNavigateToMovieBoxDetails: (String, String, String, String) -> Unit,
     onNavigateToExtensionDetail: (String, String, String, String) -> Unit = { _, _, _, _ -> },
     onNavigateToMalDetail: (Int, String, String) -> Unit = { _, _, _ -> },
+    /** Opens any work's detail page from its parent id, whatever its origin. */
+    onOpenWork: (parentId: String, mediaType: String, title: String, poster: String) -> Unit =
+        { _, _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
@@ -121,6 +124,8 @@ fun FloatingSearchOverlay(
     val movieBoxSearchResults by viewModel.movieBoxSearchResults.collectAsStateWithLifecycle()
     val extensionSearchResults by viewModel.extensionSearchResults.collectAsStateWithLifecycle()
     val malSearchResults by viewModel.malSearchResults.collectAsStateWithLifecycle()
+    val searchHasNext by viewModel.searchHasNext.collectAsStateWithLifecycle()
+    val searchLoadingMore by viewModel.searchLoadingMore.collectAsStateWithLifecycle()
     val isMalSearch = searchMode == "mal"
 
     val searchSuggestions by viewModel.searchSuggestions.collectAsStateWithLifecycle()
@@ -320,8 +325,13 @@ fun FloatingSearchOverlay(
                         .verticalScroll(scrollState)
                         .padding(horizontal = 16.dp, vertical = 8.dp)
                 ) {
-                    // 0. POPULAR SEARCHES (`/popular_searches`)
-                    when (val popularState = popularSearchesState) {
+                    // 0. POPULAR SEARCHES (`/popular_searches`) — MovieBox's
+                    // own list, so it only shows in MB mode.
+                    when (val popularState = if (isMovieBoxSearch) {
+                        popularSearchesState
+                    } else {
+                        RequestState.Idle
+                    }) {
                         is RequestState.Success -> {
                             val popular = popularState.data
                             if (popular.everyoneSearch.isNotEmpty()) {
@@ -429,13 +439,28 @@ fun FloatingSearchOverlay(
                             contentPadding = PaddingValues(horizontal = 2.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            itemsByKey(recentSearches, id = { it }) { query ->
+                            itemsByKey(
+                                recentSearches,
+                                id = { it.query }
+                            ) { recent ->
+                                val query = recent.query
                                 AriaChip(
                                     shape = CircleShape,
                                     color = chipBg,
                                     borderColor = chipBorder,
                                     onClick = {
                                         haptics(AriaHaptic.Selection)
+                                        // Back into the entry this
+                                        // search was made in, then
+                                        // the same query again. The
+                                        // mode switches while the box
+                                        // is empty, so only the
+                                        // triggered search runs.
+                                        if (recent.mode.isNotBlank()) {
+                                            viewModel.updateSearchMode(
+                                                recent.mode
+                                            )
+                                        }
                                         viewModel.setSearchQueryOnly(query)
                                         viewModel.triggerSearch()
                                     }
@@ -456,6 +481,29 @@ fun FloatingSearchOverlay(
                                             fontSize = 13.sp,
                                             color = textColor
                                         )
+                                        val modeLabel = when {
+                                            recent.mode == "mal" -> "MAL"
+                                            recent.mode == "moviebox" -> "MB"
+                                            recent.mode == "tmdb" -> "TMDB"
+                                            recent.mode.startsWith("ext:") ->
+                                                extensionEntries
+                                                    .firstOrNull {
+                                                        it.first == recent.mode
+                                                    }?.second
+                                                    ?: recent.mode
+                                                        .removePrefix("ext:")
+                                            else -> ""
+                                        }
+                                        if (modeLabel.isNotBlank()) {
+                                            Text(
+                                                text = modeLabel,
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = textColor
+                                                    .copy(alpha = 0.65f),
+                                                maxLines = 1
+                                            )
+                                        }
                                         Box(
                                             modifier = Modifier.size(20.dp),
                                             contentAlignment = Alignment.Center
@@ -523,12 +571,16 @@ fun FloatingSearchOverlay(
                                     cardBg = cardBg,
                                     textColor = textColor,
                                     onClick = {
-                                        if (item.isMovieBox) {
-                                            onNavigateToMovieBoxDetails(item.id, item.mediaType, item.title, item.posterPath)
-                                        } else {
-                                            val numericId = item.id.toIntOrNull() ?: item.id.hashCode()
-                                            onNavigateToDetails(numericId, item.mediaType)
-                                        }
+                                        // Recently viewed keeps the parent id
+                                        // of every origin; one opener routes it.
+                                        onOpenWork(
+                                            if (item.isMovieBox && !item.id.startsWith("mb_")) {
+                                                "mb_${item.id}"
+                                            } else {
+                                                item.id
+                                            },
+                                            item.mediaType, item.title, item.posterPath
+                                        )
                                     }
                                 )
                             }
@@ -585,6 +637,12 @@ fun FloatingSearchOverlay(
                                     modifier = Modifier.fillMaxSize()
                                 ) {
                                     itemsByKey(list, id = { it.malId }) { item ->
+                                        val parentId = "ext_mal${item.malId}"
+                                        val mediaType = if (item.isMovie) {
+                                            "movie"
+                                        } else {
+                                            "tv"
+                                        }
                                         PosterCard(
                                             title = item.title,
                                             posterRaw = item.posterUrl.orEmpty(),
@@ -597,6 +655,42 @@ fun FloatingSearchOverlay(
                                                 }
                                             ).joinToString(" • "),
                                             titleAlign = TextAlign.Center,
+                                            isInMyList = watchlistItems.any {
+                                                it.id == parentId
+                                            },
+                                            onToggleMyList = {
+                                                com.aria.stream.data.local
+                                                    .WorkRefStore.putAsync(
+                                                        context,
+                                                        com.aria.stream.data.local
+                                                            .WorkRefEntity(
+                                                                parentId = parentId,
+                                                                kind = "mal",
+                                                                malId = item.malId,
+                                                                title = item.title,
+                                                                posterUrl = item.posterUrl
+                                                                    .orEmpty(),
+                                                                mediaType = mediaType
+                                                            )
+                                                    )
+                                                viewModel.toggleWatchlist(
+                                                    parentId, item.title,
+                                                    item.posterUrl.orEmpty(),
+                                                    mediaType, item.score ?: 0.0
+                                                )
+                                            },
+                                            onShare = if (item.malId > 0) {
+                                                {
+                                                    pendingShare = PendingShare(
+                                                        item.title,
+                                                        item.malId.toString(),
+                                                        "mal"
+                                                    )
+                                                    showShareSheet = true
+                                                }
+                                            } else {
+                                                null
+                                            },
                                             badges = {
                                                 PosterLabelBadge(
                                                     if (item.isMovie) "فيلم أنمي"
@@ -604,6 +698,19 @@ fun FloatingSearchOverlay(
                                                 )
                                             },
                                             onClick = {
+                                                viewModel.recordRecentView(
+                                                    RecentViewedItem(
+                                                        id = parentId,
+                                                        title = item.title,
+                                                        posterPath = item.posterUrl
+                                                            .orEmpty(),
+                                                        mediaType = mediaType,
+                                                        year = item.year
+                                                            ?.toString().orEmpty(),
+                                                        rating = item.score ?: 0.0,
+                                                        isMovieBox = false
+                                                    )
+                                                )
                                                 onNavigateToMalDetail(
                                                     item.malId,
                                                     item.title,
@@ -611,6 +718,19 @@ fun FloatingSearchOverlay(
                                                 )
                                             }
                                         )
+                                    }
+                                    if (searchHasNext) {
+                                        item(
+                                            key = "mal-more",
+                                            span = { GridItemSpan(maxLineSpan) }
+                                        ) {
+                                            LoadMoreSearchButton(
+                                                loading = searchLoadingMore,
+                                                onClick = {
+                                                    viewModel.loadMoreSearchResults()
+                                                }
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -644,6 +764,20 @@ fun FloatingSearchOverlay(
                                     modifier = Modifier.fillMaxSize()
                                 ) {
                                     itemsByKey(list, id = { it.url }) { item ->
+                                        val itemProvider = item.apiName.ifBlank {
+                                            extensionProviderName.orEmpty()
+                                        }
+                                        val parentId = com.aria.stream.extensions
+                                            .ExtensionHost
+                                            .parentIdFor(itemProvider, item.url)
+                                        val mediaType = if (
+                                            item.type == "Movie" ||
+                                            item.type == "AnimeMovie"
+                                        ) {
+                                            "movie"
+                                        } else {
+                                            "tv"
+                                        }
                                         PosterCard(
                                             title = item.name,
                                             posterRaw = item.posterUrl.orEmpty(),
@@ -653,21 +787,82 @@ fun FloatingSearchOverlay(
                                                 extensionTypeLabel(item.type)
                                             ).joinToString(" • "),
                                             titleAlign = TextAlign.Center,
+                                            isInMyList = watchlistItems.any {
+                                                it.id == parentId
+                                            },
+                                            onToggleMyList = {
+                                                com.aria.stream.data.local
+                                                    .WorkRefStore.putAsync(
+                                                        context,
+                                                        com.aria.stream.data.local
+                                                            .WorkRefEntity(
+                                                                parentId = parentId,
+                                                                kind = "extension",
+                                                                providerName = itemProvider,
+                                                                detailUrl = item.url,
+                                                                title = item.name,
+                                                                posterUrl = item.posterUrl
+                                                                    .orEmpty(),
+                                                                mediaType = mediaType,
+                                                                extensionLabel = extensionLabel
+                                                            )
+                                                    )
+                                                viewModel.toggleWatchlist(
+                                                    parentId, item.name,
+                                                    item.posterUrl.orEmpty(),
+                                                    mediaType, item.score ?: 0.0
+                                                )
+                                            },
+                                            onShare = {
+                                                shareShowUrl(
+                                                    context,
+                                                    item.name,
+                                                    com.aria.stream.utils.ShareLinks
+                                                        .extensionUrl(
+                                                            itemProvider, item.url,
+                                                            item.name
+                                                        ) + "\n" + item.url
+                                                )
+                                            },
                                             badges = {
                                                 val badge = extensionBadgeLabel(item)
                                                 if (badge != null) PosterLabelBadge(badge)
                                             },
                                             onClick = {
+                                                viewModel.recordRecentView(
+                                                    RecentViewedItem(
+                                                        id = parentId,
+                                                        title = item.name,
+                                                        posterPath = item.posterUrl
+                                                            .orEmpty(),
+                                                        mediaType = mediaType,
+                                                        year = item.year
+                                                            ?.toString().orEmpty(),
+                                                        rating = item.score ?: 0.0,
+                                                        isMovieBox = false
+                                                    )
+                                                )
                                                 onNavigateToExtensionDetail(
-                                                    item.apiName.ifBlank {
-                                                        extensionProviderName.orEmpty()
-                                                    },
+                                                    itemProvider,
                                                     item.url,
                                                     item.name,
                                                     item.posterUrl.orEmpty()
                                                 )
                                             }
                                         )
+                                    }
+                                    if (searchHasNext) {
+                                        item(
+                                            key = "ext-more",
+                                            span = { GridItemSpan(maxLineSpan) }
+                                        ) {
+                                            LoadMoreSearchButton(
+                                                loading = searchLoadingMore,
+                                                onClick = {
+                                                    viewModel.loadMoreSearchResults()
+                                                }
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -748,7 +943,7 @@ fun FloatingSearchOverlay(
                                                         viewModel.toggleWatchlist(watchlistId, item.title, posterUrl, mediaType, item.rating)
                                                     },
                                                     onShare = {
-                                                        pendingShare = PendingShare(item.title, watchlistId, mediaType)
+                                                        pendingShare = PendingShare(item.title, item.subjectId, mediaType)
                                                         showShareSheet = true
                                                     }
                                                 )
@@ -806,7 +1001,7 @@ fun FloatingSearchOverlay(
                                                                         onShare = {
                                                                             pendingShare = PendingShare(
                                                                                 groupItem.title,
-                                                                                "mb_${groupItem.subjectId}",
+                                                                                groupItem.subjectId,
                                                                                 if (groupItem.type == "series") "tv" else "movie"
                                                                             )
                                                                             showShareSheet = true
@@ -1108,4 +1303,21 @@ private fun malTypeLabel(type: String?): String? = when (type) {
     "ONA" -> "ONA"
     "Special" -> "خاص"
     else -> type
+}
+
+
+@Composable
+private fun LoadMoreSearchButton(loading: Boolean, onClick: () -> Unit) {
+    com.aria.stream.ui.components.AriaOutlinedButton(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+    ) {
+        Text(
+            text = if (loading) "جاري التحميل…" else "عرض المزيد من النتائج",
+            fontWeight = FontWeight.SemiBold
+        )
+    }
 }

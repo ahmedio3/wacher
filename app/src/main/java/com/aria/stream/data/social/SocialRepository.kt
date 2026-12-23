@@ -83,6 +83,19 @@ object SocialRepository {
 
     fun mediaKey(mediaType: String, tmdbId: String): String = "${mediaType}_$tmdbId"
 
+    /**
+     * The like key for any work, from its parent id: TMDB keeps
+     * tv_<id>/movie_<id>, MAL is tv_mal<id>, an extension work
+     * tv_ext_<hash>, MovieBox tv_mb<subject>. One namespace per origin,
+     * so ids from different catalogs never collide.
+     */
+    fun mediaKeyForWork(mediaType: String, workId: String): String = when {
+        workId.startsWith("ext_mal") ->
+            "${mediaType}_mal${workId.removePrefix("ext_mal")}"
+        workId.startsWith("mb_") -> "${mediaType}_mb${workId.removePrefix("mb_")}"
+        else -> mediaKey(mediaType, workId)
+    }
+
     fun isSignedIn(): Boolean = uid != null
 
     // ---------------------------------------------------------------- profile

@@ -2,6 +2,7 @@ package com.aria.stream.ui.viewmodel
 
 import com.aria.stream.extensions.ExtensionHost
 import com.aria.stream.extensions.ExtensionSearchItem
+import com.aria.stream.extensions.ExtensionSearchResult
 import com.aria.stream.mal.MalAnime
 import com.aria.stream.mal.MalClient
 import com.aria.stream.utils.userMessageFor
@@ -23,7 +24,7 @@ class SearchController(
     private val movieBoxRepository: MovieBoxRepository,
     private val scope: CoroutineScope,
     private val currentLang: () -> String,
-    private val onSaveHistory: (String) -> Unit,
+    private val onSaveHistory: (String, String) -> Unit,
     /** What was in the box when the app last closed, so a killed process does
      *  not put the empty search screen back. */
     initialQuery: String = "",
@@ -32,8 +33,8 @@ class SearchController(
     /** One extension's own search, by provider name. Each extension is
      *  searched alone; there is no combined search and no fallback. */
     private val extensionSearch: suspend (
-        providerName: String, query: String
-    ) -> Result<List<ExtensionSearchItem>> = { _, _ ->
+        providerName: String, query: String, page: Int
+    ) -> Result<ExtensionSearchResult> = { _, _, _ ->
         Result.failure(IllegalStateException("extension search not wired"))
     }
 ) {
@@ -67,6 +68,16 @@ class SearchController(
         _malSearchResults.asStateFlow()
 
     val isMalSearchMode: Boolean get() = _searchMode.value == "mal"
+
+    // Pagination for the two catalogs that support it: an extension
+    // answers hasNext per page, MAL pages by offset (a full page of 20
+    // means there may be more).
+    private val _searchHasNext = MutableStateFlow(false)
+    val searchHasNext: StateFlow<Boolean> = _searchHasNext.asStateFlow()
+    private val _searchLoadingMore = MutableStateFlow(false)
+    val searchLoadingMore: StateFlow<Boolean> = _searchLoadingMore.asStateFlow()
+    private var extensionSearchPage = 1
+    private var malSearchOffset = 0
 
     private val _movieBoxSearchResults = MutableStateFlow<RequestState<List<com.aria.stream.data.remote.moviebox.models.SearchResult>>>(RequestState.Idle)
     val movieBoxSearchResults: StateFlow<RequestState<List<com.aria.stream.data.remote.moviebox.models.SearchResult>>> = _movieBoxSearchResults.asStateFlow()
@@ -144,6 +155,7 @@ class SearchController(
             _movieBoxSearchResults.value = RequestState.Idle
             _extensionSearchResults.value = RequestState.Idle
             _malSearchResults.value = RequestState.Idle
+            _searchHasNext.value = false
             _searchSuggestions.value = emptyList()
             _searchV2Tabs.value = emptyList()
             _searchV2Groups.value = emptyList()
@@ -227,12 +239,17 @@ class SearchController(
             return
         }
         if (saveToHistory) {
-            onSaveHistory(q)
+            // The mode rides with the query, so a recent search
+            // reopens in the entry it was made in.
+            onSaveHistory(q, _searchMode.value)
         }
         if (!preserveTab) {
             _selectedSearchTab.value = "all"
         }
         activeSearchJob?.cancel()
+        _searchHasNext.value = false
+        extensionSearchPage = 1
+        malSearchOffset = 0
         activeSearchJob = scope.launch {
             _searchResults.value = RequestState.Loading
             _movieBoxSearchResults.value = RequestState.Loading
@@ -244,6 +261,7 @@ class SearchController(
                 MalClient.search(q)
                     .onSuccess { items ->
                         _malSearchResults.value = RequestState.Success(items)
+                        _searchHasNext.value = items.size >= 20
                     }
                     .onFailure { error ->
                         if (error is kotlinx.coroutines.CancellationException) throw error
@@ -253,9 +271,11 @@ class SearchController(
             } else if (extensionProvider != null) {
                 // This extension alone answers; a failure is shown as
                 // its failure, never covered by another source.
-                extensionSearch(extensionProvider, q)
-                    .onSuccess { items ->
-                        _extensionSearchResults.value = RequestState.Success(items)
+                extensionSearch(extensionProvider, q, 1)
+                    .onSuccess { result ->
+                        _extensionSearchResults.value =
+                            RequestState.Success(result.items)
+                        _searchHasNext.value = result.hasNext
                     }
                     .onFailure { error ->
                         if (error is kotlinx.coroutines.CancellationException) throw error
@@ -331,6 +351,47 @@ class SearchController(
                         _searchResults.value = RequestState.Error(userMessageFor(e, "فشل البحث، حاول مرة أخرى"))
                     }
                 }
+            }
+        }
+    }
+
+    /** Next page of MAL/extension results, appended to what is shown. */
+    fun loadMoreSearchResults() {
+        if (_searchLoadingMore.value || !_searchHasNext.value) return
+        val q = _searchQuery.value.trim()
+        if (q.length < 2) return
+        val extensionProvider = ExtensionHost.providerFromMode(_searchMode.value)
+        _searchLoadingMore.value = true
+        scope.launch {
+            try {
+                if (_searchMode.value == "mal") {
+                    val current = (_malSearchResults.value
+                        as? RequestState.Success)?.data.orEmpty()
+                    malSearchOffset += 20
+                    MalClient.search(q, malSearchOffset)
+                        .onSuccess { items ->
+                            val merged = (current + items)
+                                .distinctBy { it.malId }
+                            _malSearchResults.value = RequestState.Success(merged)
+                            _searchHasNext.value = items.size >= 20
+                        }
+                        .onFailure { malSearchOffset -= 20 }
+                } else if (extensionProvider != null) {
+                    val current = (_extensionSearchResults.value
+                        as? RequestState.Success)?.data.orEmpty()
+                    extensionSearchPage += 1
+                    extensionSearch(extensionProvider, q, extensionSearchPage)
+                        .onSuccess { result ->
+                            val merged = (current + result.items)
+                                .distinctBy { it.url }
+                            _extensionSearchResults.value =
+                                RequestState.Success(merged)
+                            _searchHasNext.value = result.hasNext
+                        }
+                        .onFailure { extensionSearchPage -= 1 }
+                }
+            } finally {
+                _searchLoadingMore.value = false
             }
         }
     }

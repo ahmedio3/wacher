@@ -78,8 +78,19 @@ fun SimilarShowsChip(onClick: () -> Unit) {
 
 @Composable
 fun CastCompactCircleCard(cast: TmdbCast) {
-    val faceUrl = "https://image.tmdb.org/t/p/w185${cast.profilePath}"
+    CastCircleCard(
+        name = cast.name ?: "ممثل",
+        imageUrl = cast.profilePath?.takeIf { it.isNotBlank() }
+            ?.let { "https://image.tmdb.org/t/p/w185$it" }
+    )
+}
 
+/**
+ * One cast face with a name under it, for any catalog: TMDB profile
+ * paths and extension actor images (full urls) draw the same circle.
+ */
+@Composable
+fun CastCircleCard(name: String, imageUrl: String?, role: String? = null) {
     Column(
         modifier = Modifier.width(66.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -90,10 +101,10 @@ fun CastCompactCircleCard(cast: TmdbCast) {
                 .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.surfaceVariant)
         ) {
-            if (!cast.profilePath.isNullOrEmpty()) {
+            if (!imageUrl.isNullOrBlank()) {
                 AsyncImage(
-                    model = faceUrl,
-                    contentDescription = cast.name,
+                    model = imageUrl,
+                    contentDescription = name,
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop
                 )
@@ -110,13 +121,23 @@ fun CastCompactCircleCard(cast: TmdbCast) {
         }
         Spacer(modifier = Modifier.height(4.dp))
         Text(
-            text = cast.name ?: "ممثل",
+            text = name,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onBackground,
             textAlign = TextAlign.Center
         )
+        if (!role.isNullOrBlank()) {
+            Text(
+                text = role,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
+                textAlign = TextAlign.Center
+            )
+        }
     }
 }
 

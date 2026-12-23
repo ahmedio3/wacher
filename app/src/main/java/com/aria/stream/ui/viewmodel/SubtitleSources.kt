@@ -105,8 +105,15 @@ object SubtitleSources {
         }
         val list = mutableListOf<SubtitleItem>()
 
-        // First try: use tmdbId directly as subject_id (works for MovieBox IDs)
-        val resourceId = findResourceId(tmdbId, isTv, season, episode)
+        // First try: use tmdbId directly as subject_id (works for
+        // MovieBox IDs). A non-numeric work id (ext_…, ext_mal…)
+        // is not a subject id and is never sent as one; those
+        // works search by title only, below.
+        val resourceId = if (tmdbId.all { it.isDigit() }) {
+            findResourceId(tmdbId, isTv, season, episode)
+        } else {
+            null
+        }
         if (resourceId != null) {
             fetchSubtitlesByResource(tmdbId, resourceId, list)
         }
@@ -253,7 +260,8 @@ object SubtitleSources {
         episode: Int = 0,
         videoFileName: String = "",
         videoFps: Double? = null,
-        onError: ((SubtitleError) -> Unit)? = null
+        onError: ((SubtitleError) -> Unit)? = null,
+        searchTitle: String = ""
     ): List<SubtitleItem> = withContext(Dispatchers.IO) {
         if (BuildConfig.SUBDL_API_KEY.isBlank()) {
             SubtitleDownloader.reportError(onError, SubtitleError.MissingKey)
@@ -261,7 +269,14 @@ object SubtitleSources {
         }
 
         val numericTmdbId = tmdbId.toLongOrNull() != null
+        // A non-numeric work id searches by title only: the title
+        // stands in for the file name a local video would give.
         val searchName = SubtitleMatching.cleanVideoSearchName(videoFileName)
+            .ifBlank {
+                SubtitleMatching.cleanVideoSearchName(
+                    searchTitle.substringBefore(" - ").trim()
+                )
+            }
         if (!numericTmdbId && searchName.isBlank()) {
             SubtitleDownloader.reportError(onError, SubtitleError.NoResults)
             return@withContext emptyList()
@@ -442,7 +457,8 @@ object SubtitleSources {
         videoFps: Double? = null,
         movieHash: String? = null,
         movieFileSize: Long? = null,
-        onError: ((SubtitleError) -> Unit)? = null
+        onError: ((SubtitleError) -> Unit)? = null,
+        searchTitle: String = ""
     ): List<SubtitleItem> = withContext(Dispatchers.IO) {
         if (BuildConfig.OPENSUBTITLES_API_KEY.isBlank()) {
             SubtitleDownloader.reportError(onError, SubtitleError.MissingKey)
@@ -457,6 +473,19 @@ object SubtitleSources {
                 url.append("&moviehash=").append(movieHash)
                 if (movieFileSize != null && movieFileSize > 0L) {
                     url.append("&moviebytesize=").append(movieFileSize)
+                }
+            } else if (tmdbId.toLongOrNull() == null) {
+                // Non-numeric work id: title search only, never a
+                // made-up tmdb_id.
+                val query = searchTitle.substringBefore(" - ").trim()
+                url.append("&query=")
+                    .append(java.net.URLEncoder.encode(query, "UTF-8"))
+                url.append(if (isTv) "&type=episode" else "&type=movie")
+                if (isTv && season > 0) {
+                    url.append("&season_number=").append(season)
+                }
+                if (isTv && episode > 0) {
+                    url.append("&episode_number=").append(episode)
                 }
             } else if (isTv) {
                 url.append("&parent_tmdb_id=").append(tmdbId).append("&type=episode")
@@ -552,7 +581,9 @@ object SubtitleSources {
         if (!movieHash.isNullOrBlank()) {
             collected += requestItems(buildUrl(useHash = true), reportFailure = false).orEmpty()
         }
-        if (collected.isEmpty() && tmdbId.toLongOrNull() != null) {
+        if (collected.isEmpty() &&
+            (tmdbId.toLongOrNull() != null || searchTitle.isNotBlank())
+        ) {
             collected += requestItems(buildUrl(useHash = false), reportFailure = true).orEmpty()
         }
         if (collected.isEmpty()) {
@@ -962,7 +993,7 @@ object SubtitleSources {
      *
      * Today the chain is the existing providers (MovieBox, then SubDL /
      * OpenSubtitles / subf2m / Mirai, all reached from
-     * [fetchAndSaveMovieBoxSubtitle]). A Stremio-style subtitle addon only needs
+     * [fetchAndSaveMovieBoxSubtitle]). A new subtitle provider only needs
      * to return a subtitle url for (tmdbId, season, episode); it goes in as one
      * more step below, before the null.
      */

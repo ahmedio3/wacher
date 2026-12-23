@@ -1,6 +1,7 @@
 package com.aria.stream.mal
 
 import com.aria.stream.extensions.ExtensionEpisodeItem
+import com.aria.stream.extensions.ExtensionProviderInfo
 import com.aria.stream.extensions.ExtensionSearchItem
 import java.text.Normalizer
 
@@ -173,7 +174,8 @@ object MalMatching {
      * subtitled. Providers that number episodes are matched by
      * number, never by list position, because some list newest
      * first. Returns null when the provider has not reached this
-     * episode or does not number its episodes at all.
+     * episode. Unnumbered episodes match by their position in the
+     * ordered list, as a temporary number.
      */
     fun pickEpisode(
         episodes: List<ExtensionEpisodeItem>,
@@ -188,8 +190,37 @@ object MalMatching {
                 episodes.filter { it.group == subbed }
             }
         }
-        return preferred.firstOrNull { it.episode == number }
+        preferred.firstOrNull { it.episode == number }?.let { return it }
+        // Unnumbered episodes take their position in the ordered
+        // list as a temporary number, the same rule the player's
+        // episode tab shows; a numbered entry at that position is
+        // a different episode and never stands in.
+        val ordered = preferred.sortedBy { it.episode ?: Int.MAX_VALUE }
+        return ordered.getOrNull(number - 1)
+            ?.takeIf { it.episode == null }
     }
+
+    /** Types a provider declares when it serves anime directly. */
+    val ANIME_PROVIDER_TYPES = setOf("Anime", "AnimeMovie", "OVA")
+
+    /**
+     * The providers a MAL work may play through: installed, enabled
+     * anime extensions only — never MovieBox or a film-only
+     * provider. Witanime and Akwam declare TvSeries/Movie in the
+     * repository index, so series-capable providers stay and
+     * declared-anime ones order first. The detail page's source
+     * sheet and the player's source slot share this one list, so
+     * both offer exactly the same sources.
+     */
+    fun animeProviders(
+        providers: List<ExtensionProviderInfo>,
+    ): List<ExtensionProviderInfo> = providers
+        .filter { provider ->
+            provider.types.any { it in ANIME_PROVIDER_TYPES || it == "TvSeries" }
+        }
+        .sortedByDescending { provider ->
+            provider.types.any { it in ANIME_PROVIDER_TYPES }
+        }
 
     /** Episodes of the preferred group, MAL order (ascending number). */
     fun orderedEpisodes(

@@ -45,6 +45,9 @@ fun HomeScreen(
     onResumePlayback: (String, String, String) -> Unit = { _, _, _ -> },
     onViewImage: (String, String, String) -> Unit = { _, _, _ -> },
     onSeeAllContinueWatching: () -> Unit = {},
+    /** Opens any work's detail page from its parent id, whatever its origin. */
+    onOpenWork: (parentId: String, mediaType: String, title: String, poster: String) -> Unit =
+        { _, _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val scrollState = rememberScrollState()
@@ -245,18 +248,7 @@ fun HomeScreen(
                     onResumePlayback(item.id, playbackTitle, localPath)
                 },
                 onOpenDetails = { item ->
-                    if (item.isMovieBox) {
-                        onNavigateToMovieBoxDetails(
-                            item.parentId,
-                            item.mediaType,
-                            item.title,
-                            item.posterPath
-                        )
-                    } else {
-                        item.parentId.toIntOrNull()?.let { parentId ->
-                            onNavigateToDetails(parentId, item.mediaType)
-                        }
-                    }
+                    onOpenWork(item.parentId, item.mediaType, item.title, item.posterPath)
                 },
                 onViewPoster = { item ->
                     val raw = item.imagePath.ifBlank { item.posterPath }
@@ -317,20 +309,38 @@ fun HomeScreen(
                                     isMovieBox = item.id.startsWith("mb_")
                                 )
                             )
-                            if (item.id.startsWith("mb_")) {
-                                onNavigateToMovieBoxDetails(item.id.removePrefix("mb_"), item.mediaType, item.title, item.posterPath)
-                            } else {
-                                val type = if (item.mediaType == "tv") "tv" else "movie"
-                                try { onNavigateToDetails(item.id.split("-")[0].toInt(), type) }
-                                catch (caught: Exception) {
-                                    if (caught is kotlinx.coroutines.CancellationException &&
-                                        caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
-                                    onNavigateToDetails(item.id.hashCode(), type) }
-                            }
+                            onOpenWork(item.id, item.mediaType, item.title, item.posterPath)
                         },
                         isInMyList = true,
                         onToggleMyList = { viewModel.toggleWatchlist(item.id, item.title, item.posterPath, item.mediaType, item.rating) },
-                        onShare = { pendingShare = PendingShare(item.title, item.id, item.mediaType); showShareSheet = true }
+                        onShare = {
+                            // Extension works share their aria://ext link;
+                            // MAL/MovieBox/TMDB go through the share sheet
+                            // with a bare id.
+                            when {
+                                item.id.startsWith("ext_mal") -> {
+                                    pendingShare = PendingShare(
+                                        item.title,
+                                        item.id.removePrefix("ext_mal"),
+                                        "mal"
+                                    )
+                                    showShareSheet = true
+                                }
+                                item.id.startsWith("ext_") ->
+                                    com.aria.stream.ui.components
+                                        .shareExtensionWork(
+                                            context, item.title, item.id
+                                        )
+                                else -> {
+                                    pendingShare = PendingShare(
+                                        item.title,
+                                        item.id.removePrefix("mb_"),
+                                        item.mediaType
+                                    )
+                                    showShareSheet = true
+                                }
+                            }
+                        }
                     )
                 }
             }
@@ -395,6 +405,18 @@ fun HomeScreen(
                 showShareSheet = true
             },
             onRetry = if (showOfflineState) null else retryHome
+        )
+
+        // 7. Extension main-page rails and the MAL ranking, below
+        // the TMDB sections so those stay exactly as they were.
+        ExtensionHomeRails(
+            viewModel = viewModel,
+            watchlistItems = watchlistItems,
+            onOpenWork = onOpenWork,
+            onShareMal = { title, malId ->
+                pendingShare = PendingShare(title, malId.toString(), "mal")
+                showShareSheet = true
+            }
         )
 
         Spacer(modifier = Modifier.height(100.dp))

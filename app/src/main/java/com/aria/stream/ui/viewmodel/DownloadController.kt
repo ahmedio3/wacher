@@ -193,13 +193,13 @@ class DownloadController private constructor(
         expectedSizeBytes: Long = 0L
     ) {
         // One work, whatever the source: an episode id ("123-s1-e2") must
-        // never become the parent, or AFY downloads group as a separate
+        // never become the parent, or downloads group as a separate
         // poster-less series next to the MovieBox one.
-        val resolvedSource = source.ifBlank { inferSource(customUrl) }
-        // An AFY download with a season and episode is an episode, whatever
+        val resolvedSource = source
+        // A download with a season and episode is an episode, whatever
         // the caller called it: recording it as a movie hid its episode list.
         val effectiveMediaType = if (season > 0 && episode > 0 &&
-            (mediaType == "tv" || resolvedSource == "animeify" ||
+            (mediaType == "tv" ||
                 resolvedSource.startsWith("ext:") ||
                 SubtitleHelper.parseTvMediaId(mediaId) != null)
         ) "tv" else mediaType
@@ -209,8 +209,8 @@ class DownloadController private constructor(
         scope.launch {
             val existing = repository.getDownload(downloadId)
             // Poster/still inherit from a sibling download of the same work
-            // when the caller had none (AFY from the player): merged rows
-            // must look like the MovieBox ones, poster and episode still.
+            // when the caller had none: merged rows must look like the
+            // MovieBox ones, poster and episode still.
             val siblings = repository.downloads.first()
                 .filter { parentMediaId(it.mediaId, if (it.season > 0 && it.episode > 0) "tv" else it.mediaType) == parentId }
             val effectivePoster = posterPath.ifBlank {
@@ -267,6 +267,24 @@ class DownloadController private constructor(
                 source = resolvedSource
             )
             repository.addDownload(entity)
+            // Keep the work's description beside its download, so the
+            // downloads page can reopen the right detail page even
+            // when this is the first time the work is seen here. The
+            // merge keeps any provider/detail url already saved.
+            com.aria.stream.data.local.WorkRefStore.putAsync(
+                application,
+                com.aria.stream.data.local.WorkRefEntity(
+                    parentId = parentId,
+                    kind = com.aria.stream.utils.WorkRouting.kindNameFor(parentId),
+                    title = title,
+                    posterUrl = effectivePoster,
+                    mediaType = effectiveMediaType,
+                    extensionLabel = com.aria.stream.extensions.ExtensionHost
+                        .downloadLabelFor(resolvedSource).orEmpty(),
+                    lastSeason = season,
+                    lastEpisode = episode
+                )
+            )
             // Segments are fetched beside the download, never inside it: the queue
             // is not delayed, and a failure only means this episode has no skip
             // points offline. A stored episode is skipped inside SkipSegments.
@@ -466,6 +484,15 @@ class DownloadController private constructor(
                 val entity = repository.getDownload(downloadId)
                     ?: return@withContext Refreshed("", null, "التنزيل مش موجود")
                 val rawSource = entity.sourceUrl.substringBefore("|HEADERS|")
+
+                // An extension download's link belongs to the extension,
+                // not MovieBox: asking MovieBox for it found no subject
+                // and marked a healthy row as an error. Its stored link
+                // and headers are used as they are.
+                if (entity.source.startsWith("ext:")) {
+                    val storedHeaders = unpackSourceUrl(entity.sourceUrl).second
+                    return@withContext Refreshed(rawSource, storedHeaders)
+                }
 
                 // Extract MovieBox subjectId from sourceUrl (e.g. /dash/6391474290696802080_... or /stream/...)
                 // or fallback to entity.mediaId if numeric and long enough
@@ -755,17 +782,26 @@ class DownloadController private constructor(
     }
 
     // Resume any pending downloads on startup
-    /** Parent work id: strips an episode suffix a caller may have passed. */
+    /**
+     * Parent work id: strips an episode suffix a caller may have passed.
+     * The optional "-afy" is a legacy shim: downloads made before that
+     * source was removed carry it, and they must keep grouping with the
+     * same work.
+     */
     private fun parentMediaId(mediaId: String, mediaType: String): String =
-        if (mediaType == "tv") mediaId.replace(Regex("-s\\d+-e\\d+(-afy)?$"), "") else mediaId
+        if (mediaType == "tv") {
+            mediaId.replace(Regex("-s\\d+-e\\d+(-afy|-ext)?$"), "")
+        } else {
+            SubtitleHelper.canonicalMediaId(mediaId)
+        }
 
-    private fun inferSource(url: String?): String =
-        if (url != null && (url.contains("ani-api") || url.contains("78.154.103.33") ||
-                url.contains("provider=animeify"))
-        ) "animeify" else ""
-
-    /** AFY and extension rows get their own id so the same episode can
-     *  exist from more than one source. */
+    /**
+     * Extension rows get their own id so the same episode can exist from
+     * more than one source. The "animeify" suffix is a legacy shim only:
+     * no new download carries that source, but repair below must compute
+     * the same id an old row already has instead of renaming it away
+     * from its file.
+     */
     private fun downloadIdFor(
         parentId: String, mediaType: String, season: Int, episode: Int, source: String
     ): String {
@@ -782,24 +818,25 @@ class DownloadController private constructor(
     }
 
     /**
-     * Merges downloads saved before AFY rows carried the parent id: an old
-     * AFY episode has the episode id as its mediaId and no poster, so it sat
-     * in Downloads as a separate poster-less work. Rewriting mediaId/source
-     * (and inheriting poster/still from a MovieBox sibling) folds it into
-     * the same series; the file itself is untouched.
+     * Merges downloads saved before episode rows carried the parent id:
+     * an old episode has the episode id as its mediaId and no poster, so
+     * it sat in Downloads as a separate poster-less work. Rewriting
+     * mediaId (and inheriting poster/still from a MovieBox sibling) folds
+     * it into the same series; the file itself is untouched. A legacy
+     * "animeify" / "-afy" row is never renamed: its id is what ties the
+     * row to the file on disk.
      */
     private suspend fun repairLegacyDownloadRows() {
         val all = repository.downloads.first()
         if (all.isEmpty()) return
         fun effectiveType(row: com.aria.stream.data.local.DownloadEntity): String {
-            // An AFY episode saved as a movie (its "-afy" id did not parse
-            // as TV) is still an episode: the id, or season+episode on an
-            // animeify row, says so.
+            // A legacy episode saved as a movie (its "-afy" id did not
+            // parse as TV) is still an episode: the id, or season+episode
+            // on an "animeify" row, says so.
             val parsed = SubtitleHelper.parseTvMediaId(row.id)
                 ?: SubtitleHelper.parseTvMediaId(row.mediaId)
-            val source = row.source.ifBlank { inferSource(row.sourceUrl) }
             return if (row.mediaType == "tv" || parsed != null ||
-                (source == "animeify" && row.season > 0 && row.episode > 0)
+                (row.source == "animeify" && row.season > 0 && row.episode > 0)
             ) "tv" else row.mediaType
         }
         val byParent = all.groupBy { parentMediaId(it.mediaId, effectiveType(it)) }
@@ -811,7 +848,7 @@ class DownloadController private constructor(
             val season = if (row.season > 0) row.season else parsed?.season ?: 0
             val episode = if (row.episode > 0) row.episode else parsed?.episode ?: 0
             val parentId = parsed?.parentId ?: parentMediaId(row.mediaId, mediaType)
-            val source = row.source.ifBlank { inferSource(row.sourceUrl) }
+            val source = row.source
             val siblings = byParent[parentId].orEmpty()
             val poster = row.posterPath.ifBlank {
                 siblings.firstOrNull { it.posterPath.isNotBlank() }?.posterPath ?: ""
@@ -829,7 +866,11 @@ class DownloadController private constructor(
             // Never steal a live download's row from under the queue.
             if (row.id == currentDownloadId) continue
             val wantedId = downloadIdFor(parentId, mediaType, season, episode, source)
-            val newId = if (wantedId == row.id || wantedId !in takenIds) wantedId else row.id
+            // Never rename a legacy "animeify" / "-afy" row: renaming it
+            // would detach the row from the file already on disk.
+            val isLegacyAfyRow = row.source == "animeify" || row.id.endsWith("-afy")
+            val newId = if (isLegacyAfyRow) row.id
+            else if (wantedId == row.id || wantedId !in takenIds) wantedId else row.id
             val repaired = row.copy(
                 id = newId, mediaId = parentId, source = source,
                 mediaType = mediaType, season = season, episode = episode,

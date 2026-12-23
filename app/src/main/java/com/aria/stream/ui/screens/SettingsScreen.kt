@@ -94,8 +94,6 @@ fun SettingsScreen(
     var showLogoutDialog by remember { mutableStateOf(false) }
     var showLanguageSheet by remember { mutableStateOf(false) }
     var showMenuStyleSheet by remember { mutableStateOf(false) }
-    var showAnimeSourceSheet by remember { mutableStateOf(false) }
-    var showOtherSourceSheet by remember { mutableStateOf(false) }
     var showSpeedSheet by remember { mutableStateOf(false) }
     // Which source's default-quality sheet is open, by source key.
     var qualitySheetSource by remember { mutableStateOf<String?>(null) }
@@ -115,13 +113,6 @@ fun SettingsScreen(
     var hapticsEnabled by remember {
         mutableStateOf(prefs.getBoolean(PrefsKeys.HAPTICS_ENABLED, true))
     }
-    var animeSourceKey by remember {
-        mutableStateOf(com.aria.stream.data.SourcePreference.getAnime(context))
-    }
-    var otherSourceKey by remember {
-        mutableStateOf(com.aria.stream.data.SourcePreference.getOther(context))
-    }
-
     // Playback and download settings (1.4.3). Every value here is written
     // through PlaybackSettings and read back by the player, the download
     // queue and the download sheet, so a row is never decoration.
@@ -270,22 +261,6 @@ fun SettingsScreen(
         Spacer(modifier = Modifier.height(8.dp))
         SettingsGroup {
             SettingsRow(
-                icon = AriaIcons.Play,
-                iconBackground = PaletteAppleBlue,
-                title = "مصدر الأنمي الافتراضي",
-                value = com.aria.stream.data.SourcePreference.label(animeSourceKey),
-                onClick = { showAnimeSourceSheet = true }
-            )
-            SettingsDivider()
-            SettingsRow(
-                icon = AriaIcons.PlayCircle,
-                iconBackground = PalettePrimary,
-                title = "مصدر المسلسلات والأفلام",
-                value = com.aria.stream.data.SourcePreference.label(otherSourceKey),
-                onClick = { showOtherSourceSheet = true }
-            )
-            SettingsDivider()
-            SettingsRow(
                 icon = Icons.Default.Speed,
                 iconBackground = PaletteTertiary,
                 title = "سرعة التشغيل الافتراضية",
@@ -293,9 +268,8 @@ fun SettingsScreen(
                 value = com.aria.stream.utils.PlaybackSettings.speedLabel(defaultSpeed),
                 onClick = { showSpeedSheet = true }
             )
-            // One default quality per stream source: AFY anime and a
-            // MovieBox film rarely offer the same ladder, so each source
-            // keeps its own starting point.
+            // Default quality rows: MovieBox and the extensions,
+            // one fixed key each (PlaybackSettings.qualitySources).
             com.aria.stream.utils.PlaybackSettings.qualitySources.forEach { source ->
                 SettingsDivider()
                 SettingsRow(
@@ -350,7 +324,7 @@ fun SettingsScreen(
             )
         }
         Text(
-            text = "اختيار المصدر أو الجودة أو السرعة من المشغل بيكون للتشغيل الحالي بس، ومبيغيرش الافتراضي هنا. الجودة الافتراضية تُستخدم عند بدء التشغيل وعند فتح التنزيل.",
+            text = "اختيار الجودة أو السرعة من المشغل بيكون للتشغيل الحالي بس، ومبيغيرش الافتراضي هنا. الجودة الافتراضية تُستخدم عند بدء التشغيل وعند فتح التنزيل.",
             modifier = Modifier.padding(start = 4.dp, top = 8.dp),
             fontSize = 11.sp,
             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
@@ -599,34 +573,6 @@ fun SettingsScreen(
         )
     }
 
-    if (showAnimeSourceSheet) {
-        SourceSheet(
-            title = "مصدر الأنمي الافتراضي",
-            options = com.aria.stream.data.SourcePreference.animeOptions,
-            selected = animeSourceKey,
-            onSelect = { key ->
-                animeSourceKey = key
-                com.aria.stream.data.SourcePreference.setAnime(context, key)
-                showAnimeSourceSheet = false
-            },
-            onDismiss = { showAnimeSourceSheet = false }
-        )
-    }
-
-    if (showOtherSourceSheet) {
-        SourceSheet(
-            title = "مصدر المسلسلات والأفلام الافتراضي",
-            options = com.aria.stream.data.SourcePreference.otherOptions,
-            selected = otherSourceKey,
-            onSelect = { key ->
-                otherSourceKey = key
-                com.aria.stream.data.SourcePreference.setOther(context, key)
-                showOtherSourceSheet = false
-            },
-            onDismiss = { showOtherSourceSheet = false }
-        )
-    }
-
     if (showSpeedSheet) {
         PlaybackOptionSheet(
             title = "سرعة التشغيل الافتراضية",
@@ -649,7 +595,7 @@ fun SettingsScreen(
     qualitySheetSource?.let { source ->
         PlaybackOptionSheet(
             title = "جودة ${com.aria.stream.utils.PlaybackSettings.sourceName(source)} الافتراضية",
-            subtitle = "الجودة التي يبدأ بها التشغيل من هذا المصدر، وتظهر عند فتح التنزيل. إن لم تتوفر اختار التطبيق أقرب جودة متاحة.",
+            subtitle = "الجودة التي يبدأ بها التشغيل، وتظهر عند فتح التنزيل. إن لم تتوفر اختار التطبيق أقرب جودة متاحة.",
             options = com.aria.stream.utils.PlaybackSettings.qualityOptions.map { "${it}p" },
             selectedIndex = com.aria.stream.utils.PlaybackSettings.qualityOptions
                 .indexOf(qualityBySource[source] ?: 480).coerceAtLeast(0),
@@ -726,8 +672,8 @@ fun SettingsScreen(
 }
 
 /**
- * One-choice sheet for the playback settings (speed, per-source quality),
- * in the same shape as the source and language sheets.
+ * One-choice sheet for the playback settings (speed, default quality),
+ * in the same shape as the language sheet.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -794,51 +740,6 @@ internal fun settingsCardColor(): Color {
         scheme.surfaceContainerHigh
     } else {
         scheme.surfaceContainerLowest
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun SourceSheet(
-    title: String,
-    options: List<String>,
-    selected: String,
-    onSelect: (String) -> Unit,
-    onDismiss: () -> Unit
-) {
-    AriaSheet(
-        onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface,
-        dragHandle = { BottomSheetDefaults.DragHandle() }
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text(
-                text = title,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground
-            )
-            options.forEach { key ->
-                LanguageOption(
-                    label = com.aria.stream.data.SourcePreference.label(key),
-                    subtitle = when (key) {
-                        com.aria.stream.data.SourcePreference.ANIMEIFY -> "Animeify • ترجمة عربية"
-                        com.aria.stream.data.SourcePreference.HIANIME -> "HiAnime • ترجمة إنجليزية"
-                        com.aria.stream.data.SourcePreference.STREMIO -> "Stremio"
-                        else -> "MovieBox"
-                    },
-                    selected = selected == key,
-                    onClick = { onSelect(key) }
-                )
-            }
-        }
     }
 }
 

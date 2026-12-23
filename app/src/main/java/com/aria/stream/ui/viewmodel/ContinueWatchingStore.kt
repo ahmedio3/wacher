@@ -51,12 +51,15 @@ class ContinueWatchingStore(
                 val id = obj.optString("id", "")
                 val parentId = obj.optString("parentId", "")
                 if (id.isEmpty() || parentId.isEmpty()) continue
-                // Entries saved before AFY episode ids parsed as TV were
-                // stored as movies; the id itself still says season/episode.
+                // Legacy entries whose episode ids (including the old
+                // "-afy" form) were stored as movies: the id itself
+                // still says season/episode.
                 val tvInfo = SubtitleHelper.parseTvMediaId(id)
                 list.add(
                     ContinueWatchingItem(
-                        id = id,
+                        // One shelf identity per episode, whatever
+                        // source suffix the download row carried.
+                        id = SubtitleHelper.canonicalMediaId(id),
                         parentId = tvInfo?.parentId ?: parentId,
                         title = obj.optString("title", ""),
                         episodeTitle = obj.optString("episodeTitle", ""),
@@ -135,10 +138,11 @@ class ContinueWatchingStore(
     /** Drops one entry (the whole series for an episode id) from the shelf. */
     fun remove(mediaId: String) {
         val tvInfo = SubtitleHelper.parseTvMediaId(mediaId)
+        val canonical = SubtitleHelper.canonicalMediaId(mediaId)
         val current = _continueWatching.value
         val cleaned = current.filterNot {
             if (tvInfo != null) it.mediaType == "tv" && it.parentId == tvInfo.parentId
-            else it.id == mediaId
+            else SubtitleHelper.canonicalMediaId(it.id) == canonical
         }
         if (cleaned.size != current.size) {
             replace(cleaned)
@@ -199,8 +203,8 @@ class ContinueWatchingStore(
                     } else {
                         _continueWatching.value = shape(rows.map {
                             ContinueWatchingItem(
-                                id = it.id,
-                                parentId = it.parentId,
+                                id = SubtitleHelper.canonicalMediaId(it.id),
+                                parentId = SubtitleHelper.parentMediaId(it.parentId),
                                 title = it.title,
                                 episodeTitle = it.episodeTitle,
                                 posterPath = it.posterPath,

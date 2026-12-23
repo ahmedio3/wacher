@@ -98,6 +98,16 @@ internal fun LoadResponse.toDetailItem(): ExtensionDetailItem {
         showStatus = (this as? EpisodeResponse)?.showStatus?.name,
         episodes = episodes,
         recommendations = recommendations?.map { it.toSearchItem() } ?: emptyList(),
+        actors = actors.orEmpty().map { data ->
+            ExtensionActorItem(
+                name = data.actor.name,
+                imageUrl = data.actor.image,
+                role = data.roleString ?: data.role?.name
+            )
+        },
+        trailers = trailers.map { it.extractorUrl }
+            .filter { it.startsWith("http") }
+            .distinct(),
         comingSoon = comingSoon,
         dataUrl = dataUrl,
     )

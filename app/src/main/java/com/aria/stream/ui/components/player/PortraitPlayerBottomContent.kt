@@ -46,7 +46,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.aria.stream.ui.theme.JetBrainsMonoFontFamily
 import com.aria.stream.ui.viewmodel.SubtitleLine
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -73,7 +72,9 @@ data class PlayerEpisodeItem(
     val localFilePath: String = "",
     val streamUrl: String = "",
     val isDownloaded: Boolean = false,
-    val hasSubtitle: Boolean = false
+    val hasSubtitle: Boolean = false,
+    /** The extension episode's own data, for fetching its links. */
+    val extensionData: String = ""
 )
 
 @Composable
@@ -124,8 +125,6 @@ fun PortraitPlayerBottomContent(
     // Quality selection
     availableQualities: List<Int> = emptyList(),
     selectedQuality: Int? = null,
-    /** Resolutions whose stream is an Arabic dub, labelled in the quality row. */
-    dubQualities: Set<Int> = emptySet(),
     /** Every stream the source returned, in display order, one entry each. */
     qualityLabels: List<String> = emptyList(),
     selectedQualityIndex: Int? = null,
@@ -134,9 +133,18 @@ fun PortraitPlayerBottomContent(
     // Action callbacks
     playbackSpeed: Float,
     onCycleSpeed: () -> Unit,
-    /** Which source is in use, and the choice the viewer made. */
-    sourceLabel: String = "تلقائي",
-    onSourceSelected: (String) -> Unit = {},
+    /** Static label of the source in use: "MB" or the extension's name. */
+    sourceLabel: String = "MB",
+    /**
+     * Manual source choices for a MAL work (installed anime
+     * extensions only). Empty keeps the slot a static tag, which is
+     * what a direct extension work and MovieBox get.
+     */
+    sourceOptions: List<String> = emptyList(),
+    selectedSourceIndex: Int? = null,
+    onSelectSourceIndex: ((Int) -> Unit)? = null,
+    /** A manual source switch is resolving; the slot says so. */
+    sourceSwitching: Boolean = false,
     onDownloadClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -305,11 +313,18 @@ fun PortraitPlayerBottomContent(
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
+                            // The small button shows the quality only,
+                            // extracted from the full link name; the
+                            // menu keeps the whole name.
                             text = if (selectedQualityIndex != null &&
                                 qualityLabels.getOrNull(selectedQualityIndex) != null
-                            ) qualityLabels[selectedQualityIndex]!!
+                            ) com.aria.stream.utils.QualityLabels.compactLabel(
+                                qualityLabels[selectedQualityIndex]!!,
+                                selectedQuality ?: 0
+                            )
                             else if (selectedQuality != null && selectedQuality > 0) "${selectedQuality}p"
-                            else if (isStream) (if (streamResolution.isNotEmpty()) streamResolution else "الجودة")
+                            else if (isStream) streamResolution
+                                .takeIf { it.isNotEmpty() && it != "0p" } ?: "الجودة"
                             else "محلي",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
@@ -355,9 +370,10 @@ fun PortraitPlayerBottomContent(
                                 )
                             }
                         }
-                        if (qualityLabels.isEmpty()) availableQualities.forEach { q ->
+                        if (qualityLabels.isEmpty()) availableQualities
+                            .filter { it > 0 }.forEach { q ->
                             AriaMenuRow(
-                                label = if (q in dubQualities) "${q}p · مدبلج" else "${q}p",
+                                label = "${q}p",
                                 selected = q == selectedQuality,
                                 trailing = {
                                     if (q == selectedQuality) {
@@ -380,37 +396,93 @@ fun PortraitPlayerBottomContent(
                 }
             }
 
-            // Source pill: the default is preselected, so a normal tap plays the
-            // same way it always did; choosing the other source re-resolves here.
+            // Source slot. A MAL work offers its installed anime
+            // extensions here for an explicit manual switch; a
+            // direct extension work and MovieBox keep a static tag
+            // naming where the stream came from, because there is
+            // no source choice to make for them.
             if (isStream) {
                 var sourceMenuExpanded by remember { mutableStateOf(false) }
+                val sourceChoice = sourceOptions.isNotEmpty() &&
+                    onSelectSourceIndex != null
                 Box(modifier = Modifier.weight(1f)) {
-                    ActionPillButton(
-                        icon = AriaIcons.Refresh,
-                        label = sourceLabel,
-                        onClick = { sourceMenuExpanded = true },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    AriaMenu(
-                        expanded = sourceMenuExpanded,
-                        onDismiss = { sourceMenuExpanded = false }
-                        ) {
-                        // The owner's labels, in the bundled monospace face: Auto / 4Up / MB.
-                        listOf(
-                            "animeify" to "AFY",
-                            "hianime" to "HI",
-                            "stremio" to "ST",
-                            "moviebox" to "MB"
-                        ).forEach { (key, label) ->
-                            AriaMenuRow(
-                                label = label,
-                                labelFontFamily = JetBrainsMonoFontFamily,
-                                selected = label == sourceLabel,
-                                onClick = {
-                                    sourceMenuExpanded = false
-                                    onSourceSelected(key)
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(38.dp)
+                            .clip(CircleShape)
+                            .touchTargetAtLeast(44.dp)
+                            .then(
+                                if (sourceChoice && !sourceSwitching) {
+                                    Modifier.pressable(
+                                        tier = PressTier.Medium,
+                                        onClick = {
+                                            haptics(AriaHaptic.MenuOpen)
+                                            sourceMenuExpanded = true
+                                        }
+                                    )
+                                } else {
+                                    Modifier
                                 }
                             )
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Text(
+                                text = if (sourceSwitching) {
+                                    "جاري التبديل…"
+                                } else {
+                                    sourceLabel
+                                },
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (sourceChoice) {
+                                Icon(
+                                    imageVector = Icons.Default.ArrowDropDown,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                    if (sourceChoice) {
+                        AriaMenu(
+                            expanded = sourceMenuExpanded,
+                            onDismiss = { sourceMenuExpanded = false }
+                        ) {
+                            sourceOptions.forEachIndexed { index, label ->
+                                AriaMenuRow(
+                                    label = label,
+                                    selected = index == selectedSourceIndex,
+                                    trailing = {
+                                        if (index == selectedSourceIndex) {
+                                            Icon(
+                                                imageVector = AriaIcons.Checkmark,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    },
+                                    onClick = {
+                                        sourceMenuExpanded = false
+                                        if (index != selectedSourceIndex) {
+                                            onSelectSourceIndex?.invoke(index)
+                                        }
+                                    }
+                                )
+                            }
                         }
                     }
                 }

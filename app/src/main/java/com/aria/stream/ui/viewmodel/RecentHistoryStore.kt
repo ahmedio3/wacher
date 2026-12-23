@@ -27,6 +27,13 @@ import kotlinx.coroutines.sync.withLock
  * from the JSON synchronously, so the first frame is never empty waiting on
  * the database; [syncWithRoom] then migrates or loads behind the flag.
  */
+/** One recent search: the query and the entry it was searched in. */
+data class RecentSearch(
+    val query: String,
+    /** "mal" | "tmdb" | "moviebox" | "ext:<provider>"; "" if unknown. */
+    val mode: String = "",
+)
+
 class RecentHistoryStore(
     private val sharedPrefs: SharedPreferences,
     private val dao: LocalDataDao? = null,
@@ -39,18 +46,34 @@ class RecentHistoryStore(
     @Volatile
     private var mutatedBeforeRoomLoad = false
 
-    // Recent search queries
-    private val _recentSearches = MutableStateFlow<List<String>>(loadRecentSearches())
-    val recentSearches: StateFlow<List<String>> = _recentSearches.asStateFlow()
+    // Recent search queries, each with the mode it was made in
+    private val _recentSearches =
+        MutableStateFlow<List<RecentSearch>>(loadRecentSearches())
+    val recentSearches: StateFlow<List<RecentSearch>> =
+        _recentSearches.asStateFlow()
 
-    private fun loadRecentSearches(): List<String> {
+    private fun loadRecentSearches(): List<RecentSearch> {
         val json = sharedPrefs.getString(PrefsKeys.RECENT_SEARCH_QUERIES, "[]") ?: "[]"
+        // Modes live beside the queries array, so the array keeps
+        // the shape older builds wrote and read.
+        val modes = try {
+            val obj = org.json.JSONObject(
+                sharedPrefs.getString(PrefsKeys.RECENT_SEARCH_MODES, "{}") ?: "{}"
+            )
+            obj.keys().asSequence().associateWith { obj.optString(it, "") }
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException &&
+                e !is kotlinx.coroutines.TimeoutCancellationException) throw e
+            emptyMap()
+        }
         return try {
             val arr = org.json.JSONArray(json)
-            val list = mutableListOf<String>()
+            val list = mutableListOf<RecentSearch>()
             for (i in 0 until arr.length()) {
                 val q = arr.getString(i).trim()
-                if (q.isNotEmpty() && !list.contains(q)) list.add(q)
+                if (q.isNotEmpty() && list.none { it.query == q }) {
+                    list.add(RecentSearch(q, modes[q].orEmpty()))
+                }
             }
             list
         } catch (e: Exception) {
@@ -61,12 +84,12 @@ class RecentHistoryStore(
         }
     }
 
-    fun addRecentSearch(query: String) {
+    fun addRecentSearch(query: String, mode: String = "") {
         val q = query.trim()
         if (q.isEmpty()) return
         val current = _recentSearches.value.toMutableList()
-        current.remove(q)
-        current.add(0, q)
+        current.removeAll { it.query == q }
+        current.add(0, RecentSearch(q, mode.trim()))
         val limited = current.take(12)
         _recentSearches.value = limited
         persistRecentSearches(limited)
@@ -74,21 +97,31 @@ class RecentHistoryStore(
 
     fun removeRecentSearch(query: String) {
         val current = _recentSearches.value.toMutableList()
-        current.remove(query)
+        current.removeAll { it.query == query }
         _recentSearches.value = current
         persistRecentSearches(current)
     }
 
     fun clearRecentSearches() {
         _recentSearches.value = emptyList()
-        sharedPrefs.edit().remove(PrefsKeys.RECENT_SEARCH_QUERIES).apply()
+        sharedPrefs.edit()
+            .remove(PrefsKeys.RECENT_SEARCH_QUERIES)
+            .remove(PrefsKeys.RECENT_SEARCH_MODES)
+            .apply()
         writeSearchesToRoom(emptyList())
     }
 
-    private fun persistRecentSearches(list: List<String>) {
+    private fun persistRecentSearches(list: List<RecentSearch>) {
         try {
-            val arr = org.json.JSONArray(list)
-            sharedPrefs.edit().putString(PrefsKeys.RECENT_SEARCH_QUERIES, arr.toString()).apply()
+            val arr = org.json.JSONArray(list.map { it.query })
+            val modes = org.json.JSONObject()
+            list.forEach {
+                if (it.mode.isNotBlank()) modes.put(it.query, it.mode)
+            }
+            sharedPrefs.edit()
+                .putString(PrefsKeys.RECENT_SEARCH_QUERIES, arr.toString())
+                .putString(PrefsKeys.RECENT_SEARCH_MODES, modes.toString())
+                .apply()
         } catch (caught: Exception) {
             if (caught is kotlinx.coroutines.CancellationException &&
                 caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
@@ -166,8 +199,11 @@ class RecentHistoryStore(
 
     // ---- Room (phase D) ----
 
-    private fun searchEntities(list: List<String>): List<RecentSearchEntity> =
-        list.mapIndexed { index, query -> RecentSearchEntity(query, index) }
+    private fun searchEntities(
+        list: List<RecentSearch>,
+    ): List<RecentSearchEntity> = list.mapIndexed { index, search ->
+        RecentSearchEntity(search.query, index, search.mode)
+    }
 
     private fun viewedEntities(list: List<RecentViewedItem>): List<RecentViewedEntity> =
         list.mapIndexed { index, item ->
@@ -184,7 +220,7 @@ class RecentHistoryStore(
             )
         }
 
-    private fun writeSearchesToRoom(list: List<String>) {
+    private fun writeSearchesToRoom(list: List<RecentSearch>) {
         mutatedBeforeRoomLoad = true
         val d = dao ?: return
         val s = scope ?: return
@@ -227,7 +263,9 @@ class RecentHistoryStore(
         val d = dao ?: return false
         return roomMutex.withLock {
             if (sharedPrefs.getBoolean(PrefsKeys.ROOM_MIGRATED_RECENT, false)) {
-                val searches = d.allRecentSearches().map { it.query }
+                val searches = d.allRecentSearches().map {
+                    RecentSearch(it.query, it.mode)
+                }
                 val viewed = d.allRecentViewed().map {
                     RecentViewedItem(
                         id = it.id,

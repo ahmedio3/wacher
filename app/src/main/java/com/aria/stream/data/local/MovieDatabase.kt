@@ -29,9 +29,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         WatchStatsDayEntity::class,
         WatchStatsTitleEntity::class,
         WatchStatsEpisodeEntity::class,
-        WatchStatsSessionEntity::class
+        WatchStatsSessionEntity::class,
+        WorkRefEntity::class
     ],
-    version = 23,
+    version = 25,
     exportSchema = false
 )
 abstract class MovieDatabase : RoomDatabase() {
@@ -198,8 +199,9 @@ abstract class MovieDatabase : RoomDatabase() {
 
         val MIGRATION_21_22 = object : Migration(21, 22) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                // Which source a download came from, so AFY episodes can merge
-                // into the same series as MovieBox ones and carry an AFY tag.
+                // Which source a download came from, so episodes from
+                // different sources can merge into the same series and
+                // carry a source tag.
                 db.execSQL(
                     "ALTER TABLE `downloads` ADD COLUMN `source` TEXT NOT NULL DEFAULT ''"
                 )
@@ -280,6 +282,47 @@ abstract class MovieDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Work descriptions: one new table only, so every list can
+         * reopen extension/MAL works and the player can re-resolve a
+         * session after process death. No existing table is touched.
+         * The statement is exposed so a unit test can hold it against
+         * the schema Room generates from the entity.
+         */
+        val MIGRATION_23_24_STATEMENTS = listOf(
+            "CREATE TABLE IF NOT EXISTS `work_refs` (" +
+                "`parentId` TEXT NOT NULL, `kind` TEXT NOT NULL, " +
+                "`providerName` TEXT NOT NULL, `detailUrl` TEXT NOT NULL, " +
+                "`malId` INTEGER NOT NULL, `title` TEXT NOT NULL, " +
+                "`posterUrl` TEXT NOT NULL, `mediaType` TEXT NOT NULL, " +
+                "`lastProvider` TEXT NOT NULL, `group` TEXT NOT NULL, " +
+                "`extensionLabel` TEXT NOT NULL, `lastSeason` INTEGER NOT NULL, " +
+                "`lastEpisode` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, " +
+                "PRIMARY KEY(`parentId`))"
+        )
+
+        val MIGRATION_23_24 = object : Migration(23, 24) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                MIGRATION_23_24_STATEMENTS.forEach { db.execSQL(it) }
+            }
+        }
+
+        /**
+         * Recent searches remember their search mode: one added
+         * column with an empty default, so every saved query keeps
+         * working and simply has no mode until it is searched again.
+         */
+        val MIGRATION_24_25_STATEMENTS = listOf(
+            "ALTER TABLE `recent_searches` ADD COLUMN `mode` " +
+                "TEXT NOT NULL DEFAULT ''"
+        )
+
+        val MIGRATION_24_25 = object : Migration(24, 25) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                MIGRATION_24_25_STATEMENTS.forEach { db.execSQL(it) }
+            }
+        }
+
         fun getDatabase(context: Context): MovieDatabase {
             return INSTANCE ?: synchronized(this) {
                 copyLegacyDatabase(context)
@@ -290,7 +333,7 @@ abstract class MovieDatabase : RoomDatabase() {
                 ).addMigrations(
                     MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16,
                     MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21,
-                    MIGRATION_21_22, MIGRATION_22_23
+                    MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25
                 )
                     .fallbackToDestructiveMigrationOnDowngrade()
                     .build()

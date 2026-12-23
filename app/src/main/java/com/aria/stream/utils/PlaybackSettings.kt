@@ -21,17 +21,29 @@ object PlaybackSettings {
     /** Qualities the per-source rows offer, in display order. */
     val qualityOptions: List<Int> = listOf(360, 480, 720, 1080)
 
-    /** Stream sources that carry a default quality, in display order. */
-    val qualitySources: List<String> = listOf("animeify", "hianime", "stremio", "moviebox")
+    /**
+     * Stream sources that carry a default quality, in display order.
+     * Every extension shares the one fixed "extensions" key: the
+     * viewer picks a quality for extension streams as a class, not
+     * one row per installed extension.
+     */
+    val qualitySources: List<String> = listOf("moviebox", "extensions")
 
     /** Full source name for a settings row; the short label stays in pills. */
     fun sourceName(source: String): String = when (source) {
-        "animeify" -> "Animeify (AFY)"
-        "hianime" -> "HiAnime (HI)"
-        "stremio" -> "Stremio (ST)"
         "moviebox" -> "MovieBox (MB)"
+        "extensions" -> "الإضافات"
         else -> source
     }
+
+    /**
+     * The settings key a stream origin reads its default quality
+     * from. Extension origins carry the extension's label
+     * ("ext:Anime3rb"); they all map to the fixed "extensions" key
+     * instead of each label silently falling back to 480p.
+     */
+    fun qualitySourceKey(streamOrigin: String): String =
+        if (streamOrigin.startsWith("ext:")) "extensions" else streamOrigin
 
     private fun prefs(context: Context) = AriaPrefs.get(context)
 

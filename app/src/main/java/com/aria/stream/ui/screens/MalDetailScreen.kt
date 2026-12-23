@@ -16,7 +16,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,6 +35,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,17 +60,24 @@ import com.aria.stream.mal.MalMatching
 import com.aria.stream.mal.MalProviderMatch
 import com.aria.stream.ui.components.AriaIconButton
 import com.aria.stream.ui.components.AriaIcons
+import com.aria.stream.ui.components.MenuDismissLayer
+import com.aria.stream.ui.components.ShowShareSheet
+import com.aria.stream.ui.components.shareShowUrl
 import com.aria.stream.ui.components.AriaOutlinedButton
 import com.aria.stream.ui.components.AriaSheet
 import com.aria.stream.ui.components.EpisodeRowBase
 import com.aria.stream.ui.components.EpisodeThumb
+import com.aria.stream.ui.components.detail.DetailActionCapsule
 import com.aria.stream.ui.components.detail.DetailBackButton
+import com.aria.stream.ui.components.detail.DetailLikeAction
+import com.aria.stream.ui.components.detail.DownloadQualitySheet
+import com.aria.stream.ui.components.detail.EpisodeStateBadges
+import com.aria.stream.ui.components.detail.SubtitleDownloadSheet
 import com.aria.stream.ui.components.detail.DetailHeader
 import com.aria.stream.ui.components.detail.DetailOverviewSection
 import com.aria.stream.ui.components.detail.DetailPrimaryActionButton
 import com.aria.stream.ui.components.detail.DetailSkeleton
 import com.aria.stream.ui.components.detail.ErrorContent
-import com.aria.stream.ui.components.floatingMaterial
 import com.aria.stream.ui.components.pressClickable
 import com.aria.stream.ui.viewmodel.MovieViewModel
 import com.aria.stream.utils.ArabicPlural
@@ -78,7 +88,7 @@ import kotlinx.coroutines.launch
 /**
  * MAL detail page: the anime catalog entry with MAL's own episode
  * order. Entering an episode offers only the installed anime
- * extensions as sources — no AFY/HI/ST/MB here — matched by title,
+ * extensions as sources, matched by title,
  * with a manual pick (saved) whenever the match is not confident.
  */
 @Composable
@@ -88,9 +98,11 @@ fun MalDetailScreen(
     posterParams: String = "",
     viewModel: MovieViewModel,
     onBackClick: () -> Unit,
-    onPlayClick: (mediaId: String, title: String) -> Unit,
+    onPlayClick: (mediaId: String, title: String, localFilePath: String) -> Unit,
     onOpenExtensions: () -> Unit,
+    onViewImage: (String, String, String) -> Unit = { _, _, _ -> },
 ) {
+    val context = LocalContext.current
     val providers by ExtensionHost.providers.collectAsStateWithLifecycle()
     val installed by ExtensionHost.installed.collectAsStateWithLifecycle()
 
@@ -99,7 +111,23 @@ fun MalDetailScreen(
     var isLoading by remember(malId) { mutableStateOf(true) }
     var errorMessage by remember(malId) { mutableStateOf<String?>(null) }
     var retryTrigger by remember { mutableIntStateOf(0) }
-    var visibleCount by remember(malId) { mutableIntStateOf(30) }
+    // Saveable, so coming back from the player lands where he left the
+    // page (scroll and how many episodes were drawn), like TMDB.
+    var visibleCount by rememberSaveable(malId) { mutableIntStateOf(30) }
+    val listState = rememberSaveable(
+        malId, saver = androidx.compose.foundation.lazy.LazyListState.Saver
+    ) { androidx.compose.foundation.lazy.LazyListState() }
+    var menuExpanded by remember { mutableStateOf(false) }
+    BackHandler(enabled = menuExpanded) { menuExpanded = false }
+    var showShareSheet by remember { mutableStateOf(false) }
+    var showSubtitleSheet by remember { mutableStateOf(false) }
+    val continueWatching by viewModel.continueWatching.collectAsStateWithLifecycle()
+    val downloads by viewModel.downloads.collectAsStateWithLifecycle(
+        initialValue = emptyList()
+    )
+    val subtitleDownloads by viewModel.subtitleDownloads
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val watchlistItems by viewModel.watchlist.collectAsStateWithLifecycle()
 
     LaunchedEffect(malId, retryTrigger) {
         isLoading = true
@@ -114,6 +142,28 @@ fun MalDetailScreen(
                     title = loaded.title,
                     posterPath = loaded.posterUrl.orEmpty(),
                     isMovieBox = false
+                )
+                com.aria.stream.data.local.WorkRefStore.putAsync(
+                    context,
+                    com.aria.stream.data.local.WorkRefEntity(
+                        parentId = malParentId(malId),
+                        kind = "mal",
+                        malId = malId,
+                        title = loaded.title,
+                        posterUrl = loaded.posterUrl.orEmpty(),
+                        mediaType = if (loaded.isMovie) "movie" else "tv"
+                    )
+                )
+                viewModel.recordRecentView(
+                    com.aria.stream.data.local.RecentViewedItem(
+                        id = malParentId(malId),
+                        title = loaded.title,
+                        posterPath = loaded.posterUrl.orEmpty(),
+                        mediaType = if (loaded.isMovie) "movie" else "tv",
+                        year = loaded.year?.toString().orEmpty(),
+                        rating = loaded.score ?: 0.0,
+                        isMovieBox = false
+                    )
                 )
             }
             .onFailure { errorMessage = MalClient.errorMessage(it) }
@@ -139,20 +189,46 @@ fun MalDetailScreen(
         }
     }
 
-    // Anime sources only. Witanime and Akwam declare TvSeries/Movie
-    // in the repository index, so the filter keeps series-capable
-    // providers and orders declared-anime ones first; a film-only
-    // provider simply never appears here.
+    // Where he stopped on this work, if anywhere: the primary button
+    // continues that episode (through the source sheet, never an
+    // automatic source), its row is tinted and badged, and the drawn
+    // window grows to include it.
+    val resumeItem = remember(continueWatching, malId) {
+        continueWatching.firstOrNull { it.parentId == malParentId(malId) }
+    }
+    val resumeEpisode = resumeItem?.episode?.takeIf { it > 0 }
+    LaunchedEffect(resumeEpisode, shownEpisodes) {
+        val index = shownEpisodes.indexOfFirst { it.number == resumeEpisode }
+        if (index >= visibleCount) visibleCount = index + 30
+    }
+    fun downloadedFile(episodeNumber: Int) = downloads.firstOrNull {
+        it.mediaId == malParentId(malId) && it.season == 1 &&
+            it.episode == episodeNumber && it.status == "completed" &&
+            it.localFilePath.isNotBlank()
+    }
+    fun hasSubtitle(episodeNumber: Int): Boolean = subtitleDownloads.any {
+        (it.tmdbId == malParentId(malId) && it.season == 1 &&
+            it.episode == episodeNumber) ||
+            it.mediaId == "${malParentId(malId)}-s1-e$episodeNumber"
+    }
+    fun saveWorkRef() {
+        com.aria.stream.data.local.WorkRefStore.putAsync(
+            context,
+            com.aria.stream.data.local.WorkRefEntity(
+                parentId = malParentId(malId),
+                kind = "mal",
+                malId = malId,
+                title = loaded?.title ?: titleParams,
+                posterUrl = loaded?.posterUrl ?: posterParams,
+                mediaType = if (loaded?.isMovie == true) "movie" else "tv"
+            )
+        )
+    }
+
+    // Anime sources only, the same list the player's source slot
+    // offers (see MalMatching.animeProviders).
     val animeProviders = remember(providers) {
-        providers
-            .filter { provider ->
-                provider.types.any {
-                    it in ANIME_PROVIDER_TYPES || it == "TvSeries"
-                }
-            }
-            .sortedByDescending { provider ->
-                provider.types.any { it in ANIME_PROVIDER_TYPES }
-            }
+        MalMatching.animeProviders(providers)
     }
     fun labelFor(provider: ExtensionProviderInfo): String {
         val siblings = providers.count {
@@ -168,6 +244,7 @@ fun MalDetailScreen(
 
     Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 44.dp)
         ) {
@@ -204,13 +281,40 @@ fun MalDetailScreen(
                                     Spacer(modifier = Modifier.height(12.dp))
                                 }
                             if (shownEpisodes.isNotEmpty()) {
-                                DetailPrimaryActionButton(
-                                    text = if (loaded.isMovie) "مشاهدة الفيلم"
-                                    else "مشاهدة الحلقة الأولى",
-                                    icon = AriaIcons.PlayCircle,
-                                    onClick = { sourceEpisode = shownEpisodes.first() },
-                                    modifier = Modifier.fillMaxWidth()
-                                )
+                                val resume = shownEpisodes.firstOrNull {
+                                    it.number == resumeEpisode
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    DetailPrimaryActionButton(
+                                        text = when {
+                                            resume != null && !loaded.isMovie ->
+                                                "أكمل الحلقة ${resume.number}"
+                                            resume != null -> "أكمل الفيلم"
+                                            loaded.isMovie -> "مشاهدة الفيلم"
+                                            else -> "مشاهدة الحلقة الأولى"
+                                        },
+                                        icon = AriaIcons.PlayCircle,
+                                        onClick = {
+                                            sourceEpisode = resume
+                                                ?: shownEpisodes.first()
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    DetailLikeAction(
+                                        workId = malParentId(malId),
+                                        mediaType = if (loaded.isMovie) {
+                                            "movie"
+                                        } else {
+                                            "tv"
+                                        },
+                                        title = loaded.title,
+                                        posterPath = loaded.posterUrl.orEmpty(),
+                                        viewModel = viewModel
+                                    )
+                                }
                             }
                             loaded.synopsis?.let { synopsis ->
                                 Spacer(modifier = Modifier.height(24.dp))
@@ -256,10 +360,40 @@ fun MalDetailScreen(
                             shownEpisodes.take(visibleCount),
                             key = { "mal-ep-${it.number}" }
                         ) { episode ->
+                            val isResume = episode.number == resumeEpisode
+                            val local = downloadedFile(episode.number)
+                            Box(
+                                modifier = Modifier
+                                    .padding(horizontal = 14.dp, vertical = 2.dp)
+                                    .then(
+                                        if (isResume) {
+                                            Modifier
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .background(
+                                                    MaterialTheme.colorScheme.primary
+                                                        .copy(alpha = 0.10f)
+                                                )
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
+                            ) {
                             EpisodeRowBase(
-                                onClick = { sourceEpisode = episode },
+                                onClick = {
+                                    // A downloaded episode plays its file;
+                                    // anything else asks for a source.
+                                    if (local != null) {
+                                        onPlayClick(
+                                            "${malParentId(malId)}-s1-e${episode.number}",
+                                            "${loaded.title} - الحلقة ${episode.number}",
+                                            local.localFilePath
+                                        )
+                                    } else {
+                                        sourceEpisode = episode
+                                    }
+                                },
                                 modifier = Modifier.padding(
-                                    horizontal = 20.dp, vertical = 6.dp
+                                    horizontal = 6.dp, vertical = 6.dp
                                 )
                             ) {
                                 EpisodeThumb(
@@ -284,6 +418,24 @@ fun MalDetailScreen(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
+                                    EpisodeStateBadges(
+                                        isDownloaded = local != null,
+                                        hasSubtitle = hasSubtitle(episode.number),
+                                        isLastWatched = isResume,
+                                        progressFraction = if (isResume) {
+                                            resumeItem?.let {
+                                                if (it.durationMs > 0) {
+                                                    it.positionMs.toFloat() /
+                                                        it.durationMs
+                                                } else {
+                                                    null
+                                                }
+                                            }
+                                        } else {
+                                            null
+                                        },
+                                        modifier = Modifier.padding(top = 4.dp)
+                                    )
                                 }
                                 Icon(
                                     imageVector = AriaIcons.PlayCircle,
@@ -291,6 +443,7 @@ fun MalDetailScreen(
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(24.dp)
                                 )
+                            }
                             }
                         }
                         if (visibleCount < shownEpisodes.size) {
@@ -324,29 +477,58 @@ fun MalDetailScreen(
                 .statusBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 10.dp)
         )
-        Box(
+        if (menuExpanded) {
+            MenuDismissLayer(
+                onDismiss = { menuExpanded = false },
+                modifier = Modifier.zIndex(0.5f)
+            )
+        }
+        // The real floating capsule, same as TMDB: share (positive MAL
+        // ids only — a Kitsu-only work has no MAL page to share),
+        // subtitle download, my list with the status long press, and
+        // poster/backdrop in the dots menu (MAL's cover is its poster).
+        DetailActionCapsule(
+            expanded = menuExpanded,
+            onExpandedChange = { menuExpanded = it },
+            viewModel = viewModel,
+            isInMyList = watchlistItems.any { it.id == malParentId(malId) },
+            onToggleMyList = {
+                saveWorkRef()
+                viewModel.toggleWatchlist(
+                    id = malParentId(malId),
+                    title = loaded?.title ?: titleParams,
+                    posterPath = loaded?.posterUrl ?: posterParams,
+                    mediaType = if (loaded?.isMovie == true) "movie" else "tv",
+                    rating = loaded?.score ?: 0.0
+                )
+            },
+            onSaveWithStatus = { status ->
+                saveWorkRef()
+                viewModel.saveToWatchlistWithStatus(
+                    malParentId(malId),
+                    loaded?.title ?: titleParams,
+                    loaded?.posterUrl ?: posterParams,
+                    if (loaded?.isMovie == true) "movie" else "tv",
+                    loaded?.score ?: 0.0,
+                    status
+                )
+            },
+            onShare = if (malId > 0) {
+                { showShareSheet = true }
+            } else {
+                null
+            },
+            onDownloadSubtitle = { showSubtitleSheet = true },
+            posterUrl = loaded?.posterUrl ?: posterParams,
+            backdropUrl = loaded?.posterUrl ?: posterParams,
+            imageTitle = loaded?.title ?: titleParams,
+            onViewImage = onViewImage,
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .zIndex(1f)
                 .statusBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 10.dp)
-                .height(44.dp)
-                .floatingMaterial(
-                    shape = RoundedCornerShape(50.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    borderColor = MaterialTheme.colorScheme.outlineVariant
-                        .copy(alpha = 0.6f)
-                )
-                .padding(horizontal = 16.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = "MAL",
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground
-            )
-        }
+        )
     }
 
     val episode = sourceEpisode
@@ -363,14 +545,39 @@ fun MalDetailScreen(
             },
             onPlay = { mediaId, playTitle ->
                 sourceEpisode = null
-                onPlayClick(mediaId, playTitle)
+                onPlayClick(mediaId, playTitle, "")
             },
             viewModel = viewModel,
         )
     }
-}
 
-private val ANIME_PROVIDER_TYPES = setOf("Anime", "AnimeMovie", "OVA")
+    if (malId > 0) {
+        ShowShareSheet(
+            visible = showShareSheet,
+            title = loaded?.title ?: titleParams,
+            id = malId.toString(),
+            mediaType = "mal",
+            onDismiss = { showShareSheet = false },
+            onNativeShare = { url ->
+                shareShowUrl(context, loaded?.title ?: titleParams, url)
+                showShareSheet = false
+            }
+        )
+    }
+    if (showSubtitleSheet) {
+        SubtitleDownloadSheet(
+            workId = malParentId(malId),
+            title = loaded?.title ?: titleParams,
+            posterPath = loaded?.posterUrl ?: posterParams,
+            isTv = loaded?.isMovie != true,
+            season = if (loaded?.isMovie == true) 0 else 1,
+            episode = if (loaded?.isMovie == true) 0
+            else resumeEpisode ?: 1,
+            viewModel = viewModel,
+            onDismiss = { showSubtitleSheet = false }
+        )
+    }
+}
 
 /** Work identity for MAL titles; ext_ prefix rides the player path. */
 fun malParentId(malId: Int): String = "ext_mal$malId"
@@ -420,6 +627,10 @@ private fun MalSourceSheet(
         mutableStateOf<List<ExtensionSearchItem>>(emptyList())
     }
     var manualLoading by remember { mutableStateOf(false) }
+    var downloadChoices by remember {
+        mutableStateOf<Triple<ExtensionProviderInfo, ProviderState.Matched,
+            List<com.aria.stream.data.remote.moviebox.models.VideoFile>>?>(null)
+    }
 
     suspend fun verifyMatch(
         provider: ExtensionProviderInfo,
@@ -537,31 +748,10 @@ private fun MalSourceSheet(
                                 Toast.LENGTH_LONG
                             ).show()
                         } else {
-                            val file = downloadable.first()
-                            viewModel.requestDownload(
-                                mediaId = malParentId(anime.malId),
-                                title = anime.title,
-                                posterPath = anime.posterUrl.orEmpty(),
-                                stillPath = anime.posterUrl.orEmpty(),
-                                mediaType = if (anime.isMovie) "movie" else "tv",
-                                season = 1,
-                                episode = episode.number,
-                                quality = if (file.resolution > 0) {
-                                    "${file.resolution}p"
-                                } else {
-                                    "جودة غير محددة"
-                                },
-                                customUrl = file.url,
-                                customHeaders = file.headers,
-                                source = ExtensionHost.downloadSourceFor(
-                                    labelFor(provider)
-                                ),
-                                expectedSizeBytes = file.size
-                            )
-                            Toast.makeText(
-                                context, "بدأ التنزيل", Toast.LENGTH_SHORT
-                            ).show()
-                            onDismiss()
+                            // The viewer picks the quality, same sheet
+                            // as extension downloads — never a silent
+                            // highest-quality grab.
+                            downloadChoices = Triple(provider, state, downloadable)
                         }
                     } else {
                         val parentId = malParentId(anime.malId)
@@ -588,7 +778,11 @@ private fun MalSourceSheet(
                                 episodes = MalMatching
                                     .orderedEpisodes(state.detail.episodes)
                                     .map { it.copy(season = 1) },
-                            )
+                                group = MalMatching.pickEpisode(
+                                    state.detail.episodes, episode.number
+                                )?.group,
+                                malId = anime.malId,
+                            ).also { ExtensionHost.rememberSession(context, it) }
                         onPlay(
                             mediaId,
                             if (anime.isMovie) anime.title
@@ -605,6 +799,51 @@ private fun MalSourceSheet(
                 }
             resolvingProvider = null
         }
+    }
+
+    fun startDownload(
+        provider: ExtensionProviderInfo,
+        state: ProviderState.Matched,
+        file: com.aria.stream.data.remote.moviebox.models.VideoFile,
+    ) {
+        com.aria.stream.data.local.WorkRefStore.putAsync(
+            context,
+            com.aria.stream.data.local.WorkRefEntity(
+                parentId = malParentId(anime.malId),
+                kind = "mal",
+                providerName = provider.providerName,
+                detailUrl = state.match.detailUrl,
+                malId = anime.malId,
+                title = anime.title,
+                posterUrl = anime.posterUrl.orEmpty(),
+                mediaType = if (anime.isMovie) "movie" else "tv",
+                lastProvider = provider.providerName,
+                group = MalMatching.pickEpisode(
+                    state.detail.episodes, episode.number
+                )?.group.orEmpty(),
+                extensionLabel = labelFor(provider),
+                lastSeason = 1,
+                lastEpisode = episode.number
+            )
+        )
+        viewModel.requestDownload(
+            mediaId = malParentId(anime.malId),
+            title = anime.title,
+            posterPath = anime.posterUrl.orEmpty(),
+            stillPath = anime.posterUrl.orEmpty(),
+            mediaType = if (anime.isMovie) "movie" else "tv",
+            season = 1,
+            episode = episode.number,
+            quality = com.aria.stream.utils.QualityLabels
+                .qualityText(file.sizeString, file.resolution)
+                ?: "جودة غير محددة",
+            customUrl = file.url,
+            customHeaders = file.headers,
+            source = ExtensionHost.downloadSourceFor(labelFor(provider)),
+            expectedSizeBytes = file.size
+        )
+        Toast.makeText(context, "بدأ التنزيل", Toast.LENGTH_SHORT).show()
+        onDismiss()
     }
 
     fun openManual(provider: ExtensionProviderInfo) {
@@ -803,6 +1042,18 @@ private fun MalSourceSheet(
                 }
             }
         }
+    }
+
+    downloadChoices?.let { (provider, state, files) ->
+        DownloadQualitySheet(
+            files = files,
+            sourceLabel = labelFor(provider),
+            onDismiss = { downloadChoices = null },
+            onPick = { file ->
+                downloadChoices = null
+                startDownload(provider, state, file)
+            }
+        )
     }
 }
 

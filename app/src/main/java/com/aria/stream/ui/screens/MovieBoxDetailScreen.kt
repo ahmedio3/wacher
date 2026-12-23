@@ -19,7 +19,6 @@ import androidx.activity.compose.BackHandler
 import com.aria.stream.utils.userMessageFor
 import com.aria.stream.ui.components.AriaIcons
 import com.aria.stream.ui.components.AppMenuItem
-import com.aria.stream.ui.components.AppMenuCapsule
 import com.aria.stream.ui.components.MenuDismissLayer
 import com.aria.stream.ui.components.ShowShareSheet
 import com.aria.stream.ui.components.shareShow
@@ -214,69 +213,43 @@ fun MovieBoxDetailScreen(
                         .padding(horizontal = 16.dp, vertical = 10.dp)
                 )
 
-                // Floating action capsule top-left (like TMDB): watchlist + three-dots image menu.
-                AppMenuCapsule(
+                // Floating action capsule, shared with every detail page:
+                // share, my list (long press picks the watch status),
+                // poster/backdrop in the dots menu.
+                DetailActionCapsule(
                     expanded = menuExpanded,
                     onExpandedChange = { menuExpanded = it },
-                    items = listOf(
-                        AppMenuItem(
-                            label = "عرض البوستر",
-                            icon = Icons.Outlined.Image,
-                            onClick = {
-                                if (displayPoster.isNotBlank()) {
-                                    onViewImage(
-                                        com.aria.stream.utils.fullQualityImageUrl(displayPoster),
-                                        displayTitle,
-                                        "poster"
-                                    )
-                                } else {
-                                    Toast.makeText(appContext, "لا توجد صورة متاحة", Toast.LENGTH_SHORT).show()
-                                }
-                            }
-                        ),
-                        AppMenuItem(
-                            label = "عرض الغلاف",
-                            icon = Icons.Outlined.Landscape,
-                            onClick = {
-                                if (displayPoster.isNotBlank()) {
-                                    onViewImage(
-                                        com.aria.stream.utils.fullQualityImageUrl(displayPoster),
-                                        displayTitle,
-                                        "backdrop"
-                                    )
-                                } else {
-                                    Toast.makeText(appContext, "لا توجد صورة متاحة", Toast.LENGTH_SHORT).show()
-                                }
-                            }
+                    viewModel = viewModel,
+                    isInMyList = isFavorited,
+                    onToggleMyList = {
+                        viewModel.toggleWatchlist(
+                            id = mbWatchlistId,
+                            title = displayTitle,
+                            posterPath = displayPoster,
+                            mediaType = if (isTv) "tv" else "movie",
+                            rating = itemDetail?.rating ?: 0.0
                         )
-                    ),
+                    },
+                    onSaveWithStatus = { status ->
+                        viewModel.saveToWatchlistWithStatus(
+                            mbWatchlistId, displayTitle, displayPoster,
+                            if (isTv) "tv" else "movie",
+                            itemDetail?.rating ?: 0.0, status
+                        )
+                    },
+                    onShare = { showShareSheet = true },
+                    posterUrl = displayPoster.takeIf { it.isNotBlank() }
+                        ?.let { com.aria.stream.utils.fullQualityImageUrl(it) },
+                    backdropUrl = displayPoster.takeIf { it.isNotBlank() }
+                        ?.let { com.aria.stream.utils.fullQualityImageUrl(it) },
+                    imageTitle = displayTitle,
+                    onViewImage = onViewImage,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .zIndex(1f)
                         .statusBarsPadding()
                         .padding(horizontal = 16.dp, vertical = 10.dp)
-                ) {
-                    DetailCapsuleAction(
-                        icon = AriaIcons.Share,
-                        contentDescription = "مشاركة العرض",
-                        tint = MaterialTheme.colorScheme.onBackground,
-                        onClick = { showShareSheet = true }
-                    )
-                    DetailCapsuleAction(
-                        icon = if (isFavorited) AriaIcons.BookmarkFilled else AriaIcons.Bookmark,
-                        contentDescription = "قائمتي",
-                        tint = if (isFavorited) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground,
-                        onClick = {
-                            viewModel.toggleWatchlist(
-                                id = mbWatchlistId,
-                                title = displayTitle,
-                                posterPath = displayPoster,
-                                mediaType = if (isTv) "tv" else "movie",
-                                rating = itemDetail?.rating ?: 0.0
-                            )
-                        }
-                    )
-                }
+                )
 
                 pendingSimilarShare?.let { shareItem ->
                     ShowShareSheet(
@@ -385,6 +358,14 @@ fun MovieBoxDetailScreen(
                                         )
                                     }
 
+                                    DetailLikeAction(
+                                        workId = mbWatchlistId,
+                                        mediaType = "tv",
+                                        title = displayTitle,
+                                        posterPath = displayPoster,
+                                        viewModel = viewModel
+                                    )
+
                                 }
                             } else {
                                 Row(
@@ -416,6 +397,13 @@ fun MovieBoxDetailScreen(
                                     ) {
                                         Icon(imageVector = AriaIcons.ArrowDownCircle, contentDescription = "تنزيل المشاهدة أوفلاين", tint = MaterialTheme.colorScheme.primary)
                                     }
+                                    DetailLikeAction(
+                                        workId = mbWatchlistId,
+                                        mediaType = "movie",
+                                        title = displayTitle,
+                                        posterPath = displayPoster,
+                                        viewModel = viewModel
+                                    )
                                 }
                             }
 
@@ -603,7 +591,7 @@ fun MovieBoxDetailScreen(
                                     onShare = { item ->
                                         pendingSimilarShare = PendingShare(
                                             item.title,
-                                            "mb_${item.subjectId}",
+                                            item.subjectId,
                                             if (item.type == "series") "tv" else "movie"
                                         )
                                     }

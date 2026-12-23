@@ -61,10 +61,13 @@ object SubtitleHelper {
     // Strict on purpose: local file paths/content URIs often contain "-s" in
     // their own names and must stay movies unless they end exactly like an
     // episode id.
-    // AFY downloads carry an "-afy" suffix on the episode id so the same
-    // episode can exist from both sources; it is still that episode, and
-    // without this the player and continue-watching treated it as a movie.
-    private val TV_MEDIA_ID_REGEX = Regex("""^(.+)-s(\d+)-e(\d+)(-afy)?$""", RegexOption.IGNORE_CASE)
+    // Downloads carry a source suffix on the episode id ("-afy" for
+    // the legacy source, "-ext" for an extension) so the same episode
+    // can exist from more than one source; it is still that episode,
+    // and without this the player and continue-watching treated an
+    // extension episode as a movie.
+    private val TV_MEDIA_ID_REGEX =
+        Regex("""^(.+)-s(\d+)-e(\d+)(-afy|-ext)?$""", RegexOption.IGNORE_CASE)
 
     /** Returns TV info only for ids shaped exactly like `<parent>-s<season>-e<episode>`. */
     fun parseTvMediaId(mediaId: String): TvMediaInfo? {
@@ -77,6 +80,20 @@ object SubtitleHelper {
     }
 
     fun isTvMediaId(mediaId: String): Boolean = parseTvMediaId(mediaId) != null
+
+    /**
+     * The one identity a work/episode has for position and continue
+     * watching, whatever source downloaded or played it: the download
+     * row keeps its source suffix ("-ext", legacy "-afy") so rows
+     * from different sources stay apart, but where playback stopped
+     * must not split by source.
+     */
+    fun canonicalMediaId(mediaId: String): String =
+        mediaId.removeSuffix("-ext").removeSuffix("-afy")
+
+    /** Parent work id for any media/download id, source suffix included or not. */
+    fun parentMediaId(mediaId: String): String =
+        parseTvMediaId(mediaId)?.parentId ?: canonicalMediaId(mediaId)
 
     /**
      * Metadata used to rank subtitles for a local video: release name, exact
