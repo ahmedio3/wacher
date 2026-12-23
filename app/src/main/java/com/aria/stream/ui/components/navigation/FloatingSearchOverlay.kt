@@ -2,9 +2,6 @@ package com.aria.stream.ui.components.navigation
 
 import com.aria.stream.ui.components.PosterLabelBadge
 
-import com.aria.stream.ui.components.AriaMenu
-import com.aria.stream.ui.components.AriaMenuRow
-
 import com.aria.stream.ui.components.rememberAriaHaptics
 
 import com.aria.stream.ui.components.AriaHaptic
@@ -99,6 +96,12 @@ fun FloatingSearchOverlay(
     val ruleSources by com.aria.stream.data.remote.rules.RulesCatalog.sources
         .collectAsStateWithLifecycle()
     val activeRuleSource = ruleSources.firstOrNull { "rules:${'$'}{it.id}" == searchMode }
+    // The chosen entry itself, independent of whether the catalog has
+    // landed in memory yet: the header, the picker and the results must
+    // follow the user's choice, never fall back to TMDB on their own.
+    val ruleModeId = searchMode.removePrefix("rules:")
+        .takeIf { searchMode.startsWith("rules:") && it.isNotBlank() }
+    val pickerEntries = searchPickerEntries(ruleSources, searchMode)
 
     val searchSuggestions by viewModel.searchSuggestions.collectAsStateWithLifecycle()
     val searchV2Tabs by viewModel.searchV2Tabs.collectAsStateWithLifecycle()
@@ -142,13 +145,17 @@ fun FloatingSearchOverlay(
                 .fillMaxSize()
                 .padding(bottom = 90.dp) // Leave room for floating bottom dock
         ) {
-            // Mode Header Indicator & Switch (single switch, labeled MB / TMDB)
-            Row(
+            // Mode header: the title follows the chosen entry, and the
+            // picker is a row of always-visible chips (TMDB, MB, then the
+            // rule sources). No dropdown: on the owner's phone choosing
+            // A3R from the menu kept cancelling straight back to TMDB, so
+            // the choice is now a chip with its own explicit handler and
+            // everything on screen derives from the chosen entry itself.
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -163,73 +170,25 @@ fun FloatingSearchOverlay(
                     Text(
                         text = when {
                             searchMode == "moviebox" -> "البحث في سيرفرات MB"
-                            activeRuleSource != null ->
-                                "البحث في ${'$'}{activeRuleSource.name}"
+                            ruleModeId != null ->
+                                "البحث في ${activeRuleSource?.name ?: ruleModeId}"
                             else -> "البحث في سيرفرات TMDB"
                         },
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = textColor
                     )
                 }
-
-                // Source picker for the search itself: TMDB or MB. The labels
-                // are the owner's own and ride in the bundled monospace face.
-                Box {
-                    var modeMenuExpanded by remember { mutableStateOf(false) }
-                    AriaChip(
-                        shape = CircleShape,
-                        color = if (searchMode != "tmdb") MaterialTheme.colorScheme.primary else chipBg,
-                        borderColor = if (searchMode != "tmdb") Color.Transparent else chipBorder,
-                        onClick = {
-                            haptics(AriaHaptic.MenuOpen)
-                            modeMenuExpanded = true
-                        }
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = AriaIcons.MovieBox,
-                                contentDescription = null,
-                                tint = if (searchMode != "tmdb") MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = when {
-                                    searchMode == "moviebox" -> "MB"
-                                    activeRuleSource != null -> activeRuleSource.shortName
-                                    else -> "TMDB"
-                                },
-                                fontFamily = com.aria.stream.ui.theme.JetBrainsMonoFontFamily,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (searchMode != "tmdb") MaterialTheme.colorScheme.onPrimary else textColor
-                            )
-                        }
+                SearchSourcePicker(
+                    entries = pickerEntries,
+                    selectedKey = searchMode,
+                    chipBg = chipBg,
+                    chipBorder = chipBorder,
+                    textColor = textColor,
+                    onSelect = { key ->
+                        haptics(AriaHaptic.Selection)
+                        viewModel.updateSearchMode(key)
                     }
-                    AriaMenu(
-                        expanded = modeMenuExpanded,
-                        onDismiss = { modeMenuExpanded = false }
-                        ) {
-                        (listOf(
-                            "tmdb" to "TMDB",
-                            "moviebox" to "MB"
-                        ) + ruleSources.map { "rules:${'$'}{it.id}" to it.shortName })
-                            .forEach { (key, label) ->
-                            AriaMenuRow(
-                                label = label,
-                                labelFontFamily = com.aria.stream.ui.theme.JetBrainsMonoFontFamily,
-                                selected = key == searchMode,
-                                onClick = {
-                                    modeMenuExpanded = false
-                                    viewModel.updateSearchMode(key)
-                                }
-                            )
-                        }
-                    }
-                }
+                )
             }
 
             // Autocomplete suggestions (`/suggest`) while typing in MB mode
@@ -529,8 +488,17 @@ fun FloatingSearchOverlay(
                 }
             } else {
                 // ACTIVE SEARCH RESULTS
-                if (activeRuleSource != null) {
+                if (ruleModeId != null) {
+                    // Follow the chosen entry even if the catalog has not
+                    // landed yet; never show TMDB results under a rules pick.
                     val source = activeRuleSource
+                    if (source == null) {
+                        ErrorSearchState(
+                            message = if (!online) offlineLine
+                                else "المصدر غير متاح حاليًا",
+                            onRetry = { viewModel.performSearch(searchQuery) }
+                        )
+                    } else
                     when (val ruleState = ruleSearchResults) {
                         is RequestState.Success -> {
                             val list = ruleState.data
@@ -997,6 +965,74 @@ private fun SearchV2TabRow(
                         MaterialTheme.colorScheme.onSurface
                     },
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                )
+            }
+        }
+    }
+}
+
+/** One entry of the search-source picker: its mode key and chip label. */
+internal data class SearchPickerEntry(val key: String, val label: String)
+
+/**
+ * Picker entries in display order: TMDB, MB, then the rule sources from
+ * the catalog. The currently chosen rules entry is always present, even
+ * before the catalog lands, so the selection is visible and tappable
+ * instead of silently looking like TMDB.
+ */
+internal fun searchPickerEntries(
+    ruleSources: List<com.aria.stream.data.remote.rules.RuleSource>,
+    searchMode: String
+): List<SearchPickerEntry> {
+    val entries = mutableListOf(
+        SearchPickerEntry("tmdb", "TMDB"),
+        SearchPickerEntry("moviebox", "MB")
+    )
+    ruleSources.forEach { source ->
+        entries.add(SearchPickerEntry("rules:${source.id}", source.shortName))
+    }
+    if (searchMode.startsWith("rules:") && entries.none { it.key == searchMode }) {
+        val id = searchMode.removePrefix("rules:")
+        entries.add(SearchPickerEntry(searchMode, id.uppercase().take(8)))
+    }
+    return entries
+}
+
+/**
+ * The search-source picker: one always-visible chip per entry, each with
+ * its own explicit click handler keyed by the entry. This replaced a
+ * dropdown menu from which choosing A3R kept cancelling back to TMDB on
+ * the owner's phone.
+ */
+@Composable
+internal fun SearchSourcePicker(
+    entries: List<SearchPickerEntry>,
+    selectedKey: String,
+    chipBg: Color,
+    chipBorder: Color,
+    textColor: Color,
+    onSelect: (String) -> Unit
+) {
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(entries, key = { it.key }) { entry ->
+            val selected = entry.key == selectedKey
+            AriaChip(
+                shape = CircleShape,
+                color = if (selected) MaterialTheme.colorScheme.primary else chipBg,
+                borderColor = if (selected) Color.Transparent else chipBorder,
+                onClick = { onSelect(entry.key) }
+            ) {
+                Text(
+                    text = entry.label,
+                    fontFamily = com.aria.stream.ui.theme.JetBrainsMonoFontFamily,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (selected) {
+                        MaterialTheme.colorScheme.onPrimary
+                    } else {
+                        textColor
+                    },
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                 )
             }
         }

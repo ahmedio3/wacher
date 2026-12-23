@@ -40,8 +40,20 @@ object SourcePreference {
     private fun prefs(context: Context) =
         context.getSharedPreferences(PrefsKeys.FILE_PLAYER, Context.MODE_PRIVATE)
 
+    private val RULE_SOURCE_ID = Regex("[a-z0-9][a-z0-9_-]{1,40}")
+
+    /**
+     * A stored pick is honoured when it is a built-in option or a
+     * well-formed rule-source id, even if the catalog has not loaded
+     * into memory yet. Validating only against the in-memory catalog
+     * silently rewrote an A3R pick back to the default.
+     */
     private fun safe(value: String?, options: List<String>, fallback: String): String =
-        if (value != null && value in options) value else fallback
+        if (value != null && (value in options || RULE_SOURCE_ID.matches(value))) {
+            value
+        } else {
+            fallback
+        }
 
     fun getAnime(context: Context): String {
         val p = prefs(context)
@@ -82,7 +94,7 @@ object SourcePreference {
         HIANIME -> "HI"
         STREMIO -> "ST"
         MOVIEBOX -> "MB"
-        else -> RulesCatalog.source(value)?.shortName ?: "MB"
+        else -> RulesCatalog.source(value)?.shortName ?: value.uppercase().take(8)
     }
 
     /** Full name with its short label, for settings rows. */

@@ -122,6 +122,9 @@ object RulesCatalog {
     @Volatile
     private var loaded = false
 
+    @Volatile
+    private var currentVersion = 0L
+
     fun source(id: String): RuleSource? = _sources.value.firstOrNull { it.id == id }
 
     fun isRuleSource(id: String): Boolean = source(id) != null
@@ -132,24 +135,54 @@ object RulesCatalog {
      * part runs on IO and only replaces the list with a newer catalog.
      */
     suspend fun load(context: Context) {
-        if (!loaded) {
-            loaded = true
+        // Never latch "loaded" on an empty catalog: a poisoned cache file
+        // (an index that parses to zero sources under today's rules) used
+        // to win over the bundled catalog by version, empty the picker,
+        // and then block every retry for the life of the process.
+        if (!loaded || _sources.value.isEmpty()) {
             val bundled = runCatching {
                 context.assets.open(INDEX_ASSET).bufferedReader().use { it.readText() }
             }.getOrNull()?.let { parseIndex(it) }
-            var current = bundled
+            var cached: Pair<Long, List<RuleSource>>? = null
             val cacheFile = File(context.filesDir, "source-rules/index.json")
             runCatching {
                 if (cacheFile.isFile && cacheFile.length() in 1..MAX_INDEX_BYTES.toLong()) {
-                    parseIndex(cacheFile.readText())?.let { cached ->
-                        val snapshot = current
-                        if (snapshot == null || cached.first >= snapshot.first) current = cached
+                    cached = parseIndex(cacheFile.readText())
+                    if (cached == null || cached!!.second.isEmpty()) {
+                        // Poisoned cache: drop it and its freshness stamp so
+                        // the next refresh can actually fetch a good index.
+                        cacheFile.delete()
+                        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                            .edit().remove("fetched_at").remove("last_attempt").apply()
+                        cached = null
                     }
                 }
             }
-            current?.let { _sources.value = it.second }
+            val current = chooseCatalog(bundled, cached)
+            if (current != null && current.second.isNotEmpty()) {
+                _sources.value = current.second
+                currentVersion = current.first
+                loaded = true
+            }
         }
         refresh(context)
+    }
+
+    /**
+     * Which of two parsed catalogs wins. An empty catalog never beats a
+     * non-empty one, whatever its version says; otherwise the newer
+     * version wins.
+     */
+    internal fun chooseCatalog(
+        bundled: Pair<Long, List<RuleSource>>?,
+        cached: Pair<Long, List<RuleSource>>?
+    ): Pair<Long, List<RuleSource>>? = when {
+        cached == null -> bundled
+        bundled == null -> cached
+        cached.second.isEmpty() -> bundled
+        bundled.second.isEmpty() -> cached
+        cached.first >= bundled.first -> cached
+        else -> bundled
     }
 
     private suspend fun refresh(context: Context) = withContext(Dispatchers.IO) {
@@ -170,9 +203,11 @@ object RulesCatalog {
                 val body = RulesEngine.readLimited(response, MAX_INDEX_BYTES) ?: return@use
                 val remote = parseIndex(body) ?: return@use
                 // An index that parses to zero sources is a broken publish,
-                // not a reason to empty the picker: keep the sources we
-                // already have and do not cache the empty index over them.
-                if (remote.second.isEmpty() && _sources.value.isNotEmpty()) return@use
+                // not a reason to empty the picker: never cache it, never
+                // stamp it fresh, and never let an older catalog replace
+                // the one already serving.
+                if (remote.second.isEmpty()) return@use
+                if (remote.first < currentVersion) return@use
                 prefs.edit().putLong("fetched_at", now).apply()
                 val cacheFile = File(context.filesDir, "source-rules/index.json")
                 cacheFile.parentFile?.mkdirs()
@@ -183,6 +218,8 @@ object RulesCatalog {
                     tmp.delete()
                 }
                 _sources.value = remote.second
+                currentVersion = remote.first
+                loaded = true
             }
         }
         Unit
@@ -206,7 +243,9 @@ object RulesCatalog {
             val name = item.optString("name").trim().take(60)
             val shortName = item.optString("shortName").trim().take(8)
                 .ifBlank { name.take(4).uppercase() }
-            val rulesPath = item.optString("rules").trim()
+            // Tolerate a leading slash: a format drift in the published
+            // index must not silently drop the source from the picker.
+            val rulesPath = item.optString("rules").trim().removePrefix("/")
             if (name.isBlank() || !RulesEngine.isSafeRulesPath(rulesPath)) continue
             val types = mutableListOf<String>()
             val typeArray = item.optJSONArray("contentTypes")
