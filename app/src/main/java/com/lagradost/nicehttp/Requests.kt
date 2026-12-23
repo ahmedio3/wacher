@@ -195,9 +195,15 @@ class Requests(
         cacheUnit: TimeUnit = defaultCacheTimeUnit,
         timeout: Long = defaultTimeout,
         interceptor: Interceptor? = null,
+        verify: Boolean = true,
+        responseParser: ResponseParser? = null,
     ): NiceResponse {
-        val request = buildRequest(method, url, headers, referer, params, cookies, data, json, requestBody)
-        val client = clientFor(allowRedirects, timeout, interceptor)
+        val effectiveParser = responseParser ?: parser
+        val request = buildRequest(
+            method, url, headers, referer, params, cookies, data,
+            files, json, requestBody, effectiveParser,
+        )
+        val client = clientFor(allowRedirects, timeout, interceptor, verify)
         return withContext(Dispatchers.IO) {
             val response = client.newCall(request).execute()
             // Read the whole body now and hand back a response carrying those

@@ -5,6 +5,7 @@ import android.content.Context
 import com.lagradost.cloudstream3.MainAPI
 import com.lagradost.cloudstream3.MainPageRequest
 import com.lagradost.cloudstream3.SubtitleFile
+import com.lagradost.cloudstream3.fixUrl
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -287,7 +288,10 @@ class ExtensionManager(context: Context) {
         query: String,
         page: Int = 1,
     ): Result<ExtensionSearchResult> = providerCall(providerName) { provider ->
-        val timeout = provider.searchTimeoutMs ?: DEFAULT_SEARCH_TIMEOUT_MS
+        if (query.isEmpty()) {
+            return@providerCall ExtensionSearchResult(emptyList(), false)
+        }
+        val timeout = providerTimeout(provider.searchTimeoutMs)
         val result = withTimeoutOrNull(timeout) {
             try {
                 provider.search(query, page)
@@ -300,9 +304,13 @@ class ExtensionManager(context: Context) {
             ExtensionErrorKind.ProviderFailed,
             "$providerName search timed out after ${timeout}ms"
         )
+        val found = result ?: throw ExtensionException(
+            ExtensionErrorKind.ProviderFailed,
+            "$providerName returned no search result"
+        )
         ExtensionSearchResult(
-            items = result?.items?.map { it.toSearchItem() } ?: emptyList(),
-            hasNext = result?.hasNext ?: false,
+            items = found.items.map { it.toSearchItem() },
+            hasNext = found.hasNext,
         )
     }
 
@@ -310,7 +318,7 @@ class ExtensionManager(context: Context) {
         providerName: String,
         query: String,
     ): Result<List<ExtensionSearchItem>> = providerCall(providerName) { provider ->
-        val timeout = provider.quickSearchTimeoutMs ?: DEFAULT_SEARCH_TIMEOUT_MS
+        val timeout = providerTimeout(provider.quickSearchTimeoutMs)
         val result = withTimeoutOrNull(timeout) { provider.quickSearch(query) }
             ?: throw ExtensionException(
                 ExtensionErrorKind.ProviderFailed,
@@ -324,7 +332,7 @@ class ExtensionManager(context: Context) {
         section: MainPageSection,
         page: Int = 1,
     ): Result<ExtensionHomeResult> = providerCall(providerName) { provider ->
-        val timeout = provider.getMainPageTimeoutMs ?: DEFAULT_SEARCH_TIMEOUT_MS
+        val timeout = providerTimeout(provider.getMainPageTimeoutMs)
         val response = withTimeoutOrNull(timeout) {
             provider.getMainPage(
                 page,
@@ -350,10 +358,16 @@ class ExtensionManager(context: Context) {
         providerName: String,
         url: String,
     ): Result<ExtensionDetailItem> = providerCall(providerName) { provider ->
-        val timeout = provider.loadTimeoutMs ?: DEFAULT_LOAD_TIMEOUT_MS
+        if (url.isBlank() || url == "[]" || url == "about:blank") {
+            throw ExtensionException(
+                ExtensionErrorKind.ProviderFailed,
+                "$providerName load called with an empty url"
+            )
+        }
+        val timeout = providerTimeout(provider.loadTimeoutMs)
         var timedOut = true
         val detail = withTimeoutOrNull(timeout) {
-            provider.load(url).also { timedOut = false }
+            provider.load(provider.fixUrl(url)).also { timedOut = false }
         }
         if (timedOut) {
             throw ExtensionException(
@@ -375,15 +389,41 @@ class ExtensionManager(context: Context) {
     ): Result<ExtensionLinksResult> = providerCall(providerName) { provider ->
         val streams = Collections.synchronizedList(mutableListOf<ExtractorLink>())
         val subtitles = Collections.synchronizedList(mutableListOf<SubtitleFile>())
-        val timeout = provider.loadLinksTimeoutMs ?: DEFAULT_LOAD_LINKS_TIMEOUT_MS
-        val finished = withTimeoutOrNull(timeout) {
-            provider.loadLinks(
-                data,
-                isCasting,
-                { subtitle -> subtitles.add(subtitle) },
-                { link -> streams.add(link) },
-            )
+        if (data.isBlank() || data == "[]" || data == "about:blank") {
+            return@providerCall ExtensionLinksResult(emptyList(), emptyList())
         }
+        val timeout = providerTimeout(provider.loadLinksTimeoutMs)
+        var failure: Throwable? = null
+        val finished = withTimeoutOrNull(timeout) {
+            try {
+                provider.loadLinks(
+                    data,
+                    isCasting,
+                    { subtitle ->
+                        if (subtitle.url.isNotBlank() &&
+                            subtitles.none { it.url == subtitle.url }
+                        ) {
+                            subtitles.add(subtitle)
+                        }
+                    },
+                    { link ->
+                        if (link.url.isNotBlank() &&
+                            streams.none { it.url == link.url }
+                        ) {
+                            streams.add(link)
+                        }
+                    },
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                // Links already delivered survive a later failure,
+                // exactly as in CloudStream.
+                failure = e
+                false
+            }
+        }
+        if (failure != null && streams.isEmpty()) throw failure!!
         if (finished == null && streams.isEmpty()) {
             throw ExtensionException(
                 ExtensionErrorKind.ProviderFailed,
@@ -396,9 +436,11 @@ class ExtensionManager(context: Context) {
         )
     }
 
+    /** CloudStream: 120s default, provider hint clamped to 5-480s. */
+    private fun providerTimeout(hint: Long?): Long =
+        (hint ?: DEFAULT_PROVIDER_TIMEOUT_MS).coerceIn(5_000L, 480_000L)
+
     companion object {
-        const val DEFAULT_LOAD_LINKS_TIMEOUT_MS: Long = 120_000L
-        const val DEFAULT_SEARCH_TIMEOUT_MS: Long = 60_000L
-        const val DEFAULT_LOAD_TIMEOUT_MS: Long = 60_000L
+        const val DEFAULT_PROVIDER_TIMEOUT_MS: Long = 120_000L
     }
 }
