@@ -1,7 +1,7 @@
 name: Build APK
 on:
   push:
-    branches: [ "main", "master", "aria-rename" ]
+    branches: [ "main", "master", "aria-rename", "feature/cloudstream-extensions" ]
   workflow_dispatch:
     inputs:
       release:

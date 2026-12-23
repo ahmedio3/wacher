@@ -139,6 +139,12 @@ dependencies {
   implementation(libs.kotlinx.coroutines.core)
   implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
+  // CloudStream extension host (feature branch): HTML parsing, the JSON
+  // mapper extensions expect, and the kotlinx Json instance they reference.
+  implementation(libs.jsoup)
+  implementation(libs.jackson.databind)
+  implementation(libs.jackson.module.kotlin)
+  implementation(libs.kotlinx.serialization.json)
   // implementation(libs.play.services.location)
   implementation(libs.retrofit)
   testImplementation(libs.androidx.compose.ui.test.junit4)
