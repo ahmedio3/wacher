@@ -86,6 +86,7 @@ fun SettingsScreen(
     onNavigateToHistory: () -> Unit = {},
     onNavigateToStats: () -> Unit = {},
     onNavigateToExtensions: () -> Unit = {},
+    onNavigateToExtensionsHome: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -430,6 +431,14 @@ fun SettingsScreen(
                     else -> "${installedExtensions.size} منزّلة، كلها معطّلة"
                 },
                 onClick = onNavigateToExtensions
+            )
+            SettingsDivider()
+            SettingsRow(
+                icon = Icons.Default.Extension,
+                iconBackground = PalettePrimary,
+                title = "عروض الإضافات",
+                subtitle = "أبرز عروض كل إضافة مثبتة، مع عرض الكل لكل إضافة",
+                onClick = onNavigateToExtensionsHome
             )
         }
 

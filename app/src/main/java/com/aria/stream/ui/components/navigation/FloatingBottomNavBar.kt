@@ -268,13 +268,7 @@ fun FloatingBottomNavBar(
                     }
 
                     // 2. NAVIGATION PILL WITH SMOOTH SLIDING ACTIVE CAPSULE
-                    // Slots share what the screen leaves after the
-                    // search circle, so a fourth tab still fits a
-                    // 360dp phone instead of pushing past its edge.
-                    val screenWidth = androidx.compose.ui.platform
-                        .LocalConfiguration.current.screenWidthDp.dp
-                    val slotWidth = ((screenWidth - 32.dp - 58.dp - 10.dp - 10.dp) /
-                        tabs.size.coerceAtLeast(1)).coerceIn(56.dp, 72.dp)
+                    val slotWidth = 72.dp
                     val slotHeight = 48.dp
                     val selectedIndex = tabs.indexOfFirst { it.route == currentRoute }.coerceAtLeast(0)
                     val animatedIndex by animateFloatAsState(

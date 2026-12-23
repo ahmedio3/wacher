@@ -318,6 +318,7 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                         currentRoute?.startsWith("ext_details") == true ||
                         currentRoute?.startsWith("mal_details") == true ||
                         currentRoute == "extensions" ||
+                        currentRoute == "extensions-home" ||
                         currentRoute?.startsWith("ext_browse") == true ||
                         currentRoute?.startsWith("image_viewer") == true ||
                         currentRoute?.startsWith("player") == true ||
@@ -335,12 +336,6 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
             outlinedIcon = AriaIcons.HomeOutline
         ),
         NavigationTabItem(
-            route = "extensions-home",
-            label = "الإضافات",
-            filledIcon = Icons.Filled.Extension,
-            outlinedIcon = Icons.Filled.Extension
-        ),
-        NavigationTabItem(
             route = "downloads",
             label = "التنزيلات",
             filledIcon = AriaIcons.Library,
@@ -355,7 +350,7 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
     )
 
     val shouldShowBottomBar = currentRoute in listOf(
-        "home", "extensions-home", "downloads", "settings"
+        "home", "downloads", "settings"
     )
 
     LaunchedEffect(deepLinkState.value, currentRoute) {
@@ -653,7 +648,10 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                     onNavigateToTopLiked = { navController.navigate("top-liked") },
                     onNavigateToHistory = { navController.navigate("history") },
                     onNavigateToStats = { navController.navigate("stats") },
-                    onNavigateToExtensions = { navController.navigate("extensions") }
+                    onNavigateToExtensions = { navController.navigate("extensions") },
+                    onNavigateToExtensionsHome = {
+                        navController.navigate("extensions-home")
+                    }
                 )
             }
 
@@ -664,10 +662,12 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
             }
 
             // The extensions section: their main-page rails live here,
-            // not on home, which stays TMDB and MAL only.
+            // reached from Settings only. Home stays TMDB and MAL only,
+            // and the bottom bar carries no extensions tab.
             composable("extensions-home") {
                 ExtensionsHomeScreen(
                     viewModel = movieViewModel,
+                    onBackClick = { navController.popBackStack() },
                     onOpenWork = { parentId, type, workTitle, poster ->
                         openWork(parentId, type, workTitle, poster)
                     },

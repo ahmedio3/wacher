@@ -85,6 +85,7 @@ private data class ExtensionRail(
 @Composable
 fun ExtensionsHomeScreen(
     viewModel: MovieViewModel,
+    onBackClick: () -> Unit,
     onOpenWork: (
         parentId: String,
         mediaType: String,
@@ -322,7 +323,7 @@ fun ExtensionsHomeScreen(
             }
         }
 
-        FloatingScreenControls(title = "الإضافات") {
+        FloatingScreenControls(title = "الإضافات", onBack = onBackClick) {
             Spacer(modifier = Modifier.weight(1f))
             WideListModeToggle(wide = wide, onChange = setWide)
         }
