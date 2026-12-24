@@ -95,7 +95,7 @@ class CompatSurfaceTest {
                 .contains("تعذر الوصول")
         )
         assertTrue(
-            message(NotImplementedError()).contains("مش بتدعم")
+            message(NotImplementedError()).contains("لا تدعم")
         )
     }
 }
