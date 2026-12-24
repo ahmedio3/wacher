@@ -108,7 +108,7 @@ fun MovieDetailContent(
                 ) {
                     Icon(
                         imageVector = AriaIcons.Download,
-                        contentDescription = "تنزيل المشاهدة أوفلاين",
+                        contentDescription = "التنزيل للمشاهدة دون اتصال",
                         tint = MaterialTheme.colorScheme.onBackground,
                         modifier = Modifier.size(22.dp)
                     )

@@ -195,8 +195,8 @@ fun FloatingSearchOverlay(
                         text = when {
                             isExtensionSearch -> "البحث في $extensionLabel"
                             isMalSearch -> "البحث في MAL"
-                            searchMode == "moviebox" -> "البحث في سيرفرات MB"
-                            else -> "البحث في سيرفرات TMDB"
+                            searchMode == "moviebox" -> "البحث في خوادم MB"
+                            else -> "البحث في خوادم TMDB"
                         },
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = textColor,
@@ -1390,7 +1390,7 @@ internal fun extensionTypeLabel(type: String?): String? = when (type) {
     "AnimeMovie" -> "فيلم أنمي"
     "TvSeries" -> "مسلسل"
     "Movie" -> "فيلم"
-    "Cartoon" -> "كرتون"
+    "Cartoon" -> "رسوم متحركة"
     "OVA" -> "OVA"
     "AsianDrama" -> "دراما آسيوية"
     "Live" -> "بث مباشر"
@@ -1433,7 +1433,7 @@ private fun LoadMoreSearchButton(loading: Boolean, onClick: () -> Unit) {
             .height(48.dp)
     ) {
         Text(
-            text = if (loading) "جاري التحميل…" else "عرض المزيد من النتائج",
+            text = if (loading) "جارٍ التحميل…" else "عرض المزيد من النتائج",
             fontWeight = FontWeight.SemiBold
         )
     }

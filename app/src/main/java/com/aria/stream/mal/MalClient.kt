@@ -1,6 +1,9 @@
 package com.aria.stream.mal
 
+import android.content.Context
 import com.aria.stream.data.remote.HttpClients
+import com.aria.stream.utils.AriaPrefs
+import com.aria.stream.utils.PrefsKeys
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import kotlinx.coroutines.CancellationException
@@ -151,7 +154,7 @@ object MalClient {
                 official = true,
             ).mapCatching { root ->
                 parseMalAnime(root) ?: throw MalException(
-                    "العمل ده مش موجود في كتالوج الأنمي"
+                    "هذا العمل غير موجود في كتالوج الأنمي"
                 )
             }
             if (official.isSuccess) {
@@ -186,7 +189,7 @@ object MalClient {
         }
         val anime = node?.let { parseAnime(it, included) }
             ?: return Result.failure(
-                MalException("العمل ده مش موجود في كتالوج الأنمي")
+                MalException("هذا العمل غير موجود في كتالوج الأنمي")
             )
         synchronized(detailCache) {
             detailCache[anime.malId] = anime
@@ -278,10 +281,152 @@ object MalClient {
             val anime = root.path("included")
                 .firstOrNull { it.path("type").asText() == "anime" }
             val kitsuId = anime?.path("id")?.asText("")?.toIntOrNull()
-                ?: throw MalException("العمل ده مش موجود في كتالوج الأنمي")
+                ?: throw MalException("هذا العمل غير موجود في كتالوج الأنمي")
             synchronized(kitsuIdByMalId) { kitsuIdByMalId[malId] = kitsuId }
             kitsuId
         }
+    }
+
+    // --------------------------------------------------------- watch order
+
+    private const val RELATIONS_FIELDS =
+        "id,title,main_picture,media_type,num_episodes,start_date,mean," +
+            "related_anime{id,title,main_picture,media_type," +
+            "num_episodes,start_date,mean}"
+
+    // Relations rarely change; a week-old copy still orders the
+    // story correctly and keeps the detail page instant offline.
+    private const val RELATIONS_CACHE_MS = 7L * 24 * 60 * 60 * 1000
+
+    private val relationsCache = LinkedHashMap<Int, MalNodeRelations>()
+    private val watchOrderCache = LinkedHashMap<Int, MalWatchOrder>()
+
+    /**
+     * The watch order around one entry, from MAL's official
+     * related_anime (verified live with the app's client id on
+     * Attack on Titan and Bleach, nested node fields included).
+     * Fetched beside the detail page, never blocking episodes or
+     * the play button; each entry's relations are cached in
+     * memory and on disk, so reopening is instant.
+     */
+    suspend fun watchOrder(
+        context: Context,
+        malId: Int,
+    ): Result<MalWatchOrder> {
+        if (malId <= 0) {
+            return Result.failure(
+                MalException("هذا العمل غير موجود في كتالوج الأنمي")
+            )
+        }
+        synchronized(watchOrderCache) { watchOrderCache[malId] }?.let {
+            return Result.success(it)
+        }
+        var failure: Throwable? = null
+        val order = MalWatchOrderBuilder.build(malId) { id ->
+            relations(context, id)
+                .onFailure { if (failure == null) failure = it }
+                .getOrNull()
+        } ?: return Result.failure(
+            failure ?: MalException(
+                "تعذر الاتصال بكتالوج الأنمي، حاول مرة أخرى"
+            )
+        )
+        synchronized(watchOrderCache) {
+            watchOrderCache[malId] = order
+            trim(watchOrderCache)
+        }
+        return Result.success(order)
+    }
+
+    private suspend fun relations(
+        context: Context,
+        malId: Int,
+    ): Result<MalNodeRelations> {
+        synchronized(relationsCache) { relationsCache[malId] }?.let {
+            return Result.success(it)
+        }
+        val prefs = AriaPrefs.get(context)
+        val key = PrefsKeys.MAL_RELATIONS_PREFIX + malId
+        prefs.getString(key, null)?.let { raw ->
+            val savedAt = raw.substringBefore('|').toLongOrNull()
+            val json = raw.substringAfter('|', "")
+            if (savedAt != null && json.isNotBlank() &&
+                System.currentTimeMillis() - savedAt < RELATIONS_CACHE_MS
+            ) {
+                runCatching { parseRelations(mapper.readTree(json)) }
+                    .getOrNull()?.let { cached ->
+                        synchronized(relationsCache) {
+                            relationsCache[malId] = cached
+                            trim(relationsCache)
+                        }
+                        return Result.success(cached)
+                    }
+            }
+        }
+        return getJson(
+            "$MAL_BASE/anime/$malId?fields=$RELATIONS_FIELDS",
+            official = true,
+        ).mapCatching { root ->
+            val parsed = parseRelations(root)
+                ?: throw MalException(
+                    "هذا العمل غير موجود في كتالوج الأنمي"
+                )
+            prefs.edit()
+                .putString(
+                    key,
+                    "${System.currentTimeMillis()}|${mapper.writeValueAsString(root)}"
+                )
+                .apply()
+            synchronized(relationsCache) {
+                relationsCache[malId] = parsed
+                trim(relationsCache)
+            }
+            parsed
+        }
+    }
+
+    internal fun parseRelations(root: JsonNode): MalNodeRelations? {
+        val node = parseRelatedNode(root) ?: return null
+        val relations = root.path("related_anime").mapNotNull { entry ->
+            val related = parseRelatedNode(entry.path("node"))
+                ?: return@mapNotNull null
+            val relation = entry.path("relation_type").asText("")
+                .trim().ifBlank { return@mapNotNull null }
+            MalRelation(related, relation)
+        }
+        return MalNodeRelations(node, relations)
+    }
+
+    internal fun parseRelatedNode(node: JsonNode): MalRelatedNode? {
+        if (!node.isObject) return null
+        val malId = node.path("id").takeIf { it.isNumber }?.asInt()
+            ?: return null
+        val title = node.path("title").asText("").trim()
+        if (title.isBlank()) return null
+        val picture = node.path("main_picture")
+        return MalRelatedNode(
+            malId = malId,
+            title = title,
+            posterUrl = picture.path("large").asText("")
+                .ifBlank { picture.path("medium").asText("") }
+                .ifBlank { null },
+            type = when (node.path("media_type").asText("").trim()) {
+                "tv" -> "TV"
+                "movie" -> "Movie"
+                "ova" -> "OVA"
+                "ona" -> "ONA"
+                "special" -> "Special"
+                "tv_special" -> "Special"
+                "music" -> "Music"
+                else -> node.path("media_type").asText("").trim()
+                    .ifBlank { null }
+            },
+            episodes = node.path("num_episodes")
+                .takeIf { it.isNumber }?.asInt()?.takeIf { it > 0 },
+            year = node.path("start_date").asText("").trim()
+                .take(4).toIntOrNull(),
+            score = node.path("mean").takeIf { it.isNumber }?.asDouble(),
+        )
     }
 
     // ------------------------------------------------------------- parsing
@@ -509,23 +654,23 @@ object MalClient {
                 val body = response.body?.string().orEmpty()
                 when {
                     response.code == 429 -> throw MalException(
-                        "كتالوج الأنمي بيحدد الطلبات دلوقتي (429)، " +
-                            "استنى ثواني وحاول تاني"
+                        "يحدّ كتالوج الأنمي من الطلبات الآن (429)، " +
+                            "انتظر ثواني وحاول مرة أخرى"
                     )
                     response.code == 404 -> throw MalException(
-                        "العمل ده مش موجود في كتالوج الأنمي"
+                        "هذا العمل غير موجود في كتالوج الأنمي"
                     )
                     !response.isSuccessful -> throw MalException(
                         "كتالوج الأنمي رد بخطأ ${response.code}، حاول مرة أخرى"
                     )
                     body.isBlank() -> throw MalException(
-                        "كتالوج الأنمي رد من غير بيانات، حاول مرة أخرى"
+                        "ردّ كتالوج الأنمي دون بيانات، حاول مرة أخرى"
                     )
                     else -> try {
                         mapper.readTree(body)
                     } catch (e: Exception) {
                         throw MalException(
-                            "بيانات كتالوج الأنمي مش مقروءة، حاول مرة أخرى", e
+                            "بيانات كتالوج الأنمي غير قابلة للقراءة، حاول مرة أخرى", e
                         )
                     }
                 }
@@ -543,9 +688,9 @@ object MalClient {
         is MalException -> error.message
             ?: "تعذر الاتصال بكتالوج الأنمي، حاول مرة أخرى"
         is java.net.UnknownHostException ->
-            "تعذر الوصول لكتالوج الأنمي، تحقق من الشبكة وحاول مرة أخرى"
+            "تعذر الوصول إلى كتالوج الأنمي، تحقق من الشبكة وحاول مرة أخرى"
         is java.net.SocketTimeoutException, is java.net.ConnectException ->
-            "كتالوج الأنمي ما ردش في الوقت المناسب، حاول مرة أخرى"
+            "لم يردّ كتالوج الأنمي في الوقت المناسب، حاول مرة أخرى"
         else -> com.aria.stream.utils.userMessageFor(
             error, "تعذر الاتصال بكتالوج الأنمي، حاول مرة أخرى"
         )

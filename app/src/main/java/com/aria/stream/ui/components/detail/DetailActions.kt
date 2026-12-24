@@ -94,7 +94,7 @@ fun DetailActionCapsule(
         onExpandedChange = onExpandedChange,
         items = listOfNotNull(
             if (!posterUrl.isNullOrBlank() && onViewImage != null) AppMenuItem(
-                label = "عرض البوستر",
+                label = "عرض الملصق",
                 icon = Icons.Outlined.Image,
                 onClick = { onViewImage(posterUrl, imageTitle, "poster") }
             ) else null,
@@ -256,7 +256,7 @@ fun DetailLikeAction(
                 likeCount = (likeCount + if (next) -1 else 1).coerceAtLeast(0)
                 Toast.makeText(
                     context,
-                    userMessageFor(e, "تعذّر تحديث اللايك"),
+                    userMessageFor(e, "تعذّر تحديث الإعجاب"),
                     Toast.LENGTH_SHORT
                 ).show()
             }
@@ -386,7 +386,7 @@ fun DownloadQualitySheet(
                 color = MaterialTheme.colorScheme.onBackground
             )
             Text(
-                text = "من $sourceLabel، وهيتعلّم التنزيل باسم المصدر.",
+                text = "من $sourceLabel، وسيُوسم التنزيل باسم المصدر.",
                 fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
             )
@@ -452,7 +452,7 @@ fun EpisodeStateBadges(
     Column(modifier = modifier.fillMaxWidth()) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (isLastWatched) EpisodeBadge("آخر مشاهدة")
-            if (isDownloaded) EpisodeBadge("منزلة")
+            if (isDownloaded) EpisodeBadge("منزّلة")
             if (hasSubtitle) EpisodeBadge("لها ترجمة")
         }
         if (progressFraction != null && progressFraction > 0f) {

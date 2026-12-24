@@ -85,7 +85,7 @@ fun DetailLikeButton(
     ) {
         Icon(
             imageVector = if (liked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-            contentDescription = if (liked) "إلغاء اللايك" else "لايك",
+            contentDescription = if (liked) "إلغاء الإعجاب" else "إعجاب",
             tint = tint,
             modifier = Modifier
                 .size(20.dp)

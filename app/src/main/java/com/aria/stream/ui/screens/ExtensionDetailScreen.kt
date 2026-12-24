@@ -316,7 +316,7 @@ fun ExtensionDetailScreen(
                     if (files.isEmpty()) {
                         Toast.makeText(
                             context,
-                            "$extensionLabel مرجّعش روابط تشغيل للعنصر ده",
+                            "لم يُرجع $extensionLabel روابط تشغيل لهذا العنصر",
                             Toast.LENGTH_LONG
                         ).show()
                     } else {
@@ -376,7 +376,7 @@ fun ExtensionDetailScreen(
             if (downloadable.isEmpty()) {
                 Toast.makeText(
                     context,
-                    "الروابط المتاحة HLS بس، والتنزيل مش بيدعمها لسه",
+                    "الروابط المتاحة بصيغة HLS فقط، والتنزيل لا يدعمها بعد",
                     Toast.LENGTH_LONG
                 ).show()
             } else {
@@ -420,7 +420,7 @@ fun ExtensionDetailScreen(
                         ) {
                             if (loaded.comingSoon) {
                                 Text(
-                                    text = "العنصر ده لسه منزلش عند $extensionLabel",
+                                    text = "لم يتوفر هذا العنصر بعد لدى $extensionLabel",
                                     fontSize = 13.sp,
                                     color = MaterialTheme.colorScheme.onBackground
                                         .copy(alpha = 0.65f),
@@ -437,7 +437,7 @@ fun ExtensionDetailScreen(
                                     DetailPrimaryActionButton(
                                         text = when {
                                             resolvingKey != null ->
-                                                "جاري جلب الروابط…"
+                                                "جارٍ جلب الروابط…"
                                             resumeEpisodeItem != null ->
                                                 "أكمل الحلقة ${numberOf(resumeEpisodeItem)}"
                                             else -> "مشاهدة الآن"
@@ -494,7 +494,7 @@ fun ExtensionDetailScreen(
                                     DetailPrimaryActionButton(
                                         text = when {
                                             resolvingKey != null ->
-                                                "جاري جلب الروابط…"
+                                                "جارٍ جلب الروابط…"
                                             resumeItem != null -> "أكمل الفيلم"
                                             else -> "مشاهدة الآن"
                                         },
@@ -570,7 +570,7 @@ fun ExtensionDetailScreen(
                                         }.onFailure {
                                             Toast.makeText(
                                                 context,
-                                                "مش قادر أفتح التريلر",
+                                                "تعذّر فتح الإعلان التشويقي",
                                                 Toast.LENGTH_SHORT
                                             ).show()
                                         }
@@ -581,7 +581,7 @@ fun ExtensionDetailScreen(
                                         .height(48.dp)
                                 ) {
                                     Text(
-                                        text = "مشاهدة التريلر",
+                                        text = "مشاهدة الإعلان التشويقي",
                                         fontWeight = FontWeight.SemiBold
                                     )
                                 }
@@ -1035,7 +1035,7 @@ private fun ExtensionEpisodeRow(
             )
             Text(
                 text = if (resolving) {
-                    "جاري جلب الروابط…"
+                    "جارٍ جلب الروابط…"
                 } else {
                     episodeSubtitle(episode, number)
                 },
@@ -1132,7 +1132,7 @@ private fun detailMetaText(detail: ExtensionDetailItem, isTv: Boolean): String {
         "AnimeMovie" -> "فيلم أنمي"
         "TvSeries" -> "مسلسل"
         "Movie" -> "فيلم"
-        "Cartoon" -> "كرتون"
+        "Cartoon" -> "رسوم متحركة"
         "OVA" -> "OVA"
         "AsianDrama" -> "دراما آسيوية"
         "Live" -> "بث مباشر"

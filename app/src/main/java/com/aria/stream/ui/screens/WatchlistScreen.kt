@@ -262,7 +262,7 @@ fun WatchlistScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "لا توجد أعمال مطابقة لبحثك أو للفلتر الحالي.",
+                            text = "لا توجد أعمال مطابقة لبحثك أو لعامل التصفية الحالي.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
                             textAlign = TextAlign.Center,

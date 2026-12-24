@@ -253,7 +253,7 @@ fun CompactEpisodeRow(
                             ) {
                                 Icon(
                                     imageVector = AriaIcons.Play,
-                                    contentDescription = "كمّل من هنا",
+                                    contentDescription = "أكمل من هنا",
                                     tint = Color(0xFF2C241E),
                                     modifier = Modifier.size(13.dp)
                                 )
@@ -386,7 +386,7 @@ fun CompactEpisodeRow(
                         val formattedTotal = formatBytes(item.totalBytes)
                         Text(
                             text = when {
-                                item.totalBytes <= 0L -> "$formattedDownloaded • جاري حساب الحجم"
+                                item.totalBytes <= 0L -> "$formattedDownloaded • جارٍ حساب الحجم"
                                 item.totalBytes == item.downloadedBytes -> formattedDownloaded
                                 else -> "$formattedDownloaded / $formattedTotal"
                             },

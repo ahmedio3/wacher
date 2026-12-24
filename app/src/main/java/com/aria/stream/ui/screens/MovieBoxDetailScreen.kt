@@ -335,7 +335,7 @@ fun MovieBoxDetailScreen(
                                             } else {
                                                 Toast.makeText(
                                                     appContext,
-                                                    "MovieBox: مفيش حلقات متاحة للمشاهدة",
+                                                    "MovieBox: لا توجد حلقات متاحة للمشاهدة",
                                                     Toast.LENGTH_SHORT
                                                 ).show()
                                             }
@@ -395,7 +395,7 @@ fun MovieBoxDetailScreen(
                                         },
                                         modifier = Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
                                     ) {
-                                        Icon(imageVector = AriaIcons.ArrowDownCircle, contentDescription = "تنزيل المشاهدة أوفلاين", tint = MaterialTheme.colorScheme.primary)
+                                        Icon(imageVector = AriaIcons.ArrowDownCircle, contentDescription = "التنزيل للمشاهدة دون اتصال", tint = MaterialTheme.colorScheme.primary)
                                     }
                                     DetailLikeAction(
                                         workId = mbWatchlistId,
@@ -735,7 +735,7 @@ private fun MovieBoxEpisodeRowCard(
             ) {
                 Icon(
                     imageVector = AriaIcons.Download,
-                    contentDescription = "تنزيل حلقة أوفلاين",
+                    contentDescription = "تنزيل الحلقة للمشاهدة دون اتصال",
                     modifier = Modifier.size(18.dp)
                 )
             }

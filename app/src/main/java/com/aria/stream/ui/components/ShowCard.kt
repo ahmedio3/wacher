@@ -115,7 +115,7 @@ fun shareExtensionWork(context: Context, title: String, parentId: String) {
         } else {
             android.widget.Toast.makeText(
                 context,
-                "مش قادر أشارك العمل ده، افتحه من البحث مرة",
+                "تعذّرت مشاركة هذا العمل، افتحه من البحث مرة واحدة",
                 android.widget.Toast.LENGTH_LONG
             ).show()
         }

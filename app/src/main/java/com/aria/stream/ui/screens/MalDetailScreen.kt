@@ -57,7 +57,9 @@ import com.aria.stream.mal.MalClient
 import com.aria.stream.mal.MalEpisode
 import com.aria.stream.mal.MalMatchStore
 import com.aria.stream.mal.MalMatching
+import com.aria.stream.mal.MalOrderKind
 import com.aria.stream.mal.MalProviderMatch
+import com.aria.stream.mal.MalWatchOrder
 import com.aria.stream.ui.components.AriaIconButton
 import com.aria.stream.ui.components.AriaIcons
 import com.aria.stream.ui.components.MenuDismissLayer
@@ -105,6 +107,7 @@ fun MalDetailScreen(
     onBackClick: () -> Unit,
     onPlayClick: (mediaId: String, title: String, localFilePath: String) -> Unit,
     onOpenExtensions: () -> Unit,
+    onOpenWatchOrder: (Int) -> Unit = {},
     onViewImage: (String, String, String) -> Unit = { _, _, _ -> },
 ) {
     val context = LocalContext.current
@@ -132,6 +135,13 @@ fun MalDetailScreen(
     val subtitleDownloads by viewModel.subtitleDownloads
         .collectAsStateWithLifecycle(initialValue = emptyList())
     val watchlistItems by viewModel.watchlist.collectAsStateWithLifecycle()
+
+    // Watch order loads beside the page, never in front of it:
+    // episodes and the play button do not wait for relations.
+    var watchOrder by remember(malId) { mutableStateOf<MalWatchOrder?>(null) }
+    LaunchedEffect(malId) {
+        watchOrder = MalClient.watchOrder(context, malId).getOrNull()
+    }
 
     LaunchedEffect(malId, retryTrigger) {
         isLoading = true
@@ -400,6 +410,13 @@ fun MalDetailScreen(
                                     )
                                 }
                             }
+                            watchOrder?.takeIf { it.hasOrder }?.let { order ->
+                                Spacer(modifier = Modifier.height(14.dp))
+                                WatchOrderIndicator(
+                                    order = order,
+                                    onClick = { onOpenWatchOrder(malId) },
+                                )
+                            }
                             loaded.synopsis?.let { synopsis ->
                                 Spacer(modifier = Modifier.height(24.dp))
                                 DetailOverviewSection(
@@ -432,7 +449,7 @@ fun MalDetailScreen(
                                 Spacer(modifier = Modifier.height(8.dp))
                                 if (shownEpisodes.isEmpty() && !isLoading) {
                                     Text(
-                                        text = "MAL لسه ما أعلنش حلقات للعمل ده",
+                                        text = "لم يعلن MAL حلقات لهذا العمل بعد",
                                         fontSize = 13.sp,
                                         color = MaterialTheme.colorScheme.onBackground
                                             .copy(alpha = 0.65f)
@@ -870,7 +887,7 @@ private fun MalSourceSheet(
             if (data.isNullOrBlank()) {
                 Toast.makeText(
                     context,
-                    "الحلقة دي مش موجودة عند ${labelFor(provider)}",
+                    "هذه الحلقة غير موجودة لدى ${labelFor(provider)}",
                     Toast.LENGTH_LONG
                 ).show()
                 resolvingProvider = null
@@ -888,7 +905,7 @@ private fun MalSourceSheet(
                     if (files.isEmpty()) {
                         Toast.makeText(
                             context,
-                            "${labelFor(provider)} مرجّعش روابط تشغيل للحلقة دي",
+                            "لم يُرجع ${labelFor(provider)} روابط تشغيل لهذه الحلقة",
                             Toast.LENGTH_LONG
                         ).show()
                     } else if (download) {
@@ -896,7 +913,7 @@ private fun MalSourceSheet(
                         if (downloadable.isEmpty()) {
                             Toast.makeText(
                                 context,
-                                "الروابط المتاحة HLS بس، والتنزيل مش بيدعمها لسه",
+                                "الروابط المتاحة بصيغة HLS فقط، والتنزيل لا يدعمها بعد",
                                 Toast.LENGTH_LONG
                             ).show()
                         } else {
@@ -1057,13 +1074,13 @@ private fun MalSourceSheet(
             val manual = manualFor
             if (manual != null) {
                 Text(
-                    text = "اختار العمل عند ${labelFor(manual)}",
+                    text = "اختر العمل لدى ${labelFor(manual)}",
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "المطابقة مش واثقة، فالاختيار ليك وهيتحفظ للعمل ده",
+                    text = "المطابقة غير مؤكدة، فالاختيار لك وسيُحفظ لهذا العمل",
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                 )
@@ -1080,7 +1097,7 @@ private fun MalSourceSheet(
                         )
                     }
                     manualCandidates.isEmpty() -> Text(
-                        text = "مفيش نتائج عند ${labelFor(manual)} للعمل ده",
+                        text = "لا توجد نتائج لدى ${labelFor(manual)} لهذا العمل",
                         fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onBackground
                             .copy(alpha = 0.65f)
@@ -1144,13 +1161,13 @@ private fun MalSourceSheet(
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "إضافات الأنمي المنزلة بس، وكل مصدر لوحده من غير تبديل تلقائي",
+                    text = "إضافات الأنمي المثبتة فقط، وكل مصدر على حدة دون تبديل تلقائي",
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                 )
                 if (providers.isEmpty()) {
                     Text(
-                        text = "مفيش إضافات أنمي منزلة ومفعلة لسه",
+                        text = "لا توجد إضافات أنمي مثبتة ومفعّلة بعد",
                         fontSize = 14.sp,
                         color = MaterialTheme.colorScheme.onBackground
                     )
@@ -1224,11 +1241,11 @@ private fun ProviderSourceRow(
             (if (resolving) "جاري جلب الروابط…"
             else "جاهز: ${state.match.providerTitle}") to true
         is ProviderState.Ambiguous ->
-            "المطابقة مش واثقة، اضغط واختار العمل بنفسك" to true
+            "المطابقة غير مؤكدة، اضغط واختر العمل بنفسك" to true
         ProviderState.NotFound ->
-            "العمل مش موجود عند المصدر ده، اضغط للبحث اليدوي" to true
+            "العمل غير موجود لدى هذا المصدر، اضغط للبحث اليدوي" to true
         is ProviderState.EpisodeMissing ->
-            "العمل موجود بس الحلقة لسه ما وصلتش " +
+            العمل موجود لكن الحلقة لم تصل بعد " +
                 "(آخر حلقة ${state.available})، اضغط لتغيير المطابقة" to true
         is ProviderState.Failed -> "${state.message}، اضغط لإعادة المحاولة" to true
     }
@@ -1323,7 +1340,7 @@ private fun malDetailLine(anime: MalAnime): String? {
     when (anime.status) {
         "Finished Airing" -> parts += "مكتمل"
         "Currently Airing" -> parts += "مستمر"
-        "Not yet aired" -> parts += "لسه ما بدأش"
+        "Not yet aired" -> parts += "لم يبدأ بعد"
     }
     anime.studios.firstOrNull()?.let { parts += it }
     if (!anime.isMovie) {
@@ -1358,7 +1375,58 @@ private fun malEpisodeSubtitle(
     episode.score?.takeIf { it > 0 }?.let {
         parts += "★ " + String.format(java.util.Locale.US, "%.1f", it)
     }
-    if (episode.filler) parts += "فلر"
+    if (episode.filler) parts += "حشو"
     if (episode.recap) parts += "ملخص"
     return parts.joinToString(" • ").ifBlank { null }
+}
+
+/**
+ * The one small watch-order line on the detail page: which part
+ * this is, nothing more. The full vertical order lives on its
+ * own page, so the detail page stays uncluttered.
+ */
+@Composable
+private fun WatchOrderIndicator(
+    order: MalWatchOrder,
+    onClick: () -> Unit,
+) {
+    val label = when {
+        order.kind == MalOrderKind.SUMMARY -> "عمل تلخيصي"
+        order.kind == MalOrderKind.SIDE -> "عمل جانبي"
+        order.kind == MalOrderKind.ALTERNATIVE -> "نسخة بديلة"
+        order.mainLine.size > 1 && order.currentIndex == 0 ->
+            "البداية • الجزء 1 من ${order.mainLine.size} في الخط الرئيسي"
+        order.mainLine.size > 1 ->
+            "الجزء ${order.currentIndex + 1} من ${order.mainLine.size} " +
+                "في الخط الرئيسي"
+        else -> "ترتيب المشاهدة"
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(50))
+            .background(MaterialTheme.colorScheme.surface)
+            .pressClickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = "ترتيب المشاهدة",
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
+        )
+        Icon(
+            imageVector = AriaIcons.ChevronLeft,
+            contentDescription = "فتح ترتيب المشاهدة",
+            tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
+            modifier = Modifier.size(18.dp),
+        )
+    }
 }

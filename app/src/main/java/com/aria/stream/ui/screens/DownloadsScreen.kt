@@ -113,7 +113,7 @@ fun DownloadsScreen(
                         0 -> {
                             // SERIES PLAYLISTS
                             if (seriesPlaylists.isEmpty() && (settledEmpty || individualDownloads.isNotEmpty())) {
-                                EmptyDownloadsView(message = "لا توجد مسلسلات منزلة بعد. قم بتنزيل حلقات أي مسلسل لتنظيمها وعرضها هنا.")
+                                EmptyDownloadsView(message = "لا توجد مسلسلات منزّلة بعد. قم بتنزيل حلقات أي مسلسل لتنظيمها وعرضها هنا.")
                             } else {
                                 LazyColumn(
                                     modifier = Modifier.fillMaxSize(),

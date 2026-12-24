@@ -11,7 +11,7 @@ import androidx.compose.runtime.compositionLocalOf
  */
 enum class FloatingMenuStyle(val key: String, val label: String) {
     White("white", "أبيض"),
-    LikeBackButton("back_button", "زي زر الرجوع");
+    LikeBackButton("back_button", "مثل زر الرجوع");
 
     companion object {
         fun fromKey(value: String?): FloatingMenuStyle =

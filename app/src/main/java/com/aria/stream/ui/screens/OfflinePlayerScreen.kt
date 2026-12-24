@@ -473,7 +473,7 @@ fun OfflinePlayerScreen(
             )
             showSubtitleDrawer = false
             Toast.makeText(
-                context, "الترجمة دي منزلة ومفعلة أصلًا", Toast.LENGTH_SHORT
+                context, "هذه الترجمة منزّلة ومفعّلة أصلًا", Toast.LENGTH_SHORT
             ).show()
             return
         }
@@ -525,7 +525,7 @@ fun OfflinePlayerScreen(
                 withContext(Dispatchers.Main) {
                     Toast.makeText(
                         context,
-                        "تعذر تنزيل ترجمة الإضافة دي",
+                        "تعذّر تنزيل ترجمة هذه الإضافة",
                         Toast.LENGTH_LONG
                     ).show()
                 }
@@ -908,7 +908,7 @@ fun OfflinePlayerScreen(
 
         buildString {
             if (parsedSubtitles.isNotEmpty() && episodeExists) {
-                append("✓ ترجمة هذه الحلقة محملة")
+                append("✓ ترجمة هذه الحلقة محمّلة")
                 if (seriesSubCount > 1) {
                     append(" (+$seriesSubCount ترجمات للمسلسل)")
                 }
@@ -1199,7 +1199,7 @@ fun OfflinePlayerScreen(
                         .sortedByDescending { it.resolution }
                     if (files.isEmpty()) {
                         extensionSwitchError = item to
-                            "${session.extensionLabel} مرجّعش روابط تشغيل للحلقة دي"
+                            "لم يُرجع ${session.extensionLabel} روابط تشغيل لهذه الحلقة"
                     } else {
                         extensionSwitchError = null
                         val nextSession = session.copy(
@@ -1251,7 +1251,7 @@ fun OfflinePlayerScreen(
             if (session == null) {
                 Toast.makeText(
                     context,
-                    "المصدر الحالي مش جاهز للتبديل، ارجع لصفحة التفاصيل وشغّل من جديد",
+                    "المصدر الحالي غير جاهز للتبديل، ارجع إلى صفحة التفاصيل وشغّل من جديد",
                     Toast.LENGTH_LONG
                 ).show()
             }
@@ -1264,8 +1264,8 @@ fun OfflinePlayerScreen(
                 val match = com.aria.stream.mal.MalMatchStore
                     .saved(context, malId, provider.providerName)
                     ?: throw com.aria.stream.utils.UserMessageException(
-                        "مفيش مطابقة محفوظة للعمل ده عند $label، " +
-                            "اختار العمل عندها من صفحة التفاصيل الأول"
+                        "لا توجد مطابقة محفوظة لهذا العمل لدى $label، " +
+                            "اختر العمل لديها من صفحة التفاصيل أولًا"
                     )
                 val manager = host.manager(context)
                 val detail = manager
@@ -1283,7 +1283,7 @@ fun OfflinePlayerScreen(
                 }
                 if (isTv && picked == null) {
                     throw com.aria.stream.utils.UserMessageException(
-                        "الحلقة دي مش موجودة عند $label"
+                        "هذه الحلقة غير موجودة لدى $label"
                     )
                 }
                 val data = picked?.data ?: detail.dataUrl ?: detail.url
@@ -1305,7 +1305,7 @@ fun OfflinePlayerScreen(
                     .sortedByDescending { it.resolution }
                 if (files.isEmpty()) {
                     throw com.aria.stream.utils.UserMessageException(
-                        "$label مرجّعش روابط تشغيل للحلقة دي"
+                        "لم يُرجع $label روابط تشغيل لهذه الحلقة"
                     )
                 }
                 val nextSession = session.copy(
@@ -1355,7 +1355,7 @@ fun OfflinePlayerScreen(
                 Toast.makeText(
                     context,
                     userMessageFor(e, "تعذر التبديل إلى $label") +
-                        " — فضلت على المصدر الحالي",
+                        " — بقيت على المصدر الحالي",
                     Toast.LENGTH_LONG
                 ).show()
             } finally {
@@ -1485,12 +1485,12 @@ fun OfflinePlayerScreen(
                 // One line, the site and the reason. No theory, no comforting.
                 val reason = when {
                     status == 403 -> "الموقع رفض الطلب (403)"
-                    status != null -> "الموقع رد بخطأ HTTP $status"
+                    status != null -> "ردّ الموقع بخطأ HTTP $status"
                     error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_TIMEOUT ->
-                        "مفيش رد في الوقت المحدد"
-                    cause is java.net.UnknownHostException -> "الهوست مش بيتفتح"
+                        "لا يوجد رد في الوقت المحدد"
+                    cause is java.net.UnknownHostException -> "تعذّر الوصول إلى المضيف"
                     error.errorCode == androidx.media3.common.PlaybackException
-                        .ERROR_CODE_IO_NETWORK_CONNECTION_FAILED -> "تعذر الاتصال بالهوست"
+                        .ERROR_CODE_IO_NETWORK_CONNECTION_FAILED -> "تعذّر الاتصال بالمضيف"
                     else -> error.errorCodeName
                 }
                 // One bad line is not the end: try the next candidate of the same
@@ -1560,12 +1560,12 @@ fun OfflinePlayerScreen(
         }
         if (loaded == null) {
             throw com.aria.stream.utils.UserMessageException(
-                "الإضافات لسه بتحمّل، حاول مرة أخرى بعد لحظات"
+                "ما تزال الإضافات تُحمَّل، حاول مرة أخرى بعد لحظات"
             )
         }
         val ref = com.aria.stream.data.local.WorkRefStore.get(context, parentTmdbId)
             ?: throw com.aria.stream.utils.UserMessageException(
-                "مش لاقي وصف العمل ده، ارجع لصفحة التفاصيل وشغّل من جديد"
+                "لم يتم العثور على وصف هذا العمل، ارجع إلى صفحة التفاصيل وشغّل من جديد"
             )
         val malId = ref.malId.takeIf { it > 0 }
             ?: parentTmdbId.removePrefix("ext_mal").toIntOrNull() ?: 0
@@ -1576,7 +1576,7 @@ fun OfflinePlayerScreen(
         val provider = ref.lastProvider.ifBlank { ref.providerName }
         if (provider.isBlank()) {
             throw com.aria.stream.utils.UserMessageException(
-                "مش عارف آخر مصدر للعمل ده، ارجع لصفحة التفاصيل واختار مصدر"
+                "آخر مصدر لهذا العمل غير معروف، ارجع إلى صفحة التفاصيل واختر مصدرًا"
             )
         }
         val detailUrl = if (isMalWork && malId > 0) {
@@ -1587,7 +1587,7 @@ fun OfflinePlayerScreen(
         }
         if (detailUrl.isBlank()) {
             throw com.aria.stream.utils.UserMessageException(
-                "مش لاقي صفحة العمل عند المصدر، ارجع لصفحة التفاصيل وشغّل من جديد"
+                "لم يتم العثور على صفحة العمل لدى المصدر، ارجع إلى صفحة التفاصيل وشغّل من جديد"
             )
         }
         val manager = host.manager(context)
@@ -1622,7 +1622,7 @@ fun OfflinePlayerScreen(
         }
         if (isTv && picked == null) {
             throw com.aria.stream.utils.UserMessageException(
-                "الحلقة دي مش موجودة عند المصدر ده"
+                "هذه الحلقة غير موجودة لدى هذا المصدر"
             )
         }
         val data = picked?.data ?: detail.dataUrl ?: detail.url
@@ -1634,7 +1634,7 @@ fun OfflinePlayerScreen(
             .sortedByDescending { it.resolution }
         if (files.isEmpty()) {
             throw com.aria.stream.utils.UserMessageException(
-                "المصدر مرجّعش روابط تشغيل للعنصر ده"
+                "لم يُرجع المصدر روابط تشغيل لهذا العنصر"
             )
         }
         val label = ref.extensionLabel.ifBlank {
@@ -1889,7 +1889,7 @@ fun OfflinePlayerScreen(
                         showOverrideSheet = true
                     }
                     throw com.aria.stream.utils.UserMessageException(
-                        "لم يتم العثور على العرض على سيرفرات البث"
+                        "لم يتم العثور على العرض على خوادم البث"
                     )
                 }
 
@@ -2046,7 +2046,7 @@ fun OfflinePlayerScreen(
                             if (chosenQuality.hasArabicSubtitle && chosenQuality.arabicSubtitleUrl != null) {
                                 // The stream carries its own Arabic track: it wins over
                                 // every external source and over the duration picker.
-                                subtitleDiag = "ترجمة من الستريم نفسه"
+                                subtitleDiag = "ترجمة من البث نفسه"
                                 downloadedSubFile = SubtitleDownloader.downloadAndExtractSubtitle(context, chosenQuality.arabicSubtitleUrl, activeId)
                             } else if (chosenQuality.allSubtitles.isNotEmpty()) {
                                 val ar = chosenQuality.allSubtitles.find {
@@ -3661,7 +3661,7 @@ fun OfflinePlayerScreen(
                         when {
                             downloadable.isEmpty() -> Toast.makeText(
                                 context,
-                                "الروابط المتاحة HLS بس، والتنزيل مش بيدعمها لسه",
+                                "الروابط المتاحة بصيغة HLS فقط، والتنزيل لا يدعمها بعد",
                                 Toast.LENGTH_LONG
                             ).show()
                             downloadable.size == 1 ->
@@ -3923,7 +3923,7 @@ fun OfflinePlayerScreen(
                                                                     )
                                                                 isSelectedSub -> Icon(
                                                                     AriaIcons.Checkmark,
-                                                                    contentDescription = "مفعلة",
+                                                                    contentDescription = "مفعّلة",
                                                                     tint = MaterialTheme
                                                                         .colorScheme.primary,
                                                                     modifier =
@@ -4122,7 +4122,7 @@ fun OfflinePlayerScreen(
                                             ) {
                                                 Icon(Icons.Default.LibraryBooks, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
                                                 Spacer(modifier = Modifier.width(6.dp))
-                                                Text("الترجمات المنزلة", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                                Text("الترجمات المنزّلة", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                             }
 
                                             Spacer(modifier = Modifier.height(8.dp))
@@ -4134,7 +4134,7 @@ fun OfflinePlayerScreen(
                                             ) {
                                                 Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.secondary)
                                                 Spacer(modifier = Modifier.width(6.dp))
-                                                Text("إدارة الباتشات", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                                Text("إدارة المجموعات", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                             }
 
                                             Spacer(modifier = Modifier.height(16.dp))
@@ -4227,7 +4227,7 @@ fun OfflinePlayerScreen(
                                                         contentAlignment = Alignment.Center
                                                     ) {
                                                         Text(
-                                                            "لا توجد ترجمات محملة",
+                                                            "لا توجد ترجمات محمّلة",
                                                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
                                                         )
                                                     }
@@ -4287,7 +4287,7 @@ fun OfflinePlayerScreen(
                                         ) {
                                             if (batchGroups.isEmpty()) {
                                                 Box(Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) {
-                                                    Text("لا توجد باتشات", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f))
+                                                    Text("لا توجد مجموعات", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f))
                                                 }
                                             } else {
                                                 batchGroups.forEach { batch ->
@@ -4673,7 +4673,7 @@ fun OfflinePlayerScreen(
                             if (episodesList.isEmpty()) {
                                 when {
                                     mbEpisodesLoading -> Text(
-                                        "جاري تحميل الحلقات...",
+                                        "جارٍ تحميل الحلقات...",
                                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
                                     )
                                     mbEpisodesError != null -> Column {

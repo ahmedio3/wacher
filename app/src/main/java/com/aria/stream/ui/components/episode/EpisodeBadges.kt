@@ -93,7 +93,7 @@ fun EpisodeBadges(
         if (indicators.downloaded) {
             Icon(
                 imageVector = Icons.Default.DownloadDone,
-                contentDescription = "محمل محليًا",
+                contentDescription = "محمّل محليًا",
                 tint = Color(0xFF2E7D32),
                 modifier = Modifier.size(iconSize)
             )
@@ -110,7 +110,7 @@ fun FillerChip(partial: Boolean, modifier: Modifier = Modifier) {
             .padding(horizontal = 6.dp, vertical = 2.dp)
     ) {
         Text(
-            text = if (partial) "فلر جزئي" else "فلر",
+            text = if (partial) "حشو جزئي" else "حشو",
             color = Color.White,
             fontSize = 10.sp,
             fontWeight = FontWeight.Bold

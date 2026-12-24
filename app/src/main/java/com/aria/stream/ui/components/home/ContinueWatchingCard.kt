@@ -203,7 +203,7 @@ internal fun ContinueWatchingCard(
             actions = listOf(
                 AppMenuAction("فتح صفحة العرض", Icons.Outlined.Info, onOpenDetails),
                 AppMenuAction(
-                    if (isTv) "عرض بوستر الحلقة" else "عرض البوستر",
+                    if (isTv) "عرض ملصق الحلقة" else "عرض الملصق",
                     Icons.Outlined.Image,
                     onViewPoster
                 ),

@@ -255,7 +255,7 @@ private fun TodayCard(stats: WatchStats) {
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = "من ٦ الصبح لـ ٦ الصبح",
+                    text = "من السادسة صباحًا إلى السادسة صباحًا",
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                 )
@@ -354,7 +354,7 @@ private fun StreakCard(streakDays: Int) {
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = "شاهدت فيها كلها حاجة واحدة على الأقل",
+                    text = "شاهدت في كل منها شيئًا واحدًا على الأقل",
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                 )
@@ -427,7 +427,7 @@ private fun EmptyStats() {
             )
             Spacer(Modifier.height(12.dp))
             Text(
-                text = "لسه مفيش إحصائيات. أول ما تشاهد حاجة، وقتك وحلقاتك هتتجمع هنا.",
+                text = "لا توجد إحصائيات بعد. بمجرد أن تشاهد شيئًا، سيُجمع وقتك وحلقاتك هنا.",
                 fontSize = 13.sp,
                 textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)

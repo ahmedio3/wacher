@@ -38,7 +38,7 @@ object SubtitleHelper {
         data object UnsupportedFormat : SubtitleError("صيغة الترجمة غير مدعومة أو الملف تالف.")
         data object Empty : SubtitleError("الملف الذي تم تنزيله فارغ.")
         data object NoEpisodeMatch : SubtitleError("لم أجد حلقة مطابقة داخل الملف. لم يتم تطبيق أي ترجمة.")
-        data object NoResults : SubtitleError("لا توجد تراجم متاحة من هذا المصدر.")
+        data object NoResults : SubtitleError("لا توجد ترجمات متاحة من هذا المصدر.")
     }
 
     data class SubtitleItem(

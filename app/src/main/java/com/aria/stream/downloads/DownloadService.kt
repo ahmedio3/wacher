@@ -132,7 +132,7 @@ class DownloadService : Service() {
 
         if (state == null) {
             builder.setContentTitle("تنزيل")
-                .setContentText("جاري التحضير…")
+                .setContentText("جارٍ التحضير…")
                 .setProgress(0, 0, true)
         } else {
             val line = buildString {

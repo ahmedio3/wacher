@@ -75,9 +75,9 @@ object ExtensionHost {
 
     /** The warning shown before the first extension is ever enabled. */
     const val TRUST_WARNING: String =
-        "الإضافات كود خارجي يشتغل جوه التطبيق بصلاحياته: يقدر يوصل للشبكة " +
-            "ولبيانات التطبيق على جهازك. نزّل بس من مستودعات تثق فيها، " +
-            "والتحديثات مش هتحصل لوحدها أبدًا — هتختارها بنفسك من هنا."
+        "الإضافات كود خارجي يعمل داخل التطبيق بصلاحياته: يمكنه الوصول إلى الشبكة " +
+            "وإلى بيانات التطبيق على جهازك. نزّل فقط من مستودعات تثق بها، " +
+            "ولا تحدث التحديثات تلقائيًا أبدًا — ستختارها بنفسك من هنا."
 
     fun trustAcknowledged(context: Context): Boolean =
         AriaPrefs.get(context).getBoolean(PrefsKeys.EXTENSIONS_TRUST_ACK, false)
@@ -304,24 +304,24 @@ object ExtensionHost {
             )
         return when (extensionError.kind) {
             ExtensionErrorKind.InvalidInput ->
-                "ده مش كود مستودع ولا رابط صالح، جرّب كود زي arb أو رابط المستودع"
+                "هذا ليس رمز مستودع ولا رابطًا صالحًا، جرّب رمزًا مثل arb أو رابط المستودع"
             ExtensionErrorKind.Network ->
                 "تعذر الاتصال، تحقق من الشبكة وحاول مرة أخرى"
             ExtensionErrorKind.InvalidRepository ->
-                "المستودع ده مش صالح أو الكود مش موجود"
+                "هذا المستودع غير صالح أو الرمز غير موجود"
             ExtensionErrorKind.HashMismatch ->
-                "الملف المنزّل مش مطابق لبصمة المستودع، فمتثبتش"
+                "الملف المنزّل لا يطابق بصمة المستودع، لذا لم يُثبَّت"
             ExtensionErrorKind.RequiresResources ->
-                "الإضافة دي محتاجة موارد مدمجة التطبيق مش بيدعمها لسه"
+                "تحتاج هذه الإضافة إلى موارد مدمجة لا يدعمها التطبيق بعد"
             ExtensionErrorKind.InvalidPackage ->
-                "ملف الإضافة مش صالح"
+                "ملف الإضافة غير صالح"
             ExtensionErrorKind.LoadFailed ->
-                "الإضافة اتنزّلت بس مقدرتش تشتغل، واتعطّلت"
+                "تم تنزيل الإضافة لكنها لم تعمل، فعُطّلت"
             ExtensionErrorKind.ProviderFailed -> providerFailureMessage(extensionError)
             ExtensionErrorKind.NotFound ->
-                "الإضافة دي مش متاحة حاليًا"
+                "هذه الإضافة غير متاحة حاليًا"
             ExtensionErrorKind.Disabled ->
-                "الإضافة دي معطّلة"
+                "هذه الإضافة معطّلة"
         }
     }
 
@@ -335,26 +335,26 @@ object ExtensionHost {
         val detail = cause?.message?.takeIf { it.isNotBlank() }
         return when (cause) {
             is NoSuchMethodError, is NoClassDefFoundError, is AbstractMethodError ->
-                "الإضافة محتاجة حاجة مش موجودة في طبقة التوافق: " +
+                "تحتاج الإضافة إلى شيء غير موجود في طبقة التوافق: " +
                     (detail ?: cause.javaClass.simpleName)
             is java.net.UnknownHostException ->
                 "تعذر الوصول للموقع، تحقق من الشبكة وحاول مرة أخرى"
             is java.net.SocketTimeoutException, is java.net.ConnectException ->
-                "الموقع ما ردش في الوقت المناسب، حاول مرة أخرى"
+                "لم يردّ الموقع في الوقت المناسب، حاول مرة أخرى"
             is javax.net.ssl.SSLException ->
                 "مشكلة في اتصال الموقع الآمن (SSL)"
             is NotImplementedError ->
-                "الإضافة دي مش بتدعم العملية دي"
+                "لا تدعم هذه الإضافة هذه العملية"
             is com.lagradost.cloudstream3.ErrorLoadingException ->
-                detail ?: "الإضافة مقدرتش تحمّل النتيجة"
+                detail ?: "تعذّر على الإضافة تحميل النتيجة"
             else -> when {
-                detail == null -> "الإضافة مقدرتش تجيب النتيجة، حاول مرة أخرى"
+                detail == null -> "تعذّر على الإضافة جلب النتيجة، حاول مرة أخرى"
                 detail.contains("cloudflare", ignoreCase = true) ||
                     detail.contains("challenge", ignoreCase = true) ->
                     "الموقع محجوب على شبكتك حاليًا (Cloudflare)"
                 detail.contains("timed out", ignoreCase = true) ->
-                    "الإضافة أخدت وقت طويل، حاول مرة أخرى"
-                else -> "الإضافة مقدرتش تجيب النتيجة: $detail"
+                    "استغرقت الإضافة وقتًا طويلًا، حاول مرة أخرى"
+                else -> "تعذّر على الإضافة جلب النتيجة: $detail"
             }
         }
     }

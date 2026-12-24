@@ -89,7 +89,7 @@ fun TopLikedScreen(
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException &&
                 e !is kotlinx.coroutines.TimeoutCancellationException) throw e
-            errorMessage = userMessageFor(e, "تعذّر تحميل القايمة")
+            errorMessage = userMessageFor(e, "تعذّر تحميل القائمة")
         }
         isLoading = false
     }
@@ -109,7 +109,7 @@ fun TopLikedScreen(
 
 
         Text(
-            text = "مرتبين بعدد اللايكات من كل الحسابات",
+            text = "مرتّبة بعدد الإعجابات من كل الحسابات",
             modifier = Modifier.padding(horizontal = 24.dp),
             fontSize = 12.sp,
             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
@@ -153,7 +153,7 @@ fun TopLikedScreen(
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
-                        text = "لسه مفيش لايكات. أول ما حد يعمل لايك على عرض هيظهر هنا.",
+                        text = "لا توجد إعجابات بعد. بمجرد أن يُعجب أحد بعرض سيظهر هنا.",
                         fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                     )

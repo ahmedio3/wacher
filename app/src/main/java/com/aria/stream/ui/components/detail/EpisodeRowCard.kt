@@ -98,7 +98,7 @@ fun EpisodeRowCard(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.PlayArrow,
-                                contentDescription = "كمّل من هنا",
+                                contentDescription = "أكمل من هنا",
                                 tint = Color(0xFF2C241E),
                                 modifier = Modifier.size(13.dp)
                             )
@@ -150,7 +150,7 @@ fun EpisodeRowCard(
             ) {
                 Icon(
                     imageVector = AriaIcons.Download,
-                    contentDescription = "تنزيل حلقة أوفلاين",
+                    contentDescription = "تنزيل الحلقة للمشاهدة دون اتصال",
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -160,7 +160,7 @@ fun EpisodeRowCard(
             onDismiss = { showEpisodeMenu = false },
             actions = listOf(
                 AppMenuAction("ترجمات الحلقة", AriaIcons.ClosedCaptions, onDownloadSubtitle),
-                AppMenuAction("عرض بوستر الحلقة", Icons.Outlined.Image, onViewStill)
+                AppMenuAction("عرض ملصق الحلقة", Icons.Outlined.Image, onViewStill)
             )
         )
     }

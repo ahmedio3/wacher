@@ -165,7 +165,7 @@ fun MovieBoxOverrideSheet(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "اختَر العمل الصحيح من MovieBox لهذا العنوان. الاختيار يتحفظ ويُستخدم في التشغيل والتنزيل.",
+                    text = "اختَر العمل الصحيح من MovieBox لهذا العنوان. يُحفظ الاختيار ويُستخدم في التشغيل والتنزيل.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -437,13 +437,13 @@ fun MovieBoxOverrideInfoSheet(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "هذا العنوان مربوط بنتيجة مختلفة على MovieBox، والتشغيل والتنزيل بيستخدموها بدل المطابقة التلقائية بالاسم.",
+                    text = "هذا العنوان مرتبط بنتيجة مختلفة على MovieBox، ويستخدمها التشغيل والتنزيل بدلًا من المطابقة التلقائية بالاسم.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "لو رجعت للمطابقة التلقائية، التطبيق هيدوّر بالاسم من جديد.",
+                    text = "إذا عدت إلى المطابقة التلقائية، فسيبحث التطبيق بالاسم من جديد.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

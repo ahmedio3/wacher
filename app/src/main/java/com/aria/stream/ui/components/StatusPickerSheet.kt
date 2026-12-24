@@ -47,7 +47,7 @@ fun StatusPickerSheet(
             )
 
             StatusOption(
-                label = "انوي مشاهدته",
+                label = "أنوي مشاهدته",
                 subtitle = "أضفته للقائمة ولم تبدأ بعد",
                 icon = AriaIcons.BookmarkFilled,
                 color = MaterialTheme.colorScheme.primary,

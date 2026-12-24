@@ -156,7 +156,7 @@ object SocialRepository {
         posterPath: String?,
         liked: Boolean
     ) {
-        val current = uid ?: throw IllegalStateException("سجّل الدخول الأول")
+        val current = uid ?: throw IllegalStateException("سجّل الدخول أولًا")
         val showRef = db.collection(SHOWS).document(mediaKey)
         val likeRef = showRef.collection(LIKES).document(current)
         val mirrorRef = db.collection(USERS).document(current)

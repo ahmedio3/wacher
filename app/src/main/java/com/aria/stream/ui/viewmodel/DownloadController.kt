@@ -93,7 +93,7 @@ class DownloadController private constructor(
             val entity = repository.getDownload(running) ?: return@launch
             if (entity.status == "downloading" || entity.status == "queued") {
                 repository.addDownload(
-                    entity.copy(status = "queued", downloadSpeed = "في انتظار الواي فاي")
+                    entity.copy(status = "queued", downloadSpeed = "في انتظار Wi-Fi")
                 )
             }
         }
@@ -392,9 +392,9 @@ class DownloadController private constructor(
             ) {
                 pausedForWifi = true
                 repository.downloads.first()
-                    .filter { it.status == "queued" && it.downloadSpeed != "في انتظار الواي فاي" }
+                    .filter { it.status == "queued" && it.downloadSpeed != "في انتظار Wi-Fi" }
                     .forEach {
-                        repository.addDownload(it.copy(downloadSpeed = "في انتظار الواي فاي"))
+                        repository.addDownload(it.copy(downloadSpeed = "في انتظار Wi-Fi"))
                     }
                 return@launch
             }
@@ -482,7 +482,7 @@ class DownloadController private constructor(
         return withContext(Dispatchers.IO) {
             try {
                 val entity = repository.getDownload(downloadId)
-                    ?: return@withContext Refreshed("", null, "التنزيل مش موجود")
+                    ?: return@withContext Refreshed("", null, "التنزيل غير موجود")
                 val rawSource = entity.sourceUrl.substringBefore("|HEADERS|")
 
                 // An extension download's link belongs to the extension,
@@ -501,7 +501,7 @@ class DownloadController private constructor(
                     ?: if (entity.mediaId.length >= 10 && entity.mediaId.all { it.isDigit() }) entity.mediaId else null
 
                 if (subjectId == null) {
-                    return@withContext Refreshed("", null, "مش قادر أحدد العمل على MovieBox")
+                    return@withContext Refreshed("", null, "تعذّر تحديد العمل على MovieBox")
                 }
 
                 val res = kotlinx.coroutines.withTimeoutOrNull(25_000L) {
@@ -511,7 +511,7 @@ class DownloadController private constructor(
                         episode = if (entity.mediaType == "tv") entity.episode else null,
                         forceRefresh = forceRefresh
                     )
-                } ?: return@withContext Refreshed("", null, "MovieBox ماردتش في الوقت المحدد")
+                } ?: return@withContext Refreshed("", null, "لم تردّ MovieBox في الوقت المحدد")
 
                 val links = res.getOrNull() ?: return@withContext Refreshed(
                     "",
@@ -530,7 +530,7 @@ class DownloadController private constructor(
                     links.find { it.resolution == targetQualityInt }
                         ?: links.minByOrNull { Math.abs(it.resolution - targetQualityInt) }
                 } ?: links.firstOrNull()
-                    ?: return@withContext Refreshed("", null, "MovieBox مارجعتش روابط للعمل ده")
+                    ?: return@withContext Refreshed("", null, "لم تُرجع MovieBox روابط لهذا العمل")
 
                 val freshHeaders = matched.headers
                 val freshUrl = if (matched.url.isNotEmpty()) matched.url else rawSource
@@ -692,7 +692,7 @@ class DownloadController private constructor(
                         pausedForWifi = true
                         repository.addDownload(current.copy(
                             status = "queued",
-                            downloadSpeed = "في انتظار الواي فاي"
+                            downloadSpeed = "في انتظار Wi-Fi"
                         ))
                         return@withLock
                     }
@@ -923,7 +923,7 @@ class DownloadController private constructor(
                 if (finishedAt != null && now - finishedAt < COMPLETION_GRACE_MS) continue
                 if (completedFileStillThere(current)) continue
                 Log.d("DownloadController", "MISSING FILE: ${current.title}")
-                repository.addDownload(current.copy(status = "error", downloadSpeed = "الملف مش موجود"))
+                repository.addDownload(current.copy(status = "error", downloadSpeed = "الملف غير موجود"))
             }
         }
     }

@@ -600,7 +600,7 @@ private fun LoadMoreButton(loading: Boolean, onClick: () -> Unit) {
             .height(48.dp)
     ) {
         Text(
-            text = if (loading) "جاري التحميل…" else "عرض المزيد",
+            text = if (loading) "جارٍ التحميل…" else "عرض المزيد",
             fontWeight = FontWeight.SemiBold
         )
     }

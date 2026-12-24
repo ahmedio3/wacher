@@ -145,7 +145,7 @@ fun HistoryScreen(
                         .fillMaxSize()
                         .padding(horizontal = 20.dp),
                     contentAlignment = Alignment.Center
-                ) { EmptyLine("لم تُعجب بأي عمل بعد. اللايك يظهر هنا.") }
+                ) { EmptyLine("لم تُعجب بأي عمل بعد. ما يعجبك يظهر هنا.") }
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),

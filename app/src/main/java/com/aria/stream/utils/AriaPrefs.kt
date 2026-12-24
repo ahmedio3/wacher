@@ -44,6 +44,9 @@ object PrefsKeys {
     // Saved MAL title -> extension entry match, one key per
     // (malId, provider); value is "manual|title|url" or "auto|title|url".
     const val MAL_MATCH_PREFIX = "mal_match_"
+    // Cached MAL related_anime response per entry, for the watch
+    // order; value is "<epochMillis>|<raw JSON>".
+    const val MAL_RELATIONS_PREFIX = "mal_relations_"
     // Set once the anime-default search entry (MAL) has been applied
     // over the old factory default, so a later deliberate choice of
     // TMDB is never overridden again.

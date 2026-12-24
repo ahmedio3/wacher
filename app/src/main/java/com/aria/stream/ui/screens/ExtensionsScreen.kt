@@ -146,8 +146,8 @@ fun ExtensionsScreen(onBackClick: () -> Unit) {
                         }
                         updates = updates - plugin.internalName
                         toast(
-                            if (isUpdate) "اتحدّثت ${plugin.name}"
-                            else "اتثبّتت ${plugin.name}، وهتلاقيها في منتقي البحث"
+                            if (isUpdate) "تم تحديث ${plugin.name}"
+                            else "تم تثبيت ${plugin.name}، وستجدها في منتقي البحث"
                         )
                     }
                     .onFailure { bannerError = ExtensionHost.errorMessage(it) }
@@ -180,7 +180,7 @@ fun ExtensionsScreen(onBackClick: () -> Unit) {
         bannerError = null
         scope.launch {
             manager.uninstall(record.internalName)
-                .onSuccess { toast("اتحذفت ${record.name}") }
+                .onSuccess { toast("تم حذف ${record.name}") }
                 .onFailure { bannerError = ExtensionHost.errorMessage(it) }
             updates = updates - record.internalName
             ExtensionHost.refresh(context)
@@ -198,7 +198,7 @@ fun ExtensionsScreen(onBackClick: () -> Unit) {
                     updates = found.associateBy { it.installed.internalName }
                     toast(
                         if (found.isEmpty()) "كل الإضافات محدّثة"
-                        else "في تحديث لـ ${found.size} إضافة"
+                        else "يوجد تحديث لـ ${found.size} إضافة"
                     )
                 }
                 .onFailure { bannerError = ExtensionHost.errorMessage(it) }
@@ -227,8 +227,8 @@ fun ExtensionsScreen(onBackClick: () -> Unit) {
         ) {
             item(key = "intro") {
                 Text(
-                    text = "إضافات CloudStream الجاهزة بتشتغل جوه التطبيق. " +
-                        "كل إضافة بحثها لوحدها من منتقي البحث، ومفيش تبديل تلقائي بين المصادر.",
+                    text = "إضافات CloudStream الجاهزة تعمل داخل التطبيق. " +
+                        "لكل إضافة بحثها المستقل من منتقي البحث، ولا يوجد تبديل تلقائي بين المصادر.",
                     fontSize = 12.sp,
                     lineHeight = 18.sp,
                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
@@ -283,7 +283,7 @@ fun ExtensionsScreen(onBackClick: () -> Unit) {
                                 addInput = it
                                 addError = null
                             },
-                            label = { Text("كود المستودع أو رابطه") },
+                            label = { Text("رمز المستودع أو رابطه") },
                             placeholder = {
                                 Text(
                                     text = "arb",
@@ -312,7 +312,7 @@ fun ExtensionsScreen(onBackClick: () -> Unit) {
                                         .onSuccess { info ->
                                             addInput = ""
                                             ExtensionHost.refresh(context)
-                                            toast("اتضاف مستودع ${info.name}")
+                                            toast("تمت إضافة مستودع ${info.name}")
                                             loadRepo(info.sourceUrl)
                                         }
                                         .onFailure {
@@ -326,12 +326,12 @@ fun ExtensionsScreen(onBackClick: () -> Unit) {
                             modifier = Modifier.fillMaxWidth().height(48.dp)
                         ) {
                             Text(
-                                text = if (adding) "جاري الإضافة…" else "إضافة المستودع",
+                                text = if (adding) "جارٍ الإضافة…" else "إضافة المستودع",
                                 fontWeight = FontWeight.Bold
                             )
                         }
                         Text(
-                            text = "جرّب الكود arb للمستودع العربي، أو الصق رابط مستودع كامل.",
+                            text = "جرّب الرمز arb للمستودع العربي، أو الصق رابط مستودع كامل.",
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                         )
@@ -369,9 +369,9 @@ fun ExtensionsScreen(onBackClick: () -> Unit) {
                                         )
                                         Text(
                                             text = when {
-                                                isBusy -> "جاري التنفيذ…"
+                                                isBusy -> "جارٍ التنفيذ…"
                                                 update != null ->
-                                                    "في تحديث متاح (نسخة ${update.available.version})"
+                                                    "يوجد تحديث متاح (نسخة ${update.available.version})"
                                                 record.enabled && loadedProviders.isNotEmpty() ->
                                                     "مفعّلة • ${loadedProviders.joinToString("، ") { it.providerName }}"
                                                 record.enabled -> "مفعّلة"
@@ -412,7 +412,7 @@ fun ExtensionsScreen(onBackClick: () -> Unit) {
                                                 val act = activity
                                                 val opened = act != null &&
                                                     manager.openSettings(record.internalName, act)
-                                                if (!opened) toast("الإضافة دي ملهاش إعدادات")
+                                                if (!opened) toast("لا توجد إعدادات لهذه الإضافة")
                                             },
                                             shape = RoundedCornerShape(12.dp),
                                             modifier = Modifier.height(44.dp)
@@ -451,13 +451,13 @@ fun ExtensionsScreen(onBackClick: () -> Unit) {
                         )
                         Spacer(modifier = Modifier.size(8.dp))
                         Text(
-                            text = if (checkingUpdates) "جاري فحص التحديثات…"
+                            text = if (checkingUpdates) "جارٍ فحص التحديثات…"
                             else "فحص التحديثات يدويًا",
                             fontWeight = FontWeight.SemiBold
                         )
                     }
                     Text(
-                        text = "التحديث مش بيحصل لوحده أبدًا؛ الفحص هنا بس بيقولك في جديد ولا لأ.",
+                        text = "لا يحدث التحديث تلقائيًا أبدًا؛ الفحص هنا يُعلمك فقط بوجود جديد من عدمه.",
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
                         modifier = Modifier.padding(start = 4.dp, top = 6.dp)
@@ -468,8 +468,8 @@ fun ExtensionsScreen(onBackClick: () -> Unit) {
             if (repositories.isEmpty()) {
                 item(key = "no-repos") {
                     Text(
-                        text = "لسه مفيش مستودعات. اكتب arb فوق واضغط إضافة المستودع " +
-                            "عشان تظهر الإضافات العربية.",
+                        text = "لا توجد مستودعات بعد. اكتب arb في الأعلى واضغط إضافة المستودع " +
+                            "لتظهر الإضافات العربية.",
                         fontSize = 13.sp,
                         lineHeight = 20.sp,
                         color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
@@ -512,7 +512,7 @@ fun ExtensionsScreen(onBackClick: () -> Unit) {
                             )
                             Text(
                                 text = when {
-                                    isLoading -> "جاري تحميل قائمة الإضافات…"
+                                    isLoading -> "جارٍ تحميل قائمة الإضافات…"
                                     loaded != null -> "${loaded.second.size} إضافة"
                                     else -> saved.url
                                 },
@@ -608,8 +608,8 @@ fun ExtensionsScreen(onBackClick: () -> Unit) {
                         if (visible.isEmpty()) {
                             item(key = "repo-empty-${saved.url}") {
                                 Text(
-                                    text = if (filter.isBlank()) "المستودع ده مفيهوش إضافات."
-                                    else "مفيش إضافة بالاسم ده في المستودع.",
+                                    text = if (filter.isBlank()) "لا توجد إضافات في هذا المستودع."
+                                    else "لا توجد إضافة بهذا الاسم في المستودع.",
                                     fontSize = 13.sp,
                                     color = MaterialTheme.colorScheme.onBackground
                                         .copy(alpha = 0.65f),
@@ -658,7 +658,7 @@ fun ExtensionsScreen(onBackClick: () -> Unit) {
                                                 modifier = Modifier.height(44.dp)
                                             ) {
                                                 Text(
-                                                    text = if (isBusy) "جاري…" else "تنزيل",
+                                                    text = if (isBusy) "جارٍ…" else "تنزيل",
                                                     fontWeight = FontWeight.Bold,
                                                     fontSize = 13.sp
                                                 )
@@ -670,7 +670,7 @@ fun ExtensionsScreen(onBackClick: () -> Unit) {
                                                 modifier = Modifier.height(44.dp)
                                             ) {
                                                 Text(
-                                                    text = if (isBusy) "جاري…" else "تحديث",
+                                                    text = if (isBusy) "جارٍ…" else "تحديث",
                                                     fontWeight = FontWeight.Bold,
                                                     fontSize = 13.sp
                                                 )
@@ -706,7 +706,7 @@ fun ExtensionsScreen(onBackClick: () -> Unit) {
             containerColor = MaterialTheme.colorScheme.surface,
             title = {
                 Text(
-                    text = "قبل ما تفعّل أول إضافة",
+                    text = "قبل تفعيل أول إضافة",
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground
                 )
@@ -726,7 +726,7 @@ fun ExtensionsScreen(onBackClick: () -> Unit) {
                     action()
                 }) {
                     Text(
-                        text = "فاهم، كمّل",
+                        text = "فهمت، أكمل",
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -757,7 +757,7 @@ fun ExtensionsScreen(onBackClick: () -> Unit) {
             },
             text = {
                 Text(
-                    text = "هتتشال من الجهاز ومن منتقي البحث. التنزيلات اللي نزلتها منها هتفضل موجودة.",
+                    text = "ستُزال من الجهاز ومن منتقي البحث. وستبقى التنزيلات التي نزّلتها منها موجودة.",
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                 )
@@ -799,7 +799,7 @@ fun ExtensionsScreen(onBackClick: () -> Unit) {
             },
             text = {
                 Text(
-                    text = "هيتشال من القائمة، والإضافات المنزّلة منه هتفضل شغالة على الجهاز.",
+                    text = "سيُزال من القائمة، وستبقى الإضافات المنزّلة منه تعمل على الجهاز.",
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                 )
@@ -869,8 +869,8 @@ private fun pluginSubtitle(
     if (plugin.version > 0) parts.add("نسخة ${plugin.version}")
     plugin.language?.takeIf { it.isNotBlank() }?.let { parts.add(it) }
     when {
-        isBusy -> parts.add("جاري التنفيذ…")
-        record != null && plugin.version > record.version -> parts.add("في تحديث متاح")
+        isBusy -> parts.add("جارٍ التنفيذ…")
+        record != null && plugin.version > record.version -> parts.add("يوجد تحديث متاح")
         record != null && record.enabled -> parts.add("منزّلة ومفعّلة")
         record != null -> parts.add("منزّلة ومعطّلة")
     }

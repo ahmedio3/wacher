@@ -34,8 +34,8 @@ fun DownloadedSubtitleBrowser(
 ) {
     if (batchGroups.isEmpty()) {
         EmptyState(
-            message = "قم بتنزيل الترجمات لأي فيلم أو حلقة من شاشة التفاصيل أو مشغل الفيديو لتظهر هنا.",
-            title = "لا توجد ترجمات محملة بعد",
+            message = "قم بتنزيل الترجمات لأي فيلم أو حلقة من شاشة التفاصيل أو مشغّل الفيديو لتظهر هنا.",
+            title = "لا توجد ترجمات محمّلة بعد",
             icon = AriaIcons.ClosedCaptions,
             iconSize = 36.dp
         )

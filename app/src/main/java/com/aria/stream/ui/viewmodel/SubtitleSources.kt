@@ -1050,8 +1050,8 @@ object SubtitleSources {
         items: List<SubtitleItem>,
         durationMs: Long
     ): PickOutcome {
-        if (durationMs <= 0L) return PickOutcome(null, "المدة مش معروفة")
-        if (items.isEmpty()) return PickOutcome(null, "مفيش مرشحين")
+        if (durationMs <= 0L) return PickOutcome(null, "المدة غير معروفة")
+        if (items.isEmpty()) return PickOutcome(null, "لا يوجد مرشحون")
         // 90s, not "closest wins": in the measurements the closest file was the bad
         // one in 2 of 5 episodes, with the good file 100-120s further away.
         val tolerance = 90_000L

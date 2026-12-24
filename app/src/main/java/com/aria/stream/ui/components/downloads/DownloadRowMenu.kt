@@ -118,7 +118,7 @@ fun DownloadRowMenu(
                             File(item.localFilePath).copyTo(destFile, overwrite = true)
                             android.widget.Toast.makeText(
                                 context,
-                                "تم حفظ الفيديو للمعرض (${destFile.absolutePath})",
+                                "تم حفظ الفيديو في المعرض (${destFile.absolutePath})",
                                 android.widget.Toast.LENGTH_LONG
                             ).show()
                         }

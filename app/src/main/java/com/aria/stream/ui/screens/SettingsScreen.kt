@@ -216,7 +216,7 @@ fun SettingsScreen(
             SettingsRow(
                 icon = AriaIcons.ClosedCaptions,
                 iconBackground = PaletteSecondary,
-                title = "الترجمات المنزلة",
+                title = "الترجمات المنزّلة",
                 onClick = onNavigateToSubtitleDownloads
             )
             SettingsDivider()
@@ -325,7 +325,7 @@ fun SettingsScreen(
             )
         }
         Text(
-            text = "اختيار الجودة أو السرعة من المشغل بيكون للتشغيل الحالي بس، ومبيغيرش الافتراضي هنا. الجودة الافتراضية تُستخدم عند بدء التشغيل وعند فتح التنزيل.",
+            text = "اختيار الجودة أو السرعة من المشغّل يكون للتشغيل الحالي فقط، ولا يغيّر الافتراضي هنا. الجودة الافتراضية تُستخدم عند بدء التشغيل وعند فتح التنزيل.",
             modifier = Modifier.padding(start = 4.dp, top = 8.dp),
             fontSize = 11.sp,
             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
@@ -336,8 +336,8 @@ fun SettingsScreen(
             SettingsRow(
                 icon = Icons.Default.Wifi,
                 iconBackground = PaletteAppleBlue,
-                title = "التنزيل عبر الواي فاي فقط",
-                subtitle = "على بيانات الهاتف تنتظر التنزيلات حتى يعود الواي فاي",
+                title = "التنزيل عبر Wi-Fi فقط",
+                subtitle = "على بيانات الهاتف تنتظر التنزيلات حتى تعود شبكة Wi-Fi",
                 onClick = {
                     val next = !wifiOnlyDownloads
                     com.aria.stream.utils.PlaybackSettings.setWifiOnlyDownloads(context, next)
@@ -387,7 +387,7 @@ fun SettingsScreen(
                 icon = Icons.Default.Storage,
                 iconBackground = PaletteSecondary,
                 title = "حجم التنزيلات",
-                subtitle = "الفيديوهات والترجمات المنزلة على الجهاز",
+                subtitle = "الفيديوهات والترجمات المنزّلة على الجهاز",
                 value = downloadsSize?.let {
                     com.aria.stream.utils.formatSizeWithUnit(it)
                 } ?: "…"
@@ -396,7 +396,7 @@ fun SettingsScreen(
             SettingsRow(
                 icon = Icons.Default.Cached,
                 iconBackground = PaletteTertiary,
-                title = "حجم الكاش",
+                title = "حجم الذاكرة المؤقتة",
                 subtitle = "صور وملفات مؤقتة يعيد التطبيق تحميلها عند الحاجة",
                 value = cacheSize?.let {
                     com.aria.stream.utils.formatSizeWithUnit(it)
@@ -406,8 +406,8 @@ fun SettingsScreen(
             SettingsRow(
                 icon = AriaIcons.Trash,
                 iconBackground = PaletteMutedRed,
-                title = "مسح الكاش",
-                subtitle = if (clearingCache) "جاري المسح…" else "لا يمس التنزيلات ولا الإعدادات",
+                title = "مسح الذاكرة المؤقتة",
+                subtitle = if (clearingCache) "جارٍ المسح…" else "لا يمسّ التنزيلات ولا الإعدادات",
                 onClick = { if (!clearingCache) showClearCacheDialog = true }
             )
         }
@@ -425,7 +425,7 @@ fun SettingsScreen(
                 title = "إضافات CloudStream",
                 subtitle = when {
                     installedExtensions.isEmpty() ->
-                        "مستودعات وإضافات خارجية، بحث كل إضافة لوحدها"
+                        "مستودعات وإضافات خارجية، ولكل إضافة بحثها المستقل"
                     enabledExtensions > 0 ->
                         "$enabledExtensions مفعّلة من ${installedExtensions.size} منزّلة"
                     else -> "${installedExtensions.size} منزّلة، كلها معطّلة"
@@ -462,7 +462,7 @@ fun SettingsScreen(
             SettingsRow(
                 icon = Icons.Default.Language,
                 iconBackground = PaletteAppleBlue,
-                title = "لغة العناوين والبوسترات",
+                title = "لغة العناوين والملصقات",
                 value = if (isArabicPosters) "العربية" else "English",
                 onClick = { showLanguageSheet = true }
             )
@@ -479,7 +479,7 @@ fun SettingsScreen(
                 icon = Icons.Default.Vibration,
                 iconBackground = PaletteSecondary,
                 title = "الاهتزاز اللمسي",
-                subtitle = "اهتزاز خفيف عند الضغط المطول وتبديل التابات",
+                subtitle = "اهتزاز خفيف عند الضغط المطوّل وتبديل الأقسام",
                 onClick = {
                     val next = !hapticsEnabled
                     prefs.edit().putBoolean(PrefsKeys.HAPTICS_ENABLED, next).apply()
@@ -585,7 +585,7 @@ fun SettingsScreen(
     if (showSpeedSheet) {
         PlaybackOptionSheet(
             title = "سرعة التشغيل الافتراضية",
-            subtitle = "السرعة التي يبدأ بها كل تشغيل. تغييرها من المشغل يخص التشغيل الحالي فقط.",
+            subtitle = "السرعة التي يبدأ بها كل تشغيل. تغييرها من المشغّل يخص التشغيل الحالي فقط.",
             options = com.aria.stream.utils.PlaybackSettings.speedOptions.map {
                 com.aria.stream.utils.PlaybackSettings.speedLabel(it)
             },
@@ -604,7 +604,7 @@ fun SettingsScreen(
     qualitySheetSource?.let { source ->
         PlaybackOptionSheet(
             title = "جودة ${com.aria.stream.utils.PlaybackSettings.sourceName(source)} الافتراضية",
-            subtitle = "الجودة التي يبدأ بها التشغيل، وتظهر عند فتح التنزيل. إن لم تتوفر اختار التطبيق أقرب جودة متاحة.",
+            subtitle = "الجودة التي يبدأ بها التشغيل، وتظهر عند فتح التنزيل. إن لم تتوفر، يختار التطبيق أقرب جودة متاحة.",
             options = com.aria.stream.utils.PlaybackSettings.qualityOptions.map { "${it}p" },
             selectedIndex = com.aria.stream.utils.PlaybackSettings.qualityOptions
                 .indexOf(qualityBySource[source] ?: 480).coerceAtLeast(0),
@@ -625,7 +625,7 @@ fun SettingsScreen(
             containerColor = MaterialTheme.colorScheme.surface,
             title = {
                 Text(
-                    text = "مسح الكاش؟",
+                    text = "مسح الذاكرة المؤقتة؟",
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground
                 )
@@ -652,7 +652,7 @@ fun SettingsScreen(
                     }
                 }) {
                     Text(
-                        text = "مسح الكاش",
+                        text = "مسح الذاكرة المؤقتة",
                         fontWeight = FontWeight.Bold,
                         color = PaletteMutedRed
                     )
@@ -835,7 +835,7 @@ private fun ProfileCard(
                         )
                     }
                     Text(
-                        text = user?.email ?: "سجّل الدخول عشان إعجاباتك واسمك يفضلوا معاك",
+                        text = user?.email ?: "سجّل الدخول لتبقى إعجاباتك واسمك معك",
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
                         maxLines = 1,
@@ -1053,7 +1053,7 @@ internal fun LanguageSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "لغة العناوين والبوسترات",
+                text = "لغة العناوين والملصقات",
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground
@@ -1118,12 +1118,12 @@ internal fun FloatingMenuStyleSheet(
 
             LanguageOption(
                 label = "أبيض",
-                subtitle = "سطح أبيض صريح",
+                subtitle = "سطح أبيض نقي",
                 selected = selected == FloatingMenuStyle.White,
                 onClick = { onSelect(FloatingMenuStyle.White) }
             )
             LanguageOption(
-                label = "زي زر الرجوع",
+                label = "مثل زر الرجوع",
                 subtitle = "نفس سطح الزر الدائري في صفحة التفاصيل",
                 selected = selected == FloatingMenuStyle.LikeBackButton,
                 onClick = { onSelect(FloatingMenuStyle.LikeBackButton) }
@@ -1243,7 +1243,7 @@ internal fun AuthSheet(
                 color = MaterialTheme.colorScheme.onBackground
             )
             Text(
-                text = "سجّل الدخول عشان إعجاباتك واسمك يفضلوا معاك على أي جهاز.",
+                text = "سجّل الدخول لتبقى إعجاباتك واسمك معك على أي جهاز.",
                 fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
             )

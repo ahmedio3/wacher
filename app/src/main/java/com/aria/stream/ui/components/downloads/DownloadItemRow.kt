@@ -230,7 +230,7 @@ fun DownloadItemRow(
                     // while it is still unknown the row says so instead of
                     // showing a changing guess.
                     val progressText = when {
-                        item.totalBytes <= 0L -> "$formattedDownloaded • جاري حساب الحجم"
+                        item.totalBytes <= 0L -> "$formattedDownloaded • جارٍ حساب الحجم"
                         item.totalBytes == item.downloadedBytes -> formattedDownloaded
                         else -> "$formattedDownloaded / $formattedTotal"
                     }

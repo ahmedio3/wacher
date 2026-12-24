@@ -101,7 +101,7 @@ fun EditNameScreen(
                 return
             }
             trimmed.length < 2 -> {
-                errorMessage = "الاسم لازم يكون حرفين على الأقل"
+                errorMessage = "يجب أن يكون الاسم حرفين على الأقل"
                 return
             }
         }
@@ -125,7 +125,7 @@ fun EditNameScreen(
                     }
                 },
                 onFailure = { e ->
-                    errorMessage = userMessageFor(e, "تعذّر حفظ الاسم، جرّب تاني")
+                    errorMessage = userMessageFor(e, "تعذّر حفظ الاسم، حاول مرة أخرى")
                 }
             )
         }
@@ -150,7 +150,7 @@ fun EditNameScreen(
         ) {
             if (auth.currentUser == null) {
                 Text(
-                    text = "سجّل الدخول الأول عشان تعدّل اسمك.",
+                    text = "سجّل الدخول أولًا لتعديل اسمك.",
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                 )
@@ -201,7 +201,7 @@ fun EditNameScreen(
                             )
                         } else {
                             Text(
-                                text = "من حرفين على الأقل. الاسم ده بيظهر في الإعدادات وفي أي مكان فيه حسابك.",
+                                text = "حرفان على الأقل. يظهر هذا الاسم في الإعدادات وفي كل مكان يظهر فيه حسابك.",
                                 fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                             )
@@ -228,7 +228,7 @@ fun EditNameScreen(
                             color = MaterialTheme.colorScheme.onPrimary
                         )
                         Spacer(modifier = Modifier.size(10.dp))
-                        Text("جاري الحفظ...", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text("جارٍ الحفظ...", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     } else {
                         Text("حفظ", fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     }

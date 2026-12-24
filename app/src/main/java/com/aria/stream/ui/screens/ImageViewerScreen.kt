@@ -228,7 +228,7 @@ fun ImageViewerScreen(
                             fontWeight = FontWeight.SemiBold
                         )
                         AriaTextButton(onClick = { attempt++ }) {
-                            Text("حاول تاني", color = Color.White)
+                            Text("حاول مرة أخرى", color = Color.White)
                         }
                     }
                     else -> PosterLoading(
@@ -425,7 +425,7 @@ private fun PosterLoading(loadedBytes: Long, totalBytes: Long, modifier: Modifie
             )
         }
         Text(
-            text = "جاري تحميل البوستر…",
+            text = "جارٍ تحميل الملصق…",
             color = Color.White.copy(alpha = 0.75f),
             fontSize = 13.sp
         )

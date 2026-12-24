@@ -102,7 +102,7 @@ fun HomeOfflineBanner(
                 modifier = Modifier.size(18.dp)
             )
             Text(
-                text = "لا يوجد اتصال، يعرض المحفوظ لديك",
+                text = "لا يوجد اتصال، يُعرض المحتوى المحفوظ لديك",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f)
             )

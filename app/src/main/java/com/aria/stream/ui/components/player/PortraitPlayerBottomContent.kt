@@ -260,7 +260,7 @@ fun PortraitPlayerBottomContent(
                 if (parsedSubtitles.isNotEmpty() && !isSubtitleHidden) {
                     Icon(
                         imageVector = AriaIcons.ClosedCaptions,
-                        contentDescription = "الترجمة مفعلة",
+                        contentDescription = "الترجمة مفعّلة",
                         tint = Color(0xFF2E7D32),
                         modifier = Modifier.size(18.dp)
                     )
@@ -436,7 +436,7 @@ fun PortraitPlayerBottomContent(
                         ) {
                             Text(
                                 text = if (sourceSwitching) {
-                                    "جاري التبديل…"
+                                    "جارٍ التبديل…"
                                 } else {
                                     sourceLabel
                                 },
@@ -594,7 +594,7 @@ fun PortraitPlayerBottomContent(
                     ) {
                         when {
                             episodesLoading -> Text(
-                                text = "جاري تحميل الحلقات...",
+                                text = "جارٍ تحميل الحلقات...",
                                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
                                 fontSize = 14.sp
                             )

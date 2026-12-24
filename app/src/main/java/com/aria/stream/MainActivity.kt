@@ -235,7 +235,7 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                     } else {
                         android.widget.Toast.makeText(
                             context,
-                            "مش قادر أفتح العمل ده، افتحه من البحث مرة",
+                            "تعذّر فتح هذا العمل، افتحه من البحث مرة واحدة",
                             android.widget.Toast.LENGTH_LONG
                         ).show()
                     }
@@ -243,7 +243,7 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                 com.aria.stream.utils.WorkRouting.Kind.UNKNOWN ->
                     android.widget.Toast.makeText(
                         context,
-                        "مش قادر أفتح العمل ده",
+                        "تعذّر فتح هذا العمل",
                         android.widget.Toast.LENGTH_LONG
                     ).show()
             }
@@ -317,6 +317,7 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                         currentRoute?.startsWith("mb_details") == true ||
                         currentRoute?.startsWith("ext_details") == true ||
                         currentRoute?.startsWith("mal_details") == true ||
+                        currentRoute?.startsWith("mal_watch_order") == true ||
                         currentRoute == "extensions" ||
                         currentRoute == "extensions-home" ||
                         currentRoute?.startsWith("ext_browse") == true ||
@@ -764,9 +765,30 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                         )
                     },
                     onOpenExtensions = { navController.navigate("extensions") },
+                    onOpenWatchOrder = { id ->
+                        navController.navigate("mal_watch_order/$id")
+                    },
                     onViewImage = { url, imgTitle, kind ->
                         navController.navigate(
                             "image_viewer?imageUrl=${Uri.encode(url)}&title=${Uri.encode(imgTitle)}&kind=$kind"
+                        )
+                    }
+                )
+            }
+
+            composable(
+                route = "mal_watch_order/{malId}",
+                arguments = listOf(
+                    navArgument("malId") { type = NavType.IntType }
+                )
+            ) { backStackEntry ->
+                com.aria.stream.ui.screens.MalWatchOrderScreen(
+                    malId = backStackEntry.arguments?.getInt("malId") ?: 0,
+                    onBackClick = { navController.popBackStack() },
+                    onOpenMal = { id, title, poster ->
+                        navController.navigate(
+                            "mal_details/$id?title=${Uri.encode(title)}" +
+                                "&posterUrl=${Uri.encode(poster)}"
                         )
                     }
                 )
