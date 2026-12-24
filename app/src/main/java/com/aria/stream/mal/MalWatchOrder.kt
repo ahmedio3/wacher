@@ -171,8 +171,8 @@ object MalWatchOrderBuilder {
         val after = mutableListOf<MalRelatedNode>()
         var branchAfter = emptyList<MalRelatedNode>()
         cursor = anchor
-        val seenForward = mutableSetOf(anchor.node.malId) +
-            before.map { it.malId }
+        val seenForward = (mutableSetOf(anchor.node.malId) +
+            before.map { it.malId }).toMutableSet()
         while (true) {
             val sequels = cursor.related("sequel")
                 .filter { it.malId !in seenForward }

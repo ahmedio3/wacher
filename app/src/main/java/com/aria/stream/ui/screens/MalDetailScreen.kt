@@ -1091,7 +1091,7 @@ private fun MalSourceSheet(
                     ) {
                         CircularProgressIndicator(modifier = Modifier.size(18.dp))
                         Text(
-                            text = "جاري البحث عند ${labelFor(manual)}…",
+                            text = "جارٍ البحث عند ${labelFor(manual)}…",
                             fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onBackground
                         )
@@ -1236,16 +1236,16 @@ private fun ProviderSourceRow(
     onChangeMatch: () -> Unit,
 ) {
     val (status, actionable) = when (state) {
-        ProviderState.Checking -> "جاري المطابقة…" to false
+        ProviderState.Checking -> "جارٍ المطابقة…" to false
         is ProviderState.Matched ->
-            (if (resolving) "جاري جلب الروابط…"
+            (if (resolving) "جارٍ جلب الروابط…"
             else "جاهز: ${state.match.providerTitle}") to true
         is ProviderState.Ambiguous ->
             "المطابقة غير مؤكدة، اضغط واختر العمل بنفسك" to true
         ProviderState.NotFound ->
             "العمل غير موجود لدى هذا المصدر، اضغط للبحث اليدوي" to true
         is ProviderState.EpisodeMissing ->
-            العمل موجود لكن الحلقة لم تصل بعد " +
+            "العمل موجود لكن الحلقة لم تصل بعد " +
                 "(آخر حلقة ${state.available})، اضغط لتغيير المطابقة" to true
         is ProviderState.Failed -> "${state.message}، اضغط لإعادة المحاولة" to true
     }
