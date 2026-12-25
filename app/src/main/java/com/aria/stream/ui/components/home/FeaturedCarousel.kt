@@ -167,9 +167,9 @@ fun FeaturedBackdropCard(
 ) {
     val backdropUrl = remember(item) {
         if (!item.backdropPath.isNullOrEmpty()) {
-            "https://image.tmdb.org/t/p/w780${item.backdropPath}"
+            "https://image.tmdb.org/t/p/w500${item.backdropPath}"
         } else if (!item.posterPath.isNullOrEmpty()) {
-            "https://image.tmdb.org/t/p/w780${item.posterPath}"
+            "https://image.tmdb.org/t/p/w500${item.posterPath}"
         } else {
             ""
         }

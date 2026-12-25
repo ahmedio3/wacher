@@ -48,7 +48,7 @@ fun isForwardNavigation(
 fun AnimatedContentTransitionScope<NavBackStackEntry>.slideIn(
     forward: Boolean,
     layoutDirection: LayoutDirection,
-    durationMillis: Int = 350
+    durationMillis: Int = 230
 ): EnterTransition {
     val isRtl = layoutDirection == LayoutDirection.Rtl
     val initialOffsetX = { fullWidth: Int ->
@@ -74,7 +74,7 @@ fun AnimatedContentTransitionScope<NavBackStackEntry>.slideIn(
 fun AnimatedContentTransitionScope<NavBackStackEntry>.slideOut(
     forward: Boolean,
     layoutDirection: LayoutDirection,
-    durationMillis: Int = 350
+    durationMillis: Int = 230
 ): ExitTransition {
     val isRtl = layoutDirection == LayoutDirection.Rtl
     val targetOffsetX = { fullWidth: Int ->

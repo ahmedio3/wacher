@@ -55,6 +55,7 @@ import com.aria.stream.ui.components.AriaIcons
 import com.aria.stream.ui.components.AriaOutlinedButton
 import com.aria.stream.ui.components.AriaSwitch
 import com.aria.stream.ui.components.AriaTextButton
+import com.aria.stream.ui.components.pressClickable
 import com.aria.stream.ui.components.SkeletonBlock
 import com.aria.stream.ui.components.SkeletonItem
 import com.aria.stream.ui.components.navigation.FloatingControlsHeight
@@ -97,6 +98,10 @@ fun ExtensionsScreen(onBackClick: () -> Unit) {
     var addError by remember { mutableStateOf<String?>(null) }
     var filter by remember { mutableStateOf("") }
 
+    // One repository open at a time: the main page lists repositories
+    // only, each opening its own page of plugins and controls.
+    var openRepoUrl by remember { mutableStateOf<String?>(null) }
+
     var pendingTrustAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     var pendingDelete by remember { mutableStateOf<InstalledExtension?>(null) }
     var pendingRepoDelete by remember { mutableStateOf<SavedRepository?>(null) }
@@ -118,10 +123,9 @@ fun ExtensionsScreen(onBackClick: () -> Unit) {
     }
 
     LaunchedEffect(Unit) {
+        // Repository plugin lists load only when a repository is
+        // opened, never all of them on entry.
         ExtensionHost.refresh(context)
-        ExtensionHost.repositories.value.forEach { saved ->
-            if (saved.url !in repoPlugins) loadRepo(saved.url)
-        }
     }
 
     /** Runs [action] after the one-time trust warning, when it is due. */
@@ -208,13 +212,15 @@ fun ExtensionsScreen(onBackClick: () -> Unit) {
     }
 
     val installedByName = remember(installed) { installed.associateBy { it.internalName } }
-    val totalPlugins = repoPlugins.values.sumOf { it.second.size }
+
+    val openSaved = repositories.firstOrNull { it.url == openRepoUrl }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(settingsGroupedBackground())
     ) {
+      if (openSaved == null) {
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
@@ -314,6 +320,7 @@ fun ExtensionsScreen(onBackClick: () -> Unit) {
                                             addInput = ""
                                             ExtensionHost.refresh(context)
                                             toast("تمت إضافة مستودع ${info.name}")
+                                            openRepoUrl = info.sourceUrl
                                             loadRepo(info.sourceUrl)
                                         }
                                         .onFailure {
@@ -477,7 +484,108 @@ fun ExtensionsScreen(onBackClick: () -> Unit) {
                         modifier = Modifier.padding(horizontal = 4.dp, vertical = 12.dp)
                     )
                 }
-            } else if (totalPlugins > 8) {
+            } else {
+                item(key = "repos-label") {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    SectionLabel(text = "المستودعات")
+                }
+                item(key = "repos") {
+                    SettingsGroup {
+                        repositories.forEachIndexed { index, saved ->
+                            if (index > 0) SettingsDivider()
+                            val loaded = repoPlugins[saved.url]
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .pressClickable {
+                                        openRepoUrl = saved.url
+                                        if (saved.url !in repoPlugins) loadRepo(saved.url)
+                                    }
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                ExtensionTile(name = saved.name, iconUrl = null)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = loaded?.first?.name?.ifBlank { saved.name }
+                                            ?: saved.name.ifBlank { "مستودع" },
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onBackground,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = if (loaded != null) {
+                                            ArabicPlural.extensions(loaded.second.size) +
+                                                " • اضغط لعرضها والتحكم فيها"
+                                        } else {
+                                            "اضغط لعرض الإضافات والتحكم فيها"
+                                        },
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.onBackground
+                                            .copy(alpha = 0.65f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Icon(
+                                    imageVector = AriaIcons.ChevronLeft,
+                                    contentDescription = "فتح المستودع",
+                                    tint = MaterialTheme.colorScheme.onBackground
+                                        .copy(alpha = 0.65f),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+      } else {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding(),
+            contentPadding = PaddingValues(
+                start = 16.dp, end = 16.dp,
+                top = FloatingControlsHeight + 8.dp, bottom = 32.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            val saved = openSaved
+            bannerError?.let { message ->
+                item(key = "banner") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(PaletteMutedRed.copy(alpha = 0.12f))
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = message,
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.weight(1f)
+                        )
+                        AriaIconButton(onClick = { bannerError = null }) {
+                            Icon(
+                                imageVector = AriaIcons.Close,
+                                contentDescription = "إغلاق",
+                                tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+            }
+            val openLoaded = repoPlugins[saved.url]
+            if ((openLoaded?.second?.size ?: 0) > 8) {
                 item(key = "filter") {
                     OutlinedTextField(
                         value = filter,
@@ -489,8 +597,6 @@ fun ExtensionsScreen(onBackClick: () -> Unit) {
                     )
                 }
             }
-
-            repositories.forEach { saved ->
                 val loaded = repoPlugins[saved.url]
                 val isLoading = saved.url in loadingRepos
                 val error = repoErrors[saved.url]
@@ -690,12 +796,16 @@ fun ExtensionsScreen(onBackClick: () -> Unit) {
                         }
                     }
                 }
-            }
+
         }
+      }
 
         FloatingScreenControls(
-            title = "الإضافات",
-            onBack = onBackClick,
+            title = openSaved?.let { saved ->
+                repoPlugins[saved.url]?.first?.name?.ifBlank { saved.name }
+                    ?: saved.name.ifBlank { "مستودع" }
+            } ?: "الإضافات",
+            onBack = { if (openSaved != null) openRepoUrl = null else onBackClick() },
             modifier = Modifier.align(Alignment.TopCenter)
         )
     }
@@ -809,6 +919,7 @@ fun ExtensionsScreen(onBackClick: () -> Unit) {
                 AriaTextButton(onClick = {
                     pendingRepoDelete = null
                     manager.removeRepository(saved.url)
+                    if (openRepoUrl == saved.url) openRepoUrl = null
                     repoPlugins = repoPlugins - saved.url
                     repoErrors = repoErrors - saved.url
                     ExtensionHost.refresh(context)

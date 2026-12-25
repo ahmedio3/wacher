@@ -64,6 +64,7 @@ fun HomeScreen(
     val showContinueWatching by viewModel.showContinueWatching.collectAsStateWithLifecycle()
     val showMyList by viewModel.showMyList.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val watchlistIds = remember(watchlistItems) { watchlistItems.mapTo(HashSet()) { it.id } }
 
     // Offline with nothing stored: the carousels below draw nothing, so say why.
     val noLocalContent = (!showContinueWatching || continueWatching.isEmpty()) &&
@@ -377,7 +378,7 @@ fun HomeScreen(
                 )
                 onNavigateToDetails(item.id, "movie")
             },
-            isInMyList = { watchlistItems.any { w -> w.id == it.id.toString() } },
+            isInMyList = { it.id.toString() in watchlistIds },
             onToggleMyList = { item ->
                 viewModel.toggleWatchlist(item.id.toString(), item.title ?: item.name ?: "", item.posterPath ?: "", item.mediaType ?: "movie", item.voteAverage ?: 0.0)
             },
@@ -408,7 +409,7 @@ fun HomeScreen(
                 )
                 onNavigateToDetails(item.id, "tv")
             },
-            isInMyList = { watchlistItems.any { w -> w.id == it.id.toString() } },
+            isInMyList = { it.id.toString() in watchlistIds },
             onToggleMyList = { item ->
                 viewModel.toggleWatchlist(item.id.toString(), item.title ?: item.name ?: "", item.posterPath ?: "", item.mediaType ?: "movie", item.voteAverage ?: 0.0)
             },
