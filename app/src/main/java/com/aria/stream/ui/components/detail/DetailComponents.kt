@@ -21,6 +21,9 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -336,11 +339,11 @@ fun DetailOverviewSection(
     // Long stories collapse to a few lines with «عرض المزيد» /
     // «عرض أقل», the same on MAL and TMDB; the toggle only appears
     // when the text actually overflows the collapsed height.
-    var expanded by androidx.compose.runtime.remember(text) {
-        androidx.compose.runtime.mutableStateOf(false)
+    var expanded by remember(text) {
+        mutableStateOf(false)
     }
-    var overflows by androidx.compose.runtime.remember(text) {
-        androidx.compose.runtime.mutableStateOf(false)
+    var overflows by remember(text) {
+        mutableStateOf(false)
     }
     Text(
         text = text,
