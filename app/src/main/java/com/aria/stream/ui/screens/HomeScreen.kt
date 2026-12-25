@@ -126,7 +126,7 @@ fun HomeScreen(
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-      item(key = "home-header") {
+      item(key = "home-header", contentType = "home-header") {
         HomeHeader(
             photoUrl = user?.photoUrl?.toString(),
             onAvatarClick = onNavigateToProfile
@@ -134,7 +134,7 @@ fun HomeScreen(
 
         Spacer(modifier = Modifier.height(4.dp))
       }
-      item(key = "home-state") {
+      item(key = "home-state", contentType = "home-state") {
         if (homeEmpty) {
             Column(
                 modifier = Modifier
@@ -169,7 +169,7 @@ fun HomeScreen(
         }
 
       }
-      item(key = "home-featured") {
+      item(key = "home-featured", contentType = "home-featured") {
         when (val trendingState = trendingMoviesState) {
             is RequestState.Success -> {
                 val featured = trendingState.data.take(5)
@@ -244,7 +244,7 @@ fun HomeScreen(
         Spacer(modifier = Modifier.height(28.dp))
       }
       if (showContinueWatching && continueWatching.isNotEmpty()) {
-        item(key = "home-continue-watching") {
+        item(key = "home-continue-watching", contentType = "home-continue-watching") {
             ContinueWatchingSection(
                 items = continueWatching,
                 onResume = { item ->
@@ -284,7 +284,7 @@ fun HomeScreen(
         }
       }
       if (showMyList && watchlistItems.isNotEmpty()) {
-        item(key = "home-watchlist") {
+        item(key = "home-watchlist", contentType = "home-watchlist") {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -359,7 +359,7 @@ fun HomeScreen(
             Spacer(modifier = Modifier.height(28.dp))
         }
       }
-      item(key = "home-trending-movies") {
+      item(key = "home-trending-movies", contentType = "home-trending-movies") {
         MediaCategoryCarousel(
             title = "الأفلام الرائجة هذا الأسبوع",
             state = trendingMoviesState,
@@ -390,7 +390,7 @@ fun HomeScreen(
 
         Spacer(modifier = Modifier.height(28.dp))
       }
-      item(key = "home-trending-tv") {
+      item(key = "home-trending-tv", contentType = "home-trending-tv") {
         MediaCategoryCarousel(
             title = "المسلسلات الرائجة هذا الأسبوع",
             state = trendingTvState,
@@ -420,7 +420,7 @@ fun HomeScreen(
         )
 
       }
-      item(key = "home-mal") {
+      item(key = "home-mal", contentType = "home-mal") {
         // The MAL ranking, below the TMDB sections. Home is TMDB
         // and MAL only; extension rails have their own section.
         MalHomeRail(

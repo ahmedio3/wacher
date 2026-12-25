@@ -147,7 +147,7 @@ fun SettingsScreen(
             bottom = 118.dp
         )
     ) {
-      item(key = "settings-header") {
+      item(key = "settings-header", contentType = "settings-header") {
         SettingsHeader()
 
         Spacer(modifier = Modifier.height(18.dp))
@@ -160,7 +160,7 @@ fun SettingsScreen(
         )
 
       }
-      item(key = "settings-library") {
+      item(key = "settings-library", contentType = "settings-library") {
         Spacer(modifier = Modifier.height(24.dp))
         SectionLabel(text = "مكتبتي")
         Spacer(modifier = Modifier.height(8.dp))
@@ -188,7 +188,7 @@ fun SettingsScreen(
         }
 
       }
-      item(key = "settings-explore") {
+      item(key = "settings-explore", contentType = "settings-explore") {
         Spacer(modifier = Modifier.height(24.dp))
         SectionLabel(text = "استكشف")
         Spacer(modifier = Modifier.height(8.dp))
@@ -219,7 +219,7 @@ fun SettingsScreen(
         }
 
       }
-      item(key = "settings-playback-downloads") {
+      item(key = "settings-playback-downloads", contentType = "settings-playback-downloads") {
         Spacer(modifier = Modifier.height(24.dp))
         SectionLabel(text = "البث والتنزيل")
         Spacer(modifier = Modifier.height(8.dp))
@@ -233,7 +233,7 @@ fun SettingsScreen(
             )
         }
       }
-      item(key = "settings-extensions") {
+      item(key = "settings-extensions", contentType = "settings-extensions") {
         Spacer(modifier = Modifier.height(24.dp))
         SectionLabel(text = "الإضافات")
         Spacer(modifier = Modifier.height(8.dp))
@@ -271,7 +271,7 @@ fun SettingsScreen(
         }
 
       }
-      item(key = "settings-appearance") {
+      item(key = "settings-appearance", contentType = "settings-appearance") {
         Spacer(modifier = Modifier.height(24.dp))
         SectionLabel(text = "المظهر")
         Spacer(modifier = Modifier.height(8.dp))
@@ -320,7 +320,7 @@ fun SettingsScreen(
         }
 
       }
-      item(key = "settings-home-sections") {
+      item(key = "settings-home-sections", contentType = "settings-home-sections") {
         Spacer(modifier = Modifier.height(24.dp))
         SectionLabel(text = "أقسام الصفحة الأولى")
         Spacer(modifier = Modifier.height(8.dp))
@@ -356,14 +356,14 @@ fun SettingsScreen(
 
       }
       if (user != null) {
-        item(key = "settings-account") {
+        item(key = "settings-account", contentType = "settings-account") {
             Spacer(modifier = Modifier.height(24.dp))
             SectionLabel(text = "الحساب")
             Spacer(modifier = Modifier.height(8.dp))
             SignOutRow(onClick = { showLogoutDialog = true })
         }
       }
-      item(key = "settings-version") {
+      item(key = "settings-version", contentType = "settings-version") {
         Spacer(modifier = Modifier.height(26.dp))
         AppVersionLabel()
       }
@@ -450,7 +450,7 @@ fun PlaybackDownloadSettingsScreen(
         onBackClick = onBackClick,
         modifier = modifier
     ) {
-      item(key = "playback-settings") {
+      item(key = "playback-settings", contentType = "playback-settings") {
         SettingsGroup {
             SettingsRow(
                 icon = Icons.Default.Speed,
@@ -523,7 +523,7 @@ fun PlaybackDownloadSettingsScreen(
         )
 
       }
-      item(key = "download-settings") {
+      item(key = "download-settings", contentType = "download-settings") {
         Spacer(modifier = Modifier.height(16.dp))
         SettingsGroup {
             SettingsRow(

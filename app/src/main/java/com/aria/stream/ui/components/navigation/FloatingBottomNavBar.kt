@@ -336,24 +336,24 @@ fun FloatingBottomNavBar(
                                                 onClick = {
                                                     if (currentRoute != tab.route) {
                                                         haptics(AriaHaptic.TabSwitch)
-                                                        if (tab.route == "home") {
-                                                            navController.navigate("home") {
-                                                                popUpTo(0) { saveState = true }
-                                                                launchSingleTop = true
-                                                                // Restore like the other tabs: without
-                                                                // this Home rebuilt from scratch on
-                                                                // every return (scroll reset, full
-                                                                // recomposition, refetch).
-                                                                restoreState = true
+                                                        // One rule for every tab, Home included.
+                                                        // Home is the start destination, so it
+                                                        // stays in the back stack and returning
+                                                        // to it just pops what is above it,
+                                                        // keeping its saved state and scroll.
+                                                        // The old Home-only popUpTo(0) popped
+                                                        // Home itself: without restoreState it
+                                                        // rebuilt from scratch on every return,
+                                                        // and with restoreState (beta.733) the
+                                                        // just-saved Home stack restored into a
+                                                        // blank page that needed a second tap
+                                                        // and then opened from the top.
+                                                        navController.navigate(tab.route) {
+                                                            popUpTo(navController.graph.startDestinationId) {
+                                                                saveState = true
                                                             }
-                                                        } else {
-                                                            navController.navigate(tab.route) {
-                                                                popUpTo(navController.graph.startDestinationId) {
-                                                                    saveState = true
-                                                                }
-                                                                launchSingleTop = true
-                                                                restoreState = true
-                                                            }
+                                                            launchSingleTop = true
+                                                            restoreState = true
                                                         }
                                                     }
                                                 }
