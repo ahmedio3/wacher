@@ -87,18 +87,7 @@ class ContinueWatchingStore(
 
     /** The shelf rules, applied the same to JSON-loaded and Room-loaded rows. */
     private fun shape(list: List<ContinueWatchingItem>): List<ContinueWatchingItem> =
-        list.filter {
-            val progress = if (it.durationMs > 0L) {
-                it.positionMs.toFloat() / it.durationMs.toFloat()
-            } else 0f
-            it.durationMs > 0L &&
-                it.positionMs >= 5_000L &&
-                it.positionMs <= it.durationMs &&
-                progress < 0.80f
-        }
-            .sortedByDescending { it.updatedAt }
-            .distinctBy { if (it.mediaType == "tv") "tv:${it.parentId}" else "movie:${it.id}" }
-            .take(12)
+        shapeContinueWatching(list)
 
     private fun persistContinueWatching(items: List<ContinueWatchingItem>) {
         try {
@@ -237,4 +226,56 @@ class ContinueWatchingStore(
             }
         }
     }
+}
+
+
+/**
+ * The shelf rules, pure so they are unit-tested: one entry per
+ * series, newest first, at most twelve. An entry may sit at
+ * position 0 with an unknown duration — that is the «next episode,
+ * not started» state a finished episode leaves behind, and the
+ * «just opened» state before the player knows the length. The old
+ * rules demanded 5s watched and a known duration and dropped
+ * finished series outright, so finishing episode 5 and opening 6
+ * made the whole work vanish from continue watching.
+ */
+internal fun shapeContinueWatching(
+    list: List<ContinueWatchingItem>
+): List<ContinueWatchingItem> =
+    list.filter {
+        val progress = if (it.durationMs > 0L) {
+            it.positionMs.toFloat() / it.durationMs.toFloat()
+        } else {
+            0f
+        }
+        it.positionMs >= 0L &&
+            (it.durationMs <= 0L || it.positionMs <= it.durationMs) &&
+            progress < 0.80f
+    }
+        .sortedByDescending { it.updatedAt }
+        .distinctBy {
+            if (it.mediaType == "tv") "tv:${it.parentId}"
+            else "movie:${it.id}"
+        }
+        .take(12)
+
+/**
+ * What a finished episode leaves on the shelf: the same work at
+ * the next episode, unstarted. Season boundaries are the detail
+ * page's business; the shelf only promises the work stays and
+ * points forward, never that episode N+1 exists in this season.
+ */
+internal fun nextEpisodeEntry(
+    entry: ContinueWatchingItem,
+    nowMs: Long
+): ContinueWatchingItem {
+    val next = entry.episode + 1
+    return entry.copy(
+        id = "${entry.parentId}-s${entry.season}-e$next",
+        episode = next,
+        episodeTitle = "",
+        positionMs = 0L,
+        durationMs = 0L,
+        updatedAt = nowMs
+    )
 }

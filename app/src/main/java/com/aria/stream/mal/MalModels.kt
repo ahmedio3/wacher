@@ -14,6 +14,9 @@ data class MalAnime(
     val titleJapanese: String?,
     val synonyms: List<String> = emptyList(),
     val posterUrl: String?,
+    /** Wide cover art when a catalog carries it (Kitsu does;
+     * MAL's own API has only the portrait main_picture). */
+    val backdropUrl: String? = null,
     /** MAL score out of 10, null when unrated. */
     val score: Double?,
     /** "TV", "Movie", "OVA", "ONA", "Special", "Music". */

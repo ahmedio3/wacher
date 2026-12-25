@@ -373,6 +373,16 @@ fun TvDetailContent(
                                 ) {
                                 EpisodeRowCard(
                                     isLastWatched = isResumeRow,
+                                    resumePositionMs = if (isResumeRow) {
+                                        resumeEpisode?.positionMs ?: 0L
+                                    } else {
+                                        0L
+                                    },
+                                    resumeDurationMs = if (isResumeRow) {
+                                        resumeEpisode?.durationMs ?: 0L
+                                    } else {
+                                        0L
+                                    },
                                     episode = episode,
                                     fillerKind = fillerByAbsoluteEpisode[
                                         episodesBeforeSeason + episode.episodeNumber

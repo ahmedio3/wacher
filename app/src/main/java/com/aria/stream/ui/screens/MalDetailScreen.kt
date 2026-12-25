@@ -139,12 +139,51 @@ fun MalDetailScreen(
     // Watch order loads beside the page, never in front of it:
     // episodes and the play button do not wait for relations.
     var watchOrder by remember(malId) { mutableStateOf<MalWatchOrder?>(null) }
+    var watchOrderSettled by remember(malId) { mutableStateOf(false) }
     LaunchedEffect(malId) {
         watchOrder = MalClient.watchOrder(context, malId).getOrNull()
+        watchOrderSettled = true
+    }
+    // Wide cover beside the page, like the watch order: MAL has
+    // none of its own, Kitsu's banner replaces the stretched
+    // poster when it arrives, and nothing waits on it.
+    var coverUrl by remember(malId) { mutableStateOf<String?>(null) }
+    LaunchedEffect(malId) {
+        coverUrl = MalClient.cover(malId)
+    }
+    // Episodes arrive on their own request; until they settle the
+    // page reserves their place with skeletons, so a slow network
+    // never reads as «no episodes» and rows never pop in.
+    var episodesSettled by remember(malId) { mutableStateOf(false) }
+    // Filler marks from the same animefillerlist source TMDB uses,
+    // numbered across the whole series; the watch order supplies
+    // how many episodes the earlier MAL entries hold, so a second
+    // season's episode 1 is not read as the series' episode 1.
+    var fillerByAbsolute by remember(malId) {
+        mutableStateOf<Map<Int, String>>(emptyMap())
+    }
+    LaunchedEffect(anime?.malId) {
+        val loadedAnime = anime ?: return@LaunchedEffect
+        if (!loadedAnime.isMovie) {
+            fillerByAbsolute = viewModel.fillerFor(
+                -malId,
+                loadedAnime.titleEnglish ?: loadedAnime.title
+            )
+        }
+    }
+    val fillerOffset = remember(watchOrder) {
+        val order = watchOrder ?: return@remember null
+        if (order.currentIndex <= 0) {
+            0
+        } else {
+            order.mainLine.take(order.currentIndex)
+                .sumOf { it.episodes ?: 0 }
+        }
     }
 
     LaunchedEffect(malId, retryTrigger) {
         isLoading = true
+        episodesSettled = false
         errorMessage = null
         val detailDeferred = async { MalClient.detail(malId) }
         val episodesDeferred = async { MalClient.episodes(malId) }
@@ -182,6 +221,7 @@ fun MalDetailScreen(
             }
             .onFailure { errorMessage = MalClient.errorMessage(it) }
         episodesDeferred.await().onSuccess { episodes = it }
+        episodesSettled = true
         isLoading = false
     }
 
@@ -327,7 +367,8 @@ fun MalDetailScreen(
                 loaded != null -> {
                     item(key = "header") {
                         DetailHeader(
-                            backdropUrl = loaded.posterUrl ?: posterParams,
+                            backdropUrl = coverUrl ?: loaded.backdropUrl
+                                ?: loaded.posterUrl ?: posterParams,
                             title = loaded.title.ifBlank { titleParams },
                             year = loaded.year?.toString(),
                             rating = loaded.score ?: 0.0,
@@ -347,11 +388,18 @@ fun MalDetailScreen(
                                 it.isNotBlank() &&
                                     !it.equals(loaded.title, ignoreCase = true)
                             }
+                            // The studio rides beside the English
+                            // name, one Latin line; mixing it into
+                            // the Arabic facts line unbalanced both.
+                            val englishLine = listOfNotNull(
+                                english,
+                                loaded.studios.firstOrNull()
+                            ).joinToString(" • ").ifBlank { null }
                             val detailLine = malDetailLine(loaded)
-                            if (english != null || detailLine != null) {
-                                if (english != null) {
+                            if (englishLine != null || detailLine != null) {
+                                if (englishLine != null) {
                                     Text(
-                                        text = english,
+                                        text = englishLine,
                                         fontSize = 13.sp,
                                         color = MaterialTheme.colorScheme.onBackground
                                             .copy(alpha = 0.65f),
@@ -360,7 +408,7 @@ fun MalDetailScreen(
                                     )
                                 }
                                 if (detailLine != null) {
-                                    if (english != null) {
+                                    if (englishLine != null) {
                                         Spacer(modifier = Modifier.height(4.dp))
                                     }
                                     Text(
@@ -374,7 +422,23 @@ fun MalDetailScreen(
                                 }
                                 Spacer(modifier = Modifier.height(12.dp))
                             }
-                            if (shownEpisodes.isNotEmpty()) {
+                            if (shownEpisodes.isEmpty() &&
+                                !episodesSettled && !loaded.isMovie
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(52.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(
+                                            com.aria.stream.ui.components
+                                                .shimmerBrush()
+                                        )
+                                )
+                            }
+                            if (shownEpisodes.isNotEmpty() &&
+                                (episodesSettled || loaded.isMovie)
+                            ) {
                                 val resume = shownEpisodes.firstOrNull {
                                     it.number == resumeEpisode
                                 }
@@ -410,12 +474,31 @@ fun MalDetailScreen(
                                     )
                                 }
                             }
-                            watchOrder?.takeIf { it.hasOrder }?.let { order ->
+                            if (!watchOrderSettled) {
                                 Spacer(modifier = Modifier.height(14.dp))
-                                WatchOrderIndicator(
-                                    order = order,
-                                    onClick = { onOpenWatchOrder(malId) },
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .clip(RoundedCornerShape(50))
+                                        .background(
+                                            com.aria.stream.ui.components
+                                                .shimmerBrush()
+                                        )
                                 )
+                            } else {
+                                watchOrder?.takeIf { it.hasOrder }
+                                    ?.let { order ->
+                                        Spacer(
+                                            modifier = Modifier.height(14.dp)
+                                        )
+                                        WatchOrderIndicator(
+                                            order = order,
+                                            onClick = {
+                                                onOpenWatchOrder(malId)
+                                            },
+                                        )
+                                    }
                             }
                             loaded.synopsis?.let { synopsis ->
                                 Spacer(modifier = Modifier.height(24.dp))
@@ -440,14 +523,8 @@ fun MalDetailScreen(
                                     style = MaterialTheme.typography.titleMedium
                                         .copy(fontWeight = FontWeight.Bold)
                                 )
-                                Text(
-                                    text = "بترتيب MAL",
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onBackground
-                                        .copy(alpha = 0.65f)
-                                )
                                 Spacer(modifier = Modifier.height(8.dp))
-                                if (shownEpisodes.isEmpty() && !isLoading) {
+                                if (shownEpisodes.isEmpty() && episodesSettled) {
                                     Text(
                                         text = "لم يعلن MAL حلقات لهذا العمل بعد",
                                         fontSize = 13.sp,
@@ -457,8 +534,66 @@ fun MalDetailScreen(
                                 }
                             }
                         }
+                        if (!episodesSettled) {
+                            items(5, key = { "mal-ep-skeleton-$it" }) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(
+                                            horizontal = 20.dp,
+                                            vertical = 6.dp
+                                        ),
+                                    horizontalArrangement =
+                                        Arrangement.spacedBy(12.dp),
+                                    verticalAlignment =
+                                        Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(width = 100.dp, height = 64.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(
+                                                com.aria.stream.ui.components
+                                                    .shimmerBrush()
+                                            )
+                                    )
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement =
+                                            Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth(0.7f)
+                                                .height(14.dp)
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(
+                                                    com.aria.stream.ui
+                                                        .components
+                                                        .shimmerBrush()
+                                                )
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth(0.4f)
+                                                .height(11.dp)
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(
+                                                    com.aria.stream.ui
+                                                        .components
+                                                        .shimmerBrush()
+                                                )
+                                        )
+                                    }
+                                }
+                            }
+                        }
                         items(
-                            shownEpisodes.take(visibleCount),
+                            if (episodesSettled) {
+                                shownEpisodes.take(visibleCount)
+                            } else {
+                                emptyList()
+                            },
                             key = { "mal-ep-${it.number}" }
                         ) { episode ->
                             val isResume = episode.number == resumeEpisode
@@ -556,7 +691,12 @@ fun MalDetailScreen(
                                     )
                                     malEpisodeSubtitle(
                                         episode,
-                                        titleShown = episodeTitle != null
+                                        titleShown = episodeTitle != null,
+                                        fillerKind = fillerOffset?.let {
+                                            fillerByAbsolute[
+                                                it + episode.number
+                                            ]
+                                        }
                                     )?.let { subtitle ->
                                         Text(
                                             text = subtitle,
@@ -660,7 +800,8 @@ fun MalDetailScreen(
                 null
             },
             posterUrl = loaded?.posterUrl ?: posterParams,
-            backdropUrl = loaded?.posterUrl ?: posterParams,
+            backdropUrl = coverUrl ?: loaded?.backdropUrl
+                ?: loaded?.posterUrl ?: posterParams,
             imageTitle = loaded?.title ?: titleParams,
             onViewImage = onViewImage,
             modifier = Modifier
@@ -1325,7 +1466,8 @@ private fun malMetaText(anime: MalAnime, episodeCount: Int): String = when {
 }
 
 /**
- * Status, studio and episode length in one wrapping Arabic line.
+ * Status and episode length in one wrapping Arabic line; the
+ * studio sits beside the English name instead.
  * A film's length already sits in the badges row, so it is not
  * repeated here.
  */
@@ -1342,7 +1484,6 @@ private fun malDetailLine(anime: MalAnime): String? {
         "Currently Airing" -> parts += "مستمر"
         "Not yet aired" -> parts += "لم يبدأ بعد"
     }
-    anime.studios.firstOrNull()?.let { parts += it }
     if (!anime.isMovie) {
         malDurationMinutes(anime.duration)?.let {
             parts += "${ArabicPlural.minutes(it)} للحلقة"
@@ -1369,13 +1510,18 @@ private fun malDurationMinutes(duration: String?): Int? {
 private fun malEpisodeSubtitle(
     episode: MalEpisode,
     titleShown: Boolean,
+    fillerKind: String? = null,
 ): String? {
     val parts = mutableListOf<String>()
     if (titleShown) parts += "الحلقة ${episode.number}"
     episode.score?.takeIf { it > 0 }?.let {
         parts += "★ " + String.format(java.util.Locale.US, "%.1f", it)
     }
-    if (episode.filler) parts += "حشو"
+    when (fillerKind) {
+        "filler" -> parts += "فلر"
+        "mixed" -> parts += "فلر جزئي"
+    }
+    if (episode.filler && fillerKind == null) parts += "فلر"
     if (episode.recap) parts += "ملخص"
     return parts.joinToString(" • ").ifBlank { null }
 }
@@ -1395,10 +1541,9 @@ private fun WatchOrderIndicator(
         order.kind == MalOrderKind.SIDE -> "عمل جانبي"
         order.kind == MalOrderKind.ALTERNATIVE -> "نسخة بديلة"
         order.mainLine.size > 1 && order.currentIndex == 0 ->
-            "البداية • الجزء 1 من ${order.mainLine.size} في الخط الرئيسي"
+            "البداية • الجزء 1 من ${order.mainLine.size}"
         order.mainLine.size > 1 ->
-            "الجزء ${order.currentIndex + 1} من ${order.mainLine.size} " +
-                "في الخط الرئيسي"
+            "الجزء ${order.currentIndex + 1} من ${order.mainLine.size}"
         else -> "ترتيب المشاهدة"
     }
     Row(

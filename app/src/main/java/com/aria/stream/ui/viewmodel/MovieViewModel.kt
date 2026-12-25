@@ -668,8 +668,11 @@ class MovieViewModel(
         // Continue watching and positions use the source-less
         // identity; only the download row keeps its "-ext" suffix.
         val mediaId = SubtitleHelper.canonicalMediaId(rawMediaId)
-        if (mediaId.isBlank() || positionMs <= 0L || durationMs <= 0L) return
-        if (positionMs < 5_000L) return
+        // Opening an episode records it at once, even before five
+        // seconds play or the stream reports a duration: the old
+        // guards here are why a just-opened episode often never
+        // reached the shelf at all.
+        if (mediaId.isBlank() || positionMs < 0L) return
 
         val tvInfo = SubtitleHelper.parseTvMediaId(mediaId)
         val isTv = tvInfo != null
@@ -680,7 +683,11 @@ class MovieViewModel(
         val season = tvInfo?.season ?: 0
         val episode = tvInfo?.episode ?: 0
 
-        val progress = positionMs.toFloat() / durationMs.toFloat()
+        val progress = if (durationMs > 0L) {
+            positionMs.toFloat() / durationMs.toFloat()
+        } else {
+            0f
+        }
         val current = continueWatchingStore.continueWatching.value
         val existing = current.firstOrNull { it.id == mediaId }
         val seriesEntry = if (isTv) {
@@ -716,16 +723,55 @@ class MovieViewModel(
         // the download rows all read the position written here.
         PlaybackPositionStore.put(mediaId, positionMs, durationMs)
 
-        // Finished or almost finished: remove it from the shelf
-        val finished = progress >= 0.80f
+        // Finished or almost finished. A film leaves the shelf; a
+        // series stays, pointing at the next episode unstarted —
+        // deleting the whole series here, then refusing to record
+        // the next episode until it had played five seconds with
+        // a known duration, is what made works vanish.
+        val finished = durationMs > 0L && progress >= 0.80f
         if (finished) {
-            val cleaned = current.filterNot {
+            val rest = current.filterNot {
                 if (isTv) it.mediaType == "tv" && it.parentId == parentId
                 else it.id == mediaId
             }
-            if (cleaned.size != current.size) {
-                continueWatchingStore.replace(cleaned)
+            val base = seriesEntry ?: ContinueWatchingItem(
+                id = mediaId,
+                parentId = parentId,
+                title = playbackSources[parentId]?.title
+                    ?.takeIf { it.isNotBlank() }
+                    ?: playbackTitle.substringBefore(" - ").trim()
+                        .ifBlank { playbackTitle.trim() },
+                episodeTitle = "",
+                posterPath = playbackSources[parentId]?.posterPath
+                    .orEmpty(),
+                imagePath = "",
+                mediaType = if (isTv) "tv" else "movie",
+                season = season,
+                episode = episode,
+                positionMs = positionMs,
+                durationMs = durationMs,
+                updatedAt = System.currentTimeMillis(),
+                localFilePath = "",
+                isMovieBox = playbackSources[parentId]?.isMovieBox
+                    ?: false
+            )
+            val updated = if (isTv) {
+                listOf(
+                    nextEpisodeEntry(
+                        base.copy(
+                            id = mediaId,
+                            season = season,
+                            episode = episode
+                        ),
+                        System.currentTimeMillis()
+                    )
+                ) + rest
+            } else {
+                rest
             }
+            continueWatchingStore.replace(
+                shapeContinueWatching(updated)
+            )
             return
         }
 
@@ -792,7 +838,7 @@ class MovieViewModel(
         if (resolvedTitle.isBlank() && source != null) {
             resolvedTitle = source.title
         }
-        if (resolvedTitle.isBlank()) return
+        if (resolvedTitle.isBlank()) resolvedTitle = parentId
 
         val item = ContinueWatchingItem(
             id = mediaId,
@@ -819,9 +865,9 @@ class MovieViewModel(
                     else it.id == mediaId
                 }
             )
-        }.sortedByDescending { it.updatedAt }.take(12)
+        }
 
-        continueWatchingStore.replace(updated)
+        continueWatchingStore.replace(shapeContinueWatching(updated))
     }
 
     fun openSearch() = search.openSearch()

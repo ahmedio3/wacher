@@ -409,7 +409,9 @@ fun EpisodeThumb(
                 raw = raw,
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop
+                contentScale = ContentScale.Crop,
+                decodeWidthPx = 320,
+                decodeHeightPx = 208
             )
         }
         overlay()

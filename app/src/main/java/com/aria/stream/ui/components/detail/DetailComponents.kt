@@ -333,6 +333,15 @@ fun DetailOverviewSection(
     Spacer(modifier = Modifier.height(6.dp))
     val text = if (overview.isNullOrEmpty()) emptyText else overview
     val latin = isLatinText(overview ?: "")
+    // Long stories collapse to a few lines with «عرض المزيد» /
+    // «عرض أقل», the same on MAL and TMDB; the toggle only appears
+    // when the text actually overflows the collapsed height.
+    var expanded by androidx.compose.runtime.remember(text) {
+        androidx.compose.runtime.mutableStateOf(false)
+    }
+    var overflows by androidx.compose.runtime.remember(text) {
+        androidx.compose.runtime.mutableStateOf(false)
+    }
     Text(
         text = text,
         style = MaterialTheme.typography.bodyMedium.copy(
@@ -342,6 +351,24 @@ fun DetailOverviewSection(
         ),
         color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f),
         textAlign = if (latin) TextAlign.Left else TextAlign.Right,
+        maxLines = if (expanded) Int.MAX_VALUE else 4,
+        overflow = TextOverflow.Ellipsis,
+        onTextLayout = { layout ->
+            if (!expanded) overflows = layout.hasVisualOverflow
+        },
         modifier = Modifier.fillMaxWidth()
     )
+    if (overflows || expanded) {
+        Text(
+            text = if (expanded) "عرض أقل" else "عرض المزيد",
+            color = MaterialTheme.colorScheme.primary,
+            style = MaterialTheme.typography.bodySmall.copy(
+                fontWeight = FontWeight.SemiBold
+            ),
+            modifier = Modifier
+                .padding(top = 4.dp)
+                .pressClickable { expanded = !expanded }
+                .padding(vertical = 4.dp)
+        )
+    }
 }

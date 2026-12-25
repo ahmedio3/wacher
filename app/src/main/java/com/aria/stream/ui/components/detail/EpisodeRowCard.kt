@@ -4,18 +4,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -26,23 +20,28 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.aria.stream.data.remote.TmdbEpisode
+import com.aria.stream.ui.components.AriaIcons
 import com.aria.stream.ui.components.EpisodeRowBase
 import com.aria.stream.ui.components.EpisodeThumb
-import com.aria.stream.ui.components.AriaIcons
+import com.aria.stream.ui.components.WatchedProgressOverlay
 import com.aria.stream.ui.components.episode.EpisodeBadges
 import com.aria.stream.ui.components.episode.EpisodeIndicators
 import com.aria.stream.ui.theme.JetBrainsMonoFontFamily
 import com.aria.stream.utils.isLatinText
-import com.aria.stream.ui.components.AriaButton
 
-/** Detail episode row: unified [EpisodeRowBase] + [EpisodeThumb]. */
+/**
+ * Detail episode row: unified [EpisodeRowBase] + [EpisodeThumb].
+ * Shaped like the MAL row: still, texts, play icon at the far side;
+ * downloading lives in the long-press menu, and the episode he
+ * stopped on carries the history card's progress overlay on its
+ * still, the same component MAL uses.
+ */
 @Composable
 fun EpisodeRowCard(
     episode: TmdbEpisode,
@@ -53,7 +52,9 @@ fun EpisodeRowCard(
     fillerKind: String? = null,
     isDownloaded: Boolean = false,
     hasSubtitle: Boolean = false,
-    isLastWatched: Boolean = false
+    isLastWatched: Boolean = false,
+    resumePositionMs: Long = 0L,
+    resumeDurationMs: Long = 0L
 ) {
     var showEpisodeMenu by remember { mutableStateOf(false) }
     Box {
@@ -62,50 +63,36 @@ fun EpisodeRowCard(
             onLongClick = { showEpisodeMenu = true },
             modifier = Modifier.padding(vertical = 6.dp, horizontal = 4.dp)
         ) {
-            Box {
-                EpisodeThumb(
-                    raw = episode.stillPath ?: "",
-                    placeholder = {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = AriaIcons.Play,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
-                )
-                if (isLastWatched) {
+            EpisodeThumb(
+                raw = episode.stillPath ?: "",
+                placeholder = {
                     Box(
                         modifier = Modifier
-                            .width(100.dp)
-                            .height(64.dp)
-                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
-                            .background(Color.Black.copy(alpha = 0.30f)),
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(24.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.94f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.PlayArrow,
-                                contentDescription = "أكمل من هنا",
-                                tint = Color(0xFF2C241E),
-                                modifier = Modifier.size(13.dp)
-                            )
-                        }
+                        Icon(
+                            imageVector = AriaIcons.Play,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                },
+                overlay = {
+                    if (isLastWatched) {
+                        WatchedProgressOverlay(
+                            positionMs = resumePositionMs,
+                            durationMs = resumeDurationMs,
+                            barHeight = 5.dp,
+                            pillFontSize = 8.sp,
+                            pillInset = 6.dp,
+                            pillBottom = 9.dp,
+                            pillHorizontalPadding = 5.dp
+                        )
                     }
                 }
-            }
+            )
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(3.dp)
@@ -138,27 +125,18 @@ fun EpisodeRowCard(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            AriaButton(
-                onClick = onDownload,
-                modifier = Modifier.height(48.dp).width(72.dp),
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
-                contentPadding = PaddingValues(0.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    contentColor = MaterialTheme.colorScheme.onBackground
-                )
-            ) {
-                Icon(
-                    imageVector = AriaIcons.Download,
-                    contentDescription = "تنزيل الحلقة للمشاهدة دون اتصال",
-                    modifier = Modifier.size(18.dp)
-                )
-            }
+            Icon(
+                imageVector = AriaIcons.PlayCircle,
+                contentDescription = "تشغيل الحلقة",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(24.dp)
+            )
         }
         AppActionsMenu(
             expanded = showEpisodeMenu,
             onDismiss = { showEpisodeMenu = false },
             actions = listOf(
+                AppMenuAction("تنزيل الحلقة", AriaIcons.Download, onDownload),
                 AppMenuAction("ترجمات الحلقة", AriaIcons.ClosedCaptions, onDownloadSubtitle),
                 AppMenuAction("عرض ملصق الحلقة", Icons.Outlined.Image, onViewStill)
             )

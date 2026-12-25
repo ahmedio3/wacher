@@ -53,7 +53,7 @@ object MalClient {
     private const val ANIME_FIELDS =
         "canonicalTitle,titles,abbreviatedTitles,synopsis,averageRating," +
             "subtype,episodeCount,episodeLength,startDate,status," +
-            "posterImage,mappings,categories"
+            "posterImage,coverImage,mappings,categories"
     private const val SEARCH_QUERY =
         "include=mappings,categories" +
             "&fields[anime]=$ANIME_FIELDS" +
@@ -196,6 +196,27 @@ object MalClient {
             trim(detailCache)
         }
         return Result.success(anime)
+    }
+
+    /**
+     * Wide cover art for one entry, from Kitsu. MAL's official
+     * API carries only the portrait main_picture, so the detail
+     * header used to stretch the poster as its own backdrop;
+     * Kitsu's coverImage is a true banner. Null when unmapped
+     * or absent — the page then keeps its clean fallback.
+     */
+    suspend fun cover(malId: Int): String? {
+        synchronized(detailCache) { detailCache[malId]?.backdropUrl }
+            ?.let { return it }
+        val kitsuId = resolveKitsuId(malId).getOrNull() ?: return null
+        val root = getJson(
+            "$BASE/anime/$kitsuId?fields[anime]=coverImage"
+        ).getOrNull() ?: return null
+        val cover = root.path("data").path("attributes")
+            .path("coverImage")
+        return cover.path("tiny").asText("").trim()
+            .ifBlank { cover.path("small").asText("").trim() }
+            .ifBlank { null }
     }
 
     /**
@@ -547,6 +568,15 @@ object MalClient {
             posterUrl = poster.path("large").asText("")
                 .ifBlank { poster.path("medium").asText("") }
                 .ifBlank { poster.path("original").asText("") }
+                .ifBlank { null },
+            // Kitsu's cover is a real wide banner (840x200 at
+            // «tiny», verified live); MAL itself offers none.
+            backdropUrl = attrs.path("coverImage").path("tiny")
+                .asText("").trim()
+                .ifBlank {
+                    attrs.path("coverImage").path("small")
+                        .asText("").trim()
+                }
                 .ifBlank { null },
             // Kitsu rates out of 100; the screens show out of 10.
             score = attrs.path("averageRating").asText("").toDoubleOrNull()

@@ -110,7 +110,7 @@ fun FillerChip(partial: Boolean, modifier: Modifier = Modifier) {
             .padding(horizontal = 6.dp, vertical = 2.dp)
     ) {
         Text(
-            text = if (partial) "حشو جزئي" else "حشو",
+            text = if (partial) "فلر جزئي" else "فلر",
             color = Color.White,
             fontSize = 10.sp,
             fontWeight = FontWeight.Bold

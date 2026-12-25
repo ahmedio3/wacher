@@ -2214,6 +2214,17 @@ fun OfflinePlayerScreen(
     )
 
     LaunchedEffect(activeId) {
+        // Opening an episode records it on the shelf at once, at
+        // its saved resume position, before any stream loads:
+        // waiting for five seconds of playback with a known
+        // duration is why opened episodes used to go missing.
+        viewModel.updatePlaybackProgress(
+            rawMediaId = activeId,
+            playbackTitle = activeTitle,
+            positionMs = com.aria.stream.data.local
+                .PlaybackPositionStore.position(activeId),
+            durationMs = 0L
+        )
         var lastReportedPosition = 0L
         while (true) {
             if (exoPlayer.isPlaying) {

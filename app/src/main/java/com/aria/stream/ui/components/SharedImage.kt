@@ -26,15 +26,26 @@ fun SharedAsyncImage(
     /** Intrinsic pixel size once loaded, for layouts that follow the
      * image's real shape (a landscape poster shown 16:9, never a
      * portrait one cropped to pretend). */
-    onImageSize: ((width: Int, height: Int) -> Unit)? = null
+    onImageSize: ((width: Int, height: Int) -> Unit)? = null,
+    /** Decode bound in pixels for small thumbs: the file still
+     * downloads once and caches, but a 100dp row never decodes a
+     * full-size still, which is what left MAL episode rows blank
+     * for so long on a weak phone. */
+    decodeWidthPx: Int? = null,
+    decodeHeightPx: Int? = null
 ) {
     val context = LocalContext.current
-    val model = remember(raw) {
+    val model = remember(raw, decodeWidthPx, decodeHeightPx) {
         ImageRequest.Builder(context)
             .data(canonicalSharedImageUrl(raw))
             .memoryCacheKey(sharedImageCacheKey(raw))
             .diskCacheKey(sharedImageCacheKey(raw))
             .crossfade(200)
+            .apply {
+                if (decodeWidthPx != null && decodeHeightPx != null) {
+                    size(decodeWidthPx, decodeHeightPx)
+                }
+            }
             .build()
     }
     AsyncImage(
