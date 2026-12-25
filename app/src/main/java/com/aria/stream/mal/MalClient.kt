@@ -9,6 +9,8 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import java.io.IOException
@@ -108,7 +110,30 @@ object MalClient {
      * /anime/ranking). Rows carry everything the detail page
      * needs, like search rows, and seed its cache the same way.
      */
+    // Home ranking cache: the rail used to refetch this on every
+    // Home entry, flashing its skeleton and costing a network round
+    // trip each time. Ten minutes is fresh enough for a ranking.
+    @Volatile private var rankingCache: List<MalAnime>? = null
+    @Volatile private var rankingCacheAt: Long = 0L
+    private val rankingMutex = Mutex()
+    private const val RANKING_TTL_MS = 10 * 60 * 1000L
+
+    /** The cached ranking, if any, for instant first composition. */
+    fun cachedRanking(): List<MalAnime>? = rankingCache
+
+    fun rankingFresh(): Boolean =
+        rankingCache != null &&
+            System.currentTimeMillis() - rankingCacheAt < RANKING_TTL_MS
+
     suspend fun ranking(limit: Int = 20): Result<List<MalAnime>> {
+        if (rankingFresh()) return Result.success(rankingCache.orEmpty())
+        return rankingMutex.withLock {
+            if (rankingFresh()) return@withLock Result.success(rankingCache.orEmpty())
+            fetchRanking(limit)
+        }
+    }
+
+    private suspend fun fetchRanking(limit: Int): Result<List<MalAnime>> {
         val result = getJson(
             "$MAL_BASE/anime/ranking?ranking_type=all" +
                 "&limit=$limit&fields=$MAL_FIELDS",
@@ -117,6 +142,8 @@ object MalClient {
             root.path("data").mapNotNull { parseMalAnime(it.path("node")) }
         }
         return result.onSuccess { items ->
+            rankingCache = items
+            rankingCacheAt = System.currentTimeMillis()
             synchronized(detailCache) {
                 items.forEach { detailCache[it.malId] = it }
                 trim(detailCache)

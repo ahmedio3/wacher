@@ -101,15 +101,23 @@ object SocialRepository {
     // ---------------------------------------------------------------- profile
 
     /** Mirrors the display name and photo so other accounts can show them. */
+    @Volatile private var lastSyncedProfile: String? = null
+
     suspend fun syncProfile() {
         val current = uid ?: return
         val user = FirebaseAuth.getInstance().currentUser ?: return
+        // Settings calls this on every entry; a Firestore write each
+        // time is pure repeated cost. Sync once per process unless
+        // the name or photo actually changed.
+        val signature = "$current|${user.displayName}|${user.photoUrl}"
+        if (signature == lastSyncedProfile) return
         val data = mapOf(
             "displayName" to (user.displayName?.takeIf { it.isNotBlank() } ?: "مستخدم"),
             "photoUrl" to user.photoUrl?.toString(),
             "updatedAt" to FieldValue.serverTimestamp()
         )
         db.collection(USERS).document(current).set(data, SetOptions.merge()).await()
+        lastSyncedProfile = signature
         profileCache[current] = data["displayName"] as String? to user.photoUrl?.toString()
     }
 

@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -48,11 +50,19 @@ fun MalHomeRail(
     onShareMal: (title: String, malId: Int) -> Unit,
 ) {
     val context = LocalContext.current
-    var malItems by remember { mutableStateOf<List<MalAnime>>(emptyList()) }
-    var settled by remember { mutableStateOf(false) }
+    val rowState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
+    // Start from the cached ranking so returning to Home shows the
+    // rail at once instead of a skeleton and a fresh fetch.
+    var malItems by remember {
+        mutableStateOf(MalClient.cachedRanking().orEmpty())
+    }
+    var settled by remember { mutableStateOf(MalClient.cachedRanking() != null) }
     LaunchedEffect(Unit) {
-        malItems = MalClient.ranking().getOrNull().orEmpty()
-        settled = true
+        if (!MalClient.rankingFresh()) {
+            val fresh = MalClient.ranking().getOrNull()
+            if (!fresh.isNullOrEmpty()) malItems = fresh
+            settled = true
+        }
     }
     if (settled && malItems.isEmpty()) return
 
@@ -86,6 +96,7 @@ fun MalHomeRail(
             return@Column
         }
         LazyRow(
+            state = rowState,
             modifier = Modifier.fillMaxWidth(),
             contentPadding = PaddingValues(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),

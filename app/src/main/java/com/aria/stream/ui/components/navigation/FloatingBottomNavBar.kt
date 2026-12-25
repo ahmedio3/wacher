@@ -340,6 +340,11 @@ fun FloatingBottomNavBar(
                                                             navController.navigate("home") {
                                                                 popUpTo(0) { saveState = true }
                                                                 launchSingleTop = true
+                                                                // Restore like the other tabs: without
+                                                                // this Home rebuilt from scratch on
+                                                                // every return (scroll reset, full
+                                                                // recomposition, refetch).
+                                                                restoreState = true
                                                             }
                                                         } else {
                                                             navController.navigate(tab.route) {

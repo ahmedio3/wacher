@@ -17,7 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Image
@@ -135,7 +135,7 @@ fun SettingsScreen(
     // sections near the viewport instead of every row at once during the
     // navigation transition, which was the visible pause on entry.
     LazyColumn(
-        state = rememberLazyListState(),
+        state = rememberSaveable(saver = LazyListState.Saver) { LazyListState() },
         modifier = modifier
             .fillMaxSize()
             .background(settingsGroupedBackground())

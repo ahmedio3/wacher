@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -29,6 +31,7 @@ fun ContinueWatchingSection(
     onRemove: (ContinueWatchingItem) -> Unit = {},
     onSeeAll: (() -> Unit)? = null
 ) {
+    val rowState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     if (items.isEmpty()) return
 
     Column {
@@ -52,6 +55,7 @@ fun ContinueWatchingSection(
         }
 
         LazyRow(
+            state = rowState,
             modifier = Modifier.fillMaxWidth(),
             contentPadding = PaddingValues(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)

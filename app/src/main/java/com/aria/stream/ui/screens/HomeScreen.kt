@@ -7,7 +7,8 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -52,7 +53,9 @@ fun HomeScreen(
         { _, _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
-    val listState = rememberLazyListState()
+    // Saveable so the scroll position survives leaving Home and
+    // coming back, like the other tabs.
+    val listState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
 
     val watchlistItems by viewModel.watchlist.collectAsStateWithLifecycle()
     val trendingMoviesState by viewModel.trendingMovies.collectAsStateWithLifecycle()
