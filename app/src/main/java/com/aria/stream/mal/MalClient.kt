@@ -214,8 +214,8 @@ object MalClient {
         ).getOrNull() ?: return null
         val cover = root.path("data").path("attributes")
             .path("coverImage")
-        return cover.path("tiny").asText("").trim()
-            .ifBlank { cover.path("small").asText("").trim() }
+        return cover.path("small").asText("").trim()
+            .ifBlank { cover.path("tiny").asText("").trim() }
             .ifBlank { null }
     }
 
@@ -571,10 +571,10 @@ object MalClient {
                 .ifBlank { null },
             // Kitsu's cover is a real wide banner (840x200 at
             // «tiny», verified live); MAL itself offers none.
-            backdropUrl = attrs.path("coverImage").path("tiny")
+            backdropUrl = attrs.path("coverImage").path("small")
                 .asText("").trim()
                 .ifBlank {
-                    attrs.path("coverImage").path("small")
+                    attrs.path("coverImage").path("tiny")
                         .asText("").trim()
                 }
                 .ifBlank { null },

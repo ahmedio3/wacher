@@ -165,10 +165,15 @@ fun MalDetailScreen(
     LaunchedEffect(anime?.malId) {
         val loadedAnime = anime ?: return@LaunchedEffect
         if (!loadedAnime.isMovie) {
-            fillerByAbsolute = viewModel.fillerFor(
-                -malId,
-                loadedAnime.titleEnglish ?: loadedAnime.title
-            )
+            // The filler site indexes by English slug, MAL by
+            // romaji: try every name the entry carries.
+            for (title in loadedAnime.matchTitles) {
+                val found = viewModel.fillerFor(-malId, title)
+                if (found.isNotEmpty()) {
+                    fillerByAbsolute = found
+                    break
+                }
+            }
         }
     }
     val fillerOffset = remember(watchOrder) {
