@@ -122,7 +122,7 @@ fun MovieDetailContent(
             DetailOverviewSection(
                 title = "قصة الفيلم",
                 overview = movie.overview,
-                emptyText = "لا يتوفر نص القصة باللغة العربية حاليًا.",
+                emptyText = "لا يتوفر نص القصة حاليًا.",
                 onOpenSimilar = onOpenSimilar
             )
 

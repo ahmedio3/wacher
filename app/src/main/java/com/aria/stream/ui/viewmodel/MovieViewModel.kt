@@ -75,10 +75,6 @@ class MovieViewModel(
     /** Room access for the phase D stores, captured where application is in scope. */
     private val localDataDao = MovieDatabase.getDatabase(application).localDataDao
 
-    // Arabic vs English posters
-    private val _isArabicPosters = MutableStateFlow(sharedPrefs.getBoolean(PrefsKeys.ARABIC_POSTERS, false))
-    val isArabicPosters: StateFlow<Boolean> = _isArabicPosters.asStateFlow()
-
     // Default watch status (used by tap in DetailScreen)
     private val _defaultWatchStatus = MutableStateFlow(sharedPrefs.getString(PrefsKeys.DEFAULT_WATCH_STATUS, "PLAN_TO_WATCH") ?: "PLAN_TO_WATCH")
     val defaultWatchStatus: StateFlow<String> = _defaultWatchStatus.asStateFlow()
@@ -114,21 +110,9 @@ class MovieViewModel(
         _isDarkMode.value = enabled
     }
 
-    fun setArabicPosters(enabled: Boolean) {
-        sharedPrefs.edit().putBoolean(PrefsKeys.ARABIC_POSTERS, enabled).apply()
-        _isArabicPosters.value = enabled
-        // Clear detail caches so they refresh with new language
-        details.clearLanguageCaches()
-        if (search.isSearchActive.value && search.searchQuery.value.isNotBlank()) {
-            performSearch(search.searchQuery.value, saveToHistory = false)
-        }
-        // The curated MovieBox rails are language-dependent; invalidate them so
-        // the dedicated screen reloads with the new language on its next visit.
-        _homeSections.value = RequestState.Idle
-        fetchHomeContent()
-    }
-
-    private val currentLang: String get() = if (_isArabicPosters.value) "ar" else "en"
+    // Catalogue titles, descriptions and posters are always English; the
+    // app interface itself remains formal Arabic.
+    private val currentLang: String = "en"
 
     // Reactively observe local database Watchlist and Downloads
     val watchlist: StateFlow<List<WatchlistEntity>>

@@ -5,7 +5,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.animation.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -50,7 +52,7 @@ fun HomeScreen(
         { _, _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
-    val scrollState = rememberScrollState()
+    val listState = rememberLazyListState()
 
     val watchlistItems by viewModel.watchlist.collectAsStateWithLifecycle()
     val trendingMoviesState by viewModel.trendingMovies.collectAsStateWithLifecycle()
@@ -108,22 +110,28 @@ fun HomeScreen(
     var showShareSheet by remember { mutableStateOf(false) }
     var pendingShare by remember { mutableStateOf<PendingShare?>(null) }
 
-    Column(
+    // Lazy, one item per section: entering Home composes only the
+    // sections near the viewport. The old scrolling Column composed
+    // every rail, card and image at once during the navigation
+    // transition, which was the visible pause on entry; Downloads,
+    // already lazy, never showed it.
+    LazyColumn(
+        state = listState,
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
             .navigationBarsPadding()
-            .verticalScroll(scrollState)
     ) {
-        // 1. Sleek Top Header
+      item(key = "home-header") {
         HomeHeader(
             photoUrl = user?.photoUrl?.toString(),
             onAvatarClick = onNavigateToProfile
         )
 
         Spacer(modifier = Modifier.height(4.dp))
-
+      }
+      item(key = "home-state") {
         if (homeEmpty) {
             Column(
                 modifier = Modifier
@@ -157,7 +165,8 @@ fun HomeScreen(
             HomeOfflineBanner(onRetry = retryHome)
         }
 
-        // 2. Featured Carousel (Top 5 trending movies)
+      }
+      item(key = "home-featured") {
         when (val trendingState = trendingMoviesState) {
             is RequestState.Success -> {
                 val featured = trendingState.data.take(5)
@@ -230,9 +239,9 @@ fun HomeScreen(
         }
 
         Spacer(modifier = Modifier.height(28.dp))
-
-        // 3. Continue Watching (متابعة المشاهدة) — direct resume, one card per show
-        if (showContinueWatching && continueWatching.isNotEmpty()) {
+      }
+      if (showContinueWatching && continueWatching.isNotEmpty()) {
+        item(key = "home-continue-watching") {
             ContinueWatchingSection(
                 items = continueWatching,
                 onResume = { item ->
@@ -270,9 +279,9 @@ fun HomeScreen(
             )
             Spacer(modifier = Modifier.height(28.dp))
         }
-
-        // 4. Watchlist Section (قائمتي) — shown if not empty
-        if (showMyList && watchlistItems.isNotEmpty()) {
+      }
+      if (showMyList && watchlistItems.isNotEmpty()) {
+        item(key = "home-watchlist") {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -346,8 +355,8 @@ fun HomeScreen(
             }
             Spacer(modifier = Modifier.height(28.dp))
         }
-
-        // 5. Trending Movies (الأفلام الرائجة)
+      }
+      item(key = "home-trending-movies") {
         MediaCategoryCarousel(
             title = "الأفلام الرائجة هذا الأسبوع",
             state = trendingMoviesState,
@@ -377,8 +386,8 @@ fun HomeScreen(
         )
 
         Spacer(modifier = Modifier.height(28.dp))
-
-        // 6. Trending TV Shows (المسلسلات الرائجة)
+      }
+      item(key = "home-trending-tv") {
         MediaCategoryCarousel(
             title = "المسلسلات الرائجة هذا الأسبوع",
             state = trendingTvState,
@@ -407,7 +416,9 @@ fun HomeScreen(
             onRetry = if (showOfflineState) null else retryHome
         )
 
-        // 7. The MAL ranking, below the TMDB sections. Home is TMDB
+      }
+      item(key = "home-mal") {
+        // The MAL ranking, below the TMDB sections. Home is TMDB
         // and MAL only; extension rails have their own section.
         MalHomeRail(
             viewModel = viewModel,
@@ -420,6 +431,7 @@ fun HomeScreen(
         )
 
         Spacer(modifier = Modifier.height(100.dp))
+      }
     }
 
     pendingShare?.let { shareItem: PendingShare ->

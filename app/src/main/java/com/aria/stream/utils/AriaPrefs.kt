@@ -131,6 +131,17 @@ object AriaPrefs {
             copyLegacy(context, prefs)
             prefs.edit().putBoolean(PrefsKeys.LEGACY_COPIED, true).apply()
         }
+        // Retired choices: floating menus always match the back button and
+        // catalogue content is always English, so an old saved value must
+        // never resurrect either option.
+        if (prefs.contains(PrefsKeys.FLOATING_MENU_STYLE) ||
+            prefs.contains(PrefsKeys.ARABIC_POSTERS)
+        ) {
+            prefs.edit()
+                .remove(PrefsKeys.FLOATING_MENU_STYLE)
+                .remove(PrefsKeys.ARABIC_POSTERS)
+                .apply()
+        }
         return prefs
     }
 

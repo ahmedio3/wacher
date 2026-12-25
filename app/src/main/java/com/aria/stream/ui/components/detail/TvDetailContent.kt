@@ -139,7 +139,7 @@ fun TvDetailContent(
             DetailOverviewSection(
                 title = "قصة المسلسل",
                 overview = tv.overview,
-                emptyText = "لا يتوفر نص القصة باللغة العربية لهذا المسلسل حاليًا.",
+                emptyText = "لا يتوفر نص القصة لهذا المسلسل حاليًا.",
                 onOpenSimilar = onOpenSimilar
             )
 

@@ -79,9 +79,6 @@ import com.aria.stream.ui.components.downloads.SeriesDetailPage
 import com.aria.stream.ui.components.navigation.FloatingBottomNavBar
 import com.aria.stream.ui.components.navigation.FloatingSearchOverlay
 import com.aria.stream.ui.components.navigation.NavigationTabItem
-import com.aria.stream.ui.theme.FLOATING_MENU_STYLE_KEY
-import com.aria.stream.ui.theme.FloatingMenuStyle
-import com.aria.stream.ui.theme.LocalFloatingMenuStyle
 import com.aria.stream.ui.theme.MyApplicationTheme
 import com.aria.stream.ui.viewmodel.MovieViewModel
 import com.aria.stream.ui.viewmodel.ViewModelFactory
@@ -108,13 +105,6 @@ class MainActivity : ComponentActivity() {
             var hapticsEnabled by remember {
                 mutableStateOf(prefs.getBoolean(PrefsKeys.HAPTICS_ENABLED, true))
             }
-            var floatingMenuStyle by remember {
-                mutableStateOf(
-                    FloatingMenuStyle.fromKey(
-                        prefs.getString(FLOATING_MENU_STYLE_KEY, FloatingMenuStyle.White.key)
-                    )
-                )
-            }
 
             // Listen for preference changes reactively (no polling loop)
             DisposableEffect(Unit) {
@@ -123,9 +113,6 @@ class MainActivity : ComponentActivity() {
                         PrefsKeys.DARK_MODE -> isDarkMode = prefs.getBoolean(PrefsKeys.DARK_MODE, false)
                         PrefsKeys.HAPTICS_ENABLED -> hapticsEnabled =
                             prefs.getBoolean(PrefsKeys.HAPTICS_ENABLED, true)
-                        FLOATING_MENU_STYLE_KEY -> floatingMenuStyle = FloatingMenuStyle.fromKey(
-                            prefs.getString(FLOATING_MENU_STYLE_KEY, FloatingMenuStyle.White.key)
-                        )
                     }
                 }
                 prefs.registerOnSharedPreferenceChangeListener(listener)
@@ -139,7 +126,6 @@ class MainActivity : ComponentActivity() {
 
             MyApplicationTheme(darkTheme = isDarkMode) {
                 CompositionLocalProvider(
-                    LocalFloatingMenuStyle provides floatingMenuStyle,
                     com.aria.stream.ui.components.LocalHapticsEnabled provides hapticsEnabled
                 ) {
                     com.aria.stream.ui.components.ShimmerAnimationHost {
@@ -318,6 +304,7 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                         currentRoute?.startsWith("ext_details") == true ||
                         currentRoute?.startsWith("mal_details") == true ||
                         currentRoute?.startsWith("mal_watch_order") == true ||
+                        currentRoute == "settings-playback-downloads" ||
                         currentRoute == "extensions" ||
                         currentRoute == "extensions-home" ||
                         currentRoute?.startsWith("ext_browse") == true ||
@@ -652,7 +639,17 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                     onNavigateToExtensions = { navController.navigate("extensions") },
                     onNavigateToExtensionsHome = {
                         navController.navigate("extensions-home")
+                    },
+                    onNavigateToPlaybackDownloads = {
+                        navController.navigate("settings-playback-downloads")
                     }
+                )
+            }
+
+            composable("settings-playback-downloads") {
+                PlaybackDownloadSettingsScreen(
+                    viewModel = movieViewModel,
+                    onBackClick = { navController.popBackStack() }
                 )
             }
 

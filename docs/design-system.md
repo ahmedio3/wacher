@@ -62,8 +62,9 @@ template, and they are the reason it feels calm instead of busy.
 - Empty states wait for the data to settle (`rememberSettledEmpty`): local
   lists start empty before Room answers, and the empty line must not flash.
 - Every menu is `AriaMenu`/`AriaMenuRow` and every segmented control is
-  `AriaSegmented` (sliding pill, layout-direction aware); the menu colour
-  setting applies to all of them. Menu dots are horizontal, iOS-style.
+  `AriaSegmented` (sliding pill, layout-direction aware). The floating
+  menu and capsule always use the back button's surface; there is no
+  colour choice. Menu dots are horizontal, iOS-style.
 - Empty states say what will appear there, in one calm line, centred.
 - Errors say what happened and offer the next step, in the same voice.
 
