@@ -91,6 +91,13 @@ object PlaybackSettings {
             .apply()
     }
 
+    /** Back to automatic: no explicit quality is stored any more. */
+    fun clearQuality(context: Context, source: String) {
+        prefs(context).edit()
+            .remove(PrefsKeys.defaultQuality(source))
+            .apply()
+    }
+
     /**
      * Which of [resolutions] playback starts with when [preferred] is the
      * default: the exact quality when offered, otherwise the nearest one.

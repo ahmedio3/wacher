@@ -74,7 +74,7 @@ fun MovieDetailContent(
             copyText = movie.title ?: "",
             year = movie.releaseDate?.take(4),
             rating = movie.voteAverage ?: 0.0,
-            metaText = com.aria.stream.utils.ArabicPlural.minutes(movie.runtime ?: 120),
+            metaText = movie.runtime?.takeIf { it > 0 }?.let { com.aria.stream.utils.ArabicPlural.minutes(it) } ?: "المدة غير معروفة",
             certification = certification,
             genres = (movie.genres ?: emptyList()).map { it.name ?: "" },
             showBackdrop = !isPlayerPlaying
@@ -122,7 +122,7 @@ fun MovieDetailContent(
             DetailOverviewSection(
                 title = "قصة الفيلم",
                 overview = movie.overview,
-                emptyText = "لا يتوفر نص القصة باللغة العربية حالياً.",
+                emptyText = "لا يتوفر نص القصة باللغة العربية حاليًا.",
                 onOpenSimilar = onOpenSimilar
             )
 
@@ -142,7 +142,7 @@ fun MovieDetailContent(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)
                 ) {
-                    items(castList.take(10)) { cast ->
+                    items(castList.distinctBy { it.id }.take(10), key = { it.id }) { cast ->
                         CastCompactCircleCard(cast)
                     }
                 }
@@ -152,7 +152,7 @@ fun MovieDetailContent(
             if (similarShows.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(28.dp))
                 Text(
-                    text = "عروض مشابهة",
+                    text = "أعمال مشابهة",
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     textAlign = TextAlign.Right,
                     modifier = Modifier.fillMaxWidth()

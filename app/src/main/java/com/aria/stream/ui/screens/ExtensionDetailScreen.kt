@@ -767,7 +767,7 @@ fun ExtensionDetailScreen(
                                         .height(48.dp)
                                 ) {
                                     Text(
-                                        text = "عرض المزيد (${visibleEpisodes.size - visibleCount} حلقة)",
+                                        text = "عرض المزيد (${ArabicPlural.episodes(visibleEpisodes.size - visibleCount)})",
                                         fontWeight = FontWeight.SemiBold
                                     )
                                 }

@@ -274,6 +274,11 @@ internal fun nextEpisodeEntry(
         id = "${entry.parentId}-s${entry.season}-e$next",
         episode = next,
         episodeTitle = "",
+        // The finished episode's still and local file are its own:
+        // carrying them over played the previous episode under the
+        // next episode's identity. The series poster stays.
+        imagePath = "",
+        localFilePath = "",
         positionMs = 0L,
         durationMs = 0L,
         updatedAt = nowMs

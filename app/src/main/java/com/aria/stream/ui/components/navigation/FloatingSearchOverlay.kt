@@ -61,6 +61,7 @@ import com.aria.stream.ui.components.shareShowUrl
 import com.aria.stream.ui.screens.PendingShare
 import com.aria.stream.ui.viewmodel.MovieViewModel
 import com.aria.stream.ui.viewmodel.RequestState
+import com.aria.stream.utils.ArabicPlural
 import com.aria.stream.utils.itemsByKey
 import com.aria.stream.ui.components.AriaSwitch
 import com.aria.stream.ui.components.AriaTextButton
@@ -129,6 +130,7 @@ fun FloatingSearchOverlay(
     val malSearchResults by viewModel.malSearchResults.collectAsStateWithLifecycle()
     val searchHasNext by viewModel.searchHasNext.collectAsStateWithLifecycle()
     val searchLoadingMore by viewModel.searchLoadingMore.collectAsStateWithLifecycle()
+    val searchLoadMoreError by viewModel.searchLoadMoreError.collectAsStateWithLifecycle()
     val isMalSearch = searchMode == "mal"
 
     val searchSuggestions by viewModel.searchSuggestions.collectAsStateWithLifecycle()
@@ -362,7 +364,12 @@ fun FloatingSearchOverlay(
             }
 
             // Content: Empty query (History & Recent shows) OR Active Results
-            if (searchQuery.isEmpty()) {
+            if (searchQuery.trim().length == 1) {
+                EmptySearchState(
+                    message = "اكتب حرفين على الأقل للبحث",
+                    textColor = textColor
+                )
+            } else if (searchQuery.isEmpty()) {
                 val scrollState = rememberScrollState()
                 Column(
                     modifier = Modifier
@@ -392,7 +399,7 @@ fun FloatingSearchOverlay(
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Text(
-                                        text = "الأكثر بحثاً الآن",
+                                        text = "الأكثر بحثًا الآن",
                                         fontSize = 14.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = textColor
@@ -586,7 +593,7 @@ fun FloatingSearchOverlay(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "شاهدت مؤخراً / العروض الأخيرة",
+                                text = "شاهدت مؤخرًا / العروض الأخيرة",
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = textColor
@@ -703,7 +710,8 @@ fun FloatingSearchOverlay(
                                                     malBadgeLabel(item.type),
                                                     item.year?.toString(),
                                                     item.season,
-                                                    item.episodes?.let { "$it حلقة" },
+                                                    item.episodes?.takeIf { it > 0 }
+                                                        ?.let { ArabicPlural.episodes(it) },
                                                     item.duration
                                                 ).joinToString(" • "),
                                                 listOfNotNull(
@@ -784,6 +792,7 @@ fun FloatingSearchOverlay(
                                         ) {
                                             LoadMoreSearchButton(
                                                 loading = searchLoadingMore,
+                                                error = searchLoadMoreError,
                                                 onClick = {
                                                     viewModel.loadMoreSearchResults()
                                                 }
@@ -852,7 +861,7 @@ fun FloatingSearchOverlay(
                                                     item.episodeCounts.values
                                                         .maxOrNull()
                                                         ?.takeIf { it > 0 }
-                                                        ?.let { "$it حلقة" },
+                                                        ?.let { ArabicPlural.episodes(it) },
                                                     item.quality
                                                         ?.takeIf { it.isNotBlank() }
                                                 ).joinToString(" • "),
@@ -936,6 +945,7 @@ fun FloatingSearchOverlay(
                                         ) {
                                             LoadMoreSearchButton(
                                                 loading = searchLoadingMore,
+                                                error = searchLoadMoreError,
                                                 onClick = {
                                                     viewModel.loadMoreSearchResults()
                                                 }
@@ -1005,11 +1015,11 @@ fun FloatingSearchOverlay(
                                                             },
                                                             item.seasons
                                                                 .takeIf { it > 0 }
-                                                                ?.let { "$it موسم" },
+                                                                ?.let { ArabicPlural.seasons(it) },
                                                             item.durationSeconds
-                                                                .takeIf { it > 0 }
+                                                                .takeIf { it >= 60 }
                                                                 ?.let {
-                                                                    "${it / 60} دقيقة"
+                                                                    ArabicPlural.minutes(it / 60)
                                                                 }
                                                         ).joinToString(" • "),
                                                         listOfNotNull(
@@ -1202,7 +1212,7 @@ fun FloatingSearchOverlay(
                         is RequestState.Error -> {
                             ErrorSearchState(
                                 message = if (!online) offlineLine
-                                else "حدث خطأ أثناء البحث، يرجى المحاولة ثانية.",
+                                else "حدث خطأ أثناء البحث، حاول مرة أخرى.",
                                 onRetry = { viewModel.performSearch(searchQuery) }
                             )
                         }
@@ -1394,6 +1404,8 @@ internal fun extensionTypeLabel(type: String?): String? = when (type) {
     "OVA" -> "OVA"
     "AsianDrama" -> "دراما آسيوية"
     "Live" -> "بث مباشر"
+    "Music" -> "موسيقى"
+    "Special" -> "خاص"
     else -> null
 }
 
@@ -1402,40 +1414,60 @@ internal fun extensionBadgeLabel(
     item: com.aria.stream.extensions.ExtensionSearchItem
 ): String? {
     val episodes = item.episodeCounts.values.maxOrNull()
-    if (episodes != null && episodes > 0) return "$episodes حلقة"
+    if (episodes != null && episodes > 0) return ArabicPlural.episodes(episodes)
     return extensionTypeLabel(item.type)
 }
 
 
 /**
  * MAL poster badge: only a type that distinguishes the entry earns one.
- * A plain series (TV) gets no tag; a film says so, and OVA/ONA/Special/
- * Music keep their MAL names.
+ * A plain series (TV) gets no tag; a film says so, OVA/ONA keep
+ * their MAL names, and Special/Music are said in Arabic.
  */
 internal fun malBadgeLabel(type: String?): String? =
     when (type?.trim()?.lowercase()) {
         "movie" -> "فيلم"
         "ova" -> "OVA"
         "ona" -> "ONA"
-        "special" -> "Special"
-        "music" -> "Music"
+        "special" -> "خاص"
+        "music" -> "موسيقى"
         else -> null
     }
 
 
 @Composable
-private fun LoadMoreSearchButton(loading: Boolean, onClick: () -> Unit) {
-    com.aria.stream.ui.components.AriaOutlinedButton(
-        onClick = onClick,
-        shape = RoundedCornerShape(14.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(48.dp)
+private fun LoadMoreSearchButton(
+    loading: Boolean,
+    error: String? = null,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text(
-            text = if (loading) "جارٍ التحميل…" else "عرض المزيد من النتائج",
-            fontWeight = FontWeight.SemiBold
-        )
+        // A failed next page says so here, above the button that
+        // retries it, instead of silently returning to the button.
+        if (error != null) {
+            Text(
+                text = error,
+                color = MaterialTheme.colorScheme.error,
+                fontSize = 13.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        com.aria.stream.ui.components.AriaOutlinedButton(
+            onClick = onClick,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+        ) {
+            Text(
+                text = if (loading) "جارٍ التحميل…" else "عرض المزيد من النتائج",
+                fontWeight = FontWeight.SemiBold
+            )
+        }
     }
 }
 
@@ -1444,6 +1476,6 @@ private fun LoadMoreSearchButton(loading: Boolean, onClick: () -> Unit) {
 internal fun malStatusLabel(status: String?): String? = when (status) {
     "Finished Airing" -> "مكتمل"
     "Currently Airing" -> "مستمر"
-    "Not yet aired" -> "لم يعرض بعد"
+    "Not yet aired" -> "لم يُعرَض بعد"
     else -> null
 }

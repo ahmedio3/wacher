@@ -81,8 +81,8 @@ class SearchInstantTest {
         assertEquals("فيلم", malBadgeLabel("Movie"))
         assertEquals("OVA", malBadgeLabel("OVA"))
         assertEquals("ONA", malBadgeLabel("ONA"))
-        assertEquals("Special", malBadgeLabel("Special"))
-        assertEquals("Music", malBadgeLabel("Music"))
+        assertEquals("خاص", malBadgeLabel("Special"))
+        assertEquals("موسيقى", malBadgeLabel("Music"))
         assertEquals("فيلم", malBadgeLabel(" movie "))
     }
 }

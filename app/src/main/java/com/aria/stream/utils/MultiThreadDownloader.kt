@@ -5,13 +5,14 @@ import java.io.File
 import java.io.RandomAccessFile
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
 object MultiThreadDownloader {
 
-    private val activeDownloads = mutableMapOf<String, Job>()
+    private val activeDownloads = ConcurrentHashMap<String, Job>()
 
     fun startDownload(
         downloadId: String,
@@ -26,9 +27,13 @@ object MultiThreadDownloader {
         onProgress: (Int, Long, Long, String) -> Unit, // progress, downloadedBytes, totalBytes, speed string
         onComplete: (Boolean) -> Unit
     ) {
-        if (activeDownloads.containsKey(downloadId)) {
-            DownloadTrace.note(downloadId, "start ignored: a job for this id is still active")
-            return
+        synchronized(activeDownloads) {
+            if (activeDownloads.containsKey(downloadId)) {
+                DownloadTrace.note(
+                    downloadId, "start ignored: a job for this id is still active"
+                )
+                return
+            }
         }
 
         val isDash = url.contains(".mpd") || url.contains("/dash/")
@@ -39,7 +44,9 @@ object MultiThreadDownloader {
                 "target=$targetQuality file=${outputFile.name}"
         )
 
-        val job = scope.launch(Dispatchers.IO) {
+        // Lazy, registered before it starts: a writer that finished
+        // before registration would leave its id blocked forever.
+        val job = scope.launch(Dispatchers.IO, CoroutineStart.LAZY) {
             try {
                 if (isDash) {
                     downloadDashStream(
@@ -79,10 +86,20 @@ object MultiThreadDownloader {
                     withContext(Dispatchers.Main) { onComplete(false) }
                 }
             } finally {
-                activeDownloads.remove(downloadId)
+                // Only this job releases its own id, and only once
+                // the writer has actually stopped.
+                coroutineContext[Job]?.let { activeDownloads.remove(downloadId, it) }
             }
         }
-        activeDownloads[downloadId] = job
+        val existing = activeDownloads.putIfAbsent(downloadId, job)
+        if (existing != null && existing !== job) {
+            DownloadTrace.note(
+                downloadId, "start ignored: a job for this id is still active"
+            )
+            job.cancel()
+        } else {
+            job.start()
+        }
     }
 
     private data class DashRep(
@@ -728,16 +745,24 @@ object MultiThreadDownloader {
                                 } else if (code == HttpURLConnection.HTTP_NOT_FOUND || code == HttpURLConnection.HTTP_GONE) {
                                     // The MPD can over-count segments (a template duration
                                     // that rounds up, or a last partial one), so a missing
-                                    // segment at the end means the stream ended here.
-                                    // But a missing FIRST segment means the URLs are wrong
-                                    // for this manifest, and treating that as the end is
-                                    // what declared a 4KB download finished.
-                                    if (completedCount.get() <= 0) {
+                                    // FINAL segment of a stream can mean it ended here.
+                                    // A missing segment anywhere else is a hole in the
+                                    // middle, never a natural end: it retries and then
+                                    // fails the download. A missing first segment means
+                                    // the URLs are wrong for this manifest, and treating
+                                    // that as the end is what declared a 4KB download
+                                    // finished. The boundary is only proven once every
+                                    // other worker succeeds, which the allSuccess check
+                                    // below enforces.
+                                    if (completedCount.get() <= 0 || !isBoundary) {
                                         DownloadTrace.note(
                                             downloadId,
-                                            "first segment 404: ${fileName} code=$code"
+                                            "segment 404 boundary=$isBoundary: " +
+                                                "${fileName} code=$code"
                                         )
-                                        throw Exception("First segment not found (code $code): $fileName")
+                                        throw Exception(
+                                            "Segment not found (code $code): $fileName"
+                                        )
                                     }
                                     tmpFile.delete()
                                     synchronized(kindDoneCount) {
@@ -1032,7 +1057,19 @@ object MultiThreadDownloader {
     }
 
     fun pauseDownload(downloadId: String) {
+        // Cancel only: the id stays registered until the writer
+        // job itself finishes (its finally removes it), so a resume
+        // can never start a second writer on the same file while
+        // the first is still flushing.
         activeDownloads[downloadId]?.cancel()
-        activeDownloads.remove(downloadId)
+    }
+
+    /** True while a writer for this id is still running. */
+    fun isActive(downloadId: String): Boolean =
+        activeDownloads[downloadId]?.isActive == true
+
+    /** Waits until the writer for this id has fully stopped. */
+    suspend fun awaitStopped(downloadId: String) {
+        activeDownloads[downloadId]?.join()
     }
 }

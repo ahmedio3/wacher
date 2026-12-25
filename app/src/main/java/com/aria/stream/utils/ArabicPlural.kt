@@ -46,6 +46,38 @@ object ArabicPlural {
     fun downloads(count: Int): String =
         form(count, "تنزيل واحد", "تنزيلان", "تنزيلات", "تنزيل")
 
+    fun extensions(count: Int): String =
+        form(count, "إضافة واحدة", "إضافتان", "إضافات", "إضافة")
+
+    /** «إضافتان مفعّلتان»: the adjective agrees with the dual too. */
+    fun enabledExtensions(count: Int): String =
+        form(
+            count,
+            "إضافة واحدة مفعّلة", "إضافتان مفعّلتان",
+            "إضافات مفعّلة", "إضافة مفعّلة"
+        )
+
+    fun installedExtensions(count: Int): String =
+        form(
+            count,
+            "إضافة واحدة منزّلة", "إضافتان منزّلتان",
+            "إضافات منزّلة", "إضافة منزّلة"
+        )
+
+    fun activeDownloads(count: Int): String =
+        form(
+            count,
+            "تنزيل واحد نشط الآن", "تنزيلان نشطان الآن",
+            "تنزيلات نشطة الآن", "تنزيل نشط الآن"
+        )
+
+    fun pausedDownloads(count: Int): String =
+        form(
+            count,
+            "تنزيل واحد متوقف مؤقتًا", "تنزيلان متوقفان مؤقتًا",
+            "تنزيلات متوقفة مؤقتًا", "تنزيل متوقف مؤقتًا"
+        )
+
     /**
      * "3 أيام متواصلة" needs the adjective to agree with the noun, so the whole
      * phrase is built here rather than by gluing a count onto a fixed word.

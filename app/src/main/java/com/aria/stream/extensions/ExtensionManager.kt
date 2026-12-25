@@ -116,7 +116,12 @@ class ExtensionManager(context: Context) {
                         "Extension ${plugin.name} needs bundled resources, which this host does not support"
                     )
                 }
-                val fileName = ExtensionStore.fileNameFor(plugin.internalName)
+                // An update keeps the file name it was installed
+                // under; only a new install gets the fingerprinted
+                // name, so nothing already on disk is orphaned.
+                val fileName = store.installed(plugin.internalName)
+                    ?.fileName?.takeIf { it.isNotBlank() }
+                    ?: ExtensionStore.fileNameFor(plugin.internalName)
                 val target = File(store.extensionsDir, fileName)
                 synchronized(loaded) { loaded.remove(plugin.internalName) }
                     ?.let { ExtensionLoader.unload(it) }
@@ -291,7 +296,7 @@ class ExtensionManager(context: Context) {
         if (query.isEmpty()) {
             return@providerCall ExtensionSearchResult(emptyList(), false)
         }
-        val timeout = providerTimeout(provider.searchTimeoutMs)
+        val timeout = providerTimeout(provider.searchTimeoutMs, MAX_SEARCH_TIMEOUT_MS)
         val result = withTimeoutOrNull(timeout) {
             try {
                 provider.search(query, page)
@@ -318,7 +323,7 @@ class ExtensionManager(context: Context) {
         providerName: String,
         query: String,
     ): Result<List<ExtensionSearchItem>> = providerCall(providerName) { provider ->
-        val timeout = providerTimeout(provider.quickSearchTimeoutMs)
+        val timeout = providerTimeout(provider.quickSearchTimeoutMs, MAX_SEARCH_TIMEOUT_MS)
         val result = withTimeoutOrNull(timeout) { provider.quickSearch(query) }
             ?: throw ExtensionException(
                 ExtensionErrorKind.ProviderFailed,
@@ -332,7 +337,7 @@ class ExtensionManager(context: Context) {
         section: MainPageSection,
         page: Int = 1,
     ): Result<ExtensionHomeResult> = providerCall(providerName) { provider ->
-        val timeout = providerTimeout(provider.getMainPageTimeoutMs)
+        val timeout = providerTimeout(provider.getMainPageTimeoutMs, MAX_SEARCH_TIMEOUT_MS)
         val response = withTimeoutOrNull(timeout) {
             provider.getMainPage(
                 page,
@@ -436,11 +441,18 @@ class ExtensionManager(context: Context) {
         )
     }
 
-    /** CloudStream: 120s default, provider hint clamped to 5-480s. */
-    private fun providerTimeout(hint: Long?): Long =
-        (hint ?: DEFAULT_PROVIDER_TIMEOUT_MS).coerceIn(5_000L, 480_000L)
+    /**
+     * CloudStream: 120s default, provider hint clamped to 5-480s.
+     * Search, quick search and main pages pass a tighter ceiling:
+     * nobody waits two minutes for a search answer, so those calls
+     * give up after 30s whatever the provider asks for. Detail and
+     * link loading keep the long ceiling; they do real work.
+     */
+    private fun providerTimeout(hint: Long?, maxMs: Long = 480_000L): Long =
+        (hint ?: DEFAULT_PROVIDER_TIMEOUT_MS).coerceIn(5_000L, maxMs)
 
     companion object {
         const val DEFAULT_PROVIDER_TIMEOUT_MS: Long = 120_000L
+        const val MAX_SEARCH_TIMEOUT_MS: Long = 30_000L
     }
 }

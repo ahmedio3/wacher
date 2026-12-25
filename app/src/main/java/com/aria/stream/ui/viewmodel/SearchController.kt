@@ -79,6 +79,10 @@ class SearchController(
      *  the overlay draws its light refresh bar from this. */
     private val _searchLoadingMore = MutableStateFlow(false)
     val searchLoadingMore: StateFlow<Boolean> = _searchLoadingMore.asStateFlow()
+    /** Why the next page failed, shown above the «more» button. A
+     *  failed page is never a silent return to the same button. */
+    private val _searchLoadMoreError = MutableStateFlow<String?>(null)
+    val searchLoadMoreError: StateFlow<String?> = _searchLoadMoreError.asStateFlow()
     private var extensionSearchPage = 1
     private var malSearchOffset = 0
 
@@ -143,13 +147,16 @@ class SearchController(
         _searchV2Groups.value = emptyList()
         _selectedSearchTab.value = "all"
         val q = _searchQuery.value.trim()
-        if (safe == "moviebox" && q.length >= 2) {
+        // A mode change behind a closed search box (the saved
+        // extension was deleted, say) only records the entry; the
+        // restored query searches when search actually opens.
+        if (_isSearchActive.value && safe == "moviebox" && q.length >= 2) {
             fetchSuggestions(q)
         } else {
             suggestionsJob?.cancel()
             _searchSuggestions.value = emptyList()
         }
-        if (q.length >= 2) {
+        if (_isSearchActive.value && q.length >= 2) {
             performSearch(q, saveToHistory = false)
         } else {
             // Nothing to search in the new entry yet; an answer still in
@@ -188,6 +195,7 @@ class SearchController(
         loadMoreJob?.cancel()
         loadMoreJob = null
         _searchLoadingMore.value = false
+        _searchLoadMoreError.value = null
         lastExecutedSearch = null
     }
 
@@ -281,6 +289,7 @@ class SearchController(
         // even when its request could not be cancelled.
         val mode = _searchMode.value
         val tab = _selectedSearchTab.value
+        _searchLoadMoreError.value = null
         val generation = ++searchGeneration
         lastExecutedSearch = q to mode
         activeSearchJob?.cancel()
@@ -470,6 +479,7 @@ class SearchController(
         val generation = searchGeneration
         val extensionProvider = ExtensionHost.providerFromMode(mode)
         if (mode != "mal" && extensionProvider == null) return
+        _searchLoadMoreError.value = null
         _searchLoadingMore.value = true
         loadMoreJob = scope.launch {
             fun isCurrent() = isCurrentSearch(
@@ -503,6 +513,14 @@ class SearchController(
                             .distinctBy { it.malId }
                         _malSearchResults.value = RequestState.Success(merged)
                         _searchHasNext.value = items.size >= 20
+                        _searchLoadMoreError.value = null
+                    }.onFailure { error ->
+                        // The results already shown stay, the button
+                        // stays, and the failure is said out loud
+                        // above it instead of vanishing.
+                        _searchLoadMoreError.value =
+                            "تعذّر تحميل المزيد من النتائج. " +
+                                MalClient.errorMessage(error)
                     }
                 } else if (extensionProvider != null) {
                     val current = (_extensionSearchResults.value
@@ -522,6 +540,11 @@ class SearchController(
                         _extensionSearchResults.value =
                             RequestState.Success(merged)
                         _searchHasNext.value = page.hasNext
+                        _searchLoadMoreError.value = null
+                    }.onFailure { error ->
+                        _searchLoadMoreError.value =
+                            "تعذّر تحميل المزيد من النتائج. " +
+                                ExtensionHost.errorMessage(error)
                     }
                 }
             } finally {
@@ -561,16 +584,21 @@ class SearchController(
         // lastExecutedSearch, so this collector never repeats it.
         scope.launch {
             var pendingSearch: Job? = null
-            combine(_searchQuery, _searchMode) { query, mode ->
-                query.trim() to mode
+            // The saved query is restored into the box, but it only
+            // searches once search is actually open: at startup the
+            // box is closed and nothing runs behind the home page.
+            // Opening search re-emits and the restored query runs then.
+            combine(_searchQuery, _searchMode, _isSearchActive) { query, mode, active ->
+                Triple(query.trim(), mode, active)
             }
                 .distinctUntilChanged()
-                .collect { (query, mode) ->
+                .collect { (query, mode, active) ->
                     pendingSearch?.cancel()
-                    if (query.length < 2) return@collect
+                    if (!active || query.length < 2) return@collect
                     pendingSearch = scope.launch {
                         delay(searchDebounceMillis(mode))
                         if (lastExecutedSearch != query to mode &&
+                            _isSearchActive.value &&
                             _searchQuery.value.trim() == query &&
                             _searchMode.value == mode
                         ) {
@@ -583,12 +611,15 @@ class SearchController(
         // Fast autocomplete for MovieBox: 250ms debounce, min 2 chars.
         // It rides alongside the instant MB search, unchanged.
         scope.launch {
-            _searchQuery
+            combine(_searchQuery, _isSearchActive) { query, active ->
+                query.trim() to active
+            }
                 .debounce(250)
-                .map { it.trim() }
                 .distinctUntilChanged()
-                .collect { query ->
-                    if (query.length >= 2 && _isMovieBoxSearchMode.value) {
+                .collect { (query, active) ->
+                    if (active && query.length >= 2 &&
+                        _isMovieBoxSearchMode.value
+                    ) {
                         fetchSuggestions(query)
                     } else {
                         _searchSuggestions.value = emptyList()

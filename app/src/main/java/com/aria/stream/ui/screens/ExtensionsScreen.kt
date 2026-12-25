@@ -61,6 +61,7 @@ import com.aria.stream.ui.components.navigation.FloatingControlsHeight
 import com.aria.stream.ui.components.navigation.FloatingScreenControls
 import com.aria.stream.ui.theme.JetBrainsMonoFontFamily
 import com.aria.stream.ui.theme.PaletteMutedRed
+import com.aria.stream.utils.ArabicPlural
 import com.aria.stream.utils.formatSizeWithUnit
 import kotlinx.coroutines.launch
 
@@ -198,7 +199,7 @@ fun ExtensionsScreen(onBackClick: () -> Unit) {
                     updates = found.associateBy { it.installed.internalName }
                     toast(
                         if (found.isEmpty()) "كل الإضافات محدّثة"
-                        else "يوجد تحديث لـ ${found.size} إضافة"
+                        else "توجد تحديثات متاحة: ${ArabicPlural.extensions(found.size)}"
                     )
                 }
                 .onFailure { bannerError = ExtensionHost.errorMessage(it) }
@@ -513,7 +514,7 @@ fun ExtensionsScreen(onBackClick: () -> Unit) {
                             Text(
                                 text = when {
                                     isLoading -> "جارٍ تحميل قائمة الإضافات…"
-                                    loaded != null -> "${loaded.second.size} إضافة"
+                                    loaded != null -> ArabicPlural.extensions(loaded.second.size)
                                     else -> saved.url
                                 },
                                 fontSize = 11.sp,

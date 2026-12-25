@@ -30,6 +30,24 @@ import java.io.File
 internal fun pausedForNetworkAfterCheck(isOnline: Boolean): Boolean = !isOnline
 
 /**
+ * True when a completed row still has its file on disk: the DASH
+ * index plus at least one chunk for a DASH download, a non-empty
+ * file for anything else. A completed row whose file vanished must
+ * not block re-downloading or pose as playable.
+ */
+internal fun completedDownloadFileExists(row: DownloadEntity): Boolean {
+    val path = row.localFilePath
+    if (path.isBlank()) return false
+    val file = File(path)
+    if (!file.exists() || file.length() <= 0L) return false
+    return if (path.endsWith(".mpd")) {
+        file.parentFile?.listFiles()?.any { it.name.startsWith("chunk-") } == true
+    } else {
+        true
+    }
+}
+
+/**
  * Single-queue (one at a time, FIFO) download manager: queueing, pause/resume/delete,
  * link refresh and progress persistence.
  *
@@ -88,13 +106,23 @@ class DownloadController private constructor(
         }
         pausedForWifi = true
         com.aria.stream.utils.MultiThreadDownloader.pauseDownload(running)
-        currentDownloadId = null
         scope.launch {
-            val entity = repository.getDownload(running) ?: return@launch
-            if (entity.status == "downloading" || entity.status == "queued") {
+            val entity = repository.getDownload(running)
+            if (entity != null &&
+                (entity.status == "downloading" || entity.status == "queued")
+            ) {
                 repository.addDownload(
                     entity.copy(status = "queued", downloadSpeed = "في انتظار Wi-Fi")
                 )
+            }
+            // The queue slot is released only once the writer has
+            // stopped; if Wi-Fi came back meanwhile, resume then.
+            com.aria.stream.utils.MultiThreadDownloader.awaitStopped(running)
+            if (currentDownloadId == running) {
+                currentDownloadId = null
+            }
+            if (!pausedForWifi) {
+                processQueue()
             }
         }
     }
@@ -222,7 +250,9 @@ class DownloadController private constructor(
                 }?.stillPath ?: ""
             }
             // This scope runs on IO; a Toast needs the main thread (issue #71).
-            if (existing != null && existing.status == "completed") {
+            if (existing != null && existing.status == "completed" &&
+                completedDownloadFileExists(existing)
+            ) {
                 withContext(Dispatchers.Main) {
                     Toast.makeText(application, "هذا المحتوى تم تنزيله مسبقاً", Toast.LENGTH_SHORT).show()
                 }
@@ -324,12 +354,18 @@ class DownloadController private constructor(
         scope.launch {
             com.aria.stream.utils.DownloadTrace.note(downloadId, "pause requested by $reason")
             com.aria.stream.utils.MultiThreadDownloader.pauseDownload(downloadId)
+            val entity = repository.getDownload(downloadId)
+            if (entity != null && entity.status != "completed") {
+                val updated = entity.copy(status = "paused", downloadSpeed = "متوقف مؤقتاً")
+                repository.addDownload(updated)
+            }
+            // Neither the downloader id nor the queue slot is
+            // released before the writer has actually stopped, so
+            // a quick resume cannot run two writers on one file.
+            com.aria.stream.utils.MultiThreadDownloader.awaitStopped(downloadId)
             if (currentDownloadId == downloadId) {
                 currentDownloadId = null
             }
-            val entity = repository.getDownload(downloadId) ?: return@launch
-            val updated = entity.copy(status = "paused", downloadSpeed = "متوقف مؤقتاً")
-            repository.addDownload(updated)
             processQueue()
         }
     }
@@ -346,6 +382,7 @@ class DownloadController private constructor(
     fun deleteDownload(downloadId: String) {
         scope.launch {
             com.aria.stream.utils.MultiThreadDownloader.pauseDownload(downloadId)
+            com.aria.stream.utils.MultiThreadDownloader.awaitStopped(downloadId)
             if (currentDownloadId == downloadId) {
                 currentDownloadId = null
             }
@@ -401,8 +438,15 @@ class DownloadController private constructor(
             pausedForWifi = false
             // If something is already downloading, return
             if (currentDownloadId != null) {
-                val cur = currentDownloadId?.let { repository.getDownload(it) }
+                val runningId = currentDownloadId!!
+                val cur = repository.getDownload(runningId)
                 if (cur != null && cur.status == "downloading") {
+                    return@launch
+                }
+                // Its writer is still stopping after a pause/hold:
+                // the pause/hold coroutine re-runs the queue once it
+                // has stopped, so nothing starts over it meanwhile.
+                if (com.aria.stream.utils.MultiThreadDownloader.isActive(runningId)) {
                     return@launch
                 }
                 // Current download might have finished/failed, clear it
@@ -679,11 +723,26 @@ class DownloadController private constructor(
                     val current = repository.getDownload(downloadId)
                     // No network is not a failure, and it must not reach the
                     // notification either: the row waits and the queue stops.
-                    val offlineEnd = !com.aria.stream.utils.NetworkMonitor.isOnline ||
-                        com.aria.stream.utils.DownloadTrace.hasNoNetwork(downloadId)
+                    val onDiskNow = current != null && (if (isDash) {
+                        file.exists() && file.length() > 0L &&
+                            (file.parentFile?.listFiles()
+                                ?.any { it.name.startsWith("chunk-") } == true)
+                    } else {
+                        file.exists() && file.length() > 0L &&
+                            (current.totalBytes <= 0L ||
+                                file.length() >= current.totalBytes)
+                    })
+                    // A download that already succeeded on disk is
+                    // completed, whatever the network did afterwards:
+                    // a disconnect after completion must not turn it
+                    // back into waiting-for-network.
+                    val succeededOnDisk = success && onDiskNow
+                    val offlineEnd = !succeededOnDisk &&
+                        (!com.aria.stream.utils.NetworkMonitor.isOnline ||
+                            com.aria.stream.utils.DownloadTrace.hasNoNetwork(downloadId))
                     // Leaving Wi-Fi with Wi-Fi-only on is the same kind of
                     // wait: the row stays queued for Wi-Fi, never an error.
-                    val wifiHoldEnd = !success &&
+                    val wifiHoldEnd = !succeededOnDisk && !success &&
                         com.aria.stream.utils.PlaybackSettings.wifiOnlyDownloads(application) &&
                         !com.aria.stream.utils.NetworkMonitor.isOnWifi
                     if (current != null && wifiHoldEnd && current.status != "paused" &&
@@ -715,13 +774,7 @@ class DownloadController private constructor(
                           // connection that dropped mid-transfer used to be reported
                           // as success, which left a row marked complete that could
                           // never play until it was paused and resumed.
-                          val onDisk = if (isDash) {
-                              file.exists() && file.length() > 0L &&
-                                  (file.parentFile?.listFiles()?.any { it.name.startsWith("chunk-") } == true)
-                          } else {
-                              file.exists() && file.length() > 0L &&
-                                  (current.totalBytes <= 0L || file.length() >= current.totalBytes)
-                          }
+                          val onDisk = onDiskNow
                           _lastFinished.value = FinishedDownload(
                               title = current.title,
                               success = success && onDisk
@@ -940,17 +993,8 @@ class DownloadController private constructor(
      * True when a completed row still has its file on disk: the DASH index plus
      * at least one chunk for a DASH download, a non-empty file for anything else.
      */
-    private fun completedFileStillThere(row: DownloadEntity): Boolean {
-        val path = row.localFilePath
-        if (path.isBlank()) return false
-        val file = File(path)
-        if (!file.exists() || file.length() <= 0L) return false
-        return if (path.endsWith(".mpd")) {
-            file.parentFile?.listFiles()?.any { it.name.startsWith("chunk-") } == true
-        } else {
-            true
-        }
-    }
+    private fun completedFileStillThere(row: DownloadEntity): Boolean =
+        completedDownloadFileExists(row)
 
     /** The notification's cancel action: stop the running item and keep the queue moving. */
     fun pauseActiveFromNotification() {

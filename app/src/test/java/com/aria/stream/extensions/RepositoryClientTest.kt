@@ -93,6 +93,26 @@ class RepositoryClientTest {
     }
 
     @Test
+    fun boundedReadStopsPastTheCeiling() {
+        val small = "index".toByteArray()
+        assertTrue(
+            RepositoryClient.readBounded(small.inputStream(), 16)
+                ?.contentEquals(small) == true
+        )
+        // Exactly at the ceiling is fine; one byte past it is not,
+        // and the reader gives up instead of buffering everything.
+        assertTrue(
+            RepositoryClient.readBounded(ByteArray(16).inputStream(), 16) != null
+        )
+        assertNull(
+            RepositoryClient.readBounded(ByteArray(17).inputStream(), 16)
+        )
+        assertNull(
+            RepositoryClient.readBounded(ByteArray(1_000_000).inputStream(), 16)
+        )
+    }
+
+    @Test
     fun hashVerificationAcceptsPrefixedAndBareHex() {
         val bytes = "extension-bytes".toByteArray()
         val hex = RepositoryClient.sha256Hex(bytes)

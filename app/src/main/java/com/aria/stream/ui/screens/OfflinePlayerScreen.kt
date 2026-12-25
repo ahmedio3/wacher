@@ -62,6 +62,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import com.aria.stream.ui.components.downloads.DownloadItemRow
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -114,6 +115,7 @@ import com.aria.stream.ui.components.player.PlayerTimeRow
 import com.aria.stream.ui.components.player.playerTickerDelayMs
 import com.aria.stream.ui.components.player.SeekDirection
 import com.aria.stream.ui.viewmodel.MovieViewModel
+import com.aria.stream.ui.viewmodel.completedDownloadFileExists
 import com.aria.stream.ui.viewmodel.SubtitleHelper
 import com.aria.stream.ui.viewmodel.SubtitleDownloader
 import com.aria.stream.ui.viewmodel.SubtitleSources
@@ -288,6 +290,7 @@ fun OfflinePlayerScreen(
     var playbackSpeed by remember {
         mutableFloatStateOf(com.aria.stream.utils.PlaybackSettings.defaultSpeed(context))
     }
+    val latestPlaybackSpeed by rememberUpdatedState(playbackSpeed)
     var isSpeedUp by remember { mutableStateOf(false) }
     var wasLongPress by remember { mutableStateOf(false) }
 
@@ -383,9 +386,15 @@ fun OfflinePlayerScreen(
     // The player identity is source-less: a download row id may carry
     // "-ext", but position, continue watching and the session all key
     // on the canonical episode id.
-    var activeId by remember { mutableStateOf(SubtitleHelper.canonicalMediaId(mediaId)) }
-    var activeTitle by remember { mutableStateOf(title) }
-    var activeLocalFilePath by remember { mutableStateOf(localFilePath) }
+    // Saveable, not plain remember: switching episode inside the
+    // player changes these, and process death must restore the
+    // episode actually playing, not the navigation arguments of
+    // the episode the player was first opened with.
+    var activeId by rememberSaveable {
+        mutableStateOf(SubtitleHelper.canonicalMediaId(mediaId))
+    }
+    var activeTitle by rememberSaveable { mutableStateOf(title) }
+    var activeLocalFilePath by rememberSaveable { mutableStateOf(localFilePath) }
     var loadedMediaId by remember { mutableStateOf<String?>(null) }
     val latestActiveId by rememberUpdatedState(activeId)
     val latestActiveTitle by rememberUpdatedState(activeTitle)
@@ -410,9 +419,14 @@ fun OfflinePlayerScreen(
     val subtitleDownloads by viewModel.subtitleDownloads.collectAsStateWithLifecycle(initialValue = emptyList())
     // Local file used for hash/FPS/release matching in the subtitle sources.
     val resolvedLocalVideoPath = remember(activeId, activeLocalFilePath, downloadsList) {
-        activeLocalFilePath.ifBlank {
+        // A remembered path whose file has vanished is ignored, and
+        // a completed download of this episode takes its place.
+        val remembered = activeLocalFilePath.takeIf {
+            it.startsWith("content://") || (it.isNotBlank() && File(it).exists())
+        }.orEmpty()
+        remembered.ifBlank {
             downloadsList.find {
-                it.status == "completed" &&
+                it.status == "completed" && completedDownloadFileExists(it) &&
                     (it.id == activeId || it.id == "$activeId-ext" || it.id == "$activeId-afy")
             }?.localFilePath.orEmpty()
         }
@@ -1061,7 +1075,14 @@ fun OfflinePlayerScreen(
     // time-to-first-frame number. Nothing is shown on screen.
     var playRequestedAt by remember { mutableStateOf(0L) }
 
-    fun playStreamFile(videoFile: VideoFile, seekPos: Long = -1L) {
+    fun playStreamFile(
+        videoFile: VideoFile,
+        seekPos: Long = -1L,
+        preservePause: Boolean = false
+    ) {
+        // A quality switch keeps the viewer's pause; a fresh play
+        // (opening, retry, next candidate) starts playing.
+        val resumePlaying = !preservePause || exoPlayer.playWhenReady
         playbackError = null
         playbackSteps.clear()
         playbackSteps.add("tap ${videoFile.resolution}p ${videoFile.streamType}")
@@ -1112,9 +1133,10 @@ fun OfflinePlayerScreen(
         exoPlayer.setMediaSource(mediaSource)
         playbackSteps.add("prepare")
         exoPlayer.seekTo(if (seekPos >= 0L) seekPos else 0L)
+        exoPlayer.playWhenReady = resumePlaying
         exoPlayer.prepare()
         loadedMediaId = activeId
-        exoPlayer.play()
+        if (resumePlaying) exoPlayer.play() else exoPlayer.pause()
     }
 
     fun persistCurrentProgress() {
@@ -1136,22 +1158,13 @@ fun OfflinePlayerScreen(
         val newId = SubtitleHelper.canonicalMediaId(rawNewId)
         if (newId == activeId && newLocalPath == activeLocalFilePath) return
 
-        val outgoingPosition = exoPlayer.currentPosition.coerceAtLeast(0L)
         if (loadedMediaId == activeId) {
             persistCurrentProgress()
         }
 
-        // Older builds could copy the outgoing position into the newly selected
-        // episode's key while its stream link was still loading. Drop that copied
-        // value so the selected episode resumes from its own progress (or 0).
-        val targetPosition = com.aria.stream.data.local.PlaybackPositionStore.position(newId)
-        if (outgoingPosition > 0L &&
-            targetPosition > 0L &&
-            abs(targetPosition - outgoingPosition) <= 2_000L
-        ) {
-            com.aria.stream.data.local.PlaybackPositionStore.clearPosition(newId)
-        }
-
+        // The target episode's own resume position is never deleted
+        // for merely sitting near the outgoing one: two episodes
+        // paused at a similar minute are both real progress.
         activeId = newId
         activeTitle = newTitle
         activeLocalFilePath = newLocalPath
@@ -1534,8 +1547,9 @@ fun OfflinePlayerScreen(
                     playStreamFile(next, seekPos = exoPlayer.currentPosition)
                     return
                 }
+                // Shown inside the player with retry/back below;
+                // no toast over a black screen on top of it.
                 playbackError = "تعذر التشغيل من $source: $reason"
-                Toast.makeText(context, playbackError, Toast.LENGTH_LONG).show()
             }
         }
         exoPlayer.addListener(listener)
@@ -1684,7 +1698,17 @@ fun OfflinePlayerScreen(
         // Every branch below writes its own origin unconditionally.
         streamOrigin = ""
         sessionRestoreError = null
+        playbackError = null
         var pathToPlay = activeLocalFilePath
+        // A remembered local path whose file has vanished is
+        // ignored: a completed download of this episode is searched
+        // below, and failing that the episode streams.
+        if (pathToPlay.isNotBlank() &&
+            !pathToPlay.startsWith("content://") &&
+            !File(pathToPlay).exists()
+        ) {
+            pathToPlay = ""
+        }
 
         // Drop the outgoing media immediately. Without this, its position can be
         // reported as the new episode's progress while the stream link resolves.
@@ -1699,10 +1723,10 @@ fun OfflinePlayerScreen(
             // The download row may carry its source suffix; the
             // canonical episode id still finds its local file.
             val localDl = downloadsList.find {
-                it.status == "completed" &&
+                it.status == "completed" && completedDownloadFileExists(it) &&
                     (it.id == activeId || it.id == "$activeId-ext" || it.id == "$activeId-afy")
             }
-            if (localDl != null && File(localDl.localFilePath).exists()) {
+            if (localDl != null) {
                 pathToPlay = localDl.localFilePath
             }
         }
@@ -2114,21 +2138,18 @@ fun OfflinePlayerScreen(
                         overrideSheetMessage = "لم يتم العثور على روابط تشغيل لهذا العمل على MovieBox. اختَر النتيجة الصحيحة."
                         showOverrideSheet = true
                     }
-                    withContext(Dispatchers.Main) {
-                        Toast.makeText(context, "لم يتم العثور على روابط تشغيل", Toast.LENGTH_LONG).show()
-                    }
+                    playbackError = "لم يتم العثور على روابط تشغيل"
                 }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException &&
                     e !is kotlinx.coroutines.TimeoutCancellationException) throw e
                 CrashReporter.nonFatal(context, e, "offline player")
+                // Inside the player, with retry and back, whatever
+                // the source: never a toast over a black screen.
                 if (activeId.startsWith("ext_")) {
-                    // Inside the player, with retry and back.
                     sessionRestoreError = userMessageFor(e, "تعذر تشغيل البث")
                 } else {
-                    withContext(Dispatchers.Main) {
-                        Toast.makeText(context, userMessageFor(e, "تعذر تشغيل البث"), Toast.LENGTH_SHORT).show()
-                    }
+                    playbackError = userMessageFor(e, "تعذر تشغيل البث")
                 }
             } finally {
                 isStreamLoading = false
@@ -2389,6 +2410,7 @@ fun OfflinePlayerScreen(
                         alreadyDownloaded = { _, _, _ ->
                             downloadsList.any {
                                 it.status == "completed" &&
+                                    completedDownloadFileExists(it) &&
                                     (it.id == activeId || it.id == "$activeId-ext" ||
                                         it.id == "$activeId-afy")
                             }
@@ -2428,8 +2450,8 @@ fun OfflinePlayerScreen(
                 SkipSegmentOverlay(
                     tmdbId = parentTmdbId.toIntOrNull() ?: 0,
                     isTv = isTv,
-                    season = currentSeason,
-                    episode = currentEpisode,
+                    season = if (isTv) currentSeason else 0,
+                    episode = if (isTv) currentEpisode else 0,
                     malId = extensionSession?.malId?.takeIf { it > 0 }
                         ?: parentTmdbId.removePrefix("ext_mal")
                             .toIntOrNull()?.takeIf { it > 0 } ?: 0,
@@ -2453,9 +2475,10 @@ fun OfflinePlayerScreen(
                     isPortrait = isPortrait
                 )
 
-                // Extension session restore failed: say so inside the
-                // player, with a way to retry or leave.
-                sessionRestoreError?.let { message ->
+                // Playback failed (stream, local file or session
+                // restore): say so inside the player, with a way to
+                // retry or leave, instead of a toast over black.
+                (playbackError ?: sessionRestoreError)?.let { message ->
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -2479,6 +2502,8 @@ fun OfflinePlayerScreen(
                                 AriaOutlinedButton(
                                     onClick = {
                                         sessionRestoreError = null
+                                        playbackError = null
+                                        failedStreamUrls = emptySet()
                                         playerRetryTick++
                                     },
                                     shape = RoundedCornerShape(14.dp)
@@ -2579,7 +2604,7 @@ fun OfflinePlayerScreen(
                                     speedJob.cancel()
 
                                     if (isLong) {
-                                        exoPlayer.setPlaybackSpeed(playbackSpeed)
+                                        exoPlayer.setPlaybackSpeed(latestPlaybackSpeed)
                                         isSpeedUp = false
                                         showControls = false
                                     } else {
@@ -2831,7 +2856,7 @@ fun OfflinePlayerScreen(
 
                                 "LONG_PRESS" -> {
                                     if (isUp) {
-                                        exoPlayer.setPlaybackSpeed(1f)
+                                        exoPlayer.setPlaybackSpeed(latestPlaybackSpeed)
                                         isSpeedUp = false
                                         wasLongPress = false
                                         break
@@ -2994,7 +3019,7 @@ fun OfflinePlayerScreen(
 
                                     "LONG_PRESS" -> {
                                         if (isUp2) {
-                                            exoPlayer.setPlaybackSpeed(1f)
+                                            exoPlayer.setPlaybackSpeed(latestPlaybackSpeed)
                                             isSpeedUp = false
                                             wasLongPress = false
                                             break
@@ -3311,7 +3336,11 @@ fun OfflinePlayerScreen(
                                                     landscapeQualityMenuExpanded = false
                                                     if (file != selectedVideoFile) {
                                                         val currentPos = exoPlayer.currentPosition
-                                                        playStreamFile(file, seekPos = currentPos)
+                                                        playStreamFile(
+                                                            file,
+                                                            seekPos = currentPos,
+                                                            preservePause = true
+                                                        )
                                                     }
                                                 }
                                             )
@@ -3586,7 +3615,11 @@ fun OfflinePlayerScreen(
                     val target = qualityRowFiles(availableVideoFiles, isExtensionPlayback)
                         .getOrNull(index)
                     if (target != null && target != selectedVideoFile) {
-                        playStreamFile(target, seekPos = exoPlayer.currentPosition)
+                        playStreamFile(
+                            target,
+                            seekPos = exoPlayer.currentPosition,
+                            preservePause = true
+                        )
                     }
                 },
                 availableQualities = availableVideoFiles.map { it.resolution }
@@ -3598,7 +3631,11 @@ fun OfflinePlayerScreen(
                     val targetFile = availableVideoFiles.find { it.resolution == res }
                     if (targetFile != null && targetFile != selectedVideoFile) {
                         val currentPos = exoPlayer.currentPosition
-                        playStreamFile(targetFile, seekPos = currentPos)
+                        playStreamFile(
+                            targetFile,
+                            seekPos = currentPos,
+                            preservePause = true
+                        )
                     }
                 },
                 playbackSpeed = playbackSpeed,
@@ -3650,7 +3687,8 @@ fun OfflinePlayerScreen(
                 // the file playing now directly through the existing queue.
                 onDownloadClick = if (
                     downloadsList.any {
-                        it.status == "completed" && it.id == when {
+                        it.status == "completed" &&
+                            completedDownloadFileExists(it) && it.id == when {
                             streamOrigin.startsWith("ext:") -> "$activeId-ext"
                             else -> activeId
                         }

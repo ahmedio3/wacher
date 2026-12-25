@@ -7,7 +7,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
 import java.security.MessageDigest
 
 /** What the user typed when adding a repository. */
@@ -91,7 +93,15 @@ class RepositoryClient(
         return Result.success(all)
     }
 
-    suspend fun fetchText(url: String): Result<String> = withContext(Dispatchers.IO) {
+    /**
+     * One repository or plugin index, read with a hard size ceiling
+     * while it streams in: a hostile or broken index cannot fill
+     * memory before anyone checks how big it was.
+     */
+    suspend fun fetchText(
+        url: String,
+        maxBytes: Long = MAX_INDEX_BYTES,
+    ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             val request = Request.Builder()
                 .url(url)
@@ -104,7 +114,20 @@ class RepositoryClient(
                         "HTTP ${response.code} for $url"
                     )
                 }
-                response.body?.string() ?: ""
+                val body = response.body ?: return@use ""
+                if (body.contentLength() > maxBytes) {
+                    throw ExtensionException(
+                        ExtensionErrorKind.InvalidRepository,
+                        "Repository index at $url is too large"
+                    )
+                }
+                val bytes = body.byteStream().use { input ->
+                    readBounded(input, maxBytes)
+                } ?: throw ExtensionException(
+                    ExtensionErrorKind.InvalidRepository,
+                    "Repository index at $url is too large"
+                )
+                bytes.toString(Charsets.UTF_8)
             }
         }.mapError(ExtensionErrorKind.Network)
     }
@@ -123,14 +146,21 @@ class RepositoryClient(
                             "HTTP ${response.code} for $url"
                         )
                     }
-                    val bytes = response.body?.bytes() ?: ByteArray(0)
-                    if (bytes.size > maxBytes) {
+                    val body = response.body ?: return@use ByteArray(0)
+                    if (body.contentLength() > maxBytes) {
                         throw ExtensionException(
                             ExtensionErrorKind.InvalidPackage,
-                            "Extension file is too large (${bytes.size} bytes)"
+                            "Extension file is too large"
                         )
                     }
-                    bytes
+                    // Bounded while streaming, not after the whole
+                    // file is already in memory.
+                    body.byteStream().use { input ->
+                        readBounded(input, maxBytes)
+                    } ?: throw ExtensionException(
+                        ExtensionErrorKind.InvalidPackage,
+                        "Extension file is too large"
+                    )
                 }
             }.mapError(ExtensionErrorKind.Network)
         }
@@ -139,6 +169,27 @@ class RepositoryClient(
         const val USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36"
         const val MAX_PLUGIN_BYTES: Long = 50L * 1024L * 1024L
+
+        /** Repository and plugin indexes are small JSON; 10 MB is generous. */
+        const val MAX_INDEX_BYTES: Long = 10L * 1024L * 1024L
+
+        /**
+         * Reads [input] fully, or returns null the moment it grows
+         * past [maxBytes] instead of buffering an unbounded body.
+         */
+        internal fun readBounded(input: InputStream, maxBytes: Long): ByteArray? {
+            val out = ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            var total = 0L
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                total += read
+                if (total > maxBytes) return null
+                out.write(buffer, 0, read)
+            }
+            return out.toByteArray()
+        }
 
         fun parseRepoInput(input: String): RepoInput? {
             val trimmed = input.trim()

@@ -23,15 +23,20 @@ object SkipSegments {
     private const val TIMEOUT_MS = 5_000L
     private const val MAX_ENTRIES = 200
 
+    /** Stored timings are refreshed once they are this old. */
+    internal const val STORED_TTL_MS = 90L * 24 * 60 * 60 * 1000
+
     /** At most one network call a second, however many episodes are queued. */
     private const val MIN_REQUEST_GAP_MS = 1_000L
     private val networkGate = Mutex()
     private var lastRequestAt = 0L
 
-    private val cache = object : LinkedHashMap<String, IntroDbResponse>(16, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, IntroDbResponse>?): Boolean =
-            size > MAX_ENTRIES
-    }
+    private val cache =
+        object : LinkedHashMap<String, Pair<IntroDbResponse, Long>>(16, 0.75f, true) {
+            override fun removeEldestEntry(
+                eldest: MutableMap.MutableEntry<String, Pair<IntroDbResponse, Long>>?
+            ): Boolean = size > MAX_ENTRIES
+        }
 
     suspend fun load(
         tmdbId: Int,
@@ -109,7 +114,15 @@ object SkipSegments {
         episode: Int,
         dao: MovieDao?
     ): IntroDbResponse? {
-        synchronized(cache) { cache[key] }?.let { return it }
+        synchronized(cache) {
+            val hit = cache[key]
+            if (hit != null && isFresh(hit.second)) {
+                hit.first
+            } else {
+                if (hit != null) cache.remove(key)
+                null
+            }
+        }?.let { return it }
         val onDevice = try {
             dao?.skipSegment(storedId, season, episode)
         } catch (caught: Exception) {
@@ -117,8 +130,12 @@ object SkipSegments {
                 caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
             null
         } ?: return null
+        // A stored answer older than the TTL is not served: falling
+        // through to the network refreshes it (and remember() below
+        // overwrites the row), instead of stale timings living forever.
+        if (!isFresh(onDevice.fetchedAt)) return null
         val mapped = onDevice.toResponse()
-        synchronized(cache) { cache[key] = mapped }
+        synchronized(cache) { cache[key] = mapped to onDevice.fetchedAt }
         return mapped
     }
 
@@ -146,7 +163,7 @@ object SkipSegments {
         answer: IntroDbResponse,
         dao: MovieDao?
     ) {
-        synchronized(cache) { cache[key] = answer }
+        synchronized(cache) { cache[key] = answer to System.currentTimeMillis() }
         try {
             dao?.putSkipSegment(answer.toEntity(storedId, season, episode))
         } catch (caught: Exception) {
@@ -155,6 +172,9 @@ object SkipSegments {
             // A cache that cannot be written is not worth failing a screen over.
         }
     }
+
+    internal fun isFresh(fetchedAt: Long, nowMs: Long = System.currentTimeMillis()): Boolean =
+        fetchedAt > 0L && nowMs - fetchedAt < STORED_TTL_MS
 
     private fun SkipSegmentEntity.toResponse(): IntroDbResponse = IntroDbResponse(
         type = if (season == 0 && episode == 0) "movie" else "tv",

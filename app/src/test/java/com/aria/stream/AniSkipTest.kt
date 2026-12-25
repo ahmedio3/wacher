@@ -3,6 +3,7 @@ package com.aria.stream
 import com.aria.stream.data.remote.AniSkipInterval
 import com.aria.stream.data.remote.AniSkipResponse
 import com.aria.stream.data.remote.AniSkipResult
+import com.aria.stream.data.remote.SkipSegments
 import com.aria.stream.data.remote.toIntroDbResponse
 import com.aria.stream.extensions.toDetailItem
 import com.lagradost.cloudstream3.AnimeLoadResponse
@@ -101,6 +102,15 @@ class AniSkipTest {
             AniSkipResponse(found = true, results = null)
                 .toIntroDbResponse(episode = 1)
         )
+    }
+
+    @Test
+    fun `stored timings expire after ninety days`() {
+        val now = 1_000_000_000_000L
+        val day = 24L * 60 * 60 * 1000
+        assertTrue(SkipSegments.isFresh(now - 89 * day, now))
+        assertTrue(!SkipSegments.isFresh(now - 91 * day, now))
+        assertTrue(!SkipSegments.isFresh(0L, now))
     }
 
     @Test

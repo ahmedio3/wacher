@@ -192,7 +192,7 @@ fun SimilarShowsScreen(
             exit = fadeOut()
         ) {
             EmptyState(
-                message = "لا توجد عروض مشابهة متاحة لهذا العمل حالياً.",
+                message = "لا توجد عروض مشابهة متاحة لهذا العمل حاليًا.",
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(200.dp)

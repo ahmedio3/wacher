@@ -119,7 +119,9 @@ class MovieViewModel(
         _isArabicPosters.value = enabled
         // Clear detail caches so they refresh with new language
         details.clearLanguageCaches()
-        if (search.searchQuery.value.isNotBlank()) performSearch(search.searchQuery.value, saveToHistory = false)
+        if (search.isSearchActive.value && search.searchQuery.value.isNotBlank()) {
+            performSearch(search.searchQuery.value, saveToHistory = false)
+        }
         // The curated MovieBox rails are language-dependent; invalidate them so
         // the dedicated screen reloads with the new language on its next visit.
         _homeSections.value = RequestState.Idle
@@ -212,6 +214,9 @@ class MovieViewModel(
 
     val searchLoadingMore: StateFlow<Boolean>
         get() = search.searchLoadingMore
+
+    val searchLoadMoreError: StateFlow<String?>
+        get() = search.searchLoadMoreError
 
     fun loadMoreSearchResults() = search.loadMoreSearchResults()
 
@@ -348,7 +353,9 @@ class MovieViewModel(
         durationMs: Long,
         malId: Int = 0
     ): IntroDbResponse? = try {
-        val aniSkip = if (malId > 0 && episode > 0) {
+        // AniSkip timings are per episode of a series; a MAL film is
+        // not episode 1 and must never be asked as one.
+        val aniSkip = if (isTv && malId > 0 && episode > 0) {
             SkipSegments.loadAniSkip(
                 malId = malId,
                 episode = episode,
@@ -696,7 +703,7 @@ class MovieViewModel(
             existing
         }
         val download = downloads.value.firstOrNull {
-            it.status == "completed" &&
+            it.status == "completed" && completedDownloadFileExists(it) &&
                 (it.id == mediaId || it.id == "$mediaId-ext" || it.id == "$mediaId-afy")
         }
 
@@ -853,7 +860,12 @@ class MovieViewModel(
             positionMs = positionMs,
             durationMs = durationMs,
             updatedAt = System.currentTimeMillis(),
-            localFilePath = download?.localFilePath ?: existing?.localFilePath ?: "",
+            // An existing entry for this same episode may keep its
+            // file only while that file is still on disk.
+            localFilePath = download?.localFilePath
+                ?: existing?.localFilePath?.takeIf {
+                    it.isNotBlank() && File(it).exists()
+                } ?: "",
             isMovieBox = fromMovieBox
         )
 

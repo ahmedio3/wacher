@@ -33,7 +33,17 @@ class ContinueWatchingShelfTest {
     @Test
     fun finishedEpisodeLeavesNextEpisodeUnstarted() {
         val finished = episode(5, positionMs = 1_300_000L, durationMs = 1_440_000L)
+            .copy(
+                imagePath = "still-episode-5.jpg",
+                localFilePath = "/downloads/episode-5.mp4",
+                posterPath = "series-poster.jpg"
+            )
         val next = nextEpisodeEntry(finished, nowMs = 99L)
+        // The next episode inherits neither the finished episode's
+        // still nor its file; the series poster stays.
+        assertEquals("", next.imagePath)
+        assertEquals("", next.localFilePath)
+        assertEquals("series-poster.jpg", next.posterPath)
         assertEquals(6, next.episode)
         assertEquals("ext_mal16498-s1-e6", next.id)
         assertEquals(0L, next.positionMs)

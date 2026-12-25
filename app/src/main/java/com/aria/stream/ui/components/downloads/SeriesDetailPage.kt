@@ -676,7 +676,9 @@ fun SeriesDetailPage(
                     downloads.any {
                         it.mediaId == seriesId && it.mediaType == "tv" &&
                             it.season == season && it.episode == episode &&
-                            it.quality == quality && it.status == "completed"
+                            it.quality == quality && it.status == "completed" &&
+                            com.aria.stream.ui.viewmodel
+                                .completedDownloadFileExists(it)
                     }
                 },
                 onDownloadClick = { url, quality, s, ep, still, headers, expectedSize ->

@@ -790,7 +790,7 @@ fun PortraitPlayerBottomContent(
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = if (parsedSubtitles.isNotEmpty()) subtitleStatusText else "لا توجد ملفات ترجمة مدمجة حالياً",
+                            text = if (parsedSubtitles.isNotEmpty()) subtitleStatusText else "لا توجد ملفات ترجمة مدمجة حاليًا",
                             fontSize = 12.sp,
                             color = if (parsedSubtitles.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                         )

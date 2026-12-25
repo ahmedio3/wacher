@@ -685,7 +685,7 @@ object MalClient {
                 when {
                     response.code == 429 -> throw MalException(
                         "يحدّ كتالوج الأنمي من الطلبات الآن (429)، " +
-                            "انتظر ثواني وحاول مرة أخرى"
+                            "انتظر ثوانٍ ثم حاول مرة أخرى"
                     )
                     response.code == 404 -> throw MalException(
                         "هذا العمل غير موجود في كتالوج الأنمي"

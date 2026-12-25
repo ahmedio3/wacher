@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,6 +26,7 @@ import com.aria.stream.data.local.WatchlistEntity
 import com.aria.stream.mal.MalAnime
 import com.aria.stream.mal.MalClient
 import com.aria.stream.ui.components.PosterCard
+import com.aria.stream.ui.components.SkeletonItem
 import com.aria.stream.ui.screens.malParentId
 import com.aria.stream.ui.viewmodel.MovieViewModel
 import com.aria.stream.utils.itemsByKey
@@ -47,10 +49,12 @@ fun MalHomeRail(
 ) {
     val context = LocalContext.current
     var malItems by remember { mutableStateOf<List<MalAnime>>(emptyList()) }
+    var settled by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         malItems = MalClient.ranking().getOrNull().orEmpty()
+        settled = true
     }
-    if (malItems.isEmpty()) return
+    if (settled && malItems.isEmpty()) return
 
     Column {
         Text(
@@ -63,6 +67,24 @@ fun MalHomeRail(
             color = MaterialTheme.colorScheme.onBackground,
             maxLines = 1,
         )
+        if (!settled) {
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                userScrollEnabled = false,
+            ) {
+                items(4) {
+                    Column {
+                        SkeletonItem(width = 120.dp, height = 175.dp, cornerRadius = 16.dp)
+                        Spacer(modifier = Modifier.height(8.dp))
+                        SkeletonItem(width = 96.dp, height = 12.dp, cornerRadius = 6.dp)
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(28.dp))
+            return@Column
+        }
         LazyRow(
             modifier = Modifier.fillMaxWidth(),
             contentPadding = PaddingValues(horizontal = 20.dp),

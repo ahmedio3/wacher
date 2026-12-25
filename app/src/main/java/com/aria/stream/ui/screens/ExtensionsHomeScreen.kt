@@ -60,10 +60,10 @@ import com.aria.stream.ui.components.navigation.extensionTypeLabel
 import com.aria.stream.ui.components.rememberWideListMode
 import com.aria.stream.ui.components.shareShowUrl
 import com.aria.stream.ui.viewmodel.MovieViewModel
+import com.aria.stream.utils.ArabicPlural
 import com.aria.stream.utils.itemsByKey
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -105,38 +105,48 @@ fun ExtensionsHomeScreen(
     val mainPageProviders = remember(providers) {
         providers.filter { it.hasMainPage && it.mainPage.isNotEmpty() }
     }
-    var rails by remember { mutableStateOf<List<ExtensionRail>>(emptyList()) }
+    // One slot per provider, in provider order: a rail appears the
+    // moment its own extension answers instead of waiting for the
+    // slowest one, and the order never shuffles under the reader.
+    var railSlots by remember {
+        mutableStateOf<List<ExtensionRail?>>(emptyList())
+    }
     var railsSettled by remember { mutableStateOf(false) }
     val providersKey = mainPageProviders.joinToString(",") { it.providerName }
     LaunchedEffect(providersKey) {
         if (mainPageProviders.isEmpty()) {
-            rails = emptyList()
+            railSlots = emptyList()
             railsSettled = true
             return@LaunchedEffect
         }
         railsSettled = false
+        railSlots = List(mainPageProviders.size) { null }
         val manager = ExtensionHost.manager(context)
-        rails = coroutineScope {
-            mainPageProviders.map { provider ->
-                async {
+        coroutineScope {
+            mainPageProviders.mapIndexed { index, provider ->
+                launch {
                     val result = withTimeoutOrNull(20_000L) {
                         manager.getMainPage(provider.providerName, provider.mainPage.first())
                     }?.getOrNull()
                     val section = result?.sections
                         ?.firstOrNull { it.items.isNotEmpty() }
-                        ?: return@async null
-                    ExtensionRail(
+                        ?: return@launch
+                    val rail = ExtensionRail(
                         provider = provider,
                         label = ExtensionHost.labelFor(provider, providers, installed),
                         sectionName = section.name,
                         horizontalImages = section.horizontalImages,
                         items = section.items.take(20),
                     )
+                    railSlots = railSlots.mapIndexed { slot, existing ->
+                        if (slot == index) rail else existing
+                    }
                 }
-            }.awaitAll().filterNotNull()
+            }.joinAll()
         }
         railsSettled = true
     }
+    val rails = railSlots.filterNotNull()
 
     Box(
         modifier = Modifier
@@ -269,6 +279,17 @@ fun ExtensionsHomeScreen(
                             }
                         }
                     }
+                    if (!railsSettled) {
+                        item(key = "rails-loading-more") {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 20.dp),
+                                verticalArrangement = Arrangement.spacedBy(16.dp)
+                            ) {
+                                SkeletonBlock(height = 24.dp, cornerRadius = 6.dp)
+                                SkeletonBlock(height = 175.dp, cornerRadius = 16.dp)
+                            }
+                        }
+                    }
                 }
                 !loadFinished || !railsSettled -> {
                     item(key = "rails-loading") {
@@ -330,8 +351,14 @@ fun ExtensionsHomeScreen(
     }
 }
 
-/** One declared main-page section on the browse page, with its pages. */
+/**
+ * One declared main-page section on the browse page, with its pages.
+ * [index] is its identity: two declared sections can carry the same
+ * name and data, so keys and load-more match by index, never by the
+ * declared value.
+ */
 private data class BrowseSection(
+    val index: Int,
     val declared: MainPageSection,
     val name: String,
     val horizontalImages: Boolean,
@@ -340,6 +367,7 @@ private data class BrowseSection(
     val hasNext: Boolean,
     val loadingMore: Boolean = false,
     val failed: Boolean = false,
+    val loadMoreFailed: Boolean = false,
 )
 
 /**
@@ -381,15 +409,29 @@ fun ExtensionBrowseScreen(
         }
         settled = false
         val manager = ExtensionHost.manager(context)
-        sections = coroutineScope {
-            declared.map { section ->
-                async {
+        // Slots first, in declared order: each section shows as soon
+        // as it answers, without waiting for the slowest section.
+        sections = declared.mapIndexed { index, section ->
+            BrowseSection(
+                index = index,
+                declared = section,
+                name = section.name,
+                horizontalImages = section.horizontalImages,
+                items = emptyList(),
+                page = 1,
+                hasNext = false,
+            )
+        }
+        coroutineScope {
+            declared.mapIndexed { index, section ->
+                launch {
                     val result = withTimeoutOrNull(25_000L) {
                         manager.getMainPage(providerName, section, page = 1)
                     }?.getOrNull()
                     val first = result?.sections
                         ?.firstOrNull { it.items.isNotEmpty() }
-                    BrowseSection(
+                    val loaded = BrowseSection(
+                        index = index,
                         declared = section,
                         name = first?.name?.ifBlank { section.name } ?: section.name,
                         horizontalImages = first?.horizontalImages
@@ -399,36 +441,51 @@ fun ExtensionBrowseScreen(
                         hasNext = result?.hasNext == true && first != null,
                         failed = result == null,
                     )
+                    sections = sections.mapIndexed { slot, existing ->
+                        if (slot == index) loaded else existing
+                    }
                 }
-            }.awaitAll()
+            }.joinAll()
         }
         settled = true
     }
 
     fun loadMore(section: BrowseSection) {
-        if (section.loadingMore || !section.hasNext) return
-        sections = sections.map {
-            if (it.declared == section.declared) it.copy(loadingMore = true) else it
+        // Matched by index: another section may declare the same
+        // name and data, and its pages are not this one's.
+        val current = sections.getOrNull(section.index) ?: return
+        if (current.loadingMore || !current.hasNext) return
+        sections = sections.mapIndexed { slot, existing ->
+            if (slot == section.index) {
+                existing.copy(loadingMore = true, loadMoreFailed = false)
+            } else {
+                existing
+            }
         }
         scope.launch {
             val manager = ExtensionHost.manager(context)
-            val nextPage = section.page + 1
+            val nextPage = current.page + 1
             val result = withTimeoutOrNull(25_000L) {
-                manager.getMainPage(providerName, section.declared, page = nextPage)
+                manager.getMainPage(providerName, current.declared, page = nextPage)
             }?.getOrNull()
             val more = result?.sections
                 ?.firstOrNull { it.items.isNotEmpty() }?.items.orEmpty()
-            sections = sections.map { current ->
-                if (current.declared != section.declared) {
-                    current
+            sections = sections.mapIndexed { slot, existing ->
+                if (slot != section.index) {
+                    existing
+                } else if (result == null) {
+                    // The failure is shown above the button and the
+                    // button stays for another try; the page does
+                    // not advance and nothing vanishes silently.
+                    existing.copy(loadingMore = false, loadMoreFailed = true)
                 } else {
-                    val known = current.items.map { it.url }.toSet()
-                    current.copy(
-                        items = current.items + more.filter { it.url !in known },
-                        page = if (more.isEmpty()) current.page else nextPage,
-                        hasNext = result?.hasNext == true && more.isNotEmpty(),
+                    val known = existing.items.map { it.url }.toSet()
+                    existing.copy(
+                        items = existing.items + more.filter { it.url !in known },
+                        page = if (more.isEmpty()) existing.page else nextPage,
+                        hasNext = result.hasNext && more.isNotEmpty(),
                         loadingMore = false,
-                        failed = result == null,
+                        loadMoreFailed = false,
                     )
                 }
             }
@@ -455,12 +512,12 @@ fun ExtensionBrowseScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     visible.forEach { section ->
-                        item(key = "head-${section.declared.data}") {
+                        item(key = "head-${section.index}") {
                             BrowseSectionTitle(section.name)
                         }
                         itemsByKey(
                             section.items,
-                            id = { "${section.declared.data}|${it.url}" }
+                            id = { "${section.index}|${it.url}" }
                         ) { item ->
                             ExtensionWideRow(
                                 item = item,
@@ -473,8 +530,10 @@ fun ExtensionBrowseScreen(
                             )
                         }
                         if (section.hasNext) {
-                            item(key = "more-${section.declared.data}") {
-                                LoadMoreButton(section.loadingMore) { loadMore(section) }
+                            item(key = "more-${section.index}") {
+                                LoadMoreButton(section.loadingMore, section.loadMoreFailed) {
+                                    loadMore(section)
+                                }
                             }
                         }
                     }
@@ -496,14 +555,14 @@ fun ExtensionBrowseScreen(
                 ) {
                     visible.forEach { section ->
                         item(
-                            key = "head-${section.declared.data}",
+                            key = "head-${section.index}",
                             span = { GridItemSpan(maxLineSpan) }
                         ) {
                             BrowseSectionTitle(section.name)
                         }
                         itemsByKey(
                             section.items,
-                            id = { "${section.declared.data}|${it.url}" }
+                            id = { "${section.index}|${it.url}" }
                         ) { item ->
                             ExtensionPosterCard(
                                 item = item,
@@ -518,10 +577,12 @@ fun ExtensionBrowseScreen(
                         }
                         if (section.hasNext) {
                             item(
-                                key = "more-${section.declared.data}",
+                                key = "more-${section.index}",
                                 span = { GridItemSpan(maxLineSpan) }
                             ) {
-                                LoadMoreButton(section.loadingMore) { loadMore(section) }
+                                LoadMoreButton(section.loadingMore, section.loadMoreFailed) {
+                                    loadMore(section)
+                                }
                             }
                         }
                     }
@@ -591,18 +652,36 @@ private fun BrowseSectionTitle(name: String) {
 }
 
 @Composable
-private fun LoadMoreButton(loading: Boolean, onClick: () -> Unit) {
-    AriaOutlinedButton(
-        onClick = onClick,
-        shape = RoundedCornerShape(14.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(48.dp)
+private fun LoadMoreButton(
+    loading: Boolean,
+    failed: Boolean = false,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text(
-            text = if (loading) "جارٍ التحميل…" else "عرض المزيد",
-            fontWeight = FontWeight.SemiBold
-        )
+        if (failed) {
+            Text(
+                text = "تعذّر تحميل المزيد من العروض، حاول مرة أخرى.",
+                color = MaterialTheme.colorScheme.error,
+                fontSize = 13.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        AriaOutlinedButton(
+            onClick = onClick,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+        ) {
+            Text(
+                text = if (loading) "جارٍ التحميل…" else "عرض المزيد",
+                fontWeight = FontWeight.SemiBold
+            )
+        }
     }
 }
 
@@ -751,7 +830,7 @@ private fun ExtensionWideRow(
             listOfNotNull(
                 extensionTypeLabel(item.type),
                 item.year?.toString(),
-                episodes?.takeIf { it > 0 }?.let { "$it حلقة" },
+                episodes?.takeIf { it > 0 }?.let { ArabicPlural.episodes(it) },
                 item.quality?.takeIf { it.isNotBlank() },
             ).joinToString(" • "),
             listOfNotNull(

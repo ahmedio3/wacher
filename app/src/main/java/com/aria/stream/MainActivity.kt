@@ -1131,7 +1131,7 @@ private fun ActiveDownloadsSheet(
             )
             if (activeDownloads.isEmpty()) {
                 Text(
-                    "لا توجد تنزيلات نشطة حالياً",
+                    "لا توجد تنزيلات نشطة حاليًا",
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
                     modifier = Modifier.padding(bottom = 16.dp)
                 )

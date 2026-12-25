@@ -96,9 +96,64 @@ class ExtensionStoreLoaderTest {
     }
 
     @Test
-    fun fileNameForSanitizesInternalName() {
-        assertEquals("Anim3rb.cs3", ExtensionStore.fileNameFor("Anim3rb"))
-        assertEquals("a_b_c.cs3", ExtensionStore.fileNameFor("a/b c"))
-        assertEquals("extension.cs3", ExtensionStore.fileNameFor("///"))
+    fun fileNameForSanitizesAndFingerprintsInternalName() {
+        val plain = ExtensionStore.fileNameFor("Anim3rb")
+        assertTrue(plain.startsWith("Anim3rb-"))
+        assertTrue(plain.endsWith(".cs3"))
+        // Names that sanitise to the same text must not collide on
+        // disk and overwrite each other's file.
+        val names = listOf("a/b c", "a_b_c", "a b/c", "A/B C")
+            .map { ExtensionStore.fileNameFor(it) }
+        assertEquals(names.size, names.toSet().size)
+        assertTrue(names.all { it.endsWith(".cs3") && "/" !in it && " " !in it })
+        assertTrue(
+            ExtensionStore.fileNameFor("///").startsWith("extension-")
+        )
+        // Stable: the same internal name always names the same file.
+        assertEquals(plain, ExtensionStore.fileNameFor("Anim3rb"))
+    }
+
+    @Test
+    fun corruptStateRecoversFromBackupAndKeepsTheDamagedFile() {
+        val store = ExtensionStore(tmp.root)
+        store.addRepository(SavedRepository("https://example.com/repo", "Example"))
+        store.upsertInstalled(
+            InstalledExtension(
+                internalName = "Anim3rb",
+                name = "Anime3rb",
+                version = 2,
+                fileName = "Anim3rb.cs3",
+                enabled = true,
+            )
+        )
+        val dir = File(tmp.root, "extensions")
+        File(dir, "state.json").writeText("{ not json !!")
+
+        val reopened = ExtensionStore(tmp.root)
+        assertEquals(1, reopened.installed().size)
+        assertEquals("Anim3rb", reopened.installed()[0].internalName)
+        assertEquals(1, reopened.repositories().size)
+        // The damaged copy is preserved aside, not silently erased,
+        // and state.json itself is valid again.
+        val aside = dir.listFiles().orEmpty()
+            .filter { it.name.startsWith("state.json.corrupt-") }
+        assertEquals(1, aside.size)
+        assertEquals("{ not json !!", aside[0].readText())
+        assertEquals(
+            1,
+            ExtensionStore(tmp.root).installed().size
+        )
+    }
+
+    @Test
+    fun corruptStateWithoutBackupIsKeptAsideNotErased() {
+        val dir = File(tmp.root, "extensions").apply { mkdirs() }
+        File(dir, "state.json").writeText("broken")
+        val store = ExtensionStore(tmp.root)
+        assertTrue(store.installed().isEmpty())
+        val aside = dir.listFiles().orEmpty()
+            .filter { it.name.startsWith("state.json.corrupt-") }
+        assertEquals(1, aside.size)
+        assertEquals("broken", aside[0].readText())
     }
 }

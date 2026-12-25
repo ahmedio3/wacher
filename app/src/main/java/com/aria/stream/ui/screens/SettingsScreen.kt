@@ -120,10 +120,12 @@ fun SettingsScreen(
     var defaultSpeed by remember {
         mutableFloatStateOf(com.aria.stream.utils.PlaybackSettings.defaultSpeed(context))
     }
+    // Null until the viewer picks a quality themselves: the row
+    // says «تلقائي» instead of claiming a 480p choice nobody made.
     val qualityBySource = remember {
-        mutableStateMapOf<String, Int>().apply {
+        mutableStateMapOf<String, Int?>().apply {
             com.aria.stream.utils.PlaybackSettings.qualitySources.forEach { source ->
-                put(source, com.aria.stream.utils.PlaybackSettings.playbackQuality(context, source))
+                put(source, com.aria.stream.utils.PlaybackSettings.chosenQuality(context, source))
             }
         }
     }
@@ -277,7 +279,7 @@ fun SettingsScreen(
                     icon = Icons.Default.HighQuality,
                     iconBackground = PaletteSecondary,
                     title = "جودة ${com.aria.stream.utils.PlaybackSettings.sourceName(source)} الافتراضية",
-                    value = "${qualityBySource[source] ?: 480}p",
+                    value = qualityBySource[source]?.let { "${it}p" } ?: "تلقائي",
                     onClick = { qualitySheetSource = source }
                 )
             }
@@ -362,9 +364,14 @@ fun SettingsScreen(
                 title = "أيقونة التنزيلات النشطة",
                 subtitle = when {
                     runningDownloads > 0 && pausedDownloads > 0 ->
-                        "تنزيل نشط الآن • $pausedDownloads متوقف مؤقتًا"
-                    runningDownloads > 0 -> "تنزيل نشط الآن ($runningDownloads)"
-                    pausedDownloads > 0 -> "تنزيل متوقف مؤقتًا ($pausedDownloads)"
+                        com.aria.stream.utils.ArabicPlural
+                            .activeDownloads(runningDownloads) + " • " +
+                            com.aria.stream.utils.ArabicPlural
+                                .pausedDownloads(pausedDownloads)
+                    runningDownloads > 0 -> com.aria.stream.utils.ArabicPlural
+                        .activeDownloads(runningDownloads)
+                    pausedDownloads > 0 -> com.aria.stream.utils.ArabicPlural
+                        .pausedDownloads(pausedDownloads)
                     else -> "تظهر تلقائيًا عند بدء تنزيل"
                 },
                 onClick = {
@@ -427,8 +434,14 @@ fun SettingsScreen(
                     installedExtensions.isEmpty() ->
                         "مستودعات وإضافات خارجية، ولكل إضافة بحثها المستقل"
                     enabledExtensions > 0 ->
-                        "$enabledExtensions مفعّلة من ${installedExtensions.size} منزّلة"
-                    else -> "${installedExtensions.size} منزّلة، كلها معطّلة"
+                        com.aria.stream.utils.ArabicPlural
+                            .enabledExtensions(enabledExtensions) +
+                            " من أصل " +
+                            com.aria.stream.utils.ArabicPlural
+                                .installedExtensions(installedExtensions.size)
+                    else -> com.aria.stream.utils.ArabicPlural
+                        .installedExtensions(installedExtensions.size) +
+                        "، كلها معطّلة"
                 },
                 onClick = onNavigateToExtensions
             )
@@ -462,7 +475,7 @@ fun SettingsScreen(
             SettingsRow(
                 icon = Icons.Default.Language,
                 iconBackground = PaletteAppleBlue,
-                title = "لغة العناوين والملصقات",
+                title = "لغة العناوين والأوصاف والملصقات",
                 value = if (isArabicPosters) "العربية" else "English",
                 onClick = { showLanguageSheet = true }
             )
@@ -604,14 +617,24 @@ fun SettingsScreen(
     qualitySheetSource?.let { source ->
         PlaybackOptionSheet(
             title = "جودة ${com.aria.stream.utils.PlaybackSettings.sourceName(source)} الافتراضية",
-            subtitle = "الجودة التي يبدأ بها التشغيل، وتظهر عند فتح التنزيل. إن لم تتوفر، يختار التطبيق أقرب جودة متاحة.",
-            options = com.aria.stream.utils.PlaybackSettings.qualityOptions.map { "${it}p" },
-            selectedIndex = com.aria.stream.utils.PlaybackSettings.qualityOptions
-                .indexOf(qualityBySource[source] ?: 480).coerceAtLeast(0),
+            subtitle = "في الوضع التلقائي يختار التطبيق جودة البدء، وتظهر عند فتح التنزيل. " +
+                "إن اخترت جودة ولم تتوفر، يختار التطبيق أقرب جودة متاحة.",
+            options = listOf("تلقائي") +
+                com.aria.stream.utils.PlaybackSettings.qualityOptions.map { "${it}p" },
+            selectedIndex = qualityBySource[source]?.let { chosen ->
+                com.aria.stream.utils.PlaybackSettings.qualityOptions
+                    .indexOf(chosen).takeIf { it >= 0 }?.plus(1)
+            } ?: 0,
             onSelect = { index ->
-                val quality = com.aria.stream.utils.PlaybackSettings.qualityOptions[index]
-                com.aria.stream.utils.PlaybackSettings.setQuality(context, source, quality)
-                qualityBySource[source] = quality
+                if (index == 0) {
+                    com.aria.stream.utils.PlaybackSettings.clearQuality(context, source)
+                    qualityBySource[source] = null
+                } else {
+                    val quality = com.aria.stream.utils.PlaybackSettings
+                        .qualityOptions[index - 1]
+                    com.aria.stream.utils.PlaybackSettings.setQuality(context, source, quality)
+                    qualityBySource[source] = quality
+                }
                 qualitySheetSource = null
             },
             onDismiss = { qualitySheetSource = null }
@@ -1053,13 +1076,14 @@ internal fun LanguageSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "لغة العناوين والملصقات",
+                text = "لغة العناوين والأوصاف والملصقات",
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground
             )
             Text(
-                text = "القصص والأوصاف تظل بالعربية دائمًا.",
+                text = "تُعرض العناوين والأوصاف والملصقات باللغة المختارة متى توفرت، " +
+                    "وقد تظهر بلغة أخرى عند غيابها.",
                 fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
             )

@@ -40,7 +40,12 @@ import com.aria.stream.ui.viewmodel.MovieViewModel
 import com.aria.stream.ui.theme.IBMPlexSansArabicFontFamily
 
 /** A segment that covers the playhead right now, with the words for its button. */
-private data class ActiveSkip(val label: String, val targetMs: Long, val autoSkippable: Boolean)
+private data class ActiveSkip(
+    val label: String,
+    val startMs: Long,
+    val targetMs: Long,
+    val autoSkippable: Boolean
+)
 
 /**
  * The "skip intro / skip recap / skip credits" pill.
@@ -69,7 +74,7 @@ fun SkipSegmentOverlay(
     endPadding: Dp = 14.dp,
     modifier: Modifier = Modifier
 ) {
-    var markers by remember(tmdbId, malId, season, episode) {
+    var markers by remember(tmdbId, malId, isTv, season, episode) {
         mutableStateOf<IntroDbResponse?>(null)
     }
     // The duration is read once for the lookup; the position is read here, in
@@ -82,24 +87,33 @@ fun SkipSegmentOverlay(
     val durationKnown = durationMs > 1_000L
     LaunchedEffect(
         tmdbId, malId, isTv, season, episode,
-        if (malId > 0) durationKnown else true
+        if (malId > 0 && isTv) durationKnown else true
     ) {
-        if (malId > 0 && !durationKnown) return@LaunchedEffect
+        if (malId > 0 && isTv && !durationKnown) return@LaunchedEffect
         markers = viewModel.skipSegmentsFor(
             tmdbId, isTv, season, episode, durationMs, malId
         )
     }
 
+    var autoSkippedSegments by remember(tmdbId, malId, isTv, season, episode) {
+        mutableStateOf<Set<String>>(emptySet())
+    }
     val positionMs = positionState.value
     val active = remember(markers, positionMs, durationMs) {
         activeSkip(markers, positionMs, durationMs)
     } ?: return
 
     // Auto-skip (1.4.3): intro and recap jump on their own, once per
-    // segment; the pill never draws for them. Credits keep their button,
-    // so the end of an episode is never skipped by surprise.
-    if (autoSkipIntro && active.autoSkippable) {
-        LaunchedEffect(tmdbId, season, episode, active.targetMs) {
+    // segment in this episode. Seeking back into a segment that was
+    // already auto-skipped offers the pill instead of jumping again.
+    // Credits keep their button, so the end of an episode is never
+    // skipped by surprise.
+    val segmentKey = "${active.label}:${active.startMs}:${active.targetMs}"
+    if (autoSkipIntro && active.autoSkippable &&
+        segmentKey !in autoSkippedSegments
+    ) {
+        LaunchedEffect(segmentKey) {
+            autoSkippedSegments = autoSkippedSegments + segmentKey
             onSeekTo(active.targetMs)
         }
         return
@@ -151,21 +165,31 @@ private fun activeSkip(
     durationMs: Long
 ): ActiveSkip? {
     if (markers == null || positionMs <= 0L) return null
-    fun inside(segments: List<IntroDbSegment>?): Long? = segments?.firstNotNullOfOrNull { segment ->
+    fun inside(
+        segments: List<IntroDbSegment>?
+    ): Pair<Long, Long>? = segments?.firstNotNullOfOrNull { segment ->
         val start = segment.startMs ?: 0L
         val end = segment.endMs ?: durationMs
         if (end <= start) return@firstNotNullOfOrNull null
-        if (positionMs in start until (end - TAIL_GUARD_MS)) end else null
+        if (positionMs in start until (end - TAIL_GUARD_MS)) start to end else null
     }
-    inside(markers.recap)?.let { return ActiveSkip("تخطي الملخص", it, autoSkippable = true) }
-    inside(markers.intro)?.let { return ActiveSkip("تخطي المقدمة", it, autoSkippable = true) }
+    inside(markers.recap)?.let {
+        return ActiveSkip("تخطي الملخص", it.first, it.second, autoSkippable = true)
+    }
+    inside(markers.intro)?.let {
+        return ActiveSkip("تخطي المقدمة", it.first, it.second, autoSkippable = true)
+    }
     val credits = markers.credits?.firstOrNull { segment ->
         val start = segment.startMs ?: return@firstOrNull false
         positionMs >= start && positionMs < (segment.endMs ?: durationMs) - TAIL_GUARD_MS
     }
     if (credits != null) {
         val target = credits.endMs ?: durationMs
-        if (target > positionMs) return ActiveSkip("تخطي النهاية", target, autoSkippable = false)
+        if (target > positionMs) {
+            return ActiveSkip(
+                "تخطي النهاية", credits.startMs ?: 0L, target, autoSkippable = false
+            )
+        }
     }
     return null
 }

@@ -155,6 +155,7 @@ fun MalDetailScreen(
     // page reserves their place with skeletons, so a slow network
     // never reads as «no episodes» and rows never pop in.
     var episodesSettled by remember(malId) { mutableStateOf(false) }
+    var episodesError by remember(malId) { mutableStateOf<String?>(null) }
     // Filler marks from the same animefillerlist source TMDB uses,
     // numbered across the whole series; the watch order supplies
     // how many episodes the earlier MAL entries hold, so a second
@@ -178,7 +179,9 @@ fun MalDetailScreen(
     }
     val fillerOffset = remember(watchOrder) {
         val order = watchOrder ?: return@remember null
-        if (order.currentIndex <= 0) {
+        if (order.kind != MalOrderKind.MAIN) {
+            null
+        } else if (order.currentIndex <= 0) {
             0
         } else {
             order.mainLine.take(order.currentIndex)
@@ -189,6 +192,7 @@ fun MalDetailScreen(
     LaunchedEffect(malId, retryTrigger) {
         isLoading = true
         episodesSettled = false
+        episodesError = null
         errorMessage = null
         val detailDeferred = async { MalClient.detail(malId) }
         val episodesDeferred = async { MalClient.episodes(malId) }
@@ -225,7 +229,9 @@ fun MalDetailScreen(
                 )
             }
             .onFailure { errorMessage = MalClient.errorMessage(it) }
-        episodesDeferred.await().onSuccess { episodes = it }
+        episodesDeferred.await()
+            .onSuccess { episodes = it }
+            .onFailure { episodesError = MalClient.errorMessage(it) }
         episodesSettled = true
         isLoading = false
     }
@@ -529,7 +535,23 @@ fun MalDetailScreen(
                                         .copy(fontWeight = FontWeight.Bold)
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
-                                if (shownEpisodes.isEmpty() && episodesSettled) {
+                                if (episodesError != null && episodesSettled) {
+                                    Text(
+                                        text = "تعذر تحميل الحلقات: ${episodesError.orEmpty()}",
+                                        fontSize = 13.sp,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                    Text(
+                                        text = "إعادة المحاولة",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier
+                                            .heightIn(min = 44.dp)
+                                            .pressClickable { retryTrigger++ }
+                                            .padding(vertical = 10.dp)
+                                    )
+                                } else if (shownEpisodes.isEmpty() && episodesSettled) {
                                     Text(
                                         text = "لم يعلن MAL حلقات لهذا العمل بعد",
                                         fontSize = 13.sp,
@@ -1404,6 +1426,7 @@ private fun ProviderSourceRow(
                 if (actionable) Modifier.pressClickable(onClick = onPlay)
                 else Modifier
             )
+            .heightIn(min = 44.dp)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -1482,12 +1505,12 @@ private fun malDetailLine(anime: MalAnime): String? {
         "OVA" -> parts += "OVA"
         "ONA" -> parts += "ONA"
         "Special" -> parts += "خاص"
-        "Music" -> parts += "موسيقي"
+        "Music" -> parts += "موسيقى"
     }
     when (anime.status) {
         "Finished Airing" -> parts += "مكتمل"
         "Currently Airing" -> parts += "مستمر"
-        "Not yet aired" -> parts += "لم يبدأ بعد"
+        "Not yet aired" -> parts += "لم يُعرَض بعد"
     }
     if (!anime.isMovie) {
         malDurationMinutes(anime.duration)?.let {
@@ -1557,6 +1580,7 @@ private fun WatchOrderIndicator(
             .clip(RoundedCornerShape(50))
             .background(MaterialTheme.colorScheme.surface)
             .pressClickable(onClick = onClick)
+            .heightIn(min = 44.dp)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1567,7 +1591,7 @@ private fun WatchOrderIndicator(
             color = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.weight(1f),
         )
-        Text(
+        if (label != "ترتيب المشاهدة") Text(
             text = "ترتيب المشاهدة",
             fontSize = 12.sp,
             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
