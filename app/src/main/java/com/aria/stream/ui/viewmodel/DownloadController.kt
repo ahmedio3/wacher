@@ -745,6 +745,25 @@ class DownloadController private constructor(
                     val wifiHoldEnd = !succeededOnDisk && !success &&
                         com.aria.stream.utils.PlaybackSettings.wifiOnlyDownloads(application) &&
                         !com.aria.stream.utils.NetworkMonitor.isOnWifi
+                    // A full device is its own clear reason, never a
+                    // generic error or a network wait. Partial files stay
+                    // so the download can resume after space is freed.
+                    val noSpaceEnd = !succeededOnDisk && !success &&
+                        com.aria.stream.utils.MultiThreadDownloader
+                            .consumeInsufficientSpace(downloadId)
+                    if (current != null && noSpaceEnd && current.status != "paused" &&
+                        current.status != "completed"
+                    ) {
+                        _lastFinished.value = FinishedDownload(
+                            title = current.title,
+                            success = false
+                        )
+                        repository.addDownload(current.copy(
+                            status = "error",
+                            downloadSpeed = "مساحة غير كافية"
+                        ))
+                        return@withLock
+                    }
                     if (current != null && wifiHoldEnd && current.status != "paused" &&
                         current.status != "completed"
                     ) {

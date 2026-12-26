@@ -14,6 +14,50 @@ object MultiThreadDownloader {
 
     private val activeDownloads = ConcurrentHashMap<String, Job>()
 
+    /** Downloads that stopped because the device ran out of space, so the
+     *  row can say so instead of a generic error. Consumed once. */
+    private val insufficientSpaceIds: MutableSet<String> =
+        ConcurrentHashMap.newKeySet()
+
+    fun consumeInsufficientSpace(downloadId: String): Boolean =
+        insufficientSpaceIds.remove(downloadId)
+
+    private fun isNoSpace(e: Throwable): Boolean {
+        var cause: Throwable? = e
+        while (cause != null) {
+            val message = cause.message ?: ""
+            if (message.contains("No space left", ignoreCase = true) ||
+                message.contains("ENOSPC", ignoreCase = true)
+            ) return true
+            cause = cause.cause
+        }
+        return false
+    }
+
+    /** True when [neededBytes] more bytes fit where [file] lives. An
+     *  unknown need (0) never blocks; partial files already on disk are
+     *  the caller's to subtract, so resume is judged on the remainder. */
+    private fun hasSpaceFor(file: File, neededBytes: Long): Boolean {
+        if (neededBytes <= 0L) return true
+        val dir = if (file.isDirectory) file else file.parentFile
+        if (dir != null && !dir.exists()) dir.mkdirs()
+        val usable = dir?.usableSpace ?: return true
+        return usable >= neededBytes
+    }
+
+    private fun failNoSpace(
+        downloadId: String,
+        neededBytes: Long,
+        file: File
+    ) {
+        insufficientSpaceIds.add(downloadId)
+        DownloadTrace.note(
+            downloadId,
+            "insufficient space needed=$neededBytes " +
+                "usable=${file.parentFile?.usableSpace ?: -1L}"
+        )
+    }
+
     fun startDownload(
         downloadId: String,
         url: String,
@@ -36,6 +80,7 @@ object MultiThreadDownloader {
             }
         }
 
+        insufficientSpaceIds.remove(downloadId)
         val isDash = url.contains(".mpd") || url.contains("/dash/")
         DownloadTrace.note(
             downloadId,
@@ -74,6 +119,7 @@ object MultiThreadDownloader {
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException &&
                     e !is kotlinx.coroutines.TimeoutCancellationException) throw e
+                if (isNoSpace(e)) failNoSpace(downloadId, 0L, outputFile)
                 DownloadTrace.note(downloadId, "exception ${e.javaClass.simpleName}: ${e.message}")
                 if (e is kotlinx.coroutines.CancellationException) {
                     // A cancelled job means a pause or a newer start, not a failed
@@ -191,6 +237,19 @@ object MultiThreadDownloader {
         val downloadDir = if (outputFile.isDirectory) outputFile else (outputFile.parentFile ?: outputFile)
         if (!downloadDir.exists()) {
             downloadDir.mkdirs()
+        }
+        // Judge resume on the remainder: segments already on disk are
+        // not downloaded again, and they stay untouched on failure.
+        if (expectedTotalBytes > 0L) {
+            val onDisk = downloadDir.listFiles()
+                ?.filter { it.isFile && !it.name.endsWith(".tmp") }
+                ?.sumOf { it.length() } ?: 0L
+            val needed = (expectedTotalBytes - onDisk).coerceAtLeast(0L)
+            if (!hasSpaceFor(downloadDir, needed)) {
+                failNoSpace(downloadId, needed, outputFile)
+                withContext(Dispatchers.Main) { onComplete(false) }
+                return
+            }
         }
 
         var currentUrl = url
@@ -784,6 +843,12 @@ object MultiThreadDownloader {
                                     totalDownloadedBytes.addAndGet(-attemptBytes)
                                 }
                                 tmpFile.delete()
+                                if (isNoSpace(e)) {
+                                    // Retrying cannot free space; finished
+                                    // segments stay for resume.
+                                    failNoSpace(downloadId, 0L, outputFile)
+                                    break
+                                }
                                 retry++
                                 delay(1000L * retry)
                             } finally {
@@ -914,6 +979,16 @@ object MultiThreadDownloader {
             for (i in 0 until numThreads) startOffsets[i] = i * chunkSize
         }
 
+        // The preallocated length is sparse, so judge the remainder
+        // against real free space before writing anything. The partial
+        // file and its progress stay for a later resume.
+        val neededBytes = (fileSize - totalDownloaded).coerceAtLeast(0L)
+        if (!hasSpaceFor(outputFile, neededBytes)) {
+            failNoSpace(downloadId, neededBytes, outputFile)
+            withContext(Dispatchers.Main) { onComplete(false) }
+            return
+        }
+
         coroutineScope {
             val downloadJobs = (0 until numThreads).map { i ->
                 async(Dispatchers.IO) {
@@ -1028,6 +1103,12 @@ object MultiThreadDownloader {
                             } catch (e: Exception) {
                                 if (e is kotlinx.coroutines.CancellationException &&
                                     e !is kotlinx.coroutines.TimeoutCancellationException) throw e
+                                if (isNoSpace(e)) {
+                                    // Retrying cannot free space; the partial
+                                    // file and progress stay for resume.
+                                    failNoSpace(downloadId, 0L, outputFile)
+                                    break
+                                }
                                 CrashReporter.nonFatal(e, "multi-thread downloader")
                                 retryCount++
                                 delay((2000L * retryCount).coerceAtMost(10000L))
