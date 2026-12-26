@@ -7,12 +7,17 @@ import com.aria.stream.ui.viewmodel.pruneTombstones
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /**
  * The account merge behind cloud continue watching: a new phone gets
  * the shelf back, a first sign-in loses nothing from either side, and
  * a deletion stays deleted instead of resurrecting from the account.
  */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 class ContinueWatchingSyncTest {
 
     private fun series(parentId: String, episode: Int, updatedAt: Long) =
