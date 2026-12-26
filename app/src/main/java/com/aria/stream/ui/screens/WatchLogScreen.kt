@@ -91,7 +91,7 @@ fun WatchLogScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "لسه مفيش مشاهدة مسجّلة.",
+                    text = "لا توجد مشاهدة مسجّلة بعد.",
                     fontSize = 13.sp,
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
@@ -268,7 +268,7 @@ internal fun WatchSessionRow(session: WatchSession, showTitle: Boolean = true) {
                         append(session.failedReason)
                     }
                     if (session.ttffMs > 0L) {
-                        append(" · أول فريم ")
+                        append(" · أول إطار ")
                         append(String.format("%.1f", session.ttffMs / 1000.0))
                         append("ث")
                     }
@@ -292,7 +292,7 @@ internal fun WatchSessionRow(session: WatchSession, showTitle: Boolean = true) {
             if (session.completed) {
                 Icon(
                     imageVector = AriaIcons.Checkmark,
-                    contentDescription = "خلصت",
+                    contentDescription = "مكتمل",
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(12.dp)
                 )

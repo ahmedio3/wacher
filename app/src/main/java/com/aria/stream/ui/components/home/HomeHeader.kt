@@ -28,7 +28,7 @@ fun HomeHeader(
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Text(
-            text = "مرحباً بك",
+            text = "مرحبًا بك",
             style = MaterialTheme.typography.headlineSmall.copy(
                 fontWeight = FontWeight.Bold,
                 fontSize = 22.sp,

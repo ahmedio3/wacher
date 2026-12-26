@@ -137,23 +137,23 @@ class MovieRepository(private val movieDao: MovieDao) {
     }
 
     // ---- REMOTE TMDB APIS ----
-    suspend fun getPopularMovies(language: String = "ar", page: Int = 1): TmdbSearchResponse {
+    suspend fun getPopularMovies(language: String = "en", page: Int = 1): TmdbSearchResponse {
         return tmdbService.getPopularMovies(apiKey = BuildConfig.TMDB_API_KEY, language = language, page = page)
     }
 
-    suspend fun getPopularTvShows(language: String = "ar", page: Int = 1): TmdbSearchResponse {
+    suspend fun getPopularTvShows(language: String = "en", page: Int = 1): TmdbSearchResponse {
         return tmdbService.getPopularTv(apiKey = BuildConfig.TMDB_API_KEY, language = language, page = page)
     }
 
-    suspend fun searchMulti(query: String, language: String = "ar", page: Int = 1): TmdbSearchResponse {
+    suspend fun searchMulti(query: String, language: String = "en", page: Int = 1): TmdbSearchResponse {
         return tmdbService.searchMulti(apiKey = BuildConfig.TMDB_API_KEY, query = query, language = language, page = page)
     }
 
-    suspend fun getMovieDetails(movieId: Int, language: String = "ar"): TmdbMovieDetails {
+    suspend fun getMovieDetails(movieId: Int, language: String = "en"): TmdbMovieDetails {
         return tmdbService.getMovieDetails(movieId = movieId, apiKey = BuildConfig.TMDB_API_KEY, language = language)
     }
 
-    suspend fun getTvDetails(tvId: Int, language: String = "ar"): TmdbTvDetails {
+    suspend fun getTvDetails(tvId: Int, language: String = "en"): TmdbTvDetails {
         val details = tmdbService.getTvDetails(tvId = tvId, apiKey = BuildConfig.TMDB_API_KEY, language = language)
         // Cache season totals locally so the sheet works offline
         val now = System.currentTimeMillis()
@@ -172,7 +172,7 @@ class MovieRepository(private val movieDao: MovieDao) {
         return details
     }
 
-    suspend fun getSeasonDetails(tvId: Int, seasonNumber: Int, language: String = "ar"): TmdbSeasonDetails {
+    suspend fun getSeasonDetails(tvId: Int, seasonNumber: Int, language: String = "en"): TmdbSeasonDetails {
         val details = tmdbService.getSeasonDetails(tvId = tvId, seasonNumber = seasonNumber, apiKey = BuildConfig.TMDB_API_KEY, language = language)
         movieDao.upsertSeasonMeta(
             listOf(
@@ -192,19 +192,19 @@ class MovieRepository(private val movieDao: MovieDao) {
         return movieDao.getSeasonMeta(tvId)
     }
 
-    suspend fun getMovieSimilar(movieId: Int, language: String = "ar", page: Int = 1): TmdbSearchResponse {
+    suspend fun getMovieSimilar(movieId: Int, language: String = "en", page: Int = 1): TmdbSearchResponse {
         return tmdbService.getMovieSimilar(movieId, apiKey = BuildConfig.TMDB_API_KEY, language = language, page = page)
     }
 
-    suspend fun getMovieRecommendations(movieId: Int, language: String = "ar", page: Int = 1): TmdbSearchResponse {
+    suspend fun getMovieRecommendations(movieId: Int, language: String = "en", page: Int = 1): TmdbSearchResponse {
         return tmdbService.getMovieRecommendations(movieId, apiKey = BuildConfig.TMDB_API_KEY, language = language, page = page)
     }
 
-    suspend fun getTvSimilar(tvId: Int, language: String = "ar", page: Int = 1): TmdbSearchResponse {
+    suspend fun getTvSimilar(tvId: Int, language: String = "en", page: Int = 1): TmdbSearchResponse {
         return tmdbService.getTvSimilar(tvId, apiKey = BuildConfig.TMDB_API_KEY, language = language, page = page)
     }
 
-    suspend fun getTvRecommendations(tvId: Int, language: String = "ar", page: Int = 1): TmdbSearchResponse {
+    suspend fun getTvRecommendations(tvId: Int, language: String = "en", page: Int = 1): TmdbSearchResponse {
         return tmdbService.getTvRecommendations(tvId, apiKey = BuildConfig.TMDB_API_KEY, language = language, page = page)
     }
 
@@ -216,27 +216,27 @@ class MovieRepository(private val movieDao: MovieDao) {
         return tmdbService.getTvContentRatings(tvId, apiKey = BuildConfig.TMDB_API_KEY)
     }
 
-    suspend fun getTrendingMovies(language: String = "ar", page: Int = 1): TmdbSearchResponse {
+    suspend fun getTrendingMovies(language: String = "en", page: Int = 1): TmdbSearchResponse {
         return tmdbService.getTrendingMovies(apiKey = BuildConfig.TMDB_API_KEY, language = language, page = page)
     }
 
-    suspend fun getTrendingTv(language: String = "ar", page: Int = 1): TmdbSearchResponse {
+    suspend fun getTrendingTv(language: String = "en", page: Int = 1): TmdbSearchResponse {
         return tmdbService.getTrendingTv(apiKey = BuildConfig.TMDB_API_KEY, language = language, page = page)
     }
 
-    suspend fun getTopRatedMovies(language: String = "ar", page: Int = 1): TmdbSearchResponse {
+    suspend fun getTopRatedMovies(language: String = "en", page: Int = 1): TmdbSearchResponse {
         return tmdbService.getTopRatedMovies(apiKey = BuildConfig.TMDB_API_KEY, language = language, page = page)
     }
 
-    suspend fun getTopRatedTv(language: String = "ar", page: Int = 1): TmdbSearchResponse {
+    suspend fun getTopRatedTv(language: String = "en", page: Int = 1): TmdbSearchResponse {
         return tmdbService.getTopRatedTv(apiKey = BuildConfig.TMDB_API_KEY, language = language, page = page)
     }
 
-    suspend fun getNowPlayingMovies(language: String = "ar", page: Int = 1): TmdbSearchResponse {
+    suspend fun getNowPlayingMovies(language: String = "en", page: Int = 1): TmdbSearchResponse {
         return tmdbService.getNowPlayingMovies(apiKey = BuildConfig.TMDB_API_KEY, language = language, page = page)
     }
 
-    suspend fun getOnTheAirTv(language: String = "ar", page: Int = 1): TmdbSearchResponse {
+    suspend fun getOnTheAirTv(language: String = "en", page: Int = 1): TmdbSearchResponse {
         return tmdbService.getOnTheAirTv(apiKey = BuildConfig.TMDB_API_KEY, language = language, page = page)
     }
 }

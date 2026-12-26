@@ -90,7 +90,7 @@ fun SavedImagesScreen(
 
             if (settledEmpty) {
                 EmptyState(
-                    message = "من صفحة تفاصيل أي فيلم أو مسلسل افتح قائمة النقاط في الأعلى ثم \"عرض البوستر\" أو \"عرض الغلاف\" واضغط زر الحفظ.",
+                    message = "من صفحة تفاصيل أي فيلم أو مسلسل افتح قائمة النقاط في الأعلى ثم \"عرض الملصق\" أو \"عرض الغلاف\" واضغط زر الحفظ.",
                     title = "لا توجد صور محفوظة بعد",
                     messageStyle = MaterialTheme.typography.bodyMedium,
                     messageColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),

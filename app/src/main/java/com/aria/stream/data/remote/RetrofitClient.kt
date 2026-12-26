@@ -36,4 +36,13 @@ object RetrofitClient {
             .build()
             .create(IntroDbService::class.java)
     }
+
+    val aniSkipService: AniSkipService by lazy {
+        Retrofit.Builder()
+            .baseUrl("https://api.aniskip.com/")
+            .client(HttpClients.gated)
+            .addConverterFactory(MoshiConverterFactory.create())
+            .build()
+            .create(AniSkipService::class.java)
+    }
 }

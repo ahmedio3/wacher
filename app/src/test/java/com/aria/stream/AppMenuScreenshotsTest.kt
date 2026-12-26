@@ -43,8 +43,6 @@ import com.aria.stream.data.local.SubtitleDownloadEntity
 import com.aria.stream.ui.screens.SubtitleWork
 import com.aria.stream.ui.screens.SubtitleWorkCard
 import com.aria.stream.ui.screens.groupSubtitlesByWork
-import com.aria.stream.ui.theme.FloatingMenuStyle
-import com.aria.stream.ui.theme.LocalFloatingMenuStyle
 import com.aria.stream.ui.theme.MyApplicationTheme
 import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -102,22 +100,11 @@ class AppMenuScreenshotsTest {
     composeTestRule.onRoot().captureRoboImage(filePath = "src/test/screenshots/light_open.png")
   }
 
-  /** The two choices of the "لون القوائم العائمة" setting, side by side. */
-  @Test
-  fun light_open_white() {
-    composeTestRule.setContent {
-      DetailHeaderScene(dark = false, menuStyle = FloatingMenuStyle.White)
-    }
-    composeTestRule.onNodeWithContentDescription("المزيد").performClick()
-    composeTestRule.mainClock.advanceTimeBy(800)
-    composeTestRule.onRoot()
-      .captureRoboImage(filePath = "src/test/screenshots/light_open_white.png")
-  }
-
+  /** The capsule always carries the back button's surface. */
   @Test
   fun light_open_back_button() {
     composeTestRule.setContent {
-      DetailHeaderScene(dark = false, menuStyle = FloatingMenuStyle.LikeBackButton)
+      DetailHeaderScene(dark = false)
     }
     composeTestRule.onNodeWithContentDescription("المزيد").performClick()
     composeTestRule.mainClock.advanceTimeBy(800)
@@ -211,15 +198,9 @@ class AppMenuScreenshotsTest {
 
   /** The top of a detail page: poster gradient, back button, and the capsule. */
   @Composable
-  private fun DetailHeaderScene(
-    dark: Boolean = true,
-    menuStyle: FloatingMenuStyle = FloatingMenuStyle.White
-  ) {
+  private fun DetailHeaderScene(dark: Boolean = true) {
     MyApplicationTheme(darkTheme = dark) {
-      CompositionLocalProvider(
-        LocalLayoutDirection provides LayoutDirection.Rtl,
-        LocalFloatingMenuStyle provides menuStyle
-      ) {
+      CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
       Box(
         modifier = Modifier
           .fillMaxSize()

@@ -21,6 +21,9 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -78,8 +81,19 @@ fun SimilarShowsChip(onClick: () -> Unit) {
 
 @Composable
 fun CastCompactCircleCard(cast: TmdbCast) {
-    val faceUrl = "https://image.tmdb.org/t/p/w185${cast.profilePath}"
+    CastCircleCard(
+        name = cast.name ?: "ممثل",
+        imageUrl = cast.profilePath?.takeIf { it.isNotBlank() }
+            ?.let { "https://image.tmdb.org/t/p/w185$it" }
+    )
+}
 
+/**
+ * One cast face with a name under it, for any catalog: TMDB profile
+ * paths and extension actor images (full urls) draw the same circle.
+ */
+@Composable
+fun CastCircleCard(name: String, imageUrl: String?, role: String? = null) {
     Column(
         modifier = Modifier.width(66.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -90,10 +104,10 @@ fun CastCompactCircleCard(cast: TmdbCast) {
                 .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.surfaceVariant)
         ) {
-            if (!cast.profilePath.isNullOrEmpty()) {
+            if (!imageUrl.isNullOrBlank()) {
                 AsyncImage(
-                    model = faceUrl,
-                    contentDescription = cast.name,
+                    model = imageUrl,
+                    contentDescription = name,
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop
                 )
@@ -110,13 +124,23 @@ fun CastCompactCircleCard(cast: TmdbCast) {
         }
         Spacer(modifier = Modifier.height(4.dp))
         Text(
-            text = cast.name ?: "ممثل",
+            text = name,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onBackground,
             textAlign = TextAlign.Center
         )
+        if (!role.isNullOrBlank()) {
+            Text(
+                text = role,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
+                textAlign = TextAlign.Center
+            )
+        }
     }
 }
 
@@ -312,6 +336,15 @@ fun DetailOverviewSection(
     Spacer(modifier = Modifier.height(6.dp))
     val text = if (overview.isNullOrEmpty()) emptyText else overview
     val latin = isLatinText(overview ?: "")
+    // Long stories collapse to a few lines with «عرض المزيد» /
+    // «عرض أقل», the same on MAL and TMDB; the toggle only appears
+    // when the text actually overflows the collapsed height.
+    var expanded by remember(text) {
+        mutableStateOf(false)
+    }
+    var overflows by remember(text) {
+        mutableStateOf(false)
+    }
     Text(
         text = text,
         style = MaterialTheme.typography.bodyMedium.copy(
@@ -321,6 +354,24 @@ fun DetailOverviewSection(
         ),
         color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f),
         textAlign = if (latin) TextAlign.Left else TextAlign.Right,
+        maxLines = if (expanded) Int.MAX_VALUE else 4,
+        overflow = TextOverflow.Ellipsis,
+        onTextLayout = { layout ->
+            if (!expanded) overflows = layout.hasVisualOverflow
+        },
         modifier = Modifier.fillMaxWidth()
     )
+    if (overflows || expanded) {
+        Text(
+            text = if (expanded) "عرض أقل" else "عرض المزيد",
+            color = MaterialTheme.colorScheme.primary,
+            style = MaterialTheme.typography.bodySmall.copy(
+                fontWeight = FontWeight.SemiBold
+            ),
+            modifier = Modifier
+                .padding(top = 4.dp)
+                .pressClickable { expanded = !expanded }
+                .padding(vertical = 4.dp)
+        )
+    }
 }

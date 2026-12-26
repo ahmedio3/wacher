@@ -20,7 +20,6 @@ object PrefsKeys {
     const val FILE_QUALITY = "quality_prefs"
     const val FILE_SERIES_SEASON = "series_season_prefs"
     const val FILE_LOCAL_VIDEOS = "local_videos"
-    const val FILE_ANIAPI_MATCHES = "aniapi_matches"
 
     // Keys in FILE_MAIN.
     const val LEGACY_COPIED = "legacy_prefs_copied"
@@ -36,9 +35,31 @@ object PrefsKeys {
     const val HOME_SHOW_MY_LIST = "home_show_mylist"
     const val SEARCH_QUERY = "search_query"
     const val SEARCH_MODE = "search_mode"
+    // Set once the user accepted the extension trust warning (external
+    // code running with the app's permissions); never asked again.
+    const val EXTENSIONS_TRUST_ACK = "extensions_trust_ack"
+    // Per-provider episode order on extension detail pages: some
+    // providers list newest first, and the viewer flips it once.
+    const val EXTENSION_EPISODES_REVERSED_PREFIX = "ext_episodes_reversed_"
+    // Saved MAL title -> extension entry match, one key per
+    // (malId, provider); value is "manual|title|url" or "auto|title|url".
+    const val MAL_MATCH_PREFIX = "mal_match_"
+    // Cached MAL related_anime response per entry, for the watch
+    // order; value is "<epochMillis>|<raw JSON>".
+    const val MAL_RELATIONS_PREFIX = "mal_relations_"
+    // Set once the anime-default search entry (MAL) has been applied
+    // over the old factory default, so a later deliberate choice of
+    // TMDB is never overridden again.
+    const val MAL_SEARCH_DEFAULT_APPLIED = "mal_search_default_applied"
+    // Wide (one work per row) instead of the poster grid, shared by
+    // search results and the extensions section so the choice is one.
+    const val WIDE_LIST_MODE = "wide_list_mode"
     const val LIKED_SHOWS = "liked_shows_v1"
     const val MOVIEBOX_OVERRIDES = "moviebox_overrides_v1"
     const val RECENT_SEARCH_QUERIES = "recent_search_queries"
+    // Search mode per recent query ({"query":"mal"}), beside the
+    // queries array so the array itself keeps its old shape.
+    const val RECENT_SEARCH_MODES = "recent_search_modes"
     const val RECENT_VIEWED_SHOWS = "recent_viewed_shows"
     const val CONTINUE_WATCHING = "continue_watching_v1"
     const val HAS_FETCHED_SUBTITLE_ONCE = "has_fetched_subtitle_once"
@@ -68,10 +89,6 @@ object PrefsKeys {
     const val ROOM_MIGRATED_STATS = "room_migrated_watch_stats_v1"
 
     // Keys in FILE_PLAYER.
-    const val STREAM_SOURCE_ANIME = "stream_source_anime"
-    const val STREAM_SOURCE_OTHER = "stream_source_other"
-    // Pre-1.3.3 single app-wide choice, read once as a migration hint.
-    const val STREAM_SOURCE_LEGACY = "stream_source"
     const val SUBTITLE_Y_OFFSET = "sub_y"
     const val SUBTITLE_SIZE = "sub_size"
     const val SUBTITLE_WEIGHT = "sub_weight"
@@ -89,8 +106,6 @@ object PrefsKeys {
     fun playerDuration(itemId: String): String = "dur_$itemId"
     fun subtitleOffset(itemId: String): String = "sub_offset_$itemId"
     fun subtitleHidden(itemId: String): String = "sub_hidden_$itemId"
-    fun aniapiMatch(tmdbId: Int, season: Int, provider: String): String =
-        "$tmdbId:$season:$provider"
     fun defaultQuality(source: String): String = "default_quality_$source"
     fun subtitleProviderFor(workId: String): String =
         "subtitle_provider_${workId.replace(Regex("[^A-Za-z0-9_-]"), "_")}"
@@ -115,6 +130,17 @@ object AriaPrefs {
         if (!prefs.getBoolean(PrefsKeys.LEGACY_COPIED, false)) {
             copyLegacy(context, prefs)
             prefs.edit().putBoolean(PrefsKeys.LEGACY_COPIED, true).apply()
+        }
+        // Retired choices: floating menus always match the back button and
+        // catalogue content is always English, so an old saved value must
+        // never resurrect either option.
+        if (prefs.contains(PrefsKeys.FLOATING_MENU_STYLE) ||
+            prefs.contains(PrefsKeys.ARABIC_POSTERS)
+        ) {
+            prefs.edit()
+                .remove(PrefsKeys.FLOATING_MENU_STYLE)
+                .remove(PrefsKeys.ARABIC_POSTERS)
+                .apply()
         }
         return prefs
     }

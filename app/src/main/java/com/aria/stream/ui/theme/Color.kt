@@ -50,11 +50,7 @@ val DarkSurfaceContainerHighest = Color(0xFF21262D)
 val DarkSurfaceBright = Color(0xFF2A3038)
 val DarkSurfaceDim = Color(0xFF0D1117)
 
-// The menu and the capsule carry a surface of their own, so they read on the
-// page without a border or a shadow: near-black on the dark theme, white on
-// the beige one.
-val MenuSurfaceDark = Color(0xFF0E1116)
-val MenuSurfaceLight = Color(0xFFFFFFFF)
+// The floating menu and capsule always use the back button's surface.
 val MenuDestructiveLight = Color(0xFFD70015) // the iOS red, readable on white
 
 // Remaining roles (1.4.1): every Material role is set from the palette, so

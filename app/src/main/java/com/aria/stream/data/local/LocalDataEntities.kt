@@ -1,5 +1,6 @@
 package com.aria.stream.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
@@ -13,11 +14,17 @@ import androidx.room.PrimaryKey
  * only after two stable releases on Room.
  */
 
-/** One recent search query; [position] keeps the newest-first order. */
+/**
+ * One recent search query; [position] keeps the newest-first
+ * order and [mode] the search entry it was made in ("mal",
+ * "tmdb", "moviebox", "ext:<provider>"), empty for searches saved
+ * before modes were kept.
+ */
 @Entity(tableName = "recent_searches")
 data class RecentSearchEntity(
     @PrimaryKey val query: String,
-    val position: Int
+    val position: Int,
+    @ColumnInfo(defaultValue = "") val mode: String = ""
 )
 
 /** One recently viewed title; [position] keeps the newest-first order. */
@@ -92,6 +99,39 @@ data class PlaybackPositionEntity(
     val positionMs: Long,
     val durationMs: Long,
     val updatedAt: Long
+)
+
+/**
+ * The saved description of one work, keyed by its parent id.
+ *
+ * Extension (`ext_<hash>`) and MAL (`ext_mal<id>`) works cannot be
+ * reopened from the id alone, and a player reopened after process
+ * death has no session left. This row is what lets every list reopen
+ * the right detail page and lets the player re-resolve fresh links
+ * through the same provider: it carries the provider and detail url,
+ * the provider that last played it, the dub/sub group and the last
+ * season/episode — never a stream link, which would be dead by then.
+ * [kind] is one of tmdb, moviebox, mal, extension.
+ */
+@Entity(tableName = "work_refs")
+data class WorkRefEntity(
+    @PrimaryKey val parentId: String,
+    val kind: String = "",
+    val providerName: String = "",
+    val detailUrl: String = "",
+    val malId: Int = 0,
+    val title: String = "",
+    val posterUrl: String = "",
+    val mediaType: String = "",
+    /** Provider that last played a MAL work (its re-resolve source). */
+    val lastProvider: String = "",
+    /** Dub/sub group the episodes were listed under, when the provider has groups. */
+    val group: String = "",
+    /** Human label of the extension, for the player's source tag. */
+    val extensionLabel: String = "",
+    val lastSeason: Int = 0,
+    val lastEpisode: Int = 0,
+    val updatedAt: Long = 0L
 )
 
 /** Watch-statistics totals; a single row, id always 1. */

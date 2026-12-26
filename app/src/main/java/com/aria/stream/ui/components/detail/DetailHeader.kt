@@ -248,7 +248,7 @@ fun DetailHeader(
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
             ) {
-                genres.forEach { genre -> GenreChip(genre, onGenreClick) }
+                genres.filter { it.isNotBlank() }.distinct().forEach { genre -> GenreChip(genre, onGenreClick) }
             }
             Spacer(modifier = Modifier.height(20.dp))
         } else if (genres.isNotEmpty()) {
@@ -256,7 +256,7 @@ fun DetailHeader(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End)
             ) {
-                items(genres) { genre -> GenreChip(genre, onGenreClick) }
+                items(genres.filter { it.isNotBlank() }.distinct(), key = { it }) { genre -> GenreChip(genre, onGenreClick) }
             }
             Spacer(modifier = Modifier.height(20.dp))
         }

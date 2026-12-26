@@ -169,9 +169,9 @@ fun SubtitleDownloadsScreen(
         }
         FloatingScreenControls(
             title = if (totalSubtitles > 0) {
-                "الترجمات المنزلة • ${works.size} عمل • $totalSubtitles ترجمة"
+                "الترجمات المنزّلة • ${works.size} عمل • $totalSubtitles ترجمة"
             } else {
-                "الترجمات المنزلة"
+                "الترجمات المنزّلة"
             },
             onBack = onBackClick,
             modifier = Modifier.align(Alignment.TopCenter)
@@ -182,7 +182,7 @@ fun SubtitleDownloadsScreen(
 
 @Composable
 private fun EmptySubtitles() {
-    EmptyState(message = "لا توجد ترجمات محملة بعد.")
+    EmptyState(message = "لا توجد ترجمات محمّلة بعد.")
 }
 
 @OptIn(ExperimentalFoundationApi::class)

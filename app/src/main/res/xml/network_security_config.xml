@@ -5,9 +5,4 @@
             <certificates src="system" />
         </trust-anchors>
     </base-config>
-    <!-- ani-api on Wispbyte is plain http on a raw IP; this one host only.
-         The video links it returns are https. -->
-    <domain-config cleartextTrafficPermitted="true">
-        <domain includeSubdomains="false">78.154.103.33</domain>
-    </domain-config>
 </network-security-config>

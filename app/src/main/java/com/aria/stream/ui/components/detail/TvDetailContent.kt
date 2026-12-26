@@ -110,7 +110,7 @@ fun TvDetailContent(
             copyText = tv.name ?: "",
             year = tv.firstAirDate?.take(4),
             rating = tv.voteAverage ?: 0.0,
-            metaText = com.aria.stream.utils.ArabicPlural.seasons(tv.seasons?.size ?: 1),
+            metaText = com.aria.stream.utils.ArabicPlural.seasons(validSeasons.size.coerceAtLeast(1)),
             certification = certification,
             genres = (tv.genres ?: emptyList()).map { it.name ?: "" },
             showBackdrop = !isPlayerPlaying,
@@ -139,7 +139,7 @@ fun TvDetailContent(
             DetailOverviewSection(
                 title = "قصة المسلسل",
                 overview = tv.overview,
-                emptyText = "لا يتوفر نص القصة باللغة العربية لهذا المسلسل حالياً.",
+                emptyText = "لا يتوفر نص القصة لهذا المسلسل حاليًا.",
                 onOpenSimilar = onOpenSimilar
             )
 
@@ -373,6 +373,16 @@ fun TvDetailContent(
                                 ) {
                                 EpisodeRowCard(
                                     isLastWatched = isResumeRow,
+                                    resumePositionMs = if (isResumeRow) {
+                                        resumeEpisode?.positionMs ?: 0L
+                                    } else {
+                                        0L
+                                    },
+                                    resumeDurationMs = if (isResumeRow) {
+                                        resumeEpisode?.durationMs ?: 0L
+                                    } else {
+                                        0L
+                                    },
                                     episode = episode,
                                     fillerKind = fillerByAbsoluteEpisode[
                                         episodesBeforeSeason + episode.episodeNumber

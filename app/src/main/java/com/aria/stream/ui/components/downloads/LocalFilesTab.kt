@@ -288,7 +288,7 @@ fun LocalFilesTab(
                     )
                     if (playlistVideos.isEmpty()) {
                         Text(
-                            text = "مفيش فيديوهات في القائمة دي",
+                            text = "لا توجد فيديوهات في هذه القائمة",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(vertical = 16.dp)

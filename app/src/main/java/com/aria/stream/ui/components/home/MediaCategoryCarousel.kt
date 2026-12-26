@@ -7,7 +7,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -31,6 +34,10 @@ fun MediaCategoryCarousel(
     onShare: (TmdbMediaItem) -> Unit = {},
     onRetry: (() -> Unit)? = null
 ) {
+    // Saveable row position: leaving Home (or scrolling the rail
+    // off-screen) must not reset the rail to its first card.
+    val rowState = rememberSaveable(title, saver = LazyListState.Saver) { LazyListState() }
+
     // An empty result draws nothing, so no section title hangs over empty
     // space. A failure is different: one small line with a retry, so the
     // rail does not silently disappear. Callers that already show a bigger
@@ -53,6 +60,7 @@ fun MediaCategoryCarousel(
                 val items = state.data
                 if (items.isNotEmpty()) {
                     LazyRow(
+                        state = rowState,
                         modifier = Modifier.fillMaxWidth(),
                         contentPadding = PaddingValues(horizontal = 20.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)

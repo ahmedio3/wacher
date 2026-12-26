@@ -83,7 +83,7 @@ object AuthManager {
      */
     suspend fun updateDisplayName(name: String): Result<Unit> {
         val user = auth.currentUser
-            ?: return Result.failure(IllegalStateException("مفيش حساب مسجّل الدخول"))
+            ?: return Result.failure(IllegalStateException("لا يوجد حساب مسجّل الدخول"))
         return try {
             val profileUpdates = UserProfileChangeRequest.Builder()
                 .setDisplayName(name)

@@ -5,7 +5,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.animation.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -45,9 +48,14 @@ fun HomeScreen(
     onResumePlayback: (String, String, String) -> Unit = { _, _, _ -> },
     onViewImage: (String, String, String) -> Unit = { _, _, _ -> },
     onSeeAllContinueWatching: () -> Unit = {},
+    /** Opens any work's detail page from its parent id, whatever its origin. */
+    onOpenWork: (parentId: String, mediaType: String, title: String, poster: String) -> Unit =
+        { _, _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
-    val scrollState = rememberScrollState()
+    // Saveable so the scroll position survives leaving Home and
+    // coming back, like the other tabs.
+    val listState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
 
     val watchlistItems by viewModel.watchlist.collectAsStateWithLifecycle()
     val trendingMoviesState by viewModel.trendingMovies.collectAsStateWithLifecycle()
@@ -56,6 +64,7 @@ fun HomeScreen(
     val showContinueWatching by viewModel.showContinueWatching.collectAsStateWithLifecycle()
     val showMyList by viewModel.showMyList.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val watchlistIds = remember(watchlistItems) { watchlistItems.mapTo(HashSet()) { it.id } }
 
     // Offline with nothing stored: the carousels below draw nothing, so say why.
     val noLocalContent = (!showContinueWatching || continueWatching.isEmpty()) &&
@@ -105,22 +114,28 @@ fun HomeScreen(
     var showShareSheet by remember { mutableStateOf(false) }
     var pendingShare by remember { mutableStateOf<PendingShare?>(null) }
 
-    Column(
+    // Lazy, one item per section: entering Home composes only the
+    // sections near the viewport. The old scrolling Column composed
+    // every rail, card and image at once during the navigation
+    // transition, which was the visible pause on entry; Downloads,
+    // already lazy, never showed it.
+    LazyColumn(
+        state = listState,
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
             .navigationBarsPadding()
-            .verticalScroll(scrollState)
     ) {
-        // 1. Sleek Top Header
+      item(key = "home-header", contentType = "home-header") {
         HomeHeader(
             photoUrl = user?.photoUrl?.toString(),
             onAvatarClick = onNavigateToProfile
         )
 
         Spacer(modifier = Modifier.height(4.dp))
-
+      }
+      item(key = "home-state", contentType = "home-state") {
         if (homeEmpty) {
             Column(
                 modifier = Modifier
@@ -154,7 +169,8 @@ fun HomeScreen(
             HomeOfflineBanner(onRetry = retryHome)
         }
 
-        // 2. Featured Carousel (Top 5 trending movies)
+      }
+      item(key = "home-featured", contentType = "home-featured") {
         when (val trendingState = trendingMoviesState) {
             is RequestState.Success -> {
                 val featured = trendingState.data.take(5)
@@ -227,9 +243,9 @@ fun HomeScreen(
         }
 
         Spacer(modifier = Modifier.height(28.dp))
-
-        // 3. Continue Watching (متابعة المشاهدة) — direct resume, one card per show
-        if (showContinueWatching && continueWatching.isNotEmpty()) {
+      }
+      if (showContinueWatching && continueWatching.isNotEmpty()) {
+        item(key = "home-continue-watching", contentType = "home-continue-watching") {
             ContinueWatchingSection(
                 items = continueWatching,
                 onResume = { item ->
@@ -245,18 +261,7 @@ fun HomeScreen(
                     onResumePlayback(item.id, playbackTitle, localPath)
                 },
                 onOpenDetails = { item ->
-                    if (item.isMovieBox) {
-                        onNavigateToMovieBoxDetails(
-                            item.parentId,
-                            item.mediaType,
-                            item.title,
-                            item.posterPath
-                        )
-                    } else {
-                        item.parentId.toIntOrNull()?.let { parentId ->
-                            onNavigateToDetails(parentId, item.mediaType)
-                        }
-                    }
+                    onOpenWork(item.parentId, item.mediaType, item.title, item.posterPath)
                 },
                 onViewPoster = { item ->
                     val raw = item.imagePath.ifBlank { item.posterPath }
@@ -278,9 +283,9 @@ fun HomeScreen(
             )
             Spacer(modifier = Modifier.height(28.dp))
         }
-
-        // 4. Watchlist Section (قائمتي) — shown if not empty
-        if (showMyList && watchlistItems.isNotEmpty()) {
+      }
+      if (showMyList && watchlistItems.isNotEmpty()) {
+        item(key = "home-watchlist", contentType = "home-watchlist") {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -317,27 +322,45 @@ fun HomeScreen(
                                     isMovieBox = item.id.startsWith("mb_")
                                 )
                             )
-                            if (item.id.startsWith("mb_")) {
-                                onNavigateToMovieBoxDetails(item.id.removePrefix("mb_"), item.mediaType, item.title, item.posterPath)
-                            } else {
-                                val type = if (item.mediaType == "tv") "tv" else "movie"
-                                try { onNavigateToDetails(item.id.split("-")[0].toInt(), type) }
-                                catch (caught: Exception) {
-                                    if (caught is kotlinx.coroutines.CancellationException &&
-                                        caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
-                                    onNavigateToDetails(item.id.hashCode(), type) }
-                            }
+                            onOpenWork(item.id, item.mediaType, item.title, item.posterPath)
                         },
                         isInMyList = true,
                         onToggleMyList = { viewModel.toggleWatchlist(item.id, item.title, item.posterPath, item.mediaType, item.rating) },
-                        onShare = { pendingShare = PendingShare(item.title, item.id, item.mediaType); showShareSheet = true }
+                        onShare = {
+                            // Extension works share their aria://ext link;
+                            // MAL/MovieBox/TMDB go through the share sheet
+                            // with a bare id.
+                            when {
+                                item.id.startsWith("ext_mal") -> {
+                                    pendingShare = PendingShare(
+                                        item.title,
+                                        item.id.removePrefix("ext_mal"),
+                                        "mal"
+                                    )
+                                    showShareSheet = true
+                                }
+                                item.id.startsWith("ext_") ->
+                                    com.aria.stream.ui.components
+                                        .shareExtensionWork(
+                                            context, item.title, item.id
+                                        )
+                                else -> {
+                                    pendingShare = PendingShare(
+                                        item.title,
+                                        item.id.removePrefix("mb_"),
+                                        item.mediaType
+                                    )
+                                    showShareSheet = true
+                                }
+                            }
+                        }
                     )
                 }
             }
             Spacer(modifier = Modifier.height(28.dp))
         }
-
-        // 5. Trending Movies (الأفلام الرائجة)
+      }
+      item(key = "home-trending-movies", contentType = "home-trending-movies") {
         MediaCategoryCarousel(
             title = "الأفلام الرائجة هذا الأسبوع",
             state = trendingMoviesState,
@@ -355,7 +378,7 @@ fun HomeScreen(
                 )
                 onNavigateToDetails(item.id, "movie")
             },
-            isInMyList = { watchlistItems.any { w -> w.id == it.id.toString() } },
+            isInMyList = { it.id.toString() in watchlistIds },
             onToggleMyList = { item ->
                 viewModel.toggleWatchlist(item.id.toString(), item.title ?: item.name ?: "", item.posterPath ?: "", item.mediaType ?: "movie", item.voteAverage ?: 0.0)
             },
@@ -367,8 +390,8 @@ fun HomeScreen(
         )
 
         Spacer(modifier = Modifier.height(28.dp))
-
-        // 6. Trending TV Shows (المسلسلات الرائجة)
+      }
+      item(key = "home-trending-tv", contentType = "home-trending-tv") {
         MediaCategoryCarousel(
             title = "المسلسلات الرائجة هذا الأسبوع",
             state = trendingTvState,
@@ -386,7 +409,7 @@ fun HomeScreen(
                 )
                 onNavigateToDetails(item.id, "tv")
             },
-            isInMyList = { watchlistItems.any { w -> w.id == it.id.toString() } },
+            isInMyList = { it.id.toString() in watchlistIds },
             onToggleMyList = { item ->
                 viewModel.toggleWatchlist(item.id.toString(), item.title ?: item.name ?: "", item.posterPath ?: "", item.mediaType ?: "movie", item.voteAverage ?: 0.0)
             },
@@ -397,7 +420,22 @@ fun HomeScreen(
             onRetry = if (showOfflineState) null else retryHome
         )
 
+      }
+      item(key = "home-mal", contentType = "home-mal") {
+        // The MAL ranking, below the TMDB sections. Home is TMDB
+        // and MAL only; extension rails have their own section.
+        MalHomeRail(
+            viewModel = viewModel,
+            watchlistItems = watchlistItems,
+            onOpenWork = onOpenWork,
+            onShareMal = { title, malId ->
+                pendingShare = PendingShare(title, malId.toString(), "mal")
+                showShareSheet = true
+            }
+        )
+
         Spacer(modifier = Modifier.height(100.dp))
+      }
     }
 
     pendingShare?.let { shareItem: PendingShare ->

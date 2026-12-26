@@ -8,14 +8,14 @@ interface TmdbService {
     @GET("movie/popular")
     suspend fun getPopularMovies(
         @Query("api_key") apiKey: String,
-        @Query("language") language: String = "ar",
+        @Query("language") language: String = "en",
         @Query("page") page: Int = 1
     ): TmdbSearchResponse
 
     @GET("tv/popular")
     suspend fun getPopularTv(
         @Query("api_key") apiKey: String,
-        @Query("language") language: String = "ar",
+        @Query("language") language: String = "en",
         @Query("page") page: Int = 1
     ): TmdbSearchResponse
 
@@ -23,7 +23,7 @@ interface TmdbService {
     suspend fun searchMulti(
         @Query("api_key") apiKey: String,
         @Query("query") query: String,
-        @Query("language") language: String = "ar",
+        @Query("language") language: String = "en",
         @Query("page") page: Int = 1
     ): TmdbSearchResponse
 
@@ -31,7 +31,7 @@ interface TmdbService {
     suspend fun getMovieDetails(
         @Path("movie_id") movieId: Int,
         @Query("api_key") apiKey: String,
-        @Query("language") language: String = "ar",
+        @Query("language") language: String = "en",
         @Query("append_to_response") appendToResponse: String = "credits,recommendations"
     ): TmdbMovieDetails
 
@@ -39,7 +39,7 @@ interface TmdbService {
     suspend fun getTvDetails(
         @Path("tv_id") tvId: Int,
         @Query("api_key") apiKey: String,
-        @Query("language") language: String = "ar",
+        @Query("language") language: String = "en",
         @Query("append_to_response") appendToResponse: String = "credits,recommendations"
     ): TmdbTvDetails
 
@@ -48,14 +48,14 @@ interface TmdbService {
         @Path("tv_id") tvId: Int,
         @Path("season_number") seasonNumber: Int,
         @Query("api_key") apiKey: String,
-        @Query("language") language: String = "ar"
+        @Query("language") language: String = "en"
     ): TmdbSeasonDetails
 
     @GET("movie/{movie_id}/similar")
     suspend fun getMovieSimilar(
         @Path("movie_id") movieId: Int,
         @Query("api_key") apiKey: String,
-        @Query("language") language: String = "ar",
+        @Query("language") language: String = "en",
         @Query("page") page: Int = 1
     ): TmdbSearchResponse
 
@@ -63,7 +63,7 @@ interface TmdbService {
     suspend fun getMovieRecommendations(
         @Path("movie_id") movieId: Int,
         @Query("api_key") apiKey: String,
-        @Query("language") language: String = "ar",
+        @Query("language") language: String = "en",
         @Query("page") page: Int = 1
     ): TmdbSearchResponse
 
@@ -71,7 +71,7 @@ interface TmdbService {
     suspend fun getTvSimilar(
         @Path("tv_id") tvId: Int,
         @Query("api_key") apiKey: String,
-        @Query("language") language: String = "ar",
+        @Query("language") language: String = "en",
         @Query("page") page: Int = 1
     ): TmdbSearchResponse
 
@@ -79,7 +79,7 @@ interface TmdbService {
     suspend fun getTvRecommendations(
         @Path("tv_id") tvId: Int,
         @Query("api_key") apiKey: String,
-        @Query("language") language: String = "ar",
+        @Query("language") language: String = "en",
         @Query("page") page: Int = 1
     ): TmdbSearchResponse
 
@@ -98,42 +98,42 @@ interface TmdbService {
     @GET("trending/movie/week")
     suspend fun getTrendingMovies(
         @Query("api_key") apiKey: String,
-        @Query("language") language: String = "ar",
+        @Query("language") language: String = "en",
         @Query("page") page: Int = 1
     ): TmdbSearchResponse
 
     @GET("trending/tv/week")
     suspend fun getTrendingTv(
         @Query("api_key") apiKey: String,
-        @Query("language") language: String = "ar",
+        @Query("language") language: String = "en",
         @Query("page") page: Int = 1
     ): TmdbSearchResponse
 
     @GET("movie/top_rated")
     suspend fun getTopRatedMovies(
         @Query("api_key") apiKey: String,
-        @Query("language") language: String = "ar",
+        @Query("language") language: String = "en",
         @Query("page") page: Int = 1
     ): TmdbSearchResponse
 
     @GET("tv/top_rated")
     suspend fun getTopRatedTv(
         @Query("api_key") apiKey: String,
-        @Query("language") language: String = "ar",
+        @Query("language") language: String = "en",
         @Query("page") page: Int = 1
     ): TmdbSearchResponse
 
     @GET("movie/now_playing")
     suspend fun getNowPlayingMovies(
         @Query("api_key") apiKey: String,
-        @Query("language") language: String = "ar",
+        @Query("language") language: String = "en",
         @Query("page") page: Int = 1
     ): TmdbSearchResponse
 
     @GET("tv/on_the_air")
     suspend fun getOnTheAirTv(
         @Query("api_key") apiKey: String,
-        @Query("language") language: String = "ar",
+        @Query("language") language: String = "en",
         @Query("page") page: Int = 1
     ): TmdbSearchResponse
 }

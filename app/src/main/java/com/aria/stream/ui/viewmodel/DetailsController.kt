@@ -355,7 +355,7 @@ class DetailsController(
         }
     }
 
-    /** Drops the language-dependent caches so they reload (used when the poster language changes). */
+    /** Drops the detail caches so they reload. */
     fun clearLanguageCaches() {
         _movieDetails.value = emptyMap()
         _tvDetails.value = emptyMap()

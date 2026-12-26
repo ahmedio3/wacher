@@ -14,6 +14,9 @@ import com.aria.stream.ui.components.AriaChip
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 import com.aria.stream.ui.components.PosterCard
+import com.aria.stream.ui.components.WideListModeToggle
+import com.aria.stream.ui.components.SearchResultCard
+import com.aria.stream.ui.components.rememberWideListMode
 
 import com.aria.stream.ui.components.TouchTarget
 import androidx.compose.foundation.BorderStroke
@@ -58,6 +61,7 @@ import com.aria.stream.ui.components.shareShowUrl
 import com.aria.stream.ui.screens.PendingShare
 import com.aria.stream.ui.viewmodel.MovieViewModel
 import com.aria.stream.ui.viewmodel.RequestState
+import com.aria.stream.utils.ArabicPlural
 import com.aria.stream.utils.itemsByKey
 import com.aria.stream.ui.components.AriaSwitch
 import com.aria.stream.ui.components.AriaTextButton
@@ -68,6 +72,11 @@ fun FloatingSearchOverlay(
     viewModel: MovieViewModel,
     onNavigateToDetails: (Int, String) -> Unit,
     onNavigateToMovieBoxDetails: (String, String, String, String) -> Unit,
+    onNavigateToExtensionDetail: (String, String, String, String) -> Unit = { _, _, _, _ -> },
+    onNavigateToMalDetail: (Int, String, String) -> Unit = { _, _, _ -> },
+    /** Opens any work's detail page from its parent id, whatever its origin. */
+    onOpenWork: (parentId: String, mediaType: String, title: String, poster: String) -> Unit =
+        { _, _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
@@ -86,12 +95,43 @@ fun FloatingSearchOverlay(
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val searchMode by viewModel.searchMode.collectAsStateWithLifecycle()
     val isMovieBoxSearch = searchMode == "moviebox"
+    // One picker entry per loaded extension provider, labelled with the
+    // extension's own name (the provider name when one extension
+    // registers several). Each is searched alone.
+    val extensionProviders by com.aria.stream.extensions.ExtensionHost.providers
+        .collectAsStateWithLifecycle()
+    val installedExtensions by com.aria.stream.extensions.ExtensionHost.installed
+        .collectAsStateWithLifecycle()
+    val extensionEntries = remember(extensionProviders, installedExtensions) {
+        val perExtension = extensionProviders.groupBy { it.extensionInternalName }
+        extensionProviders.map { provider ->
+            val label = if ((perExtension[provider.extensionInternalName]?.size ?: 0) > 1) {
+                provider.providerName
+            } else {
+                installedExtensions
+                    .firstOrNull { it.internalName == provider.extensionInternalName }
+                    ?.name ?: provider.providerName
+            }
+            com.aria.stream.extensions.ExtensionHost.searchModeFor(provider.providerName) to label
+        }
+    }
+    val extensionProviderName =
+        com.aria.stream.extensions.ExtensionHost.providerFromMode(searchMode)
+    val isExtensionSearch = extensionProviderName != null
+    val extensionLabel = extensionEntries.firstOrNull { it.first == searchMode }?.second
+        ?: extensionProviderName.orEmpty()
     val recentSearches by viewModel.recentSearches.collectAsStateWithLifecycle()
     val recentViewedShows by viewModel.recentViewedShows.collectAsStateWithLifecycle()
     val watchlistItems by viewModel.watchlist.collectAsStateWithLifecycle()
 
     val searchResultsState by viewModel.searchResults.collectAsStateWithLifecycle()
     val movieBoxSearchResults by viewModel.movieBoxSearchResults.collectAsStateWithLifecycle()
+    val extensionSearchResults by viewModel.extensionSearchResults.collectAsStateWithLifecycle()
+    val malSearchResults by viewModel.malSearchResults.collectAsStateWithLifecycle()
+    val searchHasNext by viewModel.searchHasNext.collectAsStateWithLifecycle()
+    val searchLoadingMore by viewModel.searchLoadingMore.collectAsStateWithLifecycle()
+    val searchLoadMoreError by viewModel.searchLoadMoreError.collectAsStateWithLifecycle()
+    val isMalSearch = searchMode == "mal"
 
     val searchSuggestions by viewModel.searchSuggestions.collectAsStateWithLifecycle()
     val searchV2Tabs by viewModel.searchV2Tabs.collectAsStateWithLifecycle()
@@ -118,6 +158,8 @@ fun FloatingSearchOverlay(
     }
 
     val context = LocalContext.current
+    // Grid or wide rows, the one choice the extensions section shares.
+    val (wide, setWide) = rememberWideListMode()
     var showShareSheet by remember { mutableStateOf(false) }
     var pendingShare by remember { mutableStateOf<PendingShare?>(null) }
 
@@ -142,7 +184,8 @@ fun FloatingSearchOverlay(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
                     Icon(
                         imageVector = AriaIcons.Search,
@@ -151,14 +194,24 @@ fun FloatingSearchOverlay(
                         modifier = Modifier.size(20.dp)
                     )
                     Text(
-                        text = when (searchMode) {
-                            "moviebox" -> "البحث في سيرفرات MB"
-                            else -> "البحث في سيرفرات TMDB"
+                        text = when {
+                            isExtensionSearch -> "البحث في $extensionLabel"
+                            isMalSearch -> "البحث في MAL"
+                            searchMode == "moviebox" -> "البحث في خوادم MB"
+                            else -> "البحث في خوادم TMDB"
                         },
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = textColor
+                        color = textColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                WideListModeToggle(wide = wide, onChange = setWide)
+
+                Spacer(modifier = Modifier.width(8.dp))
 
                 // Source picker for the search itself: TMDB or MB. The labels
                 // are the owner's own and ride in the bundled monospace face.
@@ -166,8 +219,8 @@ fun FloatingSearchOverlay(
                     var modeMenuExpanded by remember { mutableStateOf(false) }
                     AriaChip(
                         shape = CircleShape,
-                        color = if (isMovieBoxSearch) MaterialTheme.colorScheme.primary else chipBg,
-                        borderColor = if (isMovieBoxSearch) Color.Transparent else chipBorder,
+                        color = if (!isMovieBoxSearch && !isExtensionSearch && !isMalSearch) chipBg else MaterialTheme.colorScheme.primary,
+                        borderColor = if (!isMovieBoxSearch && !isExtensionSearch && !isMalSearch) chipBorder else Color.Transparent,
                         onClick = {
                             haptics(AriaHaptic.MenuOpen)
                             modeMenuExpanded = true
@@ -181,18 +234,28 @@ fun FloatingSearchOverlay(
                             Icon(
                                 imageVector = AriaIcons.MovieBox,
                                 contentDescription = null,
-                                tint = if (isMovieBoxSearch) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+                                tint = if (!isMovieBoxSearch && !isExtensionSearch && !isMalSearch) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onPrimary,
                                 modifier = Modifier.size(14.dp)
                             )
                             Text(
-                                text = when (searchMode) {
-                                    "moviebox" -> "MB"
+                                text = when {
+                                    isExtensionSearch -> extensionLabel
+                                    isMalSearch -> "MAL"
+                                    searchMode == "moviebox" -> "MB"
                                     else -> "TMDB"
                                 },
-                                fontFamily = com.aria.stream.ui.theme.JetBrainsMonoFontFamily,
+                                fontFamily = if (isExtensionSearch) null
+                                else com.aria.stream.ui.theme.JetBrainsMonoFontFamily,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (isMovieBoxSearch) MaterialTheme.colorScheme.onPrimary else textColor
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.widthIn(max = 110.dp),
+                                color = if (!isMovieBoxSearch && !isExtensionSearch && !isMalSearch) {
+                                    textColor
+                                } else {
+                                    MaterialTheme.colorScheme.onPrimary
+                                }
                             )
                         }
                     }
@@ -201,6 +264,7 @@ fun FloatingSearchOverlay(
                         onDismiss = { modeMenuExpanded = false }
                         ) {
                         listOf(
+                            "mal" to "MAL",
                             "tmdb" to "TMDB",
                             "moviebox" to "MB"
                         ).forEach { (key, label) ->
@@ -214,7 +278,47 @@ fun FloatingSearchOverlay(
                                 }
                             )
                         }
+                        extensionEntries.forEach { (key, label) ->
+                            AriaMenuRow(
+                                label = label,
+                                selected = key == searchMode,
+                                onClick = {
+                                    modeMenuExpanded = false
+                                    viewModel.updateSearchMode(key)
+                                }
+                            )
+                        }
                     }
+                }
+            }
+
+            val activeHasResults = when {
+                isMalSearch -> (malSearchResults as? RequestState.Success)
+                    ?.data?.isNotEmpty() == true
+                isExtensionSearch -> (extensionSearchResults
+                    as? RequestState.Success)?.data?.isNotEmpty() == true
+                isMovieBoxSearch -> (movieBoxSearchResults
+                    as? RequestState.Success)?.data?.isNotEmpty() == true
+                else -> (searchResultsState as? RequestState.Success)
+                    ?.data?.isNotEmpty() == true
+            }
+            // searchLoadingMore with no next page means a refresh of the
+            // results already shown (pagination keeps its own button).
+            val isRefreshingResults = searchLoadingMore && !searchHasNext &&
+                activeHasResults && searchQuery.isNotEmpty()
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.dp)
+            ) {
+                if (isRefreshingResults) {
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = Color.Transparent
+                    )
                 }
             }
 
@@ -260,7 +364,12 @@ fun FloatingSearchOverlay(
             }
 
             // Content: Empty query (History & Recent shows) OR Active Results
-            if (searchQuery.isEmpty()) {
+            if (searchQuery.trim().length == 1) {
+                EmptySearchState(
+                    message = "اكتب حرفين على الأقل للبحث",
+                    textColor = textColor
+                )
+            } else if (searchQuery.isEmpty()) {
                 val scrollState = rememberScrollState()
                 Column(
                     modifier = Modifier
@@ -268,8 +377,13 @@ fun FloatingSearchOverlay(
                         .verticalScroll(scrollState)
                         .padding(horizontal = 16.dp, vertical = 8.dp)
                 ) {
-                    // 0. POPULAR SEARCHES (`/popular_searches`)
-                    when (val popularState = popularSearchesState) {
+                    // 0. POPULAR SEARCHES (`/popular_searches`) — MovieBox's
+                    // own list, so it only shows in MB mode.
+                    when (val popularState = if (isMovieBoxSearch) {
+                        popularSearchesState
+                    } else {
+                        RequestState.Idle
+                    }) {
                         is RequestState.Success -> {
                             val popular = popularState.data
                             if (popular.everyoneSearch.isNotEmpty()) {
@@ -285,7 +399,7 @@ fun FloatingSearchOverlay(
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Text(
-                                        text = "الأكثر بحثاً الآن",
+                                        text = "الأكثر بحثًا الآن",
                                         fontSize = 14.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = textColor
@@ -377,13 +491,28 @@ fun FloatingSearchOverlay(
                             contentPadding = PaddingValues(horizontal = 2.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            itemsByKey(recentSearches, id = { it }) { query ->
+                            itemsByKey(
+                                recentSearches,
+                                id = { it.query }
+                            ) { recent ->
+                                val query = recent.query
                                 AriaChip(
                                     shape = CircleShape,
                                     color = chipBg,
                                     borderColor = chipBorder,
                                     onClick = {
                                         haptics(AriaHaptic.Selection)
+                                        // Back into the entry this
+                                        // search was made in, then
+                                        // the same query again. The
+                                        // mode switches while the box
+                                        // is empty, so only the
+                                        // triggered search runs.
+                                        if (recent.mode.isNotBlank()) {
+                                            viewModel.updateSearchMode(
+                                                recent.mode
+                                            )
+                                        }
                                         viewModel.setSearchQueryOnly(query)
                                         viewModel.triggerSearch()
                                     }
@@ -404,6 +533,29 @@ fun FloatingSearchOverlay(
                                             fontSize = 13.sp,
                                             color = textColor
                                         )
+                                        val modeLabel = when {
+                                            recent.mode == "mal" -> "MAL"
+                                            recent.mode == "moviebox" -> "MB"
+                                            recent.mode == "tmdb" -> "TMDB"
+                                            recent.mode.startsWith("ext:") ->
+                                                extensionEntries
+                                                    .firstOrNull {
+                                                        it.first == recent.mode
+                                                    }?.second
+                                                    ?: recent.mode
+                                                        .removePrefix("ext:")
+                                            else -> ""
+                                        }
+                                        if (modeLabel.isNotBlank()) {
+                                            Text(
+                                                text = modeLabel,
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = textColor
+                                                    .copy(alpha = 0.65f),
+                                                maxLines = 1
+                                            )
+                                        }
                                         Box(
                                             modifier = Modifier.size(20.dp),
                                             contentAlignment = Alignment.Center
@@ -441,7 +593,7 @@ fun FloatingSearchOverlay(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "شاهدت مؤخراً / العروض الأخيرة",
+                                text = "شاهدت مؤخرًا / العروض الأخيرة",
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = textColor
@@ -471,12 +623,16 @@ fun FloatingSearchOverlay(
                                     cardBg = cardBg,
                                     textColor = textColor,
                                     onClick = {
-                                        if (item.isMovieBox) {
-                                            onNavigateToMovieBoxDetails(item.id, item.mediaType, item.title, item.posterPath)
-                                        } else {
-                                            val numericId = item.id.toIntOrNull() ?: item.id.hashCode()
-                                            onNavigateToDetails(numericId, item.mediaType)
-                                        }
+                                        // Recently viewed keeps the parent id
+                                        // of every origin; one opener routes it.
+                                        onOpenWork(
+                                            if (item.isMovieBox && !item.id.startsWith("mb_")) {
+                                                "mb_${item.id}"
+                                            } else {
+                                                item.id
+                                            },
+                                            item.mediaType, item.title, item.posterPath
+                                        )
                                     }
                                 )
                             }
@@ -515,7 +671,302 @@ fun FloatingSearchOverlay(
                 }
             } else {
                 // ACTIVE SEARCH RESULTS
-                if (isMovieBoxSearch) {
+                if (isMalSearch) {
+                    when (val malState = malSearchResults) {
+                        is RequestState.Success -> {
+                            val list = malState.data
+                            if (list.isEmpty()) {
+                                EmptySearchState(
+                                    message = "لم نجد نتائج في MAL للبحث: $searchQuery",
+                                    textColor = textColor
+                                )
+                            } else {
+                                LazyVerticalGrid(
+                                    columns = GridCells.Fixed(if (wide) 1 else 3),
+                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                                    modifier = Modifier.fillMaxSize()
+                                ) {
+                                    itemsByKey(list, id = { it.malId }) { item ->
+                                        val parentId = "ext_mal${item.malId}"
+                                        val mediaType = if (item.isMovie) {
+                                            "movie"
+                                        } else {
+                                            "tv"
+                                        }
+                                        SearchResultCard(
+                                            wide = wide,
+                                            title = item.title,
+                                            posterRaw = item.posterUrl.orEmpty(),
+                                            rating = item.score ?: 0.0,
+                                            subtitle = item.year
+                                                ?.toString().orEmpty(),
+                                            meta = listOf(
+                                                listOfNotNull(
+                                                    item.titleEnglish?.takeIf {
+                                                        !it.equals(item.title, true)
+                                                    },
+                                                    malBadgeLabel(item.type),
+                                                    item.year?.toString(),
+                                                    item.season,
+                                                    item.episodes?.takeIf { it > 0 }
+                                                        ?.let { ArabicPlural.episodes(it) },
+                                                    item.duration
+                                                ).joinToString(" • "),
+                                                listOfNotNull(
+                                                    malStatusLabel(item.status),
+                                                    item.studios.joinToString("، ")
+                                                        .takeIf { it.isNotBlank() }
+                                                ).joinToString(" • "),
+                                                item.genres.joinToString("، ")
+                                            ),
+                                            description = item.synopsis.orEmpty(),
+                                            isInMyList = watchlistItems.any {
+                                                it.id == parentId
+                                            },
+                                            onToggleMyList = {
+                                                com.aria.stream.data.local
+                                                    .WorkRefStore.putAsync(
+                                                        context,
+                                                        com.aria.stream.data.local
+                                                            .WorkRefEntity(
+                                                                parentId = parentId,
+                                                                kind = "mal",
+                                                                malId = item.malId,
+                                                                title = item.title,
+                                                                posterUrl = item.posterUrl
+                                                                    .orEmpty(),
+                                                                mediaType = mediaType
+                                                            )
+                                                    )
+                                                viewModel.toggleWatchlist(
+                                                    parentId, item.title,
+                                                    item.posterUrl.orEmpty(),
+                                                    mediaType, item.score ?: 0.0
+                                                )
+                                            },
+                                            onShare = if (item.malId > 0) {
+                                                {
+                                                    pendingShare = PendingShare(
+                                                        item.title,
+                                                        item.malId.toString(),
+                                                        "mal"
+                                                    )
+                                                    showShareSheet = true
+                                                }
+                                            } else {
+                                                null
+                                            },
+                                            badges = {
+                                                malBadgeLabel(item.type)?.let {
+                                                    PosterLabelBadge(it)
+                                                }
+                                            },
+                                            onClick = {
+                                                viewModel.recordRecentView(
+                                                    RecentViewedItem(
+                                                        id = parentId,
+                                                        title = item.title,
+                                                        posterPath = item.posterUrl
+                                                            .orEmpty(),
+                                                        mediaType = mediaType,
+                                                        year = item.year
+                                                            ?.toString().orEmpty(),
+                                                        rating = item.score ?: 0.0,
+                                                        isMovieBox = false
+                                                    )
+                                                )
+                                                onNavigateToMalDetail(
+                                                    item.malId,
+                                                    item.title,
+                                                    item.posterUrl.orEmpty()
+                                                )
+                                            }
+                                        )
+                                    }
+                                    if (searchHasNext) {
+                                        item(
+                                            key = "mal-more",
+                                            span = { GridItemSpan(maxLineSpan) }
+                                        ) {
+                                            LoadMoreSearchButton(
+                                                loading = searchLoadingMore,
+                                                error = searchLoadMoreError,
+                                                onClick = {
+                                                    viewModel.loadMoreSearchResults()
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        is RequestState.Loading -> {
+                            SearchGridSkeleton()
+                        }
+                        is RequestState.Error -> {
+                            ErrorSearchState(
+                                message = if (!online) offlineLine else malState.message,
+                                onRetry = { viewModel.performSearch(searchQuery) }
+                            )
+                        }
+                        else -> {}
+                    }
+                } else if (isExtensionSearch) {
+                    when (val extState = extensionSearchResults) {
+                        is RequestState.Success -> {
+                            val list = extState.data
+                            if (list.isEmpty()) {
+                                EmptySearchState(
+                                    message = "لم نجد نتائج في $extensionLabel للبحث: $searchQuery",
+                                    textColor = textColor
+                                )
+                            } else {
+                                LazyVerticalGrid(
+                                    columns = GridCells.Fixed(if (wide) 1 else 3),
+                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                                    modifier = Modifier.fillMaxSize()
+                                ) {
+                                    itemsByKey(list, id = { it.url }) { item ->
+                                        val itemProvider = item.apiName.ifBlank {
+                                            extensionProviderName.orEmpty()
+                                        }
+                                        val parentId = com.aria.stream.extensions
+                                            .ExtensionHost
+                                            .parentIdFor(itemProvider, item.url)
+                                        val mediaType = if (
+                                            item.type == "Movie" ||
+                                            item.type == "AnimeMovie"
+                                        ) {
+                                            "movie"
+                                        } else {
+                                            "tv"
+                                        }
+                                        SearchResultCard(
+                                            wide = wide,
+                                            title = item.name,
+                                            posterRaw = item.posterUrl.orEmpty(),
+                                            rating = item.score ?: 0.0,
+                                            subtitle = listOfNotNull(
+                                                item.year?.toString(),
+                                                extensionTypeLabel(item.type)
+                                            ).joinToString(" • "),
+                                            meta = listOf(
+                                                listOfNotNull(
+                                                    extensionTypeLabel(item.type),
+                                                    item.year?.toString(),
+                                                    item.episodeCounts.values
+                                                        .maxOrNull()
+                                                        ?.takeIf { it > 0 }
+                                                        ?.let { ArabicPlural.episodes(it) },
+                                                    item.quality
+                                                        ?.takeIf { it.isNotBlank() }
+                                                ).joinToString(" • "),
+                                                listOfNotNull(
+                                                    extensionLabel
+                                                        .takeIf { it.isNotBlank() }
+                                                        ?.let { "من $it" },
+                                                    item.dubStatus
+                                                        .takeIf { it.isNotEmpty() }
+                                                        ?.joinToString("، ")
+                                                ).joinToString(" • ")
+                                            ),
+                                            isInMyList = watchlistItems.any {
+                                                it.id == parentId
+                                            },
+                                            onToggleMyList = {
+                                                com.aria.stream.data.local
+                                                    .WorkRefStore.putAsync(
+                                                        context,
+                                                        com.aria.stream.data.local
+                                                            .WorkRefEntity(
+                                                                parentId = parentId,
+                                                                kind = "extension",
+                                                                providerName = itemProvider,
+                                                                detailUrl = item.url,
+                                                                title = item.name,
+                                                                posterUrl = item.posterUrl
+                                                                    .orEmpty(),
+                                                                mediaType = mediaType,
+                                                                extensionLabel = extensionLabel
+                                                            )
+                                                    )
+                                                viewModel.toggleWatchlist(
+                                                    parentId, item.name,
+                                                    item.posterUrl.orEmpty(),
+                                                    mediaType, item.score ?: 0.0
+                                                )
+                                            },
+                                            onShare = {
+                                                shareShowUrl(
+                                                    context,
+                                                    item.name,
+                                                    com.aria.stream.utils.ShareLinks
+                                                        .extensionUrl(
+                                                            itemProvider, item.url,
+                                                            item.name
+                                                        ) + "\n" + item.url
+                                                )
+                                            },
+                                            badges = {
+                                                val badge = extensionBadgeLabel(item)
+                                                if (badge != null) PosterLabelBadge(badge)
+                                            },
+                                            onClick = {
+                                                viewModel.recordRecentView(
+                                                    RecentViewedItem(
+                                                        id = parentId,
+                                                        title = item.name,
+                                                        posterPath = item.posterUrl
+                                                            .orEmpty(),
+                                                        mediaType = mediaType,
+                                                        year = item.year
+                                                            ?.toString().orEmpty(),
+                                                        rating = item.score ?: 0.0,
+                                                        isMovieBox = false
+                                                    )
+                                                )
+                                                onNavigateToExtensionDetail(
+                                                    itemProvider,
+                                                    item.url,
+                                                    item.name,
+                                                    item.posterUrl.orEmpty()
+                                                )
+                                            }
+                                        )
+                                    }
+                                    if (searchHasNext) {
+                                        item(
+                                            key = "ext-more",
+                                            span = { GridItemSpan(maxLineSpan) }
+                                        ) {
+                                            LoadMoreSearchButton(
+                                                loading = searchLoadingMore,
+                                                error = searchLoadMoreError,
+                                                onClick = {
+                                                    viewModel.loadMoreSearchResults()
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        is RequestState.Loading -> {
+                            SearchGridSkeleton()
+                        }
+                        is RequestState.Error -> {
+                            ErrorSearchState(
+                                message = if (!online) offlineLine else extState.message,
+                                onRetry = { viewModel.performSearch(searchQuery) }
+                            )
+                        }
+                        else -> {}
+                    }
+                } else if (isMovieBoxSearch) {
                     Column(modifier = Modifier.fillMaxSize()) {
                         if (searchV2Tabs.isNotEmpty()) {
                             SearchV2TabRow(
@@ -537,7 +988,7 @@ fun FloatingSearchOverlay(
                                         EmptySearchState(message = "لم نجد نتائج في MB للبحث: $searchQuery", textColor = textColor)
                                     } else {
                                         LazyVerticalGrid(
-                                            columns = GridCells.Fixed(3),
+                                            columns = GridCells.Fixed(if (wide) 1 else 3),
                                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                                             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -550,12 +1001,44 @@ fun FloatingSearchOverlay(
                                                 val watchlistId = "mb_${item.subjectId}"
                                                 val inList = watchlistItems.any { it.id == watchlistId }
 
-                                                com.aria.stream.ui.components.PosterCard(
+                                                SearchResultCard(
+                                                    wide = wide,
                                                     title = item.title,
                                                     posterRaw = posterUrl,
                                                     rating = item.rating,
                                                     subtitle = item.year,
-                                                    titleAlign = TextAlign.Center,
+                                                    meta = listOf(
+                                                        listOfNotNull(
+                                                            if (isTv) "مسلسل" else "فيلم",
+                                                            item.year.takeIf {
+                                                                it.isNotBlank()
+                                                            },
+                                                            item.seasons
+                                                                .takeIf { it > 0 }
+                                                                ?.let { ArabicPlural.seasons(it) },
+                                                            item.durationSeconds
+                                                                .takeIf { it >= 60 }
+                                                                ?.let {
+                                                                    ArabicPlural.minutes(it / 60)
+                                                                }
+                                                        ).joinToString(" • "),
+                                                        listOfNotNull(
+                                                            item.country.takeIf {
+                                                                it.isNotBlank()
+                                                            },
+                                                            item.languages
+                                                                .takeIf {
+                                                                    it.isNotEmpty()
+                                                                }
+                                                                ?.joinToString("، "),
+                                                            item.genre
+                                                                .takeIf {
+                                                                    it.isNotEmpty()
+                                                                }
+                                                                ?.joinToString("، ")
+                                                        ).joinToString(" • ")
+                                                    ),
+                                                    description = item.description,
                                                     isInMyList = inList,
                                                     badges = {
                                                         PosterLabelBadge(
@@ -580,7 +1063,7 @@ fun FloatingSearchOverlay(
                                                         viewModel.toggleWatchlist(watchlistId, item.title, posterUrl, mediaType, item.rating)
                                                     },
                                                     onShare = {
-                                                        pendingShare = PendingShare(item.title, watchlistId, mediaType)
+                                                        pendingShare = PendingShare(item.title, item.subjectId, mediaType)
                                                         showShareSheet = true
                                                     }
                                                 )
@@ -638,7 +1121,7 @@ fun FloatingSearchOverlay(
                                                                         onShare = {
                                                                             pendingShare = PendingShare(
                                                                                 groupItem.title,
-                                                                                "mb_${groupItem.subjectId}",
+                                                                                groupItem.subjectId,
                                                                                 if (groupItem.type == "series") "tv" else "movie"
                                                                             )
                                                                             showShareSheet = true
@@ -675,7 +1158,7 @@ fun FloatingSearchOverlay(
                                 EmptySearchState(message = "لم يتم العثور على أي نتائج في TMDB لـ: $searchQuery", textColor = textColor)
                             } else {
                                 LazyVerticalGrid(
-                                    columns = GridCells.Fixed(3),
+                                    columns = GridCells.Fixed(if (wide) 1 else 3),
                                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -688,6 +1171,7 @@ fun FloatingSearchOverlay(
 
                                         SearchGridCard(
                                             item = item,
+                                            wide = wide,
                                             onClick = {
                                                 val year = item.releaseDate?.take(4) ?: item.firstAirDate?.take(4) ?: ""
                                                 viewModel.recordRecentView(
@@ -728,7 +1212,7 @@ fun FloatingSearchOverlay(
                         is RequestState.Error -> {
                             ErrorSearchState(
                                 message = if (!online) offlineLine
-                                else "حدث خطأ أثناء البحث، يرجى المحاولة ثانية.",
+                                else "حدث خطأ أثناء البحث، حاول مرة أخرى.",
                                 onRetry = { viewModel.performSearch(searchQuery) }
                             )
                         }
@@ -908,4 +1392,90 @@ private fun SearchV2TabRow(
             }
         }
     }
+}
+
+/** Arabic label for an extension result type, when it says something. */
+internal fun extensionTypeLabel(type: String?): String? = when (type) {
+    "Anime" -> "أنمي"
+    "AnimeMovie" -> "فيلم أنمي"
+    "TvSeries" -> "مسلسل"
+    "Movie" -> "فيلم"
+    "Cartoon" -> "رسوم متحركة"
+    "OVA" -> "OVA"
+    "AsianDrama" -> "دراما آسيوية"
+    "Live" -> "بث مباشر"
+    "Music" -> "موسيقى"
+    "Special" -> "خاص"
+    else -> null
+}
+
+/** Poster badge: episode count when the extension reports one. */
+internal fun extensionBadgeLabel(
+    item: com.aria.stream.extensions.ExtensionSearchItem
+): String? {
+    val episodes = item.episodeCounts.values.maxOrNull()
+    if (episodes != null && episodes > 0) return ArabicPlural.episodes(episodes)
+    return extensionTypeLabel(item.type)
+}
+
+
+/**
+ * MAL poster badge: only a type that distinguishes the entry earns one.
+ * A plain series (TV) gets no tag; a film says so, OVA/ONA keep
+ * their MAL names, and Special/Music are said in Arabic.
+ */
+internal fun malBadgeLabel(type: String?): String? =
+    when (type?.trim()?.lowercase()) {
+        "movie" -> "فيلم"
+        "ova" -> "OVA"
+        "ona" -> "ONA"
+        "special" -> "خاص"
+        "music" -> "موسيقى"
+        else -> null
+    }
+
+
+@Composable
+private fun LoadMoreSearchButton(
+    loading: Boolean,
+    error: String? = null,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        // A failed next page says so here, above the button that
+        // retries it, instead of silently returning to the button.
+        if (error != null) {
+            Text(
+                text = error,
+                color = MaterialTheme.colorScheme.error,
+                fontSize = 13.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        com.aria.stream.ui.components.AriaOutlinedButton(
+            onClick = onClick,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+        ) {
+            Text(
+                text = if (loading) "جارٍ التحميل…" else "عرض المزيد من النتائج",
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+    }
+}
+
+
+/** Arabic MAL airing status, when MAL reported one. */
+internal fun malStatusLabel(status: String?): String? = when (status) {
+    "Finished Airing" -> "مكتمل"
+    "Currently Airing" -> "مستمر"
+    "Not yet aired" -> "لم يُعرَض بعد"
+    else -> null
 }

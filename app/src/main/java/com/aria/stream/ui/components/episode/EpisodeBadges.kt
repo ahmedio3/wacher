@@ -93,7 +93,7 @@ fun EpisodeBadges(
         if (indicators.downloaded) {
             Icon(
                 imageVector = Icons.Default.DownloadDone,
-                contentDescription = "محمل محليًا",
+                contentDescription = "محمّل محليًا",
                 tint = Color(0xFF2E7D32),
                 modifier = Modifier.size(iconSize)
             )

@@ -55,6 +55,9 @@ fun WatchlistScreen(
     onBackClick: (() -> Unit)? = null,
     onNavigateToDetails: (Int, String) -> Unit,
     onNavigateToMovieBoxDetails: (String, String, String, String) -> Unit = { _, _, _, _ -> },
+    /** Opens any work's detail page from its parent id, whatever its origin. */
+    onOpenWork: (parentId: String, mediaType: String, title: String, poster: String) -> Unit =
+        { _, _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val items by viewModel.watchlist.collectAsStateWithLifecycle()
@@ -111,7 +114,7 @@ fun WatchlistScreen(
                         }
                         Spacer(modifier = Modifier.height(16.dp))
                         Text(
-                            text = "قائمتك فارغة حالياً",
+                            text = "قائمتك فارغة حاليًا",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.onBackground
                         )
@@ -258,13 +261,32 @@ fun WatchlistScreen(
                             .weight(1f),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = "لا توجد أعمال مطابقة لبحثك أو للفلتر الحالي.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(horizontal = 32.dp)
-                        )
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Text(
+                                text = "لا توجد أعمال مطابقة لبحثك أو لعامل التصفية الحالي.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(horizontal = 32.dp)
+                            )
+                            Text(
+                                text = "مسح البحث والتصفية",
+                                style = MaterialTheme.typography.bodyMedium
+                                    .copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .heightIn(min = 44.dp)
+                                    .pressClickable {
+                                        query = ""
+                                        statusFilter = WatchlistFilter.ALL
+                                        typeFilter = WatchlistFilter.TYPE_ALL
+                                    }
+                                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                            )
+                        }
                     }
                 } else {
                     LazyVerticalGrid(
@@ -280,22 +302,30 @@ fun WatchlistScreen(
                             WatchlistPosterCard(
                                 item = item,
                                 onClick = {
-                                    if (item.id.startsWith("mb_")) {
-                                        onNavigateToMovieBoxDetails(
-                                            item.id.removePrefix("mb_"),
-                                            item.mediaType,
-                                            item.title,
-                                            item.posterPath
-                                        )
-                                    } else {
-                                        onNavigateToDetails(item.id.toIntOrNull() ?: 0, item.mediaType)
-                                    }
+                                    onOpenWork(item.id, item.mediaType, item.title, item.posterPath)
                                 },
                                 onRemove = { viewModel.deleteFromWatchlist(item.id) },
                                 isInMyList = true,
                                 onToggleMyList = { viewModel.deleteFromWatchlist(item.id) },
                                 onShare = {
-                                    pendingShare = PendingShare(item.title, item.id, item.mediaType)
+                                    when {
+                                        item.id.startsWith("ext_mal") ->
+                                            pendingShare = PendingShare(
+                                                item.title,
+                                                item.id.removePrefix("ext_mal"),
+                                                "mal"
+                                            )
+                                        item.id.startsWith("ext_") ->
+                                            com.aria.stream.ui.components
+                                                .shareExtensionWork(
+                                                    context, item.title, item.id
+                                                )
+                                        else -> pendingShare = PendingShare(
+                                            item.title,
+                                            item.id.removePrefix("mb_"),
+                                            item.mediaType
+                                        )
+                                    }
                                 },
                                 onStatusClick = { statusTarget = item }
                             )

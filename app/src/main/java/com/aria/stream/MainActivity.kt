@@ -17,6 +17,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
 
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
@@ -78,9 +79,6 @@ import com.aria.stream.ui.components.downloads.SeriesDetailPage
 import com.aria.stream.ui.components.navigation.FloatingBottomNavBar
 import com.aria.stream.ui.components.navigation.FloatingSearchOverlay
 import com.aria.stream.ui.components.navigation.NavigationTabItem
-import com.aria.stream.ui.theme.FLOATING_MENU_STYLE_KEY
-import com.aria.stream.ui.theme.FloatingMenuStyle
-import com.aria.stream.ui.theme.LocalFloatingMenuStyle
 import com.aria.stream.ui.theme.MyApplicationTheme
 import com.aria.stream.ui.viewmodel.MovieViewModel
 import com.aria.stream.ui.viewmodel.ViewModelFactory
@@ -107,13 +105,6 @@ class MainActivity : ComponentActivity() {
             var hapticsEnabled by remember {
                 mutableStateOf(prefs.getBoolean(PrefsKeys.HAPTICS_ENABLED, true))
             }
-            var floatingMenuStyle by remember {
-                mutableStateOf(
-                    FloatingMenuStyle.fromKey(
-                        prefs.getString(FLOATING_MENU_STYLE_KEY, FloatingMenuStyle.White.key)
-                    )
-                )
-            }
 
             // Listen for preference changes reactively (no polling loop)
             DisposableEffect(Unit) {
@@ -122,9 +113,6 @@ class MainActivity : ComponentActivity() {
                         PrefsKeys.DARK_MODE -> isDarkMode = prefs.getBoolean(PrefsKeys.DARK_MODE, false)
                         PrefsKeys.HAPTICS_ENABLED -> hapticsEnabled =
                             prefs.getBoolean(PrefsKeys.HAPTICS_ENABLED, true)
-                        FLOATING_MENU_STYLE_KEY -> floatingMenuStyle = FloatingMenuStyle.fromKey(
-                            prefs.getString(FLOATING_MENU_STYLE_KEY, FloatingMenuStyle.White.key)
-                        )
                     }
                 }
                 prefs.registerOnSharedPreferenceChangeListener(listener)
@@ -138,7 +126,6 @@ class MainActivity : ComponentActivity() {
 
             MyApplicationTheme(darkTheme = isDarkMode) {
                 CompositionLocalProvider(
-                    LocalFloatingMenuStyle provides floatingMenuStyle,
                     com.aria.stream.ui.components.LocalHapticsEnabled provides hapticsEnabled
                 ) {
                     com.aria.stream.ui.components.ShimmerAnimationHost {
@@ -158,23 +145,14 @@ class MainActivity : ComponentActivity() {
 
     private fun extractDeepLink(intent: Intent): String? {
         val uri = intent.data ?: return null
-        val share = com.aria.stream.utils.ShareLinks
-        val segments: List<String> = when {
-            // https://<host>/show/<movie|tv>/<id>
-            uri.scheme == "https" &&
-                (uri.host == share.HOST || uri.host == "www.${share.HOST}") ->
-                listOf(uri.pathSegments.getOrNull(1) ?: "", uri.pathSegments.getOrNull(2) ?: "")
-            // aria://show/<movie|tv>/<id>
-            uri.scheme == share.SCHEME && uri.host == "show" ->
-                listOf(uri.pathSegments.getOrNull(0) ?: "", uri.pathSegments.getOrNull(1) ?: "")
-            else -> return null
-        }
-        val mediaType = segments[0]
-        val id = segments[1]
-        if (mediaType != "movie" && mediaType != "tv") return null
-        if (id.isEmpty() || id.length > 19 || !id.all { it.isDigit() }) return null
-        // Short numbers are TMDB titles; 19-digit ones are MovieBox subjects.
-        return if (share.isMovieBoxId(id)) "mb_details/$id/$mediaType" else "detail/$id/$mediaType"
+        return com.aria.stream.utils.ShareLinks.parseDeepLink(
+            scheme = uri.scheme,
+            host = uri.host,
+            pathSegments = uri.pathSegments,
+            query = uri.queryParameterNames.associateWith {
+                uri.getQueryParameter(it).orEmpty()
+            }
+        )
     }
 
 
@@ -200,6 +178,101 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
 
     LaunchedEffect(Unit) {
         movieViewModel.resumePendingDownloads()
+    }
+
+    // The one way every list opens a work: watchlist, home shelves,
+    // history, statistics, recently viewed, series downloads and the
+    // most-liked page all hand their parent id here, and the prefix
+    // (or the saved work description) decides the detail page. An
+    // extension work needs its saved provider + detail url, so that
+    // one route reads Room first; the rest navigate at once.
+    val openWorkScope = androidx.compose.runtime.rememberCoroutineScope()
+    fun openWork(parentId: String, mediaType: String, title: String, poster: String) {
+        val type = if (mediaType == "tv") "tv" else "movie"
+        fun navigate(route: com.aria.stream.utils.WorkRouting.Route,
+                     ref: com.aria.stream.data.local.WorkRefEntity?) {
+            val workTitle = title.ifBlank { ref?.title.orEmpty() }
+            val workPoster = poster.ifBlank { ref?.posterUrl.orEmpty() }
+            when (route.kind) {
+                com.aria.stream.utils.WorkRouting.Kind.MAL ->
+                    navController.navigate(
+                        "mal_details/${route.id}" +
+                            "?title=${Uri.encode(workTitle)}" +
+                            "&posterUrl=${Uri.encode(workPoster)}"
+                    )
+                com.aria.stream.utils.WorkRouting.Kind.MOVIEBOX ->
+                    navController.navigate(
+                        "mb_details/${route.id}/$type" +
+                            "?title=${java.net.URLEncoder.encode(workTitle, "UTF-8")}" +
+                            "&posterUrl=${java.net.URLEncoder.encode(workPoster, "UTF-8")}"
+                    )
+                com.aria.stream.utils.WorkRouting.Kind.TMDB ->
+                    route.id.toIntOrNull()?.let { navController.navigate("detail/$it/$type") }
+                com.aria.stream.utils.WorkRouting.Kind.EXTENSION -> {
+                    val provider = ref?.providerName?.ifBlank { ref.lastProvider }.orEmpty()
+                    val url = ref?.detailUrl.orEmpty()
+                    if (provider.isNotBlank() && url.isNotBlank()) {
+                        navController.navigate(
+                            "ext_details?provider=${Uri.encode(provider)}" +
+                                "&url=${Uri.encode(url)}" +
+                                "&title=${Uri.encode(workTitle)}" +
+                                "&posterUrl=${Uri.encode(workPoster)}"
+                        )
+                    } else {
+                        android.widget.Toast.makeText(
+                            context,
+                            "تعذّر فتح هذا العمل، افتحه من البحث مرة واحدة",
+                            android.widget.Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+                com.aria.stream.utils.WorkRouting.Kind.UNKNOWN ->
+                    android.widget.Toast.makeText(
+                        context,
+                        "تعذّر فتح هذا العمل",
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
+            }
+        }
+        val route = com.aria.stream.utils.WorkRouting.routeFor(parentId)
+        if (route.kind == com.aria.stream.utils.WorkRouting.Kind.EXTENSION ||
+            route.kind == com.aria.stream.utils.WorkRouting.Kind.UNKNOWN
+        ) {
+            openWorkScope.launch {
+                val ref = com.aria.stream.data.local.WorkRefStore.get(context, parentId)
+                val resolved = if (route.kind ==
+                    com.aria.stream.utils.WorkRouting.Kind.UNKNOWN
+                ) {
+                    com.aria.stream.utils.WorkRouting.routeFor(parentId, ref?.kind)
+                } else {
+                    route
+                }
+                // A MAL work saved under an extension parent id still
+                // opens its MAL page.
+                if (ref != null && ref.kind == "mal" && ref.malId > 0) {
+                    navigate(
+                        com.aria.stream.utils.WorkRouting.Route(
+                            com.aria.stream.utils.WorkRouting.Kind.MAL,
+                            ref.malId.toString()
+                        ),
+                        ref
+                    )
+                } else {
+                    navigate(resolved, ref)
+                }
+            }
+        } else {
+            navigate(route, null)
+        }
+    }
+
+    // Enabled CloudStream extensions load once at start (each failure
+    // stays its own); the search picker fills in as they arrive.
+    val hostActivity = androidx.activity.compose.LocalActivity.current
+    LaunchedEffect(Unit) {
+        hostActivity?.let {
+            com.aria.stream.extensions.ExtensionHost.loadAllEnabled(it)
+        }
     }
 
     // The download service needs POST_NOTIFICATIONS to show its progress card;
@@ -228,6 +301,13 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
 
     val isDetailRoute = currentRoute?.startsWith("detail") == true ||
                         currentRoute?.startsWith("mb_details") == true ||
+                        currentRoute?.startsWith("ext_details") == true ||
+                        currentRoute?.startsWith("mal_details") == true ||
+                        currentRoute?.startsWith("mal_watch_order") == true ||
+                        currentRoute == "settings-playback-downloads" ||
+                        currentRoute == "extensions" ||
+                        currentRoute == "extensions-home" ||
+                        currentRoute?.startsWith("ext_browse") == true ||
                         currentRoute?.startsWith("image_viewer") == true ||
                         currentRoute?.startsWith("player") == true ||
                         currentRoute?.startsWith("offline_player") == true
@@ -257,7 +337,9 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
         )
     )
 
-    val shouldShowBottomBar = currentRoute in listOf("home", "downloads", "settings")
+    val shouldShowBottomBar = currentRoute in listOf(
+        "home", "downloads", "settings"
+    )
 
     LaunchedEffect(deepLinkState.value, currentRoute) {
         if (deepLinkState.value != null && currentRoute != null) {
@@ -452,7 +534,10 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                             "image_viewer?imageUrl=${Uri.encode(url)}&title=${Uri.encode(imgTitle)}&kind=$kind"
                         )
                     },
-                    onSeeAllContinueWatching = { navController.navigate("history") }
+                    onSeeAllContinueWatching = { navController.navigate("history") },
+                    onOpenWork = { parentId, type, workTitle, poster ->
+                        openWork(parentId, type, workTitle, poster)
+                    }
                 )
             }
 
@@ -467,6 +552,9 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                         navController.navigate(
                             "mb_details/$id/$type?title=${java.net.URLEncoder.encode(title, "UTF-8")}&posterUrl=${java.net.URLEncoder.encode(posterUrl, "UTF-8")}"
                         )
+                    },
+                    onOpenWork = { parentId, type, workTitle, poster ->
+                        openWork(parentId, type, workTitle, poster)
                     }
                 )
             }
@@ -547,7 +635,159 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                     onNavigateToSavedImages = { navController.navigate("saved-images") },
                     onNavigateToTopLiked = { navController.navigate("top-liked") },
                     onNavigateToHistory = { navController.navigate("history") },
-                    onNavigateToStats = { navController.navigate("stats") }
+                    onNavigateToStats = { navController.navigate("stats") },
+                    onNavigateToExtensions = { navController.navigate("extensions") },
+                    onNavigateToExtensionsHome = {
+                        navController.navigate("extensions-home")
+                    },
+                    onNavigateToPlaybackDownloads = {
+                        navController.navigate("settings-playback-downloads")
+                    }
+                )
+            }
+
+            composable("settings-playback-downloads") {
+                PlaybackDownloadSettingsScreen(
+                    viewModel = movieViewModel,
+                    onBackClick = { navController.popBackStack() }
+                )
+            }
+
+            composable("extensions") {
+                ExtensionsScreen(
+                    onBackClick = { navController.popBackStack() }
+                )
+            }
+
+            // The extensions section: their main-page rails live here,
+            // reached from Settings only. Home stays TMDB and MAL only,
+            // and the bottom bar carries no extensions tab.
+            composable("extensions-home") {
+                ExtensionsHomeScreen(
+                    viewModel = movieViewModel,
+                    onBackClick = { navController.popBackStack() },
+                    onOpenWork = { parentId, type, workTitle, poster ->
+                        openWork(parentId, type, workTitle, poster)
+                    },
+                    onSeeAll = { provider, label ->
+                        navController.navigate(
+                            "ext_browse?provider=${Uri.encode(provider)}" +
+                                "&label=${Uri.encode(label)}"
+                        )
+                    },
+                    onOpenManagement = { navController.navigate("extensions") }
+                )
+            }
+
+            composable(
+                route = "ext_browse?provider={provider}&label={label}",
+                arguments = listOf(
+                    navArgument("provider") {
+                        type = NavType.StringType; defaultValue = ""
+                    },
+                    navArgument("label") {
+                        type = NavType.StringType; defaultValue = ""
+                    }
+                )
+            ) { backStackEntry ->
+                ExtensionBrowseScreen(
+                    providerName = backStackEntry.arguments
+                        ?.getString("provider") ?: "",
+                    label = backStackEntry.arguments
+                        ?.getString("label") ?: "",
+                    viewModel = movieViewModel,
+                    onBackClick = { navController.popBackStack() },
+                    onOpenWork = { parentId, type, workTitle, poster ->
+                        openWork(parentId, type, workTitle, poster)
+                    }
+                )
+            }
+
+            composable(
+                route = "ext_details?provider={provider}&url={url}&title={title}&posterUrl={posterUrl}",
+                arguments = listOf(
+                    navArgument("provider") { type = NavType.StringType; defaultValue = "" },
+                    navArgument("url") { type = NavType.StringType; defaultValue = "" },
+                    navArgument("title") { type = NavType.StringType; defaultValue = "" },
+                    navArgument("posterUrl") { type = NavType.StringType; defaultValue = "" }
+                )
+            ) { backStackEntry ->
+                ExtensionDetailScreen(
+                    providerName = backStackEntry.arguments?.getString("provider") ?: "",
+                    detailUrl = backStackEntry.arguments?.getString("url") ?: "",
+                    titleParams = backStackEntry.arguments?.getString("title") ?: "",
+                    posterParams = backStackEntry.arguments?.getString("posterUrl") ?: "",
+                    viewModel = movieViewModel,
+                    onBackClick = { navController.popBackStack() },
+                    onPlayClick = { mediaId, playTitle, localPath ->
+                        navController.navigate(
+                            "offline_player/$mediaId/${Uri.encode(playTitle)}" +
+                                "?localFilePath=${Uri.encode(localPath)}"
+                        )
+                    },
+                    onViewImage = { url, imgTitle, kind ->
+                        navController.navigate(
+                            "image_viewer?imageUrl=${Uri.encode(url)}&title=${Uri.encode(imgTitle)}&kind=$kind"
+                        )
+                    },
+                    onOpenExtensionDetail = { provider, url, itemTitle, itemPoster ->
+                        navController.navigate(
+                            "ext_details?provider=${Uri.encode(provider)}" +
+                                "&url=${Uri.encode(url)}" +
+                                "&title=${Uri.encode(itemTitle)}" +
+                                "&posterUrl=${Uri.encode(itemPoster)}"
+                        )
+                    }
+                )
+            }
+
+            composable(
+                route = "mal_details/{malId}?title={title}&posterUrl={posterUrl}",
+                arguments = listOf(
+                    navArgument("malId") { type = NavType.IntType },
+                    navArgument("title") { type = NavType.StringType; defaultValue = "" },
+                    navArgument("posterUrl") { type = NavType.StringType; defaultValue = "" }
+                )
+            ) { backStackEntry ->
+                com.aria.stream.ui.screens.MalDetailScreen(
+                    malId = backStackEntry.arguments?.getInt("malId") ?: 0,
+                    titleParams = backStackEntry.arguments?.getString("title") ?: "",
+                    posterParams = backStackEntry.arguments?.getString("posterUrl") ?: "",
+                    viewModel = movieViewModel,
+                    onBackClick = { navController.popBackStack() },
+                    onPlayClick = { mediaId, playTitle, localPath ->
+                        navController.navigate(
+                            "offline_player/$mediaId/${Uri.encode(playTitle)}" +
+                                "?localFilePath=${Uri.encode(localPath)}"
+                        )
+                    },
+                    onOpenExtensions = { navController.navigate("extensions") },
+                    onOpenWatchOrder = { id ->
+                        navController.navigate("mal_watch_order/$id")
+                    },
+                    onViewImage = { url, imgTitle, kind ->
+                        navController.navigate(
+                            "image_viewer?imageUrl=${Uri.encode(url)}&title=${Uri.encode(imgTitle)}&kind=$kind"
+                        )
+                    }
+                )
+            }
+
+            composable(
+                route = "mal_watch_order/{malId}",
+                arguments = listOf(
+                    navArgument("malId") { type = NavType.IntType }
+                )
+            ) { backStackEntry ->
+                com.aria.stream.ui.screens.MalWatchOrderScreen(
+                    malId = backStackEntry.arguments?.getInt("malId") ?: 0,
+                    onBackClick = { navController.popBackStack() },
+                    onOpenMal = { id, title, poster ->
+                        navController.navigate(
+                            "mal_details/$id?title=${Uri.encode(title)}" +
+                                "&posterUrl=${Uri.encode(poster)}"
+                        )
+                    }
                 )
             }
 
@@ -560,8 +800,8 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                 StatsScreen(
                     stats = stats,
                     onBackClick = { navController.popBackStack() },
-                    onOpenTitle = { mediaKey, mediaType ->
-                        mediaKey.toIntOrNull()?.let { navController.navigate("detail/$it/$mediaType") }
+                    onOpenTitle = { mediaKey, mediaType, workTitle, poster ->
+                        openWork(mediaKey, mediaType, workTitle, poster)
                     },
                     onOpenLog = { navController.navigate("watch-log") }
                 )
@@ -600,19 +840,13 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                         }
                     },
                     onOpenLiked = { show ->
-                        val id = show.tmdbId.toIntOrNull()
-                        if (id != null) navController.navigate("detail/$id/${show.mediaType}")
+                        openWork(show.tmdbId, show.mediaType, show.title, show.posterPath)
                     },
                     onOpenDetails = { item ->
-                        if (item.isMovieBox) {
-                            navController.navigate(
-                                "mb_details/${item.parentId}/${item.mediaType}?title=${java.net.URLEncoder.encode(item.title, "UTF-8")}&posterUrl=${java.net.URLEncoder.encode(item.posterPath, "UTF-8")}"
-                            )
-                        } else {
-                            item.parentId.toIntOrNull()?.let { parentId ->
-                                navController.navigate("detail/$parentId/${item.mediaType}")
-                            }
-                        }
+                        openWork(item.parentId, item.mediaType, item.title, item.posterPath)
+                    },
+                    onOpenWork = { parentId, type, workTitle, poster ->
+                        openWork(parentId, type, workTitle, poster)
                     },
                     onViewPoster = { item ->
                         val raw = item.imagePath.ifBlank { item.posterPath }
@@ -640,8 +874,8 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
             composable("top-liked") {
                 TopLikedScreen(
                     onBackClick = { navController.popBackStack() },
-                    onOpenShow = { tmdbId, mediaType ->
-                        navController.navigate("detail/$tmdbId/$mediaType")
+                    onOpenShow = { tmdbId, mediaType, workTitle, poster ->
+                        openWork(tmdbId, mediaType, workTitle, poster)
                     }
                 )
             }
@@ -722,9 +956,8 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                     navController.navigate("offline_player/$encodedId/$encodedTitle?localFilePath=$encodedPath")
                 },
                 onBack = { navController.popBackStack() },
-                onPillClick = {
-                    val id = seriesId.toIntOrNull() ?: 0
-                    if (id > 0) navController.navigate("detail/$id/tv")
+                onPillClick = { workTitle, poster ->
+                    openWork(seriesId, "tv", workTitle, poster)
                 }
             )
         }
@@ -841,6 +1074,24 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                     navController.navigate(
                         "mb_details/$id/$type?title=${java.net.URLEncoder.encode(title, "UTF-8")}&posterUrl=${java.net.URLEncoder.encode(posterUrl, "UTF-8")}"
                     )
+                },
+                onNavigateToExtensionDetail = { provider, url, title, posterUrl ->
+                    navController.navigate(
+                        "ext_details?provider=${Uri.encode(provider)}" +
+                            "&url=${Uri.encode(url)}" +
+                            "&title=${Uri.encode(title)}" +
+                            "&posterUrl=${Uri.encode(posterUrl)}"
+                    )
+                },
+                onNavigateToMalDetail = { malId, title, posterUrl ->
+                    navController.navigate(
+                        "mal_details/$malId" +
+                            "?title=${Uri.encode(title)}" +
+                            "&posterUrl=${Uri.encode(posterUrl)}"
+                    )
+                },
+                onOpenWork = { parentId, type, workTitle, poster ->
+                    openWork(parentId, type, workTitle, poster)
                 }
             )
         }
@@ -877,7 +1128,7 @@ private fun ActiveDownloadsSheet(
             )
             if (activeDownloads.isEmpty()) {
                 Text(
-                    "لا توجد تنزيلات نشطة حالياً",
+                    "لا توجد تنزيلات نشطة حاليًا",
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
                     modifier = Modifier.padding(bottom = 16.dp)
                 )

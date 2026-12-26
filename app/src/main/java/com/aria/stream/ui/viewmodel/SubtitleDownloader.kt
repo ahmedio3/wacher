@@ -133,7 +133,10 @@ object SubtitleDownloader {
         return "$url${separator}api_key=${BuildConfig.SUBDL_API_KEY}"
     }
 
-    private fun openDownloadConnection(url: String): HttpURLConnection {
+    private fun openDownloadConnection(
+        url: String,
+        headers: Map<String, String>? = null,
+    ): HttpURLConnection {
         val conn = URL(url).openConnection() as HttpURLConnection
         conn.requestMethod = "GET"
         conn.connectTimeout = 15000
@@ -141,6 +144,13 @@ object SubtitleDownloader {
         conn.instanceFollowRedirects = true
         conn.setRequestProperty("User-Agent", SubtitleHelper.USER_AGENT)
         conn.setRequestProperty("Accept", "*/*")
+        // An extension subtitle may sit behind the same referer or
+        // user-agent its stream needed; its headers ride along.
+        headers?.forEach { (name, value) ->
+            if (name.isNotBlank() && value.isNotBlank()) {
+                conn.setRequestProperty(name, value)
+            }
+        }
         // The app handles real gzip payloads from magic bytes, so ask for no
         // transfer-level compression to avoid double decompression.
         conn.setRequestProperty("Accept-Encoding", "identity")
@@ -344,12 +354,15 @@ object SubtitleDownloader {
         context: Context,
         downloadUrlPath: String,
         mediaId: String,
-        onError: ((SubtitleError) -> Unit)? = null
+        onError: ((SubtitleError) -> Unit)? = null,
+        headers: Map<String, String>? = null
     ): File? = withContext(Dispatchers.IO) {
         var conn: HttpURLConnection? = null
         try {
             val baseUrl = normalizeDownloadUrl(downloadUrlPath)
-            conn = openDownloadConnection(appendSubdlKeyIfNeeded(baseUrl))
+            conn = openDownloadConnection(
+                appendSubdlKeyIfNeeded(baseUrl), headers
+            )
 
             val responseCode = conn.responseCode
             if (responseCode != 200) {
@@ -612,7 +625,8 @@ object SubtitleDownloader {
         releaseName: String = "",
         fps: Double? = null,
         originalUrl: String = "",
-        batchId: String = ""
+        batchId: String = "",
+        posterPath: String = ""
     ) = withContext(Dispatchers.IO) {
         try {
             val db = com.aria.stream.data.local.MovieDatabase.getDatabase(context)
@@ -628,6 +642,7 @@ object SubtitleDownloader {
                     tmdbId = tmdbId,
                     title = title.substringBefore(" - "),
                     mediaType = mediaType,
+                    posterPath = posterPath,
                     season = season,
                     episode = episode,
                     language = language,

@@ -431,18 +431,18 @@ fun MovieBoxDownloadSheet(
 
             when {
                 !hasDirectLinks && (searchState is MovieBoxState.Loading || (searchState is MovieBoxState.Success && (downloadLinksState is MovieBoxState.Loading || downloadLinksState is MovieBoxState.Idle))) -> {
-                    DownloadLinksSkeleton(message = "جاري البحث عن الروابط...")
+                    DownloadLinksSkeleton(message = "جارٍ البحث عن الروابط...")
                 }
                 !hasDirectLinks && effectiveSubjectId.isNullOrEmpty() && searchState is MovieBoxState.Idle -> {
-                    DownloadLinksSkeleton(message = "جاري البحث...")
+                    DownloadLinksSkeleton(message = "جارٍ البحث...")
                 }
                 !hasDirectLinks && !effectiveSubjectId.isNullOrEmpty() && (downloadLinksState is MovieBoxState.Loading || downloadLinksState is MovieBoxState.Idle) -> {
-                    DownloadLinksSkeleton(message = "جاري جلب روابط التنزيل...")
+                    DownloadLinksSkeleton(message = "جارٍ جلب روابط التنزيل...")
                 }
                 !hasDirectLinks && linksLoadKey == null && searchState !is MovieBoxState.Error -> {
                     // Nothing asked for yet in this sheet: whatever links are
                     // in the shared state belong to an earlier one.
-                    DownloadLinksSkeleton(message = "جاري جلب روابط التنزيل...")
+                    DownloadLinksSkeleton(message = "جارٍ جلب روابط التنزيل...")
                 }
                 !hasDirectLinks && effectiveSubjectId.isNullOrEmpty() && searchState is MovieBoxState.Error -> {
                     ErrorState(
@@ -585,7 +585,7 @@ fun MovieBoxDownloadSheet(
                                                 modifier = Modifier.size(18.dp)
                                             )
                                             Text(
-                                                text = "الحلقة $episodeInfo غير متوفرة حالياً في هذا الموسم على السيرفر",
+                                                text = "الحلقة $episodeInfo غير متوفرة حاليًا في هذا الموسم على الخادم",
                                                 color = MaterialTheme.colorScheme.onErrorContainer,
                                                 fontSize = 12.sp,
                                                 fontWeight = FontWeight.Medium
@@ -704,7 +704,7 @@ fun MovieBoxDownloadSheet(
                                                         color = MaterialTheme.colorScheme.primary
                                                     )
                                                     Spacer(modifier = Modifier.width(8.dp))
-                                                    Text("جاري تنزيل الحلقات السابقة...", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
+                                                    Text("جارٍ تنزيل الحلقات السابقة...", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
                                                 } else {
                                                     val startEp = (minLoadedPage - 2) * 10 + 1
                                                     val endEp = (minLoadedPage - 1) * 10
@@ -901,7 +901,7 @@ fun MovieBoxDownloadSheet(
                                                         color = MaterialTheme.colorScheme.primary
                                                     )
                                                     Spacer(modifier = Modifier.width(8.dp))
-                                                    Text("جاري تحميل المزيد...", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
+                                                    Text("جارٍ تحميل المزيد...", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
                                                 } else {
                                                     Text("عرض المزيد من الحلقات (من $loadMoreStart إلى $loadMoreEnd)", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
                                                 }
@@ -959,7 +959,7 @@ private fun ErrorState(message: String, onTryOtherMethod: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             AriaButton(onClick = onTryOtherMethod) {
-                Text("جرب الطريقة الأخرى")
+                Text("جرّب الطريقة الأخرى")
             }
             AriaButton(
                 onClick = {

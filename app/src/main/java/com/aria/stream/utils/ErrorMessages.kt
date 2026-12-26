@@ -71,10 +71,10 @@ fun authMessageFor(error: Throwable?): String {
     }
     val name = error?.javaClass?.simpleName.orEmpty()
     if (name.contains("Cancellation") || name.contains("Canceled")) {
-        return "لم يتم اختيار حساب جوجل، حاول مرة أخرى"
+        return "لم يتم اختيار حساب Google، حاول مرة أخرى"
     }
     if (name.contains("NoCredential")) {
-        return "لا يوجد حساب جوجل محفوظ على هذا الجهاز، أضف حسابًا ثم حاول مرة أخرى"
+        return "لا يوجد حساب Google محفوظ على هذا الجهاز، أضف حسابًا ثم حاول مرة أخرى"
     }
     return userMessageFor(error, "تعذر إكمال تسجيل الدخول، حاول مرة أخرى")
 }

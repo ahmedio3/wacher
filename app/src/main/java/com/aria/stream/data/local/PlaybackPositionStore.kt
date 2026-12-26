@@ -81,25 +81,43 @@ object PlaybackPositionStore {
         }
     }
 
+    // Position identity ignores the download source suffix: an
+    // episode downloaded from an extension ("...-ext") and the same
+    // episode streamed are one place to resume from. Rows saved
+    // under the suffixed id by older builds are still read.
+    private fun canonical(mediaId: String): String =
+        com.aria.stream.ui.viewmodel.SubtitleHelper.canonicalMediaId(mediaId)
+
     /** Saved position for [mediaId], or 0 when there is none. */
-    fun position(mediaId: String): Long =
-        _positions.value[mediaId]?.positionMs
+    fun position(mediaId: String): Long {
+        val id = canonical(mediaId)
+        return _positions.value[id]?.positionMs
+            ?: _positions.value[mediaId]?.positionMs
+            ?: playerPrefs?.getLong(PrefsKeys.playerPosition(id), 0L)
+                ?.takeIf { it > 0L }
             ?: playerPrefs?.getLong(PrefsKeys.playerPosition(mediaId), 0L)
             ?: 0L
+    }
 
     /** Saved duration for [mediaId], or 0 when none was recorded. */
-    fun duration(mediaId: String): Long =
-        _positions.value[mediaId]?.durationMs
+    fun duration(mediaId: String): Long {
+        val id = canonical(mediaId)
+        return _positions.value[id]?.durationMs
+            ?: _positions.value[mediaId]?.durationMs
+            ?: playerPrefs?.getLong(PrefsKeys.playerDuration(id), 0L)
+                ?.takeIf { it > 0L }
             ?: playerPrefs?.getLong(PrefsKeys.playerDuration(mediaId), 0L)
             ?: 0L
+    }
 
     /**
      * Records where playback stopped. A non-positive [durationMs] keeps the
      * duration already known, matching the player's old behaviour of only
      * writing `dur_` when it had a real duration.
      */
-    fun put(mediaId: String, positionMs: Long, durationMs: Long) {
-        if (mediaId.isBlank()) return
+    fun put(rawMediaId: String, positionMs: Long, durationMs: Long) {
+        if (rawMediaId.isBlank()) return
+        val mediaId = canonical(rawMediaId)
         val knownDuration = if (durationMs > 0L) durationMs else duration(mediaId)
         val entry = PlaybackPositionEntity(
             mediaId = mediaId,
@@ -137,7 +155,10 @@ object PlaybackPositionStore {
     fun clearPosition(mediaId: String) {
         if (mediaId.isBlank()) return
         put(mediaId, 0L, 0L)
-        playerPrefs?.edit()?.remove(PrefsKeys.playerPosition(mediaId))?.apply()
+        playerPrefs?.edit()
+            ?.remove(PrefsKeys.playerPosition(canonical(mediaId)))
+            ?.remove(PrefsKeys.playerPosition(mediaId))
+            ?.apply()
     }
 
     /**

@@ -76,7 +76,7 @@ fun SeriesDetailPage(
     viewModel: MovieViewModel,
     onNavigateToPlayer: (String, String, String) -> Unit,
     onBack: () -> Unit,
-    onPillClick: () -> Unit = {}
+    onPillClick: (title: String, poster: String) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
     val downloads by viewModel.downloads.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -260,7 +260,7 @@ fun SeriesDetailPage(
             title = seriesTitle,
             subtitle = totalSizeText,
             onBack = onBack,
-            onPillClick = onPillClick,
+            onPillClick = { onPillClick(seriesTitle, posterPath) },
             modifier = Modifier.alpha(dimAlpha)
         )
 
@@ -378,7 +378,7 @@ fun SeriesDetailPage(
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(imageVector = Icons.Default.CloudQueue, contentDescription = null, tint = Color.Gray, modifier = Modifier.size(48.dp))
                         Spacer(modifier = Modifier.height(10.dp))
-                        Text(text = "لا توجد حلقات منزلة في هذا الموسم حالياً", color = Color.Gray, fontSize = 13.sp)
+                        Text(text = "لا توجد حلقات منزّلة في هذا الموسم حاليًا", color = Color.Gray, fontSize = 13.sp)
                     }
                 }
             } else {
@@ -392,7 +392,7 @@ fun SeriesDetailPage(
                     if (!hasFetchedSubtitleOnce) {
                         item {
                             Text(
-                                text = "لازم تضغط مطوّلًا على الحلقة > بعدين تنزيل الترجمة. أو عمتا الترجمة بتتنزل تلقائي لما تفتح الحلقة بس لازم نت يعني فنزّل الترجمة أضمن يا غبي",
+                                text = "اضغط مطوّلًا على الحلقة ثم اختر تنزيل الترجمة. تُنزَّل الترجمة تلقائيًا عند فتح الحلقة، لكن ذلك يتطلب اتصالًا بالإنترنت، لذا فإن تنزيل الترجمة مسبقًا أكثر ضمانًا.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color.Black,
                                 modifier = Modifier.padding(bottom = 8.dp, start = 4.dp, end = 4.dp)
@@ -636,7 +636,7 @@ fun SeriesDetailPage(
                 ) {
                     Icon(imageVector = Icons.Default.Add, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary)
                     Text(
-                        text = "تنزيل باقي حلقات المسلسل",
+                        text = "تنزيل بقية حلقات المسلسل",
                         fontWeight = FontWeight.Bold,
                         fontSize = 14.sp,
                         color = Color.White
@@ -676,7 +676,9 @@ fun SeriesDetailPage(
                     downloads.any {
                         it.mediaId == seriesId && it.mediaType == "tv" &&
                             it.season == season && it.episode == episode &&
-                            it.quality == quality && it.status == "completed"
+                            it.quality == quality && it.status == "completed" &&
+                            com.aria.stream.ui.viewmodel
+                                .completedDownloadFileExists(it)
                     }
                 },
                 onDownloadClick = { url, quality, s, ep, still, headers, expectedSize ->

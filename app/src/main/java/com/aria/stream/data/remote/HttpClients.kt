@@ -66,8 +66,8 @@ object HttpClients {
      * that trickles can hold a connect and a read back to back, which is how the
      * home screen ended up sitting for half a minute.
      *
-     * Deliberately not on [base]: the Stremio and AniApi clients derive from it,
-     * and a call cut in the middle there would kill stream resolution.
+     * Deliberately not on [base]: stream resolution derives from it, and a
+     * call cut in the middle there would kill it.
      */
     val tmdb: OkHttpClient = gated.newBuilder()
         .callTimeout(TMDB_CALL_SECONDS, TimeUnit.SECONDS)

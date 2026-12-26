@@ -55,11 +55,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aria.stream.ui.components.AriaIcons
-import com.aria.stream.ui.theme.FloatingMenuStyle
-import com.aria.stream.ui.theme.LocalFloatingMenuStyle
 import com.aria.stream.ui.theme.MenuDestructiveLight
-import com.aria.stream.ui.theme.MenuSurfaceDark
-import com.aria.stream.ui.theme.MenuSurfaceLight
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -87,9 +83,9 @@ data class AppMenuItem(
 /**
  * The one menu surface for the whole app (1.4.1). Every dropdown — capsule,
  * long-press, quality, source, downloads — goes through here, so shape,
- * shadow, row height and the «لون القوائم» setting apply everywhere instead
- * of nine hand-rolled menus drifting apart (and two of them silently using
- * Material defaults).
+ * shadow and row height apply everywhere instead of nine hand-rolled
+ * menus drifting apart (and two of them silently using Material defaults).
+ * The surface is always the floating back button's surface.
  */
 @Composable
 fun AriaMenu(
@@ -97,13 +93,7 @@ fun AriaMenu(
     onDismiss: () -> Unit,
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit
 ) {
-    val onDarkSurface = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val floatingMenuStyle = LocalFloatingMenuStyle.current
-    val menuSurface = when {
-        onDarkSurface -> MenuSurfaceDark
-        floatingMenuStyle == FloatingMenuStyle.LikeBackButton -> MaterialTheme.colorScheme.surface
-        else -> MenuSurfaceLight
-    }
+    val menuSurface = MaterialTheme.colorScheme.surface
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
@@ -205,13 +195,7 @@ fun AppMenuCapsule(
     onExpandedChange: (Boolean) -> Unit = {},
     content: @Composable RowScope.() -> Unit = {}
 ) {
-    val onDarkSurface = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val floatingMenuStyle = LocalFloatingMenuStyle.current
-    val menuSurface = when {
-        onDarkSurface -> MenuSurfaceDark
-        floatingMenuStyle == FloatingMenuStyle.LikeBackButton -> MaterialTheme.colorScheme.surface
-        else -> MenuSurfaceLight
-    }
+    val menuSurface = MaterialTheme.colorScheme.surface
     val pill = RoundedCornerShape(50.dp)
 
     Box(modifier = modifier) {
@@ -221,7 +205,7 @@ fun AppMenuCapsule(
                 .floatingMaterial(
                     shape = pill,
                     color = menuSurface,
-                    borderColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+                    borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
                 ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp)

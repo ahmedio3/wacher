@@ -171,7 +171,8 @@ fun SubtitleSourceSheet(
                 videoFps = videoFps ?: fingerprint?.fps,
                 movieHash = fingerprint?.movieHash,
                 movieFileSize = fingerprint?.fileSize,
-                onError = onError
+                onError = onError,
+                searchTitle = titleFallback
             )
         }
     }
@@ -326,7 +327,7 @@ fun SubtitleSourceSheet(
                             verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
                             Text(
-                                text = "اختر مزود الترجمة المفضل للبحث عن ملفات الترجمة المتوافقة:",
+                                text = "اختر مزوّد الترجمة المفضل للبحث عن ملفات الترجمة المتوافقة:",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
                                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
@@ -396,7 +397,7 @@ fun SubtitleSourceSheet(
                                     // Row 2: Subdl
                                     SourceOptionRow(
                                         title = "Subdl",
-                                        subtitle = "مكتبة ضخمة للترجمات العربية بمختلف الجودات",
+                                        subtitle = "مكتبة ضخمة للترجمات العربية بمختلف مستويات الجودة",
                                         icon = AriaIcons.ClosedCaptions,
                                         iconTint = Color(0xFF4A90D9),
                                         iconBg = Color(0xFF4A90D9).copy(alpha = 0.12f),
@@ -417,7 +418,7 @@ fun SubtitleSourceSheet(
                                     // Row 3: OpenSubtitles
                                     SourceOptionRow(
                                         title = "OpenSubtitles",
-                                        subtitle = "مطابقة دقيقة بالهاش وحجم الفيديو ومعدل الإطارات",
+                                        subtitle = "مطابقة دقيقة بالبصمة الرقمية وحجم الفيديو ومعدل الإطارات",
                                         icon = AriaIcons.ClosedCaptions,
                                         iconTint = Color(0xFF7CB342),
                                         iconBg = Color(0xFF7CB342).copy(alpha = 0.12f),
@@ -519,9 +520,9 @@ fun SubtitleSourceSheet(
                         statusText = when {
                             searchSubsOffline -> "تعذر البحث"
                             searchSubsList != null -> "${searchSubsList?.size ?: 0} ترجمة متاحة"
-                            else -> "جاري البحث..."
+                            else -> "جارٍ البحث..."
                         },
-                        loadingText = "جاري البحث في MovieBox...",
+                        loadingText = "جارٍ البحث في MovieBox...",
                         emptyText = "لا توجد ترجمات متاحة من MovieBox لهذا المحتوى.",
                         offlineText = if (searchSubsOffline) {
                             com.aria.stream.utils.NetworkMonitor.OFFLINE_MESSAGE
@@ -557,7 +558,7 @@ fun SubtitleSourceSheet(
                         downloadingBySource = downloadingBySource,
                         inputsKey = providerInputsKey,
                         loadedInputs = loadedProviderInputs,
-                        loadingText = "جاري تحميل ترجمات Subdl...",
+                        loadingText = "جارٍ تحميل ترجمات Subdl...",
                         emptyText = "لا توجد ترجمات متاحة من Subdl.",
                         fetch = { onError ->
                             withContext(Dispatchers.IO) {
@@ -568,7 +569,8 @@ fun SubtitleSourceSheet(
                                     episode = episode,
                                     videoFileName = effectiveVideoFileName,
                                     videoFps = videoFps,
-                                    onError = onError
+                                    onError = onError,
+                                    searchTitle = titleFallback
                                 )
                             }
                         },
@@ -590,7 +592,7 @@ fun SubtitleSourceSheet(
                         downloadingBySource = downloadingBySource,
                         inputsKey = providerInputsKey,
                         loadedInputs = loadedProviderInputs,
-                        loadingText = "جاري تحميل ترجمات TSDB...",
+                        loadingText = "جارٍ تحميل ترجمات TSDB...",
                         emptyText = "لا توجد ترجمات عربية من TSDB لهذا العنوان.",
                         fetch = { onError ->
                             withContext(Dispatchers.IO) {
@@ -623,7 +625,7 @@ fun SubtitleSourceSheet(
                         downloadingBySource = downloadingBySource,
                         inputsKey = providerInputsKey,
                         loadedInputs = loadedProviderInputs,
-                        loadingText = "جاري تحميل ترجمات subf2m...",
+                        loadingText = "جارٍ تحميل ترجمات subf2m...",
                         emptyText = "لا توجد ترجمات عربية من subf2m لهذا العنوان.",
                         fetch = { onError ->
                             withContext(Dispatchers.IO) {
@@ -656,7 +658,7 @@ fun SubtitleSourceSheet(
                         downloadingBySource = downloadingBySource,
                         inputsKey = providerInputsKey,
                         loadedInputs = loadedProviderInputs,
-                        loadingText = "جاري تحميل ترجمات Mirai...",
+                        loadingText = "جارٍ تحميل ترجمات Mirai...",
                         emptyText = "لا توجد ترجمات عربية من Mirai لهذا العنوان.",
                         fetch = { onError ->
                             withContext(Dispatchers.IO) {
@@ -689,7 +691,7 @@ fun SubtitleSourceSheet(
                         downloadingBySource = downloadingBySource,
                         inputsKey = providerInputsKey,
                         loadedInputs = loadedProviderInputs,
-                        loadingText = "جاري تحميل ترجمات OpenSubtitles...",
+                        loadingText = "جارٍ تحميل ترجمات OpenSubtitles...",
                         emptyText = "لا توجد ترجمات متاحة من OpenSubtitles.",
                         fetch = { onError -> loadOpenSubtitles(onError) },
                         downloadFn = downloadFn,
@@ -784,7 +786,7 @@ private fun SubtitleSourcePage(
         ) {
             Text(
                 text = statusText
-                    ?: if (subs != null) "${subs.size} ترجمة متاحة" else "جاري التحميل...",
+                    ?: if (subs != null) "${subs.size} ترجمة متاحة" else "جارٍ التحميل...",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
             )

@@ -16,13 +16,12 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Link
-import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -53,9 +52,6 @@ import com.aria.stream.ui.theme.PalettePrimary
 import com.aria.stream.ui.theme.PaletteSecondary
 import com.aria.stream.ui.theme.PaletteSuccess
 import com.aria.stream.ui.theme.PaletteTertiary
-import com.aria.stream.ui.theme.FloatingMenuStyle
-import com.aria.stream.ui.theme.readFloatingMenuStyle
-import com.aria.stream.ui.theme.writeFloatingMenuStyle
 import androidx.compose.ui.graphics.luminance
 import com.aria.stream.ui.viewmodel.MovieViewModel
 import com.google.firebase.auth.FirebaseAuth
@@ -85,78 +81,24 @@ fun SettingsScreen(
     onNavigateToTopLiked: () -> Unit = {},
     onNavigateToHistory: () -> Unit = {},
     onNavigateToStats: () -> Unit = {},
+    onNavigateToExtensions: () -> Unit = {},
+    onNavigateToExtensionsHome: () -> Unit = {},
+    onNavigateToPlaybackDownloads: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     var user by remember { mutableStateOf(FirebaseAuth.getInstance().currentUser) }
     var showAuthSheet by remember { mutableStateOf(false) }
     var showLogoutDialog by remember { mutableStateOf(false) }
-    var showLanguageSheet by remember { mutableStateOf(false) }
-    var showMenuStyleSheet by remember { mutableStateOf(false) }
-    var showAnimeSourceSheet by remember { mutableStateOf(false) }
-    var showOtherSourceSheet by remember { mutableStateOf(false) }
-    var showSpeedSheet by remember { mutableStateOf(false) }
-    // Which source's default-quality sheet is open, by source key.
-    var qualitySheetSource by remember { mutableStateOf<String?>(null) }
-    var showClearCacheDialog by remember { mutableStateOf(false) }
 
     val isDarkMode by viewModel.isDarkMode.collectAsStateWithLifecycle()
-    val isArabicPosters by viewModel.isArabicPosters.collectAsStateWithLifecycle()
     val showContinueWatching by viewModel.showContinueWatching.collectAsStateWithLifecycle()
     val showMyList by viewModel.showMyList.collectAsStateWithLifecycle()
-    val downloadList by viewModel.downloads.collectAsStateWithLifecycle()
-    val runningDownloads = downloadList.count { it.status == "downloading" || it.status == "queued" }
-    val pausedDownloads = downloadList.count { it.status == "paused" }
 
     val prefs = remember { com.aria.stream.utils.AriaPrefs.get(context) }
-    var showDownloadFab by remember { mutableStateOf(prefs.getBoolean(PrefsKeys.SHOW_DOWNLOAD_FAB, true)) }
-    var floatingMenuStyle by remember { mutableStateOf(readFloatingMenuStyle(context)) }
     var hapticsEnabled by remember {
         mutableStateOf(prefs.getBoolean(PrefsKeys.HAPTICS_ENABLED, true))
     }
-    var animeSourceKey by remember {
-        mutableStateOf(com.aria.stream.data.SourcePreference.getAnime(context))
-    }
-    var otherSourceKey by remember {
-        mutableStateOf(com.aria.stream.data.SourcePreference.getOther(context))
-    }
-
-    // Playback and download settings (1.4.3). Every value here is written
-    // through PlaybackSettings and read back by the player, the download
-    // queue and the download sheet, so a row is never decoration.
-    var defaultSpeed by remember {
-        mutableFloatStateOf(com.aria.stream.utils.PlaybackSettings.defaultSpeed(context))
-    }
-    val qualityBySource = remember {
-        mutableStateMapOf<String, Int>().apply {
-            com.aria.stream.utils.PlaybackSettings.qualitySources.forEach { source ->
-                put(source, com.aria.stream.utils.PlaybackSettings.playbackQuality(context, source))
-            }
-        }
-    }
-    var wifiOnlyDownloads by remember {
-        mutableStateOf(com.aria.stream.utils.PlaybackSettings.wifiOnlyDownloads(context))
-    }
-    var autoPlayNext by remember {
-        mutableStateOf(com.aria.stream.utils.PlaybackSettings.autoPlayNextEpisode(context))
-    }
-    var autoSkipIntro by remember {
-        mutableStateOf(com.aria.stream.utils.PlaybackSettings.autoSkipIntro(context))
-    }
-    // Storage sizes are read off the disk; null until the first read lands.
-    var downloadsSize by remember { mutableStateOf<Long?>(null) }
-    var cacheSize by remember { mutableStateOf<Long?>(null) }
-    var clearingCache by remember { mutableStateOf(false) }
-    val settingsScope = rememberCoroutineScope()
-    LaunchedEffect(downloadList.size) {
-        val (downloads, cache) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            com.aria.stream.utils.PlaybackSettings.downloadsSize(context) to
-                com.aria.stream.utils.PlaybackSettings.cacheSize(context)
-        }
-        downloadsSize = downloads
-        cacheSize = cache
-    }
-
     DisposableEffect(Unit) {
         val auth = FirebaseAuth.getInstance()
         val listener = FirebaseAuth.AuthStateListener { authState ->
@@ -189,15 +131,23 @@ fun SettingsScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    Column(
+    // Lazy, one item per section: entering Settings composes only the
+    // sections near the viewport instead of every row at once during the
+    // navigation transition, which was the visible pause on entry.
+    LazyColumn(
+        state = rememberSaveable(saver = LazyListState.Saver) { LazyListState() },
         modifier = modifier
             .fillMaxSize()
             .background(settingsGroupedBackground())
-            .statusBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp)
-            .padding(top = 8.dp, bottom = 118.dp)
+            .statusBarsPadding(),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = 8.dp,
+            bottom = 118.dp
+        )
     ) {
+      item(key = "settings-header", contentType = "settings-header") {
         SettingsHeader()
 
         Spacer(modifier = Modifier.height(18.dp))
@@ -209,6 +159,8 @@ fun SettingsScreen(
             }
         )
 
+      }
+      item(key = "settings-library", contentType = "settings-library") {
         Spacer(modifier = Modifier.height(24.dp))
         SectionLabel(text = "مكتبتي")
         Spacer(modifier = Modifier.height(8.dp))
@@ -223,7 +175,7 @@ fun SettingsScreen(
             SettingsRow(
                 icon = AriaIcons.ClosedCaptions,
                 iconBackground = PaletteSecondary,
-                title = "الترجمات المنزلة",
+                title = "الترجمات المنزّلة",
                 onClick = onNavigateToSubtitleDownloads
             )
             SettingsDivider()
@@ -235,6 +187,8 @@ fun SettingsScreen(
             )
         }
 
+      }
+      item(key = "settings-explore", contentType = "settings-explore") {
         Spacer(modifier = Modifier.height(24.dp))
         SectionLabel(text = "استكشف")
         Spacer(modifier = Modifier.height(8.dp))
@@ -264,26 +218,240 @@ fun SettingsScreen(
             )
         }
 
+      }
+      item(key = "settings-playback-downloads", contentType = "settings-playback-downloads") {
         Spacer(modifier = Modifier.height(24.dp))
         SectionLabel(text = "البث والتنزيل")
         Spacer(modifier = Modifier.height(8.dp))
         SettingsGroup {
             SettingsRow(
-                icon = AriaIcons.Play,
-                iconBackground = PaletteAppleBlue,
-                title = "مصدر الأنمي الافتراضي",
-                value = com.aria.stream.data.SourcePreference.label(animeSourceKey),
-                onClick = { showAnimeSourceSheet = true }
+                icon = Icons.Default.PlayCircle,
+                iconBackground = PaletteTertiary,
+                title = "إعدادات البث والتنزيل",
+                subtitle = "السرعة والجودة والتخطي والتنزيل والتخزين",
+                onClick = onNavigateToPlaybackDownloads
+            )
+        }
+      }
+      item(key = "settings-extensions", contentType = "settings-extensions") {
+        Spacer(modifier = Modifier.height(24.dp))
+        SectionLabel(text = "الإضافات")
+        Spacer(modifier = Modifier.height(8.dp))
+        SettingsGroup {
+            val installedExtensions by com.aria.stream.extensions.ExtensionHost.installed
+                .collectAsStateWithLifecycle()
+            val enabledExtensions = installedExtensions.count { it.enabled }
+            SettingsRow(
+                icon = Icons.Default.Extension,
+                iconBackground = PaletteTertiary,
+                title = "إضافات CloudStream",
+                subtitle = when {
+                    installedExtensions.isEmpty() ->
+                        "مستودعات وإضافات خارجية، ولكل إضافة بحثها المستقل"
+                    enabledExtensions > 0 ->
+                        com.aria.stream.utils.ArabicPlural
+                            .enabledExtensions(enabledExtensions) +
+                            " من أصل " +
+                            com.aria.stream.utils.ArabicPlural
+                                .installedExtensions(installedExtensions.size)
+                    else -> com.aria.stream.utils.ArabicPlural
+                        .installedExtensions(installedExtensions.size) +
+                        "، كلها معطّلة"
+                },
+                onClick = onNavigateToExtensions
             )
             SettingsDivider()
             SettingsRow(
-                icon = AriaIcons.PlayCircle,
+                icon = Icons.Default.Extension,
                 iconBackground = PalettePrimary,
-                title = "مصدر المسلسلات والأفلام",
-                value = com.aria.stream.data.SourcePreference.label(otherSourceKey),
-                onClick = { showOtherSourceSheet = true }
+                title = "عروض الإضافات",
+                subtitle = "أبرز عروض كل إضافة مثبتة، مع عرض الكل لكل إضافة",
+                onClick = onNavigateToExtensionsHome
+            )
+        }
+
+      }
+      item(key = "settings-appearance", contentType = "settings-appearance") {
+        Spacer(modifier = Modifier.height(24.dp))
+        SectionLabel(text = "المظهر")
+        Spacer(modifier = Modifier.height(8.dp))
+        SettingsGroup {
+            SettingsRow(
+                icon = Icons.Default.DarkMode,
+                iconBackground = PalettePrimary,
+                title = "الوضع الليلي",
+                onClick = { viewModel.setDarkMode(!isDarkMode) },
+                trailing = {
+                    AriaSwitch(
+                        checked = isDarkMode,
+                        onCheckedChange = { viewModel.setDarkMode(it) }
+                    )
+                }
             )
             SettingsDivider()
+            SettingsRow(
+                icon = Icons.Default.Vibration,
+                iconBackground = PaletteSecondary,
+                title = "الاهتزاز اللمسي",
+                subtitle = "اهتزاز خفيف عند الضغط المطوّل وتبديل الأقسام",
+                onClick = {
+                    val next = !hapticsEnabled
+                    prefs.edit().putBoolean(PrefsKeys.HAPTICS_ENABLED, next).apply()
+                    hapticsEnabled = next
+                    // Turning it on answers with one felt tick, so he can
+                    // tell at once that the phone actually vibrates.
+                    if (next) {
+                        com.aria.stream.ui.components.vibrateLight(context)
+                    }
+                },
+                trailing = {
+                    AriaSwitch(
+                        checked = hapticsEnabled,
+                        onCheckedChange = {
+                            prefs.edit().putBoolean(PrefsKeys.HAPTICS_ENABLED, it).apply()
+                            hapticsEnabled = it
+                            if (it) {
+                                com.aria.stream.ui.components.vibrateLight(context)
+                            }
+                        }
+                    )
+                }
+            )
+        }
+
+      }
+      item(key = "settings-home-sections", contentType = "settings-home-sections") {
+        Spacer(modifier = Modifier.height(24.dp))
+        SectionLabel(text = "أقسام الصفحة الأولى")
+        Spacer(modifier = Modifier.height(8.dp))
+        SettingsGroup {
+            SettingsRow(
+                icon = AriaIcons.PlayCircle,
+                iconBackground = PaletteSecondary,
+                title = "متابعة المشاهدة",
+                subtitle = "صف يعرض ما توقفت عنده",
+                onClick = { viewModel.setShowContinueWatching(!showContinueWatching) },
+                trailing = {
+                    AriaSwitch(
+                        checked = showContinueWatching,
+                        onCheckedChange = { viewModel.setShowContinueWatching(it) }
+                    )
+                }
+            )
+            SettingsDivider()
+            SettingsRow(
+                icon = AriaIcons.Bookmark,
+                iconBackground = PaletteAppleBlue,
+                title = "قائمتي",
+                subtitle = "صف يعرض المحفوظات",
+                onClick = { viewModel.setShowMyList(!showMyList) },
+                trailing = {
+                    AriaSwitch(
+                        checked = showMyList,
+                        onCheckedChange = { viewModel.setShowMyList(it) }
+                    )
+                }
+            )
+        }
+
+      }
+      if (user != null) {
+        item(key = "settings-account", contentType = "settings-account") {
+            Spacer(modifier = Modifier.height(24.dp))
+            SectionLabel(text = "الحساب")
+            Spacer(modifier = Modifier.height(8.dp))
+            SignOutRow(onClick = { showLogoutDialog = true })
+        }
+      }
+      item(key = "settings-version", contentType = "settings-version") {
+        Spacer(modifier = Modifier.height(26.dp))
+        AppVersionLabel()
+      }
+    }
+
+    if (showAuthSheet) {
+        AuthSheet(
+            onDismiss = { showAuthSheet = false },
+            onSignedIn = { signedInUser ->
+                user = signedInUser
+                showAuthSheet = false
+            }
+        )
+    }
+
+    if (showLogoutDialog) {
+        LogoutConfirmDialog(
+            onDismiss = { showLogoutDialog = false },
+            onConfirm = {
+                FirebaseAuth.getInstance().signOut()
+                showLogoutDialog = false
+            }
+        )
+    }
+}
+
+
+/**
+ * Playback and download settings on the shared settings-section page.
+ * The values live in PlaybackSettings exactly as before; only their home
+ * moved, so nothing the viewer chose is lost.
+ */
+@Composable
+fun PlaybackDownloadSettingsScreen(
+    viewModel: MovieViewModel,
+    onBackClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val prefs = remember { com.aria.stream.utils.AriaPrefs.get(context) }
+    var showSpeedSheet by remember { mutableStateOf(false) }
+    var qualitySheetSource by remember { mutableStateOf<String?>(null) }
+    var showClearCacheDialog by remember { mutableStateOf(false) }
+    val downloadList by viewModel.downloads.collectAsStateWithLifecycle()
+    val runningDownloads = downloadList.count { it.status == "downloading" || it.status == "queued" }
+    val pausedDownloads = downloadList.count { it.status == "paused" }
+    var showDownloadFab by remember {
+        mutableStateOf(prefs.getBoolean(PrefsKeys.SHOW_DOWNLOAD_FAB, true))
+    }
+    var defaultSpeed by remember {
+        mutableFloatStateOf(com.aria.stream.utils.PlaybackSettings.defaultSpeed(context))
+    }
+    val qualityBySource = remember {
+        mutableStateMapOf<String, Int?>().apply {
+            com.aria.stream.utils.PlaybackSettings.qualitySources.forEach { source ->
+                put(source, com.aria.stream.utils.PlaybackSettings.chosenQuality(context, source))
+            }
+        }
+    }
+    var wifiOnlyDownloads by remember {
+        mutableStateOf(com.aria.stream.utils.PlaybackSettings.wifiOnlyDownloads(context))
+    }
+    var autoPlayNext by remember {
+        mutableStateOf(com.aria.stream.utils.PlaybackSettings.autoPlayNextEpisode(context))
+    }
+    var autoSkipIntro by remember {
+        mutableStateOf(com.aria.stream.utils.PlaybackSettings.autoSkipIntro(context))
+    }
+    var downloadsSize by remember { mutableStateOf<Long?>(null) }
+    var cacheSize by remember { mutableStateOf<Long?>(null) }
+    var clearingCache by remember { mutableStateOf(false) }
+    val settingsScope = rememberCoroutineScope()
+    LaunchedEffect(downloadList.size) {
+        val (downloads, cache) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.aria.stream.utils.PlaybackSettings.downloadsSize(context) to
+                com.aria.stream.utils.PlaybackSettings.cacheSize(context)
+        }
+        downloadsSize = downloads
+        cacheSize = cache
+    }
+
+    SettingsSectionPage(
+        title = "البث والتنزيل",
+        onBackClick = onBackClick,
+        modifier = modifier
+    ) {
+      item(key = "playback-settings", contentType = "playback-settings") {
+        SettingsGroup {
             SettingsRow(
                 icon = Icons.Default.Speed,
                 iconBackground = PaletteTertiary,
@@ -292,16 +460,15 @@ fun SettingsScreen(
                 value = com.aria.stream.utils.PlaybackSettings.speedLabel(defaultSpeed),
                 onClick = { showSpeedSheet = true }
             )
-            // One default quality per stream source: AFY anime and a
-            // MovieBox film rarely offer the same ladder, so each source
-            // keeps its own starting point.
+            // Default quality rows: MovieBox and the extensions,
+            // one fixed key each (PlaybackSettings.qualitySources).
             com.aria.stream.utils.PlaybackSettings.qualitySources.forEach { source ->
                 SettingsDivider()
                 SettingsRow(
                     icon = Icons.Default.HighQuality,
                     iconBackground = PaletteSecondary,
                     title = "جودة ${com.aria.stream.utils.PlaybackSettings.sourceName(source)} الافتراضية",
-                    value = "${qualityBySource[source] ?: 480}p",
+                    value = qualityBySource[source]?.let { "${it}p" } ?: "تلقائي",
                     onClick = { qualitySheetSource = source }
                 )
             }
@@ -349,19 +516,21 @@ fun SettingsScreen(
             )
         }
         Text(
-            text = "اختيار المصدر أو الجودة أو السرعة من المشغل بيكون للتشغيل الحالي بس، ومبيغيرش الافتراضي هنا. الجودة الافتراضية تُستخدم عند بدء التشغيل وعند فتح التنزيل.",
+            text = "اختيار الجودة أو السرعة من المشغّل يكون للتشغيل الحالي فقط، ولا يغيّر الافتراضي هنا. الجودة الافتراضية تُستخدم عند بدء التشغيل وعند فتح التنزيل.",
             modifier = Modifier.padding(start = 4.dp, top = 8.dp),
             fontSize = 11.sp,
             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
         )
 
+      }
+      item(key = "download-settings", contentType = "download-settings") {
         Spacer(modifier = Modifier.height(16.dp))
         SettingsGroup {
             SettingsRow(
                 icon = Icons.Default.Wifi,
                 iconBackground = PaletteAppleBlue,
-                title = "التنزيل عبر الواي فاي فقط",
-                subtitle = "على بيانات الهاتف تنتظر التنزيلات حتى يعود الواي فاي",
+                title = "التنزيل عبر Wi-Fi فقط",
+                subtitle = "على بيانات الهاتف تنتظر التنزيلات حتى تعود شبكة Wi-Fi",
                 onClick = {
                     val next = !wifiOnlyDownloads
                     com.aria.stream.utils.PlaybackSettings.setWifiOnlyDownloads(context, next)
@@ -386,9 +555,14 @@ fun SettingsScreen(
                 title = "أيقونة التنزيلات النشطة",
                 subtitle = when {
                     runningDownloads > 0 && pausedDownloads > 0 ->
-                        "تنزيل نشط الآن • $pausedDownloads متوقف مؤقتًا"
-                    runningDownloads > 0 -> "تنزيل نشط الآن ($runningDownloads)"
-                    pausedDownloads > 0 -> "تنزيل متوقف مؤقتًا ($pausedDownloads)"
+                        com.aria.stream.utils.ArabicPlural
+                            .activeDownloads(runningDownloads) + " • " +
+                            com.aria.stream.utils.ArabicPlural
+                                .pausedDownloads(pausedDownloads)
+                    runningDownloads > 0 -> com.aria.stream.utils.ArabicPlural
+                        .activeDownloads(runningDownloads)
+                    pausedDownloads > 0 -> com.aria.stream.utils.ArabicPlural
+                        .pausedDownloads(pausedDownloads)
                     else -> "تظهر تلقائيًا عند بدء تنزيل"
                 },
                 onClick = {
@@ -411,7 +585,7 @@ fun SettingsScreen(
                 icon = Icons.Default.Storage,
                 iconBackground = PaletteSecondary,
                 title = "حجم التنزيلات",
-                subtitle = "الفيديوهات والترجمات المنزلة على الجهاز",
+                subtitle = "الفيديوهات والترجمات المنزّلة على الجهاز",
                 value = downloadsSize?.let {
                     com.aria.stream.utils.formatSizeWithUnit(it)
                 } ?: "…"
@@ -420,7 +594,7 @@ fun SettingsScreen(
             SettingsRow(
                 icon = Icons.Default.Cached,
                 iconBackground = PaletteTertiary,
-                title = "حجم الكاش",
+                title = "حجم الذاكرة المؤقتة",
                 subtitle = "صور وملفات مؤقتة يعيد التطبيق تحميلها عند الحاجة",
                 value = cacheSize?.let {
                     com.aria.stream.utils.formatSizeWithUnit(it)
@@ -430,184 +604,18 @@ fun SettingsScreen(
             SettingsRow(
                 icon = AriaIcons.Trash,
                 iconBackground = PaletteMutedRed,
-                title = "مسح الكاش",
-                subtitle = if (clearingCache) "جاري المسح…" else "لا يمس التنزيلات ولا الإعدادات",
+                title = "مسح الذاكرة المؤقتة",
+                subtitle = if (clearingCache) "جارٍ المسح…" else "لا يمسّ التنزيلات ولا الإعدادات",
                 onClick = { if (!clearingCache) showClearCacheDialog = true }
             )
         }
-
-        Spacer(modifier = Modifier.height(24.dp))
-        SectionLabel(text = "المظهر")
-        Spacer(modifier = Modifier.height(8.dp))
-        SettingsGroup {
-            SettingsRow(
-                icon = Icons.Default.DarkMode,
-                iconBackground = PalettePrimary,
-                title = "الوضع الليلي",
-                onClick = { viewModel.setDarkMode(!isDarkMode) },
-                trailing = {
-                    AriaSwitch(
-                        checked = isDarkMode,
-                        onCheckedChange = { viewModel.setDarkMode(it) }
-                    )
-                }
-            )
-            SettingsDivider()
-            SettingsRow(
-                icon = Icons.Default.Language,
-                iconBackground = PaletteAppleBlue,
-                title = "لغة العناوين والبوسترات",
-                value = if (isArabicPosters) "العربية" else "English",
-                onClick = { showLanguageSheet = true }
-            )
-            SettingsDivider()
-            SettingsRow(
-                icon = Icons.Outlined.Palette,
-                iconBackground = PaletteTertiary,
-                title = "لون القوائم العائمة",
-                value = floatingMenuStyle.label,
-                onClick = { showMenuStyleSheet = true }
-            )
-            SettingsDivider()
-            SettingsRow(
-                icon = Icons.Default.Vibration,
-                iconBackground = PaletteSecondary,
-                title = "الاهتزاز اللمسي",
-                subtitle = "اهتزاز خفيف عند الضغط المطول وتبديل التابات",
-                onClick = {
-                    val next = !hapticsEnabled
-                    prefs.edit().putBoolean(PrefsKeys.HAPTICS_ENABLED, next).apply()
-                    hapticsEnabled = next
-                    // Turning it on answers with one felt tick, so he can
-                    // tell at once that the phone actually vibrates.
-                    if (next) {
-                        com.aria.stream.ui.components.vibrateLight(context)
-                    }
-                },
-                trailing = {
-                    AriaSwitch(
-                        checked = hapticsEnabled,
-                        onCheckedChange = {
-                            prefs.edit().putBoolean(PrefsKeys.HAPTICS_ENABLED, it).apply()
-                            hapticsEnabled = it
-                            if (it) {
-                                com.aria.stream.ui.components.vibrateLight(context)
-                            }
-                        }
-                    )
-                }
-            )
-        }
-
-        Spacer(modifier = Modifier.height(24.dp))
-        SectionLabel(text = "أقسام الصفحة الأولى")
-        Spacer(modifier = Modifier.height(8.dp))
-        SettingsGroup {
-            SettingsRow(
-                icon = AriaIcons.PlayCircle,
-                iconBackground = PaletteSecondary,
-                title = "متابعة المشاهدة",
-                subtitle = "صف يعرض ما توقفت عنده",
-                onClick = { viewModel.setShowContinueWatching(!showContinueWatching) },
-                trailing = {
-                    AriaSwitch(
-                        checked = showContinueWatching,
-                        onCheckedChange = { viewModel.setShowContinueWatching(it) }
-                    )
-                }
-            )
-            SettingsDivider()
-            SettingsRow(
-                icon = AriaIcons.Bookmark,
-                iconBackground = PaletteAppleBlue,
-                title = "قائمتي",
-                subtitle = "صف يعرض المحفوظات",
-                onClick = { viewModel.setShowMyList(!showMyList) },
-                trailing = {
-                    AriaSwitch(
-                        checked = showMyList,
-                        onCheckedChange = { viewModel.setShowMyList(it) }
-                    )
-                }
-            )
-        }
-
-        if (user != null) {
-            Spacer(modifier = Modifier.height(24.dp))
-            SectionLabel(text = "الحساب")
-            Spacer(modifier = Modifier.height(8.dp))
-            SignOutRow(onClick = { showLogoutDialog = true })
-        }
-
-        Spacer(modifier = Modifier.height(26.dp))
-        AppVersionLabel()
-    }
-
-    if (showAuthSheet) {
-        AuthSheet(
-            onDismiss = { showAuthSheet = false },
-            onSignedIn = { signedInUser ->
-                user = signedInUser
-                showAuthSheet = false
-            }
-        )
-    }
-
-    if (showLanguageSheet) {
-        LanguageSheet(
-            isArabic = isArabicPosters,
-            onSelectArabic = { arabic ->
-                viewModel.setArabicPosters(arabic)
-                showLanguageSheet = false
-            },
-            onDismiss = { showLanguageSheet = false }
-        )
-    }
-
-    if (showMenuStyleSheet) {
-        FloatingMenuStyleSheet(
-            selected = floatingMenuStyle,
-            onSelect = { style ->
-                writeFloatingMenuStyle(context, style)
-                floatingMenuStyle = style
-                showMenuStyleSheet = false
-            },
-            onDismiss = { showMenuStyleSheet = false }
-        )
-    }
-
-    if (showAnimeSourceSheet) {
-        SourceSheet(
-            title = "مصدر الأنمي الافتراضي",
-            options = com.aria.stream.data.SourcePreference.animeOptions,
-            selected = animeSourceKey,
-            onSelect = { key ->
-                animeSourceKey = key
-                com.aria.stream.data.SourcePreference.setAnime(context, key)
-                showAnimeSourceSheet = false
-            },
-            onDismiss = { showAnimeSourceSheet = false }
-        )
-    }
-
-    if (showOtherSourceSheet) {
-        SourceSheet(
-            title = "مصدر المسلسلات والأفلام الافتراضي",
-            options = com.aria.stream.data.SourcePreference.otherOptions,
-            selected = otherSourceKey,
-            onSelect = { key ->
-                otherSourceKey = key
-                com.aria.stream.data.SourcePreference.setOther(context, key)
-                showOtherSourceSheet = false
-            },
-            onDismiss = { showOtherSourceSheet = false }
-        )
+      }
     }
 
     if (showSpeedSheet) {
         PlaybackOptionSheet(
             title = "سرعة التشغيل الافتراضية",
-            subtitle = "السرعة التي يبدأ بها كل تشغيل. تغييرها من المشغل يخص التشغيل الحالي فقط.",
+            subtitle = "السرعة التي يبدأ بها كل تشغيل. تغييرها من المشغّل يخص التشغيل الحالي فقط.",
             options = com.aria.stream.utils.PlaybackSettings.speedOptions.map {
                 com.aria.stream.utils.PlaybackSettings.speedLabel(it)
             },
@@ -626,14 +634,24 @@ fun SettingsScreen(
     qualitySheetSource?.let { source ->
         PlaybackOptionSheet(
             title = "جودة ${com.aria.stream.utils.PlaybackSettings.sourceName(source)} الافتراضية",
-            subtitle = "الجودة التي يبدأ بها التشغيل من هذا المصدر، وتظهر عند فتح التنزيل. إن لم تتوفر اختار التطبيق أقرب جودة متاحة.",
-            options = com.aria.stream.utils.PlaybackSettings.qualityOptions.map { "${it}p" },
-            selectedIndex = com.aria.stream.utils.PlaybackSettings.qualityOptions
-                .indexOf(qualityBySource[source] ?: 480).coerceAtLeast(0),
+            subtitle = "في الوضع التلقائي يختار التطبيق جودة البدء، وتظهر عند فتح التنزيل. " +
+                "إن اخترت جودة ولم تتوفر، يختار التطبيق أقرب جودة متاحة.",
+            options = listOf("تلقائي") +
+                com.aria.stream.utils.PlaybackSettings.qualityOptions.map { "${it}p" },
+            selectedIndex = qualityBySource[source]?.let { chosen ->
+                com.aria.stream.utils.PlaybackSettings.qualityOptions
+                    .indexOf(chosen).takeIf { it >= 0 }?.plus(1)
+            } ?: 0,
             onSelect = { index ->
-                val quality = com.aria.stream.utils.PlaybackSettings.qualityOptions[index]
-                com.aria.stream.utils.PlaybackSettings.setQuality(context, source, quality)
-                qualityBySource[source] = quality
+                if (index == 0) {
+                    com.aria.stream.utils.PlaybackSettings.clearQuality(context, source)
+                    qualityBySource[source] = null
+                } else {
+                    val quality = com.aria.stream.utils.PlaybackSettings
+                        .qualityOptions[index - 1]
+                    com.aria.stream.utils.PlaybackSettings.setQuality(context, source, quality)
+                    qualityBySource[source] = quality
+                }
                 qualitySheetSource = null
             },
             onDismiss = { qualitySheetSource = null }
@@ -647,7 +665,7 @@ fun SettingsScreen(
             containerColor = MaterialTheme.colorScheme.surface,
             title = {
                 Text(
-                    text = "مسح الكاش؟",
+                    text = "مسح الذاكرة المؤقتة؟",
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground
                 )
@@ -674,7 +692,7 @@ fun SettingsScreen(
                     }
                 }) {
                     Text(
-                        text = "مسح الكاش",
+                        text = "مسح الذاكرة المؤقتة",
                         fontWeight = FontWeight.Bold,
                         color = PaletteMutedRed
                     )
@@ -691,20 +709,10 @@ fun SettingsScreen(
         )
     }
 
-    if (showLogoutDialog) {
-        LogoutConfirmDialog(
-            onDismiss = { showLogoutDialog = false },
-            onConfirm = {
-                FirebaseAuth.getInstance().signOut()
-                showLogoutDialog = false
-            }
-        )
-    }
 }
 
 /**
- * One-choice sheet for the playback settings (speed, per-source quality),
- * in the same shape as the source and language sheets.
+ * One-choice sheet for the playback settings (speed, default quality).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -741,7 +749,7 @@ internal fun PlaybackOptionSheet(
                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
             )
             options.forEachIndexed { index, label ->
-                LanguageOption(
+                SettingsOptionRow(
                     label = label,
                     subtitle = if (index == selectedIndex) "الاختيار الحالي" else "",
                     selected = index == selectedIndex,
@@ -771,51 +779,6 @@ internal fun settingsCardColor(): Color {
         scheme.surfaceContainerHigh
     } else {
         scheme.surfaceContainerLowest
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun SourceSheet(
-    title: String,
-    options: List<String>,
-    selected: String,
-    onSelect: (String) -> Unit,
-    onDismiss: () -> Unit
-) {
-    AriaSheet(
-        onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface,
-        dragHandle = { BottomSheetDefaults.DragHandle() }
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text(
-                text = title,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground
-            )
-            options.forEach { key ->
-                LanguageOption(
-                    label = com.aria.stream.data.SourcePreference.label(key),
-                    subtitle = when (key) {
-                        com.aria.stream.data.SourcePreference.ANIMEIFY -> "Animeify • ترجمة عربية"
-                        com.aria.stream.data.SourcePreference.HIANIME -> "HiAnime • ترجمة إنجليزية"
-                        com.aria.stream.data.SourcePreference.STREMIO -> "Stremio"
-                        else -> "MovieBox"
-                    },
-                    selected = selected == key,
-                    onClick = { onSelect(key) }
-                )
-            }
-        }
     }
 }
 
@@ -902,7 +865,7 @@ private fun ProfileCard(
                         )
                     }
                     Text(
-                        text = user?.email ?: "سجّل الدخول عشان إعجاباتك واسمك يفضلوا معاك",
+                        text = user?.email ?: "سجّل الدخول لتبقى إعجاباتك واسمك معك",
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
                         maxLines = 1,
@@ -1099,108 +1062,8 @@ internal fun SignOutRow(onClick: () -> Unit) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun LanguageSheet(
-    isArabic: Boolean,
-    onSelectArabic: (Boolean) -> Unit,
-    onDismiss: () -> Unit
-) {
-    AriaSheet(
-        onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface,
-        dragHandle = { BottomSheetDefaults.DragHandle() }
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text(
-                text = "لغة العناوين والبوسترات",
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground
-            )
-            Text(
-                text = "القصص والأوصاف تظل بالعربية دائمًا.",
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
-            )
-
-            Spacer(modifier = Modifier.height(2.dp))
-
-            LanguageOption(
-                label = "العربية",
-                subtitle = "Arabic",
-                selected = isArabic,
-                onClick = { onSelectArabic(true) }
-            )
-            LanguageOption(
-                label = "English",
-                subtitle = "الإنجليزية",
-                selected = !isArabic,
-                onClick = { onSelectArabic(false) }
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun FloatingMenuStyleSheet(
-    selected: FloatingMenuStyle,
-    onSelect: (FloatingMenuStyle) -> Unit,
-    onDismiss: () -> Unit
-) {
-    AriaSheet(
-        onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface,
-        dragHandle = { BottomSheetDefaults.DragHandle() }
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text(
-                text = "لون القوائم العائمة",
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground
-            )
-            Text(
-                text = "سطح الكبسولة والقائمة المنسدلة. يخص الوضع الفاتح فقط، والوضع الغامق كما هو.",
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
-            )
-
-            Spacer(modifier = Modifier.height(2.dp))
-
-            LanguageOption(
-                label = "أبيض",
-                subtitle = "سطح أبيض صريح",
-                selected = selected == FloatingMenuStyle.White,
-                onClick = { onSelect(FloatingMenuStyle.White) }
-            )
-            LanguageOption(
-                label = "زي زر الرجوع",
-                subtitle = "نفس سطح الزر الدائري في صفحة التفاصيل",
-                selected = selected == FloatingMenuStyle.LikeBackButton,
-                onClick = { onSelect(FloatingMenuStyle.LikeBackButton) }
-            )
-        }
-    }
-}
-
-@Composable
-private fun LanguageOption(
+private fun SettingsOptionRow(
     label: String,
     subtitle: String,
     selected: Boolean,
@@ -1310,7 +1173,7 @@ internal fun AuthSheet(
                 color = MaterialTheme.colorScheme.onBackground
             )
             Text(
-                text = "سجّل الدخول عشان إعجاباتك واسمك يفضلوا معاك على أي جهاز.",
+                text = "سجّل الدخول لتبقى إعجاباتك واسمك معك على أي جهاز.",
                 fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
             )

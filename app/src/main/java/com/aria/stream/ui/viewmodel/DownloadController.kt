@@ -30,6 +30,24 @@ import java.io.File
 internal fun pausedForNetworkAfterCheck(isOnline: Boolean): Boolean = !isOnline
 
 /**
+ * True when a completed row still has its file on disk: the DASH
+ * index plus at least one chunk for a DASH download, a non-empty
+ * file for anything else. A completed row whose file vanished must
+ * not block re-downloading or pose as playable.
+ */
+internal fun completedDownloadFileExists(row: DownloadEntity): Boolean {
+    val path = row.localFilePath
+    if (path.isBlank()) return false
+    val file = File(path)
+    if (!file.exists() || file.length() <= 0L) return false
+    return if (path.endsWith(".mpd")) {
+        file.parentFile?.listFiles()?.any { it.name.startsWith("chunk-") } == true
+    } else {
+        true
+    }
+}
+
+/**
  * Single-queue (one at a time, FIFO) download manager: queueing, pause/resume/delete,
  * link refresh and progress persistence.
  *
@@ -88,13 +106,23 @@ class DownloadController private constructor(
         }
         pausedForWifi = true
         com.aria.stream.utils.MultiThreadDownloader.pauseDownload(running)
-        currentDownloadId = null
         scope.launch {
-            val entity = repository.getDownload(running) ?: return@launch
-            if (entity.status == "downloading" || entity.status == "queued") {
+            val entity = repository.getDownload(running)
+            if (entity != null &&
+                (entity.status == "downloading" || entity.status == "queued")
+            ) {
                 repository.addDownload(
-                    entity.copy(status = "queued", downloadSpeed = "في انتظار الواي فاي")
+                    entity.copy(status = "queued", downloadSpeed = "في انتظار Wi-Fi")
                 )
+            }
+            // The queue slot is released only once the writer has
+            // stopped; if Wi-Fi came back meanwhile, resume then.
+            com.aria.stream.utils.MultiThreadDownloader.awaitStopped(running)
+            if (currentDownloadId == running) {
+                currentDownloadId = null
+            }
+            if (!pausedForWifi) {
+                processQueue()
             }
         }
     }
@@ -193,13 +221,14 @@ class DownloadController private constructor(
         expectedSizeBytes: Long = 0L
     ) {
         // One work, whatever the source: an episode id ("123-s1-e2") must
-        // never become the parent, or AFY downloads group as a separate
+        // never become the parent, or downloads group as a separate
         // poster-less series next to the MovieBox one.
-        val resolvedSource = source.ifBlank { inferSource(customUrl) }
-        // An AFY download with a season and episode is an episode, whatever
+        val resolvedSource = source
+        // A download with a season and episode is an episode, whatever
         // the caller called it: recording it as a movie hid its episode list.
         val effectiveMediaType = if (season > 0 && episode > 0 &&
-            (mediaType == "tv" || resolvedSource == "animeify" ||
+            (mediaType == "tv" ||
+                resolvedSource.startsWith("ext:") ||
                 SubtitleHelper.parseTvMediaId(mediaId) != null)
         ) "tv" else mediaType
         val parentId = SubtitleHelper.parseTvMediaId(mediaId)?.parentId
@@ -208,8 +237,8 @@ class DownloadController private constructor(
         scope.launch {
             val existing = repository.getDownload(downloadId)
             // Poster/still inherit from a sibling download of the same work
-            // when the caller had none (AFY from the player): merged rows
-            // must look like the MovieBox ones, poster and episode still.
+            // when the caller had none: merged rows must look like the
+            // MovieBox ones, poster and episode still.
             val siblings = repository.downloads.first()
                 .filter { parentMediaId(it.mediaId, if (it.season > 0 && it.episode > 0) "tv" else it.mediaType) == parentId }
             val effectivePoster = posterPath.ifBlank {
@@ -221,7 +250,9 @@ class DownloadController private constructor(
                 }?.stillPath ?: ""
             }
             // This scope runs on IO; a Toast needs the main thread (issue #71).
-            if (existing != null && existing.status == "completed") {
+            if (existing != null && existing.status == "completed" &&
+                completedDownloadFileExists(existing)
+            ) {
                 withContext(Dispatchers.Main) {
                     Toast.makeText(application, "هذا المحتوى تم تنزيله مسبقاً", Toast.LENGTH_SHORT).show()
                 }
@@ -266,6 +297,24 @@ class DownloadController private constructor(
                 source = resolvedSource
             )
             repository.addDownload(entity)
+            // Keep the work's description beside its download, so the
+            // downloads page can reopen the right detail page even
+            // when this is the first time the work is seen here. The
+            // merge keeps any provider/detail url already saved.
+            com.aria.stream.data.local.WorkRefStore.putAsync(
+                application,
+                com.aria.stream.data.local.WorkRefEntity(
+                    parentId = parentId,
+                    kind = com.aria.stream.utils.WorkRouting.kindNameFor(parentId),
+                    title = title,
+                    posterUrl = effectivePoster,
+                    mediaType = effectiveMediaType,
+                    extensionLabel = com.aria.stream.extensions.ExtensionHost
+                        .downloadLabelFor(resolvedSource).orEmpty(),
+                    lastSeason = season,
+                    lastEpisode = episode
+                )
+            )
             // Segments are fetched beside the download, never inside it: the queue
             // is not delayed, and a failure only means this episode has no skip
             // points offline. A stored episode is skipped inside SkipSegments.
@@ -305,12 +354,18 @@ class DownloadController private constructor(
         scope.launch {
             com.aria.stream.utils.DownloadTrace.note(downloadId, "pause requested by $reason")
             com.aria.stream.utils.MultiThreadDownloader.pauseDownload(downloadId)
+            val entity = repository.getDownload(downloadId)
+            if (entity != null && entity.status != "completed") {
+                val updated = entity.copy(status = "paused", downloadSpeed = "متوقف مؤقتاً")
+                repository.addDownload(updated)
+            }
+            // Neither the downloader id nor the queue slot is
+            // released before the writer has actually stopped, so
+            // a quick resume cannot run two writers on one file.
+            com.aria.stream.utils.MultiThreadDownloader.awaitStopped(downloadId)
             if (currentDownloadId == downloadId) {
                 currentDownloadId = null
             }
-            val entity = repository.getDownload(downloadId) ?: return@launch
-            val updated = entity.copy(status = "paused", downloadSpeed = "متوقف مؤقتاً")
-            repository.addDownload(updated)
             processQueue()
         }
     }
@@ -327,6 +382,7 @@ class DownloadController private constructor(
     fun deleteDownload(downloadId: String) {
         scope.launch {
             com.aria.stream.utils.MultiThreadDownloader.pauseDownload(downloadId)
+            com.aria.stream.utils.MultiThreadDownloader.awaitStopped(downloadId)
             if (currentDownloadId == downloadId) {
                 currentDownloadId = null
             }
@@ -373,17 +429,24 @@ class DownloadController private constructor(
             ) {
                 pausedForWifi = true
                 repository.downloads.first()
-                    .filter { it.status == "queued" && it.downloadSpeed != "في انتظار الواي فاي" }
+                    .filter { it.status == "queued" && it.downloadSpeed != "في انتظار Wi-Fi" }
                     .forEach {
-                        repository.addDownload(it.copy(downloadSpeed = "في انتظار الواي فاي"))
+                        repository.addDownload(it.copy(downloadSpeed = "في انتظار Wi-Fi"))
                     }
                 return@launch
             }
             pausedForWifi = false
             // If something is already downloading, return
             if (currentDownloadId != null) {
-                val cur = currentDownloadId?.let { repository.getDownload(it) }
+                val runningId = currentDownloadId!!
+                val cur = repository.getDownload(runningId)
                 if (cur != null && cur.status == "downloading") {
+                    return@launch
+                }
+                // Its writer is still stopping after a pause/hold:
+                // the pause/hold coroutine re-runs the queue once it
+                // has stopped, so nothing starts over it meanwhile.
+                if (com.aria.stream.utils.MultiThreadDownloader.isActive(runningId)) {
                     return@launch
                 }
                 // Current download might have finished/failed, clear it
@@ -463,8 +526,17 @@ class DownloadController private constructor(
         return withContext(Dispatchers.IO) {
             try {
                 val entity = repository.getDownload(downloadId)
-                    ?: return@withContext Refreshed("", null, "التنزيل مش موجود")
+                    ?: return@withContext Refreshed("", null, "التنزيل غير موجود")
                 val rawSource = entity.sourceUrl.substringBefore("|HEADERS|")
+
+                // An extension download's link belongs to the extension,
+                // not MovieBox: asking MovieBox for it found no subject
+                // and marked a healthy row as an error. Its stored link
+                // and headers are used as they are.
+                if (entity.source.startsWith("ext:")) {
+                    val storedHeaders = unpackSourceUrl(entity.sourceUrl).second
+                    return@withContext Refreshed(rawSource, storedHeaders)
+                }
 
                 // Extract MovieBox subjectId from sourceUrl (e.g. /dash/6391474290696802080_... or /stream/...)
                 // or fallback to entity.mediaId if numeric and long enough
@@ -473,7 +545,7 @@ class DownloadController private constructor(
                     ?: if (entity.mediaId.length >= 10 && entity.mediaId.all { it.isDigit() }) entity.mediaId else null
 
                 if (subjectId == null) {
-                    return@withContext Refreshed("", null, "مش قادر أحدد العمل على MovieBox")
+                    return@withContext Refreshed("", null, "تعذّر تحديد العمل على MovieBox")
                 }
 
                 val res = kotlinx.coroutines.withTimeoutOrNull(25_000L) {
@@ -483,7 +555,7 @@ class DownloadController private constructor(
                         episode = if (entity.mediaType == "tv") entity.episode else null,
                         forceRefresh = forceRefresh
                     )
-                } ?: return@withContext Refreshed("", null, "MovieBox ماردتش في الوقت المحدد")
+                } ?: return@withContext Refreshed("", null, "لم تردّ MovieBox في الوقت المحدد")
 
                 val links = res.getOrNull() ?: return@withContext Refreshed(
                     "",
@@ -502,7 +574,7 @@ class DownloadController private constructor(
                     links.find { it.resolution == targetQualityInt }
                         ?: links.minByOrNull { Math.abs(it.resolution - targetQualityInt) }
                 } ?: links.firstOrNull()
-                    ?: return@withContext Refreshed("", null, "MovieBox مارجعتش روابط للعمل ده")
+                    ?: return@withContext Refreshed("", null, "لم تُرجع MovieBox روابط لهذا العمل")
 
                 val freshHeaders = matched.headers
                 val freshUrl = if (matched.url.isNotEmpty()) matched.url else rawSource
@@ -651,11 +723,26 @@ class DownloadController private constructor(
                     val current = repository.getDownload(downloadId)
                     // No network is not a failure, and it must not reach the
                     // notification either: the row waits and the queue stops.
-                    val offlineEnd = !com.aria.stream.utils.NetworkMonitor.isOnline ||
-                        com.aria.stream.utils.DownloadTrace.hasNoNetwork(downloadId)
+                    val onDiskNow = current != null && (if (isDash) {
+                        file.exists() && file.length() > 0L &&
+                            (file.parentFile?.listFiles()
+                                ?.any { it.name.startsWith("chunk-") } == true)
+                    } else {
+                        file.exists() && file.length() > 0L &&
+                            (current.totalBytes <= 0L ||
+                                file.length() >= current.totalBytes)
+                    })
+                    // A download that already succeeded on disk is
+                    // completed, whatever the network did afterwards:
+                    // a disconnect after completion must not turn it
+                    // back into waiting-for-network.
+                    val succeededOnDisk = success && onDiskNow
+                    val offlineEnd = !succeededOnDisk &&
+                        (!com.aria.stream.utils.NetworkMonitor.isOnline ||
+                            com.aria.stream.utils.DownloadTrace.hasNoNetwork(downloadId))
                     // Leaving Wi-Fi with Wi-Fi-only on is the same kind of
                     // wait: the row stays queued for Wi-Fi, never an error.
-                    val wifiHoldEnd = !success &&
+                    val wifiHoldEnd = !succeededOnDisk && !success &&
                         com.aria.stream.utils.PlaybackSettings.wifiOnlyDownloads(application) &&
                         !com.aria.stream.utils.NetworkMonitor.isOnWifi
                     if (current != null && wifiHoldEnd && current.status != "paused" &&
@@ -664,7 +751,7 @@ class DownloadController private constructor(
                         pausedForWifi = true
                         repository.addDownload(current.copy(
                             status = "queued",
-                            downloadSpeed = "في انتظار الواي فاي"
+                            downloadSpeed = "في انتظار Wi-Fi"
                         ))
                         return@withLock
                     }
@@ -687,13 +774,7 @@ class DownloadController private constructor(
                           // connection that dropped mid-transfer used to be reported
                           // as success, which left a row marked complete that could
                           // never play until it was paused and resumed.
-                          val onDisk = if (isDash) {
-                              file.exists() && file.length() > 0L &&
-                                  (file.parentFile?.listFiles()?.any { it.name.startsWith("chunk-") } == true)
-                          } else {
-                              file.exists() && file.length() > 0L &&
-                                  (current.totalBytes <= 0L || file.length() >= current.totalBytes)
-                          }
+                          val onDisk = onDiskNow
                           _lastFinished.value = FinishedDownload(
                               title = current.title,
                               success = success && onDisk
@@ -754,43 +835,61 @@ class DownloadController private constructor(
     }
 
     // Resume any pending downloads on startup
-    /** Parent work id: strips an episode suffix a caller may have passed. */
+    /**
+     * Parent work id: strips an episode suffix a caller may have passed.
+     * The optional "-afy" is a legacy shim: downloads made before that
+     * source was removed carry it, and they must keep grouping with the
+     * same work.
+     */
     private fun parentMediaId(mediaId: String, mediaType: String): String =
-        if (mediaType == "tv") mediaId.replace(Regex("-s\\d+-e\\d+(-afy)?$"), "") else mediaId
+        if (mediaType == "tv") {
+            mediaId.replace(Regex("-s\\d+-e\\d+(-afy|-ext)?$"), "")
+        } else {
+            SubtitleHelper.canonicalMediaId(mediaId)
+        }
 
-    private fun inferSource(url: String?): String =
-        if (url != null && (url.contains("ani-api") || url.contains("78.154.103.33") ||
-                url.contains("provider=animeify"))
-        ) "animeify" else ""
-
-    /** AFY rows get their own id so the same episode can exist from both sources. */
+    /**
+     * Extension rows get their own id so the same episode can exist from
+     * more than one source. The "animeify" suffix is a legacy shim only:
+     * no new download carries that source, but repair below must compute
+     * the same id an old row already has instead of renaming it away
+     * from its file.
+     */
     private fun downloadIdFor(
         parentId: String, mediaType: String, season: Int, episode: Int, source: String
-    ): String = if (mediaType == "tv") {
-        "$parentId-s$season-e$episode" + if (source == "animeify") "-afy" else ""
-    } else {
-        parentId + if (source == "animeify") "-afy" else ""
+    ): String {
+        val suffix = when {
+            source == "animeify" -> "-afy"
+            source.startsWith("ext:") -> "-ext"
+            else -> ""
+        }
+        return if (mediaType == "tv") {
+            "$parentId-s$season-e$episode$suffix"
+        } else {
+            parentId + suffix
+        }
     }
 
     /**
-     * Merges downloads saved before AFY rows carried the parent id: an old
-     * AFY episode has the episode id as its mediaId and no poster, so it sat
-     * in Downloads as a separate poster-less work. Rewriting mediaId/source
-     * (and inheriting poster/still from a MovieBox sibling) folds it into
-     * the same series; the file itself is untouched.
+     * Merges downloads saved before episode rows carried the parent id:
+     * an old episode has the episode id as its mediaId and no poster, so
+     * it sat in Downloads as a separate poster-less work. Rewriting
+     * mediaId (and inheriting poster/still from a MovieBox sibling) folds
+     * it into the same series; the file itself is untouched. A legacy
+     * "animeify" / "-afy" row is never renamed: its id is what ties the
+     * row to the file on disk.
      */
     private suspend fun repairLegacyDownloadRows() {
         val all = repository.downloads.first()
         if (all.isEmpty()) return
         fun effectiveType(row: com.aria.stream.data.local.DownloadEntity): String {
-            // An AFY episode saved as a movie (its "-afy" id did not parse
-            // as TV) is still an episode: the id, or season+episode on an
-            // animeify row, says so.
+            // A legacy episode saved as a movie (its "-afy" id did not
+            // parse as TV) is still an episode: the id, or season+episode
+            // on an "animeify" row, says so.
             val parsed = SubtitleHelper.parseTvMediaId(row.id)
                 ?: SubtitleHelper.parseTvMediaId(row.mediaId)
-            val source = row.source.ifBlank { inferSource(row.sourceUrl) }
             return if (row.mediaType == "tv" || parsed != null ||
-                (source == "animeify" && row.season > 0 && row.episode > 0)
+                (row.source == "animeify" && row.season > 0 && row.episode > 0)
             ) "tv" else row.mediaType
         }
         val byParent = all.groupBy { parentMediaId(it.mediaId, effectiveType(it)) }
@@ -802,7 +901,7 @@ class DownloadController private constructor(
             val season = if (row.season > 0) row.season else parsed?.season ?: 0
             val episode = if (row.episode > 0) row.episode else parsed?.episode ?: 0
             val parentId = parsed?.parentId ?: parentMediaId(row.mediaId, mediaType)
-            val source = row.source.ifBlank { inferSource(row.sourceUrl) }
+            val source = row.source
             val siblings = byParent[parentId].orEmpty()
             val poster = row.posterPath.ifBlank {
                 siblings.firstOrNull { it.posterPath.isNotBlank() }?.posterPath ?: ""
@@ -820,7 +919,11 @@ class DownloadController private constructor(
             // Never steal a live download's row from under the queue.
             if (row.id == currentDownloadId) continue
             val wantedId = downloadIdFor(parentId, mediaType, season, episode, source)
-            val newId = if (wantedId == row.id || wantedId !in takenIds) wantedId else row.id
+            // Never rename a legacy "animeify" / "-afy" row: renaming it
+            // would detach the row from the file already on disk.
+            val isLegacyAfyRow = row.source == "animeify" || row.id.endsWith("-afy")
+            val newId = if (isLegacyAfyRow) row.id
+            else if (wantedId == row.id || wantedId !in takenIds) wantedId else row.id
             val repaired = row.copy(
                 id = newId, mediaId = parentId, source = source,
                 mediaType = mediaType, season = season, episode = episode,
@@ -873,7 +976,7 @@ class DownloadController private constructor(
                 if (finishedAt != null && now - finishedAt < COMPLETION_GRACE_MS) continue
                 if (completedFileStillThere(current)) continue
                 Log.d("DownloadController", "MISSING FILE: ${current.title}")
-                repository.addDownload(current.copy(status = "error", downloadSpeed = "الملف مش موجود"))
+                repository.addDownload(current.copy(status = "error", downloadSpeed = "الملف غير موجود"))
             }
         }
     }
@@ -890,17 +993,8 @@ class DownloadController private constructor(
      * True when a completed row still has its file on disk: the DASH index plus
      * at least one chunk for a DASH download, a non-empty file for anything else.
      */
-    private fun completedFileStillThere(row: DownloadEntity): Boolean {
-        val path = row.localFilePath
-        if (path.isBlank()) return false
-        val file = File(path)
-        if (!file.exists() || file.length() <= 0L) return false
-        return if (path.endsWith(".mpd")) {
-            file.parentFile?.listFiles()?.any { it.name.startsWith("chunk-") } == true
-        } else {
-            true
-        }
-    }
+    private fun completedFileStillThere(row: DownloadEntity): Boolean =
+        completedDownloadFileExists(row)
 
     /** The notification's cancel action: stop the running item and keep the queue moving. */
     fun pauseActiveFromNotification() {

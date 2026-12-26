@@ -90,3 +90,13 @@
 # The application and activity classes are referenced from the manifest.
 -keep class com.aria.stream.MainActivity { *; }
 -keep class com.aria.stream.AriaApplication { *; }
+
+# ------------------------------------------------ CloudStream extension host
+# Downloaded .cs3 extensions link against these host classes by exact name
+# and signature at runtime, so R8 must keep every one of them untouched.
+-keep class com.lagradost.** { *; }
+-keep interface com.lagradost.** { *; }
+-keep class com.aria.stream.extensions.** { *; }
+-dontwarn com.fasterxml.jackson.**
+-dontwarn kotlinx.serialization.**
+-dontwarn org.jsoup.**

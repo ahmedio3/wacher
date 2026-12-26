@@ -83,20 +83,41 @@ object SocialRepository {
 
     fun mediaKey(mediaType: String, tmdbId: String): String = "${mediaType}_$tmdbId"
 
+    /**
+     * The like key for any work, from its parent id: TMDB keeps
+     * tv_<id>/movie_<id>, MAL is tv_mal<id>, an extension work
+     * tv_ext_<hash>, MovieBox tv_mb<subject>. One namespace per origin,
+     * so ids from different catalogs never collide.
+     */
+    fun mediaKeyForWork(mediaType: String, workId: String): String = when {
+        workId.startsWith("ext_mal") ->
+            "${mediaType}_mal${workId.removePrefix("ext_mal")}"
+        workId.startsWith("mb_") -> "${mediaType}_mb${workId.removePrefix("mb_")}"
+        else -> mediaKey(mediaType, workId)
+    }
+
     fun isSignedIn(): Boolean = uid != null
 
     // ---------------------------------------------------------------- profile
 
     /** Mirrors the display name and photo so other accounts can show them. */
+    @Volatile private var lastSyncedProfile: String? = null
+
     suspend fun syncProfile() {
         val current = uid ?: return
         val user = FirebaseAuth.getInstance().currentUser ?: return
+        // Settings calls this on every entry; a Firestore write each
+        // time is pure repeated cost. Sync once per process unless
+        // the name or photo actually changed.
+        val signature = "$current|${user.displayName}|${user.photoUrl}"
+        if (signature == lastSyncedProfile) return
         val data = mapOf(
             "displayName" to (user.displayName?.takeIf { it.isNotBlank() } ?: "مستخدم"),
             "photoUrl" to user.photoUrl?.toString(),
             "updatedAt" to FieldValue.serverTimestamp()
         )
         db.collection(USERS).document(current).set(data, SetOptions.merge()).await()
+        lastSyncedProfile = signature
         profileCache[current] = data["displayName"] as String? to user.photoUrl?.toString()
     }
 
@@ -143,7 +164,7 @@ object SocialRepository {
         posterPath: String?,
         liked: Boolean
     ) {
-        val current = uid ?: throw IllegalStateException("سجّل الدخول الأول")
+        val current = uid ?: throw IllegalStateException("سجّل الدخول أولًا")
         val showRef = db.collection(SHOWS).document(mediaKey)
         val likeRef = showRef.collection(LIKES).document(current)
         val mirrorRef = db.collection(USERS).document(current)

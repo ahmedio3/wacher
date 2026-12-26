@@ -62,6 +62,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import com.aria.stream.ui.components.downloads.DownloadItemRow
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -114,6 +115,7 @@ import com.aria.stream.ui.components.player.PlayerTimeRow
 import com.aria.stream.ui.components.player.playerTickerDelayMs
 import com.aria.stream.ui.components.player.SeekDirection
 import com.aria.stream.ui.viewmodel.MovieViewModel
+import com.aria.stream.ui.viewmodel.completedDownloadFileExists
 import com.aria.stream.ui.viewmodel.SubtitleHelper
 import com.aria.stream.ui.viewmodel.SubtitleDownloader
 import com.aria.stream.ui.viewmodel.SubtitleSources
@@ -124,6 +126,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.first
+import androidx.compose.ui.zIndex
 import kotlin.math.abs
 import kotlin.math.sqrt
 import kotlin.math.roundToInt
@@ -168,6 +172,18 @@ private fun mediaHost(url: String): String =
  */
 internal fun keepScreenOn(isPlaying: Boolean, isBuffering: Boolean): Boolean =
     isPlaying || isBuffering
+
+/**
+ * Files behind the quality rows. Built-in sources collapse to one
+ * row per height; extension links stay one row per link, the way
+ * CloudStream lists them, because their heights may all be the
+ * Unknown sentinel and collapsing hid every link but one.
+ */
+internal fun qualityRowFiles(
+    files: List<com.aria.stream.data.remote.moviebox.models.VideoFile>,
+    perLink: Boolean,
+): List<com.aria.stream.data.remote.moviebox.models.VideoFile> =
+    if (perLink) files else files.distinctBy { it.resolution }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
@@ -247,6 +263,10 @@ fun OfflinePlayerScreen(
     var landscapeQualityMenuExpanded by remember { mutableStateOf(false) }
     var isPlaying by remember { mutableStateOf(true) }
     var isBuffering by remember { mutableStateOf(false) }
+    // The playing video's real aspect (width / height), reported by
+    // the player; the portrait container follows it so a vertical
+    // video plays tall instead of small inside a 16:9 box.
+    var videoAspect by remember { mutableStateOf<Float?>(null) }
     // Awake while playing or buffering, allowed to sleep while paused: a
     // paused player forgotten on the table must not burn the battery down.
     // The dispose effect above still clears the flag on exit.
@@ -270,6 +290,7 @@ fun OfflinePlayerScreen(
     var playbackSpeed by remember {
         mutableFloatStateOf(com.aria.stream.utils.PlaybackSettings.defaultSpeed(context))
     }
+    val latestPlaybackSpeed by rememberUpdatedState(playbackSpeed)
     var isSpeedUp by remember { mutableStateOf(false) }
     var wasLongPress by remember { mutableStateOf(false) }
 
@@ -322,21 +343,14 @@ fun OfflinePlayerScreen(
     // Overlays
     var showEpisodesDrawer by remember { mutableStateOf(false) }
     var showSubtitleDrawer by remember { mutableStateOf(false) }
+    // Which extension subtitle is downloading from the drawer, by url.
+    var downloadingExtensionSubUrl by remember { mutableStateOf<String?>(null) }
     // Temporary: what the automatic Arabic subtitle picker actually saw, shown at
     // the top of the subtitle menu so one screenshot answers it.
     var subtitleDiag by remember { mutableStateOf<String?>(null) }
     var playbackError by remember { mutableStateOf<String?>(null) }
     // Streams that already failed this session, so a dead host is not retried.
     var failedStreamUrls by remember { mutableStateOf<Set<String>>(emptySet()) }
-    // ani-api (Animeify / HiAnime): a close title match asks once and
-    // is remembered; an expired link re-resolves once.
-    var aniAmbiguous by remember {
-        mutableStateOf<Pair<String, List<com.aria.stream.data.remote.aniapi.AniApiSource.Candidate>>?>(null)
-    }
-    var aniForced by remember { mutableStateOf<Pair<String, String>?>(null) }
-    var aniRetries by remember { mutableStateOf(0) }
-    var aniRetryRequest by remember { mutableStateOf(0) }
-    var aniTitles by remember { mutableStateOf<List<String>>(emptyList()) }
     // Short trail of what the player did for this stream, attached to a failure
     // report so the issue carries the steps without a reproduction.
     val playbackSteps = remember { mutableStateListOf<String>() }
@@ -369,9 +383,18 @@ fun OfflinePlayerScreen(
     var folderNavStack by remember { mutableStateOf<List<Uri>>(emptyList()) }
 
     // Active media tracking (allows switching episodes without leaving screen)
-    var activeId by remember { mutableStateOf(mediaId) }
-    var activeTitle by remember { mutableStateOf(title) }
-    var activeLocalFilePath by remember { mutableStateOf(localFilePath) }
+    // The player identity is source-less: a download row id may carry
+    // "-ext", but position, continue watching and the session all key
+    // on the canonical episode id.
+    // Saveable, not plain remember: switching episode inside the
+    // player changes these, and process death must restore the
+    // episode actually playing, not the navigation arguments of
+    // the episode the player was first opened with.
+    var activeId by rememberSaveable {
+        mutableStateOf(SubtitleHelper.canonicalMediaId(mediaId))
+    }
+    var activeTitle by rememberSaveable { mutableStateOf(title) }
+    var activeLocalFilePath by rememberSaveable { mutableStateOf(localFilePath) }
     var loadedMediaId by remember { mutableStateOf<String?>(null) }
     val latestActiveId by rememberUpdatedState(activeId)
     val latestActiveTitle by rememberUpdatedState(activeTitle)
@@ -396,12 +419,21 @@ fun OfflinePlayerScreen(
     val subtitleDownloads by viewModel.subtitleDownloads.collectAsStateWithLifecycle(initialValue = emptyList())
     // Local file used for hash/FPS/release matching in the subtitle sources.
     val resolvedLocalVideoPath = remember(activeId, activeLocalFilePath, downloadsList) {
-        activeLocalFilePath.ifBlank {
-            downloadsList.find { it.id == activeId && it.status == "completed" }?.localFilePath.orEmpty()
+        // A remembered path whose file has vanished is ignored, and
+        // a completed download of this episode takes its place.
+        val remembered = activeLocalFilePath.takeIf {
+            it.startsWith("content://") || (it.isNotBlank() && File(it).exists())
+        }.orEmpty()
+        remembered.ifBlank {
+            downloadsList.find {
+                it.status == "completed" && completedDownloadFileExists(it) &&
+                    (it.id == activeId || it.id == "$activeId-ext" || it.id == "$activeId-afy")
+            }?.localFilePath.orEmpty()
         }
     }
     val activeTvInfo = remember(activeId) { SubtitleHelper.parseTvMediaId(activeId) }
-    val parentTmdbId = activeTvInfo?.parentId ?: activeId
+    // A legacy "-afy" movie id still names the same TMDB work.
+    val parentTmdbId = activeTvInfo?.parentId ?: SubtitleHelper.canonicalMediaId(activeId)
     val seriesEpisodes = remember(downloadsList, parentTmdbId) {
         downloadsList.filter { it.mediaId == parentTmdbId && it.status == "completed" }
     }
@@ -429,9 +461,96 @@ fun OfflinePlayerScreen(
         showSubtitleDrawer = true
     }
 
+    // Manual pick from the extension's own subtitles (drawer
+    // section): headers ride along, the Room row carries the
+    // session poster, and an already-selected copy is reused
+    // instead of downloaded again.
+    fun pickExtensionSubtitle(
+        sub: com.aria.stream.extensions.ExtensionSubtitleItem,
+    ) {
+        val session = com.aria.stream.extensions.ExtensionHost
+            .playbackSession?.takeIf { it.mediaId == activeId }
+        val existing = subtitleDownloads.firstOrNull {
+            it.isSelected && it.originalUrl == sub.url &&
+                File(it.localFilePath).exists()
+        }
+        if (existing != null) {
+            parsedSubtitles = SubtitleParser.parseBlock(
+                File(existing.localFilePath)
+            )
+            subtitleProvenance = SubtitleProvenance(
+                source = existing.source.ifBlank {
+                    session?.extensionLabel ?: "إضافة"
+                },
+                name = existing.fileName.ifBlank { sub.lang },
+                automatic = false
+            )
+            showSubtitleDrawer = false
+            Toast.makeText(
+                context, "هذه الترجمة منزّلة ومفعّلة أصلًا", Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
+        if (downloadingExtensionSubUrl != null) return
+        downloadingExtensionSubUrl = sub.url
+        scope.launch(Dispatchers.IO) {
+            val subFile = SubtitleDownloader.downloadAndExtractSubtitle(
+                context, sub.url, activeId, headers = sub.headers
+            )
+            if (subFile != null && subFile.exists()) {
+                val isArabic = sub.lang.contains("arab", ignoreCase = true) ||
+                    sub.lang.contains("عرب") ||
+                    sub.lang.equals("ar", ignoreCase = true)
+                SubtitleDownloader.registerDownloadedSubtitle(
+                    context = context,
+                    file = subFile,
+                    tmdbId = parentTmdbId,
+                    mediaId = activeId,
+                    title = session?.title ?: activeTitle,
+                    mediaType = if (isTv) "tv" else "movie",
+                    season = if (isTv) currentSeason else 0,
+                    episode = if (isTv) currentEpisode else 0,
+                    language = if (isArabic) "العربية" else sub.lang,
+                    languageCode = if (isArabic) {
+                        "ar"
+                    } else {
+                        sub.lang.lowercase().take(2)
+                    },
+                    source = session?.extensionLabel ?: "إضافة",
+                    fileName = subFile.name,
+                    releaseName = sub.lang,
+                    originalUrl = sub.url,
+                    batchId = "ext_$activeId",
+                    posterPath = session?.posterUrl.orEmpty()
+                )
+                parsedSubtitles = SubtitleParser.parseBlock(subFile)
+                subtitleProvenance = SubtitleProvenance(
+                    source = session?.extensionLabel ?: "إضافة",
+                    name = subFile.name,
+                    automatic = false
+                )
+                withContext(Dispatchers.Main) {
+                    showSubtitleDrawer = false
+                    Toast.makeText(
+                        context, "✓ تم تنزيل الترجمة", Toast.LENGTH_SHORT
+                    ).show()
+                }
+            } else {
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(
+                        context,
+                        "تعذّر تنزيل ترجمة هذه الإضافة",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+            downloadingExtensionSubUrl = null
+        }
+    }
+
     // A download started from the player must carry the same poster/still
     // a MovieBox download from the detail page carries, or it lands in
-    // Downloads poster-less. TMDB details are already loaded for playback.
+    // Downloads poster-less.
     fun playerPosterPath(
         downloads: List<com.aria.stream.data.local.DownloadEntity>, parentId: String
     ): String {
@@ -444,12 +563,6 @@ fun OfflinePlayerScreen(
         return fromDetails?.takeIf { it.isNotBlank() }
             ?: downloads.firstOrNull { it.mediaId == parentId && it.posterPath.isNotBlank() }?.posterPath
             ?: ""
-    }
-
-    fun episodeStillPath(season: Int, episode: Int): String {
-        val state = viewModel.seasonDetails.value["$parentTmdbId-$season"]
-        val eps = (state as? RequestState.Success)?.data?.episodes.orEmpty()
-        return eps.firstOrNull { it.episodeNumber == episode }?.stillPath ?: ""
     }
 
     // Room-first subtitle resolver. Explicit selection wins, then the newest
@@ -493,7 +606,36 @@ fun OfflinePlayerScreen(
     // season call below can never answer for it and the episodes tab sat on
     // "loading" forever. Its seasons come from MovieBox item_details, the
     // same source the detail page lists.
-    val isMovieBoxSeries = isTv &&
+    // An extension title's parent id is "ext_<hash>": non-numeric like
+    // a MovieBox subject id, which is exactly how its episodes tab
+    // used to ask MovieBox and show its error. It is neither TMDB nor
+    // MovieBox; its episodes come from the extension session.
+    val isExtensionPlayback = activeId.startsWith("ext_")
+    val extensionSession = if (isExtensionPlayback) {
+        com.aria.stream.extensions.ExtensionHost.playbackSession
+            ?.takeIf { it.parentId == parentTmdbId }
+    } else {
+        null
+    }
+    // A MAL work's source slot offers the installed anime
+    // extensions (the same list its detail page offers) for an
+    // explicit manual switch. A direct extension work and MovieBox
+    // keep a static tag instead.
+    val extensionProviders by com.aria.stream.extensions.ExtensionHost.providers
+        .collectAsStateWithLifecycle()
+    val installedExtensions by com.aria.stream.extensions.ExtensionHost.installed
+        .collectAsStateWithLifecycle()
+    // A declared MAL id on a direct extension work is for AniSkip
+    // only; the MAL source-switch slot belongs to ext_mal works.
+    val isMalPlayback = parentTmdbId.startsWith("ext_mal")
+    val malProviders = remember(extensionProviders, isMalPlayback) {
+        if (isMalPlayback) {
+            com.aria.stream.mal.MalMatching.animeProviders(extensionProviders)
+        } else {
+            emptyList()
+        }
+    }
+    val isMovieBoxSeries = isTv && !isExtensionPlayback &&
         (parentTmdbId.length >= 10 || parentTmdbId.toLongOrNull() == null)
     var mbSeasons by remember(parentTmdbId) {
         mutableStateOf<List<com.aria.stream.data.remote.moviebox.models.MovieBoxSeason>>(emptyList())
@@ -527,8 +669,11 @@ fun OfflinePlayerScreen(
             mbEpisodesLoading = false
         }
     }
-    val playerAvailableSeasons = remember(mbSeasons) {
-        mbSeasons.map { it.number }.sorted()
+    val playerAvailableSeasons = remember(mbSeasons, extensionSession) {
+        val fromExtension = extensionSession?.episodes
+            ?.map { it.season ?: 1 }?.distinct()?.sorted().orEmpty()
+        if (fromExtension.isNotEmpty()) fromExtension
+        else mbSeasons.map { it.number }.sorted()
     }
 
     val seasonDetailsMap by viewModel.seasonDetails.collectAsStateWithLifecycle()
@@ -579,9 +724,66 @@ fun OfflinePlayerScreen(
 
     val episodesList: List<PlayerEpisodeItem> = remember(
         isTv, parentTmdbId, selectedSeason, tmdbSeasonState, seriesEpisodes, subtitleDownloads,
-        subtitleFilesOnDisk, mbSeasons
+        subtitleFilesOnDisk, mbSeasons, extensionSession
     ) {
         if (!isTv) emptyList()
+        else if (extensionSession != null && extensionSession.episodes.isNotEmpty()) {
+            // The extension's own episodes, in the order the viewer
+            // chose on its detail page, stills and titles included.
+            val ordered = extensionSession.episodes
+                .filter { (it.season ?: 1) == selectedSeason }
+                .sortedBy { it.episode ?: Int.MAX_VALUE }
+            val shown = if (
+                com.aria.stream.extensions.ExtensionHost
+                    .episodesReversed(context, extensionSession.providerName)
+            ) {
+                ordered.reversed()
+            } else {
+                ordered
+            }
+            // Unnumbered episodes take their position in the
+            // ordered list as a temporary number, so rows, ids and
+            // the next-episode switch tell them apart; the
+            // episode's own data still fetches its links.
+            val displayNumbers = com.aria.stream.extensions.ExtensionHost
+                .displayNumbers(ordered)
+            val numberByData = ordered.mapIndexed { index, ep ->
+                ep.data to displayNumbers[index]
+            }.toMap()
+            shown.map { ep ->
+                val epSeason = ep.season ?: 1
+                val epNum = ep.episode ?: numberByData[ep.data] ?: 1
+                val epId = com.aria.stream.extensions.ExtensionHost
+                    .mediaIdFor(parentTmdbId, epSeason, epNum, true)
+                val dl = seriesEpisodes.find {
+                    it.season == epSeason && it.episode == epNum
+                }
+                // Same subtitle badge logic as the MovieBox rows:
+                // a downloaded row for this episode, or its file.
+                val hasSub = subtitleDownloads.any {
+                    it.mediaId == epId || it.mediaId == "$epId-afy" ||
+                        (it.tmdbId == parentTmdbId && it.season == epSeason &&
+                            it.episode == epNum)
+                } || SUBTITLE_EXTENSIONS.any {
+                    "${epId}$it" in subtitleFilesOnDisk ||
+                        "$epId-afy$it" in subtitleFilesOnDisk
+                }
+                PlayerEpisodeItem(
+                    id = epId,
+                    season = epSeason,
+                    episode = epNum,
+                    title = ep.name?.takeIf { it.isNotBlank() }
+                        ?: "الحلقة $epNum",
+                    overview = ep.description.orEmpty(),
+                    stillPath = ep.posterUrl,
+                    localFilePath = dl?.localFilePath ?: "",
+                    streamUrl = "",
+                    isDownloaded = dl != null,
+                    hasSubtitle = hasSub,
+                    extensionData = ep.data
+                )
+            }
+        }
         else if (mbSeasons.isNotEmpty()) {
             val season = mbSeasons.firstOrNull { it.number == selectedSeason }
             season?.episodeNumbers().orEmpty().map { epNum ->
@@ -616,7 +818,7 @@ fun OfflinePlayerScreen(
             eps.map { ep ->
                 val epNum = ep.episodeNumber ?: 1
                 val epId = "$parentTmdbId-s$selectedSeason-e$epNum"
-                // AFY rows carry "-afy" on the id; match the episode itself.
+                // Legacy rows carry "-afy" on the id; match the episode itself.
                 val dl = seriesEpisodes.find {
                     it.season == selectedSeason && it.episode == epNum
                 }
@@ -720,7 +922,7 @@ fun OfflinePlayerScreen(
 
         buildString {
             if (parsedSubtitles.isNotEmpty() && episodeExists) {
-                append("✓ ترجمة هذه الحلقة محملة")
+                append("✓ ترجمة هذه الحلقة محمّلة")
                 if (seriesSubCount > 1) {
                     append(" (+$seriesSubCount ترجمات للمسلسل)")
                 }
@@ -808,6 +1010,11 @@ fun OfflinePlayerScreen(
     }
 
     var isStreamLoading by remember { mutableStateOf(false) }
+    // Rebuilding an extension session after process death can fail;
+    // the failure lives inside the player with retry/back, never as a
+    // toast over an empty screen.
+    var sessionRestoreError by remember(activeId) { mutableStateOf<String?>(null) }
+    var playerRetryTick by remember { mutableIntStateOf(0) }
     var streamResolutionText by remember { mutableStateOf("") }
     var availableVideoFiles by remember { mutableStateOf<List<VideoFile>>(emptyList()) }
     var selectedVideoFile by remember { mutableStateOf<VideoFile?>(null) }
@@ -823,12 +1030,12 @@ fun OfflinePlayerScreen(
             )
         )
     var showDownloadSheet by remember { mutableStateOf(false) }
-    // Defaults live in Settings (anime AFY, everything else MB). A pick in
-    // the player's source pill overrides for this playback only.
-    var sourceOverride by remember { mutableStateOf<String?>(null) }
-    // The source actually in use, for the pill label before a pick is made.
-    var resolvedSource by remember { mutableStateOf("") }
-
+    // Extension download choices, when more than one file can be
+    // downloaded: the shared quality sheet picks, never a silent
+    // grab of whatever happens to be playing.
+    var extensionDownloadChoices by remember {
+        mutableStateOf<List<VideoFile>?>(null)
+    }
 
     // Setup ExoPlayer
     val exoPlayer = remember {
@@ -846,6 +1053,15 @@ fun OfflinePlayerScreen(
                         500,    // buffer needed to start
                         1_000   // buffer needed after a rebuffer
                     )
+                    // Keep the last stretch behind the playhead in
+                    // memory: the default back buffer is zero, so a
+                    // ten-second rewind discarded what had just
+                    // played and loaded it all over again.
+                    .setBackBuffer(
+                        com.aria.stream.ui.components.player
+                            .PLAYER_BACK_BUFFER_MS,
+                        true // retain from the keyframe before it
+                    )
                     .build()
             )
             .build()
@@ -859,13 +1075,21 @@ fun OfflinePlayerScreen(
     // time-to-first-frame number. Nothing is shown on screen.
     var playRequestedAt by remember { mutableStateOf(0L) }
 
-    fun playStreamFile(videoFile: VideoFile, seekPos: Long = -1L) {
+    fun playStreamFile(
+        videoFile: VideoFile,
+        seekPos: Long = -1L,
+        preservePause: Boolean = false
+    ) {
+        // A quality switch keeps the viewer's pause; a fresh play
+        // (opening, retry, next candidate) starts playing.
+        val resumePlaying = !preservePause || exoPlayer.playWhenReady
         playbackError = null
         playbackSteps.clear()
         playbackSteps.add("tap ${videoFile.resolution}p ${videoFile.streamType}")
         playRequestedAt = System.currentTimeMillis()
         selectedVideoFile = videoFile
-        streamResolutionText = "${videoFile.resolution}p"
+        streamResolutionText = com.aria.stream.utils.QualityLabels
+            .streamResolutionText(videoFile.sizeString, videoFile.resolution)
         val resolvedUrl = videoFile.url
         val resolvedHeaders = videoFile.headers
 
@@ -884,19 +1108,10 @@ fun OfflinePlayerScreen(
         resolvedHeaders?.let { headers ->
             httpDataSourceFactory.setDefaultRequestProperties(headers)
         }
-        // The ani-api proxy on Vercel is a serverless function with a
-        // 60-second ceiling, so AFY playback reads it in bounded range
-        // chunks instead of one open-ended request the ceiling kills.
         val dataSourceFactory: androidx.media3.datasource.DataSource.Factory =
-            if (resolvedUrl.startsWith("https://ani-api-beige.vercel.app/api/proxy")) {
-                com.aria.stream.data.remote.aniapi.ChunkedProxyDataSource.Factory(
-                    httpDataSourceFactory
-                )
-            } else {
-                androidx.media3.datasource.DefaultDataSource.Factory(
-                    context, httpDataSourceFactory
-                )
-            }
+            androidx.media3.datasource.DefaultDataSource.Factory(
+                context, httpDataSourceFactory
+            )
 
         val mediaItemBuilder = MediaItem.Builder().setUri(Uri.parse(resolvedUrl))
         val isMpd = resolvedUrl.contains(".mpd") || resolvedUrl.contains("/dash/")
@@ -918,40 +1133,10 @@ fun OfflinePlayerScreen(
         exoPlayer.setMediaSource(mediaSource)
         playbackSteps.add("prepare")
         exoPlayer.seekTo(if (seekPos >= 0L) seekPos else 0L)
+        exoPlayer.playWhenReady = resumePlaying
         exoPlayer.prepare()
         loadedMediaId = activeId
-        exoPlayer.play()
-    }
-
-    // One fresh ani-api lookup after a 403/404: Mediafire links expire,
-    // and a fresh resolve is the fix before giving up on the source.
-    LaunchedEffect(aniRetryRequest) {
-        if (aniRetryRequest == 0) return@LaunchedEffect
-        val provider = streamOrigin
-        if (provider !in listOf("animeify", "hianime")) return@LaunchedEffect
-        val failedSeason = selectedVideoFile?.season ?: 0
-        val failedEpisode = selectedVideoFile?.episode ?: 0
-        val outcome = withTimeoutOrNull(60_000) {
-            runCatching {
-                com.aria.stream.data.remote.aniapi.AniApiSource.resolve(
-                    context = context,
-                    provider = provider,
-                    tmdbId = parentTmdbId.toIntOrNull(),
-                    titles = aniTitles.ifEmpty { listOf(activeTitle) },
-                    season = failedSeason,
-                    episode = failedEpisode,
-                    isTv = failedSeason > 0
-                )
-            }.getOrNull()
-        }
-        val freshFiles = (outcome as? com.aria.stream.data.remote.aniapi.AniApiSource.Outcome.Files)
-            ?.files.orEmpty()
-        val failedUrl = selectedVideoFile?.url.orEmpty()
-        val freshFile = freshFiles.firstOrNull { it.url != failedUrl } ?: freshFiles.firstOrNull()
-        if (freshFile != null) {
-            availableVideoFiles = freshFiles
-            playStreamFile(freshFile, seekPos = exoPlayer.currentPosition)
-        }
+        if (resumePlaying) exoPlayer.play() else exoPlayer.pause()
     }
 
     fun persistCurrentProgress() {
@@ -962,37 +1147,264 @@ fun OfflinePlayerScreen(
         val duration = exoPlayer.duration
         com.aria.stream.data.local.PlaybackPositionStore.put(activeId, position, duration)
         viewModel.updatePlaybackProgress(
-            mediaId = activeId,
+            rawMediaId = activeId,
             playbackTitle = activeTitle,
             positionMs = position,
             durationMs = exoPlayer.duration
         )
     }
 
-    fun switchEpisode(newId: String, newTitle: String, newLocalPath: String) {
-        if (newId == activeId) return
+    fun switchEpisode(rawNewId: String, newTitle: String, newLocalPath: String) {
+        val newId = SubtitleHelper.canonicalMediaId(rawNewId)
+        if (newId == activeId && newLocalPath == activeLocalFilePath) return
 
-        val outgoingPosition = exoPlayer.currentPosition.coerceAtLeast(0L)
         if (loadedMediaId == activeId) {
             persistCurrentProgress()
         }
 
-        // Older builds could copy the outgoing position into the newly selected
-        // episode's key while its stream link was still loading. Drop that copied
-        // value so the selected episode resumes from its own progress (or 0).
-        val targetPosition = com.aria.stream.data.local.PlaybackPositionStore.position(newId)
-        if (outgoingPosition > 0L &&
-            targetPosition > 0L &&
-            abs(targetPosition - outgoingPosition) <= 2_000L
-        ) {
-            com.aria.stream.data.local.PlaybackPositionStore.clearPosition(newId)
-        }
-
+        // The target episode's own resume position is never deleted
+        // for merely sitting near the outgoing one: two episodes
+        // paused at a similar minute are both real progress.
         activeId = newId
         activeTitle = newTitle
         activeLocalFilePath = newLocalPath
         availableVideoFiles = emptyList()
         selectedVideoFile = null
+    }
+
+    // Switching episode inside an extension title resolves the new
+    // episode's links through the same extension and swaps the
+    // session, so the player never falls through to TMDB/MovieBox.
+    var extensionSwitching by remember { mutableStateOf(false) }
+    // A failed episode switch stays in the player with a retry,
+    // instead of a toast over the episode that is still playing.
+    var extensionSwitchError by remember {
+        mutableStateOf<Pair<PlayerEpisodeItem, String>?>(null)
+    }
+    fun switchExtensionEpisode(item: PlayerEpisodeItem) {
+        val session = com.aria.stream.extensions.ExtensionHost.playbackSession
+            ?.takeIf { it.parentId == parentTmdbId } ?: return
+        // The episode's own data names it exactly, unnumbered
+        // episodes included; season/number is the fallback.
+        val episode = session.episodes.firstOrNull {
+            item.extensionData.isNotBlank() && it.data == item.extensionData
+        } ?: session.episodes.firstOrNull {
+            (it.season ?: 1) == item.season && it.episode == item.episode
+        } ?: run {
+            val ordered = session.episodes
+                .filter { (it.season ?: 1) == item.season }
+                .sortedBy { it.episode ?: Int.MAX_VALUE }
+            val numbers = com.aria.stream.extensions.ExtensionHost
+                .displayNumbers(ordered)
+            ordered.getOrNull(numbers.indexOf(item.episode))
+        } ?: return
+        if (extensionSwitching || item.id == activeId) return
+        extensionSwitching = true
+        scope.launch {
+            com.aria.stream.extensions.ExtensionHost.manager(context)
+                .loadLinks(session.providerName, episode.data)
+                .onSuccess { links ->
+                    val files = links.streams
+                        .map {
+                            com.aria.stream.extensions.ExtensionHost
+                                .streamToVideoFile(it, item.season, item.episode)
+                        }
+                        .sortedByDescending { it.resolution }
+                    if (files.isEmpty()) {
+                        extensionSwitchError = item to
+                            "لم يُرجع ${session.extensionLabel} روابط تشغيل لهذه الحلقة"
+                    } else {
+                        extensionSwitchError = null
+                        val nextSession = session.copy(
+                            mediaId = SubtitleHelper.canonicalMediaId(item.id),
+                            season = item.season,
+                            episode = item.episode,
+                            files = files,
+                            subtitles = links.subtitles,
+                        )
+                        com.aria.stream.extensions.ExtensionHost.playbackSession = nextSession
+                        com.aria.stream.extensions.ExtensionHost
+                            .rememberSession(context, nextSession)
+                        val baseSeriesTitle = activeTitle.substringBefore(" - ")
+                        val newTitle = if (item.title.contains("الحلقة")) {
+                            "$baseSeriesTitle - ${item.title}"
+                        } else {
+                            "$baseSeriesTitle - الموسم ${item.season} الحلقة ${item.episode}"
+                        }
+                        switchEpisode(item.id, newTitle, item.localFilePath)
+                    }
+                }
+                .onFailure {
+                    extensionSwitchError = item to
+                        com.aria.stream.extensions.ExtensionHost
+                            .errorMessage(it)
+                }
+            extensionSwitching = false
+        }
+    }
+
+    // Manual source switch for a MAL work, from the player's
+    // source slot: the same episode is re-resolved through the
+    // chosen extension's saved match (MalMatchStore -> loadDetail
+    // -> pickEpisode -> loadLinks). Failure says so and stays on
+    // the current source; nothing ever switches on its own.
+    var malSourceSwitching by remember { mutableStateOf(false) }
+    fun switchMalSource(
+        provider: com.aria.stream.extensions.ExtensionProviderInfo,
+    ) {
+        val host = com.aria.stream.extensions.ExtensionHost
+        val session = host.playbackSession
+            ?.takeIf { it.parentId == parentTmdbId }
+        val label = host.labelFor(
+            provider, extensionProviders, installedExtensions
+        )
+        val malId = session?.malId?.takeIf { it > 0 }
+            ?: parentTmdbId.removePrefix("ext_mal").toIntOrNull() ?: 0
+        if (malSourceSwitching || session == null || malId == 0) {
+            if (session == null) {
+                Toast.makeText(
+                    context,
+                    "المصدر الحالي غير جاهز للتبديل، ارجع إلى صفحة التفاصيل وشغّل من جديد",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+            return
+        }
+        if (provider.providerName == session.providerName) return
+        malSourceSwitching = true
+        scope.launch {
+            try {
+                val match = com.aria.stream.mal.MalMatchStore
+                    .saved(context, malId, provider.providerName)
+                    ?: throw com.aria.stream.utils.UserMessageException(
+                        "لا توجد مطابقة محفوظة لهذا العمل لدى $label، " +
+                            "اختر العمل لديها من صفحة التفاصيل أولًا"
+                    )
+                val manager = host.manager(context)
+                val detail = manager
+                    .loadDetail(provider.providerName, match.detailUrl)
+                    .getOrElse {
+                        throw com.aria.stream.utils.UserMessageException(
+                            host.errorMessage(it)
+                        )
+                    }
+                val picked = if (isTv) {
+                    com.aria.stream.mal.MalMatching
+                        .pickEpisode(detail.episodes, currentEpisode)
+                } else {
+                    null
+                }
+                if (isTv && picked == null) {
+                    throw com.aria.stream.utils.UserMessageException(
+                        "هذه الحلقة غير موجودة لدى $label"
+                    )
+                }
+                val data = picked?.data ?: detail.dataUrl ?: detail.url
+                val links = manager
+                    .loadLinks(provider.providerName, data)
+                    .getOrElse {
+                        throw com.aria.stream.utils.UserMessageException(
+                            host.errorMessage(it)
+                        )
+                    }
+                val files = links.streams
+                    .map {
+                        host.streamToVideoFile(
+                            it,
+                            if (isTv) currentSeason else 0,
+                            if (isTv) currentEpisode else 0
+                        )
+                    }
+                    .sortedByDescending { it.resolution }
+                if (files.isEmpty()) {
+                    throw com.aria.stream.utils.UserMessageException(
+                        "لم يُرجع $label روابط تشغيل لهذه الحلقة"
+                    )
+                }
+                val nextSession = session.copy(
+                    providerName = provider.providerName,
+                    extensionLabel = label,
+                    files = files,
+                    subtitles = links.subtitles,
+                    detailUrl = match.detailUrl,
+                    episodes = com.aria.stream.mal.MalMatching
+                        .orderedEpisodes(detail.episodes)
+                        .map { it.copy(season = 1) },
+                    group = picked?.group,
+                )
+                host.playbackSession = nextSession
+                // rememberSession writes lastProvider for the work;
+                // the explicit put keeps the same fact even if the
+                // session shape changes later.
+                host.rememberSession(context, nextSession)
+                com.aria.stream.data.local.WorkRefStore.putAsync(
+                    context,
+                    com.aria.stream.data.local.WorkRefEntity(
+                        parentId = parentTmdbId,
+                        kind = "mal",
+                        providerName = provider.providerName,
+                        detailUrl = match.detailUrl,
+                        malId = malId,
+                        title = session.title,
+                        posterUrl = session.posterUrl,
+                        mediaType = if (isTv) "tv" else "movie",
+                        lastProvider = provider.providerName,
+                        group = picked?.group.orEmpty(),
+                        extensionLabel = label,
+                        lastSeason = if (isTv) currentSeason else 0,
+                        lastEpisode = if (isTv) currentEpisode else 0
+                    )
+                )
+                // Resume where he is, through the new source's links.
+                persistCurrentProgress()
+                playerRetryTick++
+                Toast.makeText(
+                    context, "تم التبديل إلى $label", Toast.LENGTH_SHORT
+                ).show()
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException &&
+                    e !is kotlinx.coroutines.TimeoutCancellationException
+                ) throw e
+                Toast.makeText(
+                    context,
+                    userMessageFor(e, "تعذر التبديل إلى $label") +
+                        " — بقيت على المصدر الحالي",
+                    Toast.LENGTH_LONG
+                ).show()
+            } finally {
+                malSourceSwitching = false
+            }
+        }
+    }
+
+    // One extension file into the download queue, tagged with the
+    // extension's name. The quality sheet and the single-file path
+    // both land here.
+    fun startExtensionDownload(file: VideoFile) {
+        val session = com.aria.stream.extensions.ExtensionHost
+            .playbackSession?.takeIf { it.mediaId == activeId }
+        val dlSeason = if (file.season > 0) file.season else currentSeason
+        val dlEpisode = if (file.episode > 0) file.episode else currentEpisode
+        viewModel.requestDownload(
+            mediaId = session?.parentId ?: parentTmdbId,
+            title = session?.title
+                ?: activeTitle.split(" - ").firstOrNull()?.trim()
+                ?: activeTitle,
+            posterPath = session?.posterUrl?.takeIf { it.isNotBlank() }
+                ?: playerPosterPath(downloadsList, parentTmdbId),
+            stillPath = "",
+            mediaType = if (activeTvInfo != null) "tv" else "movie",
+            season = if (activeTvInfo != null) dlSeason else 0,
+            episode = if (activeTvInfo != null) dlEpisode else 0,
+            quality = com.aria.stream.utils.QualityLabels
+                .qualityText(file.sizeString, file.resolution)
+                ?: "جودة غير محددة",
+            customUrl = file.url,
+            customHeaders = file.headers,
+            source = streamOrigin,
+            expectedSizeBytes = file.size
+        )
+        Toast.makeText(context, "بدأ التنزيل", Toast.LENGTH_SHORT).show()
     }
 
     // Auto-play the next episode (1.4.3 setting): the same switch the
@@ -1023,9 +1435,13 @@ fun OfflinePlayerScreen(
                 }
             if (nextEp != null) {
                 autoNextFiredFor = activeId
-                val baseSeriesTitle = activeTitle.substringBefore(" - ")
-                val newTitle = "$baseSeriesTitle - الموسم ${nextEp.season} الحلقة ${nextEp.episode}"
-                switchEpisode(nextEp.id, newTitle, nextEp.localFilePath)
+                if (isExtensionPlayback) {
+                    switchExtensionEpisode(nextEp)
+                } else {
+                    val baseSeriesTitle = activeTitle.substringBefore(" - ")
+                    val newTitle = "$baseSeriesTitle - الموسم ${nextEp.season} الحلقة ${nextEp.episode}"
+                    switchEpisode(nextEp.id, newTitle, nextEp.localFilePath)
+                }
             }
         }
     }
@@ -1056,7 +1472,6 @@ fun OfflinePlayerScreen(
                     playRequestedAt = 0L
                     val file = selectedVideoFile ?: return
                     val sourceName = when (streamOrigin) {
-                        "stremio" -> file.sizeString.ifBlank { "Stremio" }
                         "moviebox" -> "MovieBox"
                         else -> streamOrigin.ifBlank { "غير معروف" }
                     }
@@ -1072,8 +1487,7 @@ fun OfflinePlayerScreen(
             // of leaving the viewer on a spinner.
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                 val failedFile = selectedVideoFile
-                // The addon's own name can be its config URL, so the site is taken
-                // from the stream's host, never from the addon.
+                // The site is taken from the stream's host.
                 val failedHost = failedFile?.url?.let { mediaHost(it) }.orEmpty()
                 val source = failedHost.ifBlank {
                     streamOrigin.ifBlank { "المصدر" }
@@ -1084,12 +1498,12 @@ fun OfflinePlayerScreen(
                 // One line, the site and the reason. No theory, no comforting.
                 val reason = when {
                     status == 403 -> "الموقع رفض الطلب (403)"
-                    status != null -> "الموقع رد بخطأ HTTP $status"
+                    status != null -> "ردّ الموقع بخطأ HTTP $status"
                     error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_TIMEOUT ->
-                        "مفيش رد في الوقت المحدد"
-                    cause is java.net.UnknownHostException -> "الهوست مش بيتفتح"
+                        "لا يوجد رد في الوقت المحدد"
+                    cause is java.net.UnknownHostException -> "تعذّر الوصول إلى المضيف"
                     error.errorCode == androidx.media3.common.PlaybackException
-                        .ERROR_CODE_IO_NETWORK_CONNECTION_FAILED -> "تعذر الاتصال بالهوست"
+                        .ERROR_CODE_IO_NETWORK_CONNECTION_FAILED -> "تعذّر الاتصال بالمضيف"
                     else -> error.errorCodeName
                 }
                 // One bad line is not the end: try the next candidate of the same
@@ -1122,38 +1536,20 @@ fun OfflinePlayerScreen(
                         "quality=${failedFile?.resolution ?: 0}p | " +
                         "steps=${playbackSteps.joinToString(" > ")}"
                 )
-                // A different host from the list already in hand costs no request,
-                // so it is taken before asking the addon again. ani-api files
-                // are already in preference order (480, 720, 1080) and their
-                // hosts differ per quality, so a host jump there would skip
-                // the ordered quality fallback: skip it.
-                val aniOriginNow = streamOrigin in
-                    listOf("animeify", "hianime")
-                if (otherHost != null && !aniOriginNow) {
+                // A different host from the list already in hand costs no
+                // request, so it is tried before the next candidate.
+                if (otherHost != null) {
                     playbackSteps.add("host switch ${mediaHost(otherHost.url)}")
                     playStreamFile(otherHost, seekPos = exoPlayer.currentPosition)
-                    return
-                }
-                if (next != null && aniOriginNow) {
-                    // Next in preference order, never a quality walk-down.
-                    playStreamFile(next, seekPos = exoPlayer.currentPosition)
-                    return
-                }
-                // Every ani-api file failed (expired/IP-bound links answer
-                // 403, 404, an HTML repair page the parser rejects, or a
-                // dead connection): one fresh resolve before giving up.
-                if (aniOriginNow && aniRetries < 1) {
-                    aniRetries++
-                    playbackSteps.add("ani failure -> fresh ani-api lookup")
-                    aniRetryRequest++
                     return
                 }
                 if (next != null) {
                     playStreamFile(next, seekPos = exoPlayer.currentPosition)
                     return
                 }
+                // Shown inside the player with retry/back below;
+                // no toast over a black screen on top of it.
                 playbackError = "تعذر التشغيل من $source: $reason"
-                Toast.makeText(context, playbackError, Toast.LENGTH_LONG).show()
             }
         }
         exoPlayer.addListener(listener)
@@ -1162,15 +1558,157 @@ fun OfflinePlayerScreen(
         }
     }
 
+    /**
+     * Rebuilds the extension session from the saved work description
+     * after process death (or when the in-memory session belongs to
+     * another work): wait for extensions to finish loading, reload
+     * the detail page through the same provider, pick the same
+     * episode, and resolve fresh links. No stream link is ever read
+     * from storage, and no other source is tried instead.
+     */
+    suspend fun restoreExtensionSession(
+    ): com.aria.stream.extensions.ExtensionHost.PlaybackSession {
+        val host = com.aria.stream.extensions.ExtensionHost
+        val loaded = withTimeoutOrNull(30_000L) {
+            host.loadFinished.first { it }
+        }
+        if (loaded == null) {
+            throw com.aria.stream.utils.UserMessageException(
+                "ما تزال الإضافات تُحمَّل، حاول مرة أخرى بعد لحظات"
+            )
+        }
+        val ref = com.aria.stream.data.local.WorkRefStore.get(context, parentTmdbId)
+            ?: throw com.aria.stream.utils.UserMessageException(
+                "لم يتم العثور على وصف هذا العمل، ارجع إلى صفحة التفاصيل وشغّل من جديد"
+            )
+        val malId = ref.malId.takeIf { it > 0 }
+            ?: parentTmdbId.removePrefix("ext_mal").toIntOrNull() ?: 0
+        // Only an ext_mal parent restores through MAL matching. A
+        // direct extension work keeps its own season/group episode
+        // selection; its declared MAL id serves AniSkip alone.
+        val isMalWork = parentTmdbId.startsWith("ext_mal")
+        val provider = ref.lastProvider.ifBlank { ref.providerName }
+        if (provider.isBlank()) {
+            throw com.aria.stream.utils.UserMessageException(
+                "آخر مصدر لهذا العمل غير معروف، ارجع إلى صفحة التفاصيل واختر مصدرًا"
+            )
+        }
+        val detailUrl = if (isMalWork && malId > 0) {
+            com.aria.stream.mal.MalMatchStore.saved(context, malId, provider)
+                ?.detailUrl?.takeIf { it.isNotBlank() } ?: ref.detailUrl
+        } else {
+            ref.detailUrl
+        }
+        if (detailUrl.isBlank()) {
+            throw com.aria.stream.utils.UserMessageException(
+                "لم يتم العثور على صفحة العمل لدى المصدر، ارجع إلى صفحة التفاصيل وشغّل من جديد"
+            )
+        }
+        val manager = host.manager(context)
+        val detail = manager.loadDetail(provider, detailUrl).getOrElse {
+            throw com.aria.stream.utils.UserMessageException(host.errorMessage(it))
+        }
+        val season = if (isTv) currentSeason else 0
+        val episode = if (isTv) currentEpisode else 0
+        val picked = when {
+            !isTv -> null
+            isMalWork -> com.aria.stream.mal.MalMatching
+                .pickEpisode(detail.episodes, episode)
+            else -> {
+                val inGroup = if (ref.group.isNotBlank()) {
+                    detail.episodes.filter { it.group == ref.group }
+                        .ifEmpty { detail.episodes }
+                } else {
+                    detail.episodes
+                }
+                inGroup.firstOrNull {
+                    (it.season ?: 1) == season && it.episode == episode
+                } ?: run {
+                    // Unnumbered episodes resume by the temporary
+                    // number their position gave them.
+                    val ordered = inGroup
+                        .filter { (it.season ?: 1) == season }
+                        .sortedBy { it.episode ?: Int.MAX_VALUE }
+                    val numbers = host.displayNumbers(ordered)
+                    ordered.getOrNull(numbers.indexOf(episode))
+                }
+            }
+        }
+        if (isTv && picked == null) {
+            throw com.aria.stream.utils.UserMessageException(
+                "هذه الحلقة غير موجودة لدى هذا المصدر"
+            )
+        }
+        val data = picked?.data ?: detail.dataUrl ?: detail.url
+        val links = manager.loadLinks(provider, data).getOrElse {
+            throw com.aria.stream.utils.UserMessageException(host.errorMessage(it))
+        }
+        val files = links.streams
+            .map { host.streamToVideoFile(it, season, episode) }
+            .sortedByDescending { it.resolution }
+        if (files.isEmpty()) {
+            throw com.aria.stream.utils.UserMessageException(
+                "لم يُرجع المصدر روابط تشغيل لهذا العنصر"
+            )
+        }
+        val label = ref.extensionLabel.ifBlank {
+            val providers = host.providers.value
+            val internalName = providers
+                .firstOrNull { it.providerName == provider }?.extensionInternalName
+            host.installed.value.firstOrNull { it.internalName == internalName }?.name
+                ?: provider
+        }
+        val session = com.aria.stream.extensions.ExtensionHost.PlaybackSession(
+            mediaId = activeId,
+            parentId = parentTmdbId,
+            title = ref.title.ifBlank { activeTitle.substringBefore(" - ").trim() },
+            providerName = provider,
+            extensionLabel = label,
+            posterUrl = ref.posterUrl,
+            season = season,
+            episode = episode,
+            isTv = isTv,
+            files = files,
+            subtitles = links.subtitles,
+            detailUrl = detailUrl,
+            episodes = if (isMalWork) {
+                com.aria.stream.mal.MalMatching.orderedEpisodes(detail.episodes)
+                    .map { it.copy(season = 1) }
+            } else if (ref.group.isNotBlank()) {
+                detail.episodes.filter { it.group == ref.group }
+                    .ifEmpty { detail.episodes }
+            } else {
+                detail.episodes
+            },
+            group = picked?.group ?: ref.group.takeIf { it.isNotBlank() },
+            // A direct extension work may only declare its MAL id on
+            // the detail page itself; keep it on the restored session
+            // so AniSkip still answers after process death.
+            malId = malId.takeIf { it > 0 } ?: detail.malId ?: 0
+        )
+        host.playbackSession = session
+        host.rememberSession(context, session)
+        return session
+    }
+
     // Load Media (Offline file or Online stream)
-    LaunchedEffect(activeId, activeLocalFilePath, sourceOverride, aniForced) {
-        // The origin belongs to this resolve, not the previous one: without
-        // the reset, switching AFY -> MovieBox kept "animeify" (the MovieBox
-        // branch only wrote when the value was empty), so the download
-        // button, subtitle policy and failure refetch all acted on the old
-        // source. Every branch below writes its own origin unconditionally.
+    LaunchedEffect(activeId, activeLocalFilePath, playerRetryTick) {
+        // The origin belongs to this resolve, not the previous one, so the
+        // download button and subtitle policy never act on a stale source.
+        // Every branch below writes its own origin unconditionally.
         streamOrigin = ""
+        sessionRestoreError = null
+        playbackError = null
         var pathToPlay = activeLocalFilePath
+        // A remembered local path whose file has vanished is
+        // ignored: a completed download of this episode is searched
+        // below, and failing that the episode streams.
+        if (pathToPlay.isNotBlank() &&
+            !pathToPlay.startsWith("content://") &&
+            !File(pathToPlay).exists()
+        ) {
+            pathToPlay = ""
+        }
 
         // Drop the outgoing media immediately. Without this, its position can be
         // reported as the new episode's progress while the stream link resolves.
@@ -1182,8 +1720,13 @@ fun OfflinePlayerScreen(
 
         // Auto-detect completed local download if activeLocalFilePath was empty
         if (pathToPlay.isEmpty()) {
-            val localDl = downloadsList.find { it.id == activeId && it.status == "completed" }
-            if (localDl != null && File(localDl.localFilePath).exists()) {
+            // The download row may carry its source suffix; the
+            // canonical episode id still finds its local file.
+            val localDl = downloadsList.find {
+                it.status == "completed" && completedDownloadFileExists(it) &&
+                    (it.id == activeId || it.id == "$activeId-ext" || it.id == "$activeId-afy")
+            }
+            if (localDl != null) {
                 pathToPlay = localDl.localFilePath
             }
         }
@@ -1273,9 +1816,6 @@ fun OfflinePlayerScreen(
                 val mbSeason = if (isTv) (manualMatch?.seasonOverride ?: startSeason) else 0
                 val mbEpisode = if (isTv) (startEpisode + (manualMatch?.episodeOffset ?: 0)) else 0
 
-                // The source is the Settings default for this kind of title
-                // (anime AFY, everything else MB) unless the player pill
-                // picked another one for this playback.
                 val cleanQuery = activeTitle.split("-").first().trim()
                     .replace("\\s*\\([^)]*\\)\\s*".toRegex(), "")
                 val searchTypeFallback = if (isTv) "series" else "movie"
@@ -1285,174 +1825,46 @@ fun OfflinePlayerScreen(
                 // Kept outside the block: the subtitle step below asks MovieBox for
                 // subtitles by this id when the chosen stream carries none.
                 var movieBoxSubjectId: String? = null
-                // Why Stremio had nothing, shown with the rest of the reasons.
-                var stremioNote: String? = null
                 // Why MovieBox's own links could not be read at all. A failed
                 // request is not an empty catalogue, and the screen must not say
                 // "no streams" when what happened is that the call failed.
                 var movieBoxNote: String? = null
 
-                var stremioWhy: String? = null
-
-                // Decide anime vs everything else first: it picks which
-                // Settings default applies. Details are usually already
-                // cached from the detail screen; give them a short moment.
-                var aniNote: String? = null
-                val tmdbInt = parentTmdbId.toIntOrNull()
-                if (tmdbInt != null) {
-                    if (isTv) viewModel.fetchTvDetails(tmdbInt)
-                    else viewModel.fetchMovieDetails(tmdbInt)
+                // Movie details are fetched without waiting, only so the
+                // poster is there if a download starts from the player.
+                // TV details and season episodes are fetched independently
+                // for the episodes tab above; playback no longer waits on
+                // TMDB details to pick a source.
+                if (!isTv) {
+                    parentTmdbId.toIntOrNull()?.let { viewModel.fetchMovieDetails(it) }
                 }
-                var waitedMs = 0
-                fun tvData() = tmdbInt?.let {
-                    (viewModel.tvDetails.value[it] as? RequestState.Success)?.data
-                }
-                fun movieData() = tmdbInt?.let {
-                    (viewModel.movieDetails.value[it] as? RequestState.Success)?.data
-                }
-                while (tmdbInt != null && waitedMs < 3_000 &&
-                    (if (isTv) tvData() == null else movieData() == null)
-                ) {
-                    delay(250)
-                    waitedMs += 250
-                }
-                val genres = if (isTv) tvData()?.genres else movieData()?.genres
-                val originalLanguage =
-                    if (isTv) tvData()?.originalLanguage else movieData()?.originalLanguage
-                val originCountry =
-                    if (isTv) tvData()?.originCountry else movieData()?.originCountry
-                val detailsKnown = genres != null
-                val isAnime = detailsKnown &&
-                    genres.orEmpty().any { it.id == 16 } &&
-                    (originalLanguage == "ja" || originCountry.orEmpty().contains("JP"))
-                val effectiveSource = sourceOverride
-                    ?: com.aria.stream.data.SourcePreference.get(context, isAnime)
-                resolvedSource = effectiveSource
-                // ani-api providers serve anime only, one at a time: the
-                // chosen source alone, no silent chain behind it.
-                val aniProviders = if (effectiveSource in listOf("animeify", "hianime")) {
-                    listOf(effectiveSource)
+                // An extension title arrives with its streams already
+                // resolved by its detail page (a session in memory, since
+                // extension links expire). It never falls through to the
+                // TMDB sources below: no silent switching, and a dead
+                // session (process death) says so instead of guessing.
+                val extensionSession = if (activeId.startsWith("ext_")) {
+                    // A live session for this exact episode plays at
+                    // once; a missing or foreign one is rebuilt from
+                    // the saved work description, same provider, fresh
+                    // links, resuming from the saved position below.
+                    com.aria.stream.extensions.ExtensionHost.playbackSession
+                        ?.takeIf { it.mediaId == activeId }
+                        ?: restoreExtensionSession()
                 } else {
-                    emptyList()
+                    null
                 }
-                if (aniProviders.isNotEmpty()) {
-                    // An explicit pick is the user saying "this is anime";
-                    // the default only spends requests on a confirmed anime.
-                    if (isAnime || !detailsKnown) {
-                        val titles = listOfNotNull(
-                            if (isTv) tvData()?.originalName else movieData()?.originalTitle,
-                            if (isTv) tvData()?.name else movieData()?.title,
-                            cleanQuery
-                        ).map { it.trim() }.filter { it.isNotBlank() }.distinct()
-                        aniTitles = titles
-                        val seasonEpisodeCount = if (isTv) {
-                            tvData()?.seasons
-                                ?.firstOrNull { it.seasonNumber == mbSeason }?.episodeCount
-                        } else null
-                        for (provider in aniProviders) {
-                            if (videoList.isNotEmpty()) break
-                            val outcome = withTimeoutOrNull(70_000) {
-                                runCatching {
-                                    com.aria.stream.data.remote.aniapi.AniApiSource.resolve(
-                                        context = context,
-                                        provider = provider,
-                                        tmdbId = tmdbInt,
-                                        titles = titles,
-                                        season = if (isTv) mbSeason else 0,
-                                        episode = if (isTv) mbEpisode else 0,
-                                        isTv = isTv,
-                                        episodeCount = seasonEpisodeCount,
-                                        forcedAnimeId = aniForced
-                                            ?.takeIf { it.first == provider }?.second
-                                    )
-                                }.getOrNull()
-                            }
-                            when (outcome) {
-                                is com.aria.stream.data.remote.aniapi.AniApiSource.Outcome.Files -> {
-                                    streamOrigin = provider
-                                    videoList = outcome.files
-                                }
-                                is com.aria.stream.data.remote.aniapi.AniApiSource.Outcome.Ambiguous -> {
-                                    // Ask once; the pick re-resolves.
-                                    aniAmbiguous = provider to outcome.candidates
-                                    aniNote = "${com.aria.stream.data.remote.aniapi.AniApiSource.displayName(provider)}: اختار النتيجة الصحيحة"
-                                }
-                                is com.aria.stream.data.remote.aniapi.AniApiSource.Outcome.Failed ->
-                                    aniNote = outcome.reason
-                                null -> aniNote =
-                                    "${com.aria.stream.data.remote.aniapi.AniApiSource.displayName(provider)}: مفيش رد"
-                            }
-                        }
-                    } else {
-                        aniNote = "المصدر ده للأنمي بس"
-                    }
+                if (extensionSession != null) {
+                    streamOrigin = com.aria.stream.extensions.ExtensionHost
+                        .downloadSourceFor(extensionSession.extensionLabel)
+                    videoList = extensionSession.files
                 }
-
-                // Stremio, when it is the chosen source: the id comes straight
-                // from TMDB, so there is no title matching to get wrong.
-                if (videoList.isEmpty() && effectiveSource == "stremio") {
-                    val stremioTmdbId = parentTmdbId.toIntOrNull()
-                    if (stremioTmdbId == null) {
-                        stremioNote = "Stremio: مفيش معرّف TMDB للعنصر ده"
-                    }
-                    if (stremioTmdbId != null) {
-                        val sourced = withTimeoutOrNull(15_000) {
-                            runCatching {
-                                if (isTv) com.aria.stream.data.remote.stremio.StremioSources
-                                    .resolve(
-                                        "series",
-                                        "tmdb:$stremioTmdbId:$mbSeason:$mbEpisode",
-                                        com.aria.stream.data.remote.stremio.StremioSources.FAST,
-                                        title = cleanQuery
-                                    ).getOrNull()
-                                else com.aria.stream.data.remote.stremio.StremioSources
-                                    .resolve(
-                                        "movie",
-                                        "tmdb:$stremioTmdbId",
-                                        com.aria.stream.data.remote.stremio.StremioSources.FAST,
-                                        title = cleanQuery
-                                    ).getOrNull()
-                            }.onFailure { error ->
-                                stremioWhy = (error as? com.aria.stream.data.remote.stremio.StremioAddon.Failure)
-                                    ?.message
-                                    ?: "Stremio: تعذر الاتصال بالإضافة"
-                            }.getOrNull()
-                        } ?: run {
-                            if (stremioWhy == null) {
-                                stremioWhy = "Stremio: مفيش رد في ١٥ ثانية"
-                            }
-                            null
-                        }
-                        if (sourced == null) {
-                            stremioNote = stremioWhy ?: "Stremio: مفيش ستروات"
-                        }
-                        if (sourced != null && sourced.streams.isNotEmpty()) {
-                            streamOrigin = "stremio"
-                            // Subbed original first: dubbed streams are only offered
-                            // when the addon has nothing else, and then they sit at the
-                            // end of the quality row with their label.
-                            val subbed = sourced.streams.filter { !it.isDub }
-                            val offered = if (subbed.isNotEmpty()) subbed else sourced.streams
-                            videoList = offered
-                                .sortedBy { if (it.isDub) 1 else 0 }
-                                .map { stream ->
-                                val file = com.aria.stream.data.remote.stremio.StremioAddon
-                                    .toVideoFile(
-                                        stream = stream,
-                                        season = if (isTv) mbSeason else 0,
-                                        episode = if (isTv) mbEpisode else 0
-                                    )
-                                // Arabic audio needs no subtitles, so the flag rides
-                                // along to the quality row as a label.
-                                // The row says where the line came from, and flags a dub.
-                                file.copy(
-                                    sizeString = if (stream.isDub) "مدبلج" else stream.addonName
-                                )
-                            }
-                        }
-                    }
+                // Only two origins remain: an extension session, or MovieBox.
+                val effectiveSource = if (extensionSession != null) {
+                    streamOrigin
+                } else {
+                    "moviebox"
                 }
-
                 // MovieBox, when it is the chosen source: a manual match
                 // still wins over the name search.
                 if (videoList.isEmpty() && effectiveSource == "moviebox") {
@@ -1493,7 +1905,7 @@ fun OfflinePlayerScreen(
                         throw com.aria.stream.utils.UserMessageException(movieBoxNote!!)
                     }
                     // The manual-match sheet is MovieBox's own: it opens only
-                    // when MovieBox answered with nothing, never for other sources.
+                    // when MovieBox answered with nothing.
                     if (effectiveSource == "moviebox") {
                         overrideOriginalTitle = cleanQuery
                         overrideSheetMessage =
@@ -1501,17 +1913,20 @@ fun OfflinePlayerScreen(
                         showOverrideSheet = true
                     }
                     throw com.aria.stream.utils.UserMessageException(
-                        aniNote ?: stremioNote
-                            ?: "لم يتم العثور على العرض على سيرفرات البث"
+                        "لم يتم العثور على العرض على خوادم البث"
                     )
                 }
 
                 // A stream whose label says nothing is probed once (cached per url)
                 // so a real 480p is not ranked as unknown.
                 videoList = videoList.map { file ->
-                    if (file.resolution > 0) return@map file
+                    // Extension qualities come labelled by the extension;
+                    // probing each unknown one would stall playback.
+                    if (file.resolution > 0 || streamOrigin.startsWith("ext:")) {
+                        return@map file
+                    }
                     val real = withTimeoutOrNull(6_000) {
-                        com.aria.stream.data.remote.stremio.StremioAddon.probeResolution(
+                        com.aria.stream.utils.StreamProbe.probeResolution(
                             file.url,
                             file.streamType == "hls",
                             file.headers ?: emptyMap()
@@ -1519,20 +1934,23 @@ fun OfflinePlayerScreen(
                     } ?: 0
                     if (real > 0) file.copy(resolution = real) else file
                 }
-                // Highest first, and a stream with no usable label goes last instead
-                // of pretending to be 0p. ani-api lists arrive in playback
-                // preference order (480, 720, 1080) and keep it, so a failed
-                // default quality falls forward in that order.
-                availableVideoFiles = if (streamOrigin in
-                    listOf("animeify", "hianime")
-                ) videoList else videoList.sortedByDescending { it.resolution }
+                // Highest first, and a stream with no usable label goes last
+                // instead of pretending to be 0p.
+                availableVideoFiles = videoList.sortedByDescending { it.resolution }
 
                 // Start at this source's default quality from Settings
                 // (1.4.3; 480p until one is chosen), or the nearest quality
                 // the source actually offers. A 4K entry is never the
                 // automatic pick on a phone: it is a multi-gigabyte file.
+                // Extension origins ("ext:<label>") read the one
+                // extensions default from Settings, not a per-label
+                // key that was never written.
                 val preferredQuality =
-                    com.aria.stream.utils.PlaybackSettings.playbackQuality(context, streamOrigin)
+                    com.aria.stream.utils.PlaybackSettings.playbackQuality(
+                        context,
+                        com.aria.stream.utils.PlaybackSettings
+                            .qualitySourceKey(streamOrigin)
+                    )
                 val chosenResolution = com.aria.stream.utils.PlaybackSettings.chooseResolution(
                     videoList.map { it.resolution },
                     preferredQuality
@@ -1545,9 +1963,7 @@ fun OfflinePlayerScreen(
                     playStreamFile(chosenQuality, seekPos = if (lastPos > 0) lastPos else -1L)
 
                     // Auto-fetch Arabic subtitle for online stream
-                    val hardsubOrigin = streamOrigin in listOf("animeify")
-                    val resolvedStreamSubtitle =
-                        if (hardsubOrigin) null else resolveActiveSubtitleFile()
+                    val resolvedStreamSubtitle = resolveActiveSubtitleFile()
                     parsedSubtitles = if (resolvedStreamSubtitle != null) {
                         SubtitleParser.parseBlock(resolvedStreamSubtitle)
                     } else {
@@ -1565,10 +1981,88 @@ fun OfflinePlayerScreen(
                         null
                     }
 
-                    // Stremio streams often have Arabic burned into the picture, so an
-                    // automatic external track would stack two subtitles on screen.
-                    // The subtitle menu stays open for him; the automatic picker runs
-                    // for MovieBox streams only.
+                    // Subtitles the extension itself returned (Arabic
+                    // first). Burned-in Arabic needs none of this; when
+                    // the extension sends none, nothing is fetched.
+                    val sessionForSubtitles =
+                        com.aria.stream.extensions.ExtensionHost.playbackSession
+                            ?.takeIf { it.mediaId == activeId }
+                    val sessionSubtitles =
+                        sessionForSubtitles?.subtitles.orEmpty()
+                    // A selected row already on disk is the viewer's
+                    // subtitle; it is never downloaded over.
+                    val selectedRowOnDisk = activeSubtitleRow
+                        ?.takeIf { it.isSelected }
+                        ?.let { File(it.localFilePath).exists() } == true
+                    if (parsedSubtitles.isEmpty() &&
+                        !selectedRowOnDisk &&
+                        streamOrigin.startsWith("ext:") &&
+                        sessionSubtitles.isNotEmpty()
+                    ) {
+                        launch(Dispatchers.IO) {
+                            val preferred = sessionSubtitles.firstOrNull {
+                                it.lang.contains("arab", ignoreCase = true) ||
+                                    it.lang.contains("عرب") ||
+                                    it.lang.equals("ar", ignoreCase = true)
+                            } ?: sessionSubtitles.first()
+                            val subFile = SubtitleDownloader
+                                .downloadAndExtractSubtitle(
+                                    context, preferred.url, activeId,
+                                    headers = preferred.headers
+                                )
+                            if (subFile != null && subFile.exists()) {
+                                val isArabic = preferred.lang
+                                    .contains("arab", ignoreCase = true) ||
+                                    preferred.lang.contains("عرب") ||
+                                    preferred.lang.equals("ar", ignoreCase = true)
+                                // A Room row like every other
+                                // downloaded subtitle, so it shows in
+                                // the downloaded-subtitles list with
+                                // the session's poster.
+                                SubtitleDownloader.registerDownloadedSubtitle(
+                                    context = context,
+                                    file = subFile,
+                                    tmdbId = parentTmdbId,
+                                    mediaId = activeId,
+                                    title = sessionForSubtitles?.title
+                                        ?: activeTitle,
+                                    mediaType = if (isTv) "tv" else "movie",
+                                    season = if (isTv) currentSeason else 0,
+                                    episode = if (isTv) currentEpisode else 0,
+                                    language = if (isArabic) {
+                                        "العربية"
+                                    } else {
+                                        preferred.lang
+                                    },
+                                    languageCode = if (isArabic) {
+                                        "ar"
+                                    } else {
+                                        preferred.lang.lowercase().take(2)
+                                    },
+                                    source = sessionForSubtitles
+                                        ?.extensionLabel
+                                        ?: streamOrigin.removePrefix("ext:"),
+                                    fileName = subFile.name,
+                                    releaseName = preferred.lang,
+                                    originalUrl = preferred.url,
+                                    batchId = "ext_$activeId",
+                                    posterPath = sessionForSubtitles
+                                        ?.posterUrl.orEmpty()
+                                )
+                                parsedSubtitles = SubtitleParser.parseBlock(subFile)
+                                subtitleProvenance = SubtitleProvenance(
+                                    source = sessionForSubtitles
+                                        ?.extensionLabel
+                                        ?: streamOrigin.removePrefix("ext:"),
+                                    name = subFile.name,
+                                    automatic = true
+                                )
+                            }
+                        }
+                    }
+
+                    // The automatic subtitle picker runs for MovieBox streams
+                    // only; extension subtitles were handled just above.
                     if (parsedSubtitles.isEmpty() && streamOrigin == "moviebox") {
                         launch(Dispatchers.IO) {
                             var downloadedSubFile: File? = null
@@ -1576,7 +2070,7 @@ fun OfflinePlayerScreen(
                             if (chosenQuality.hasArabicSubtitle && chosenQuality.arabicSubtitleUrl != null) {
                                 // The stream carries its own Arabic track: it wins over
                                 // every external source and over the duration picker.
-                                subtitleDiag = "ترجمة من الستريم نفسه"
+                                subtitleDiag = "ترجمة من البث نفسه"
                                 downloadedSubFile = SubtitleDownloader.downloadAndExtractSubtitle(context, chosenQuality.arabicSubtitleUrl, activeId)
                             } else if (chosenQuality.allSubtitles.isNotEmpty()) {
                                 val ar = chosenQuality.allSubtitles.find {
@@ -1644,16 +2138,18 @@ fun OfflinePlayerScreen(
                         overrideSheetMessage = "لم يتم العثور على روابط تشغيل لهذا العمل على MovieBox. اختَر النتيجة الصحيحة."
                         showOverrideSheet = true
                     }
-                    withContext(Dispatchers.Main) {
-                        Toast.makeText(context, "لم يتم العثور على روابط تشغيل", Toast.LENGTH_LONG).show()
-                    }
+                    playbackError = "لم يتم العثور على روابط تشغيل"
                 }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException &&
                     e !is kotlinx.coroutines.TimeoutCancellationException) throw e
                 CrashReporter.nonFatal(context, e, "offline player")
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(context, userMessageFor(e, "تعذر تشغيل البث"), Toast.LENGTH_SHORT).show()
+                // Inside the player, with retry and back, whatever
+                // the source: never a toast over a black screen.
+                if (activeId.startsWith("ext_")) {
+                    sessionRestoreError = userMessageFor(e, "تعذر تشغيل البث")
+                } else {
+                    playbackError = userMessageFor(e, "تعذر تشغيل البث")
                 }
             } finally {
                 isStreamLoading = false
@@ -1666,6 +2162,17 @@ fun OfflinePlayerScreen(
     // it, and saves progress every ten seconds of playback (pause, leaving
     // and episode switches save the exact position immediately).
     DisposableEffect(exoPlayer, activeId) {
+        // A new episode starts from the neutral shape until its own
+        // size is reported; it must not inherit the last one's.
+        val currentSize = exoPlayer.videoSize
+        videoAspect = if (currentSize.width > 0 && currentSize.height > 0 &&
+            loadedMediaId == activeId
+        ) {
+            currentSize.width * currentSize.pixelWidthHeightRatio /
+                currentSize.height
+        } else {
+            null
+        }
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
@@ -1683,7 +2190,7 @@ fun OfflinePlayerScreen(
                             latestActiveId, position, duration
                         )
                         viewModel.updatePlaybackProgress(
-                            mediaId = latestActiveId,
+                            rawMediaId = latestActiveId,
                             playbackTitle = latestActiveTitle,
                             positionMs = position,
                             durationMs = duration
@@ -1696,6 +2203,17 @@ fun OfflinePlayerScreen(
                 isBuffering = playbackState == Player.STATE_BUFFERING
                 val dur = exoPlayer.duration
                 if (dur > 0) totalDurationState.longValue = dur
+            }
+
+            override fun onVideoSizeChanged(
+                videoSize: androidx.media3.common.VideoSize
+            ) {
+                videoAspect = if (videoSize.width > 0 && videoSize.height > 0) {
+                    videoSize.width * videoSize.pixelWidthHeightRatio /
+                        videoSize.height
+                } else {
+                    null
+                }
             }
 
             override fun onPositionDiscontinuity(
@@ -1717,6 +2235,17 @@ fun OfflinePlayerScreen(
     )
 
     LaunchedEffect(activeId) {
+        // Opening an episode records it on the shelf at once, at
+        // its saved resume position, before any stream loads:
+        // waiting for five seconds of playback with a known
+        // duration is why opened episodes used to go missing.
+        viewModel.updatePlaybackProgress(
+            rawMediaId = activeId,
+            playbackTitle = activeTitle,
+            positionMs = com.aria.stream.data.local
+                .PlaybackPositionStore.position(activeId),
+            durationMs = 0L
+        )
         var lastReportedPosition = 0L
         while (true) {
             if (exoPlayer.isPlaying) {
@@ -1734,7 +2263,7 @@ fun OfflinePlayerScreen(
                         activeId, position, totalDurationState.longValue
                     )
                     viewModel.updatePlaybackProgress(
-                        mediaId = activeId,
+                        rawMediaId = activeId,
                         playbackTitle = activeTitle,
                         positionMs = position,
                         durationMs = totalDurationState.longValue
@@ -1763,7 +2292,7 @@ fun OfflinePlayerScreen(
                 )
                 if (finalPosition > 0L && finalDuration > 0L) {
                     viewModel.updatePlaybackProgress(
-                        mediaId = latestActiveId,
+                        rawMediaId = latestActiveId,
                         playbackTitle = latestActiveTitle,
                         positionMs = finalPosition,
                         durationMs = finalDuration
@@ -1806,12 +2335,24 @@ fun OfflinePlayerScreen(
                 .fillMaxSize()
                 .then(if (isPortrait) Modifier.statusBarsPadding() else Modifier)
         ) {
-            // Video surface container Box (16:9 in portrait, fillMaxSize in landscape)
+            // Video surface container: in portrait it follows the
+            // video's real aspect (16:9 until the size is known, tall
+            // for a vertical video), in landscape it fills the screen
+            // and the player fits the video inside undistorted.
+            val playerConfig = androidx.compose.ui.platform
+                .LocalConfiguration.current
             Box(
                 modifier = if (isPortrait) {
                     Modifier
                         .fillMaxWidth()
-                        .aspectRatio(16f / 9f)
+                        .aspectRatio(
+                            com.aria.stream.ui.components.player
+                                .portraitVideoContainerAspect(
+                                    videoAspect,
+                                    playerConfig.screenWidthDp.toFloat(),
+                                    playerConfig.screenHeightDp.toFloat()
+                                )
+                        )
                         .background(Color.Black)
                 } else {
                     Modifier
@@ -1824,6 +2365,8 @@ fun OfflinePlayerScreen(
                     factory = { ctx ->
                         PlayerView(ctx).apply {
                             player = exoPlayer
+                            resizeMode = androidx.media3.ui.AspectRatioFrameLayout
+                                .RESIZE_MODE_FIT
                             useController = false
                             isClickable = false
                             isFocusable = false
@@ -1865,7 +2408,24 @@ fun OfflinePlayerScreen(
                             showDownloadSheet = false
                         },
                         alreadyDownloaded = { _, _, _ ->
-                            downloadsList.any { it.id == activeId && it.status == "completed" }
+                            downloadsList.any {
+                                it.status == "completed" &&
+                                    completedDownloadFileExists(it) &&
+                                    (it.id == activeId || it.id == "$activeId-ext" ||
+                                        it.id == "$activeId-afy")
+                            }
+                        }
+                    )
+                }
+
+                extensionDownloadChoices?.let { choices ->
+                    com.aria.stream.ui.components.detail.DownloadQualitySheet(
+                        files = choices,
+                        sourceLabel = streamOrigin.removePrefix("ext:"),
+                        onDismiss = { extensionDownloadChoices = null },
+                        onPick = { file ->
+                            extensionDownloadChoices = null
+                            startExtensionDownload(file)
                         }
                     )
                 }
@@ -1882,13 +2442,19 @@ fun OfflinePlayerScreen(
                     )
                 }
 
-                // Skip intro / recap / credits from TheIntroDB. Draws nothing unless
-                // a segment covers the playhead, and the lookup runs beside playback.
+                // Skip intro / recap / credits: AniSkip when the work
+                // carries a MAL id (a MAL session, an ext_mal work, or a
+                // direct extension that declared one in syncData),
+                // TheIntroDB otherwise. Draws nothing unless a segment
+                // covers the playhead, and the lookup runs beside playback.
                 SkipSegmentOverlay(
                     tmdbId = parentTmdbId.toIntOrNull() ?: 0,
                     isTv = isTv,
-                    season = currentSeason,
-                    episode = currentEpisode,
+                    season = if (isTv) currentSeason else 0,
+                    episode = if (isTv) currentEpisode else 0,
+                    malId = extensionSession?.malId?.takeIf { it > 0 }
+                        ?: parentTmdbId.removePrefix("ext_mal")
+                            .toIntOrNull()?.takeIf { it > 0 } ?: 0,
                     positionState = currentPositionState,
                     durationState = totalDurationState,
                     viewModel = viewModel,
@@ -1908,6 +2474,98 @@ fun OfflinePlayerScreen(
                     triggerCount = seekOverlayTrigger,
                     isPortrait = isPortrait
                 )
+
+                // Playback failed (stream, local file or session
+                // restore): say so inside the player, with a way to
+                // retry or leave, instead of a toast over black.
+                (playbackError ?: sessionRestoreError)?.let { message ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .zIndex(5f)
+                            .background(Color.Black.copy(alpha = 0.72f))
+                            .padding(horizontal = 28.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Text(
+                                text = message,
+                                color = Color.White,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                textAlign = TextAlign.Center
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                AriaOutlinedButton(
+                                    onClick = {
+                                        sessionRestoreError = null
+                                        playbackError = null
+                                        failedStreamUrls = emptySet()
+                                        playerRetryTick++
+                                    },
+                                    shape = RoundedCornerShape(14.dp)
+                                ) {
+                                    Text(text = "إعادة المحاولة", fontWeight = FontWeight.SemiBold)
+                                }
+                                AriaTextButton(onClick = onBack) {
+                                    Text(text = "رجوع", fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // The next episode's links failed: say so inside
+                // the player, with a retry for that same episode.
+                extensionSwitchError?.let { (failedItem, message) ->
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .zIndex(5f)
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color.Black.copy(alpha = 0.78f))
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = message,
+                                color = Color.White,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                textAlign = TextAlign.Center
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                AriaOutlinedButton(
+                                    onClick = {
+                                        extensionSwitchError = null
+                                        switchExtensionEpisode(failedItem)
+                                    },
+                                    shape = RoundedCornerShape(14.dp)
+                                ) {
+                                    Text(
+                                        text = "إعادة المحاولة",
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                                AriaTextButton(
+                                    onClick = { extensionSwitchError = null }
+                                ) {
+                                    Text(
+                                        text = "إغلاق",
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
 
                 if (isPortrait) {
                     // Portrait Gestures: tap toggles controls, double-tap seeks +/- 10s, continuous long-press speeds up 2x
@@ -1946,7 +2604,7 @@ fun OfflinePlayerScreen(
                                     speedJob.cancel()
 
                                     if (isLong) {
-                                        exoPlayer.setPlaybackSpeed(playbackSpeed)
+                                        exoPlayer.setPlaybackSpeed(latestPlaybackSpeed)
                                         isSpeedUp = false
                                         showControls = false
                                     } else {
@@ -2198,7 +2856,7 @@ fun OfflinePlayerScreen(
 
                                 "LONG_PRESS" -> {
                                     if (isUp) {
-                                        exoPlayer.setPlaybackSpeed(1f)
+                                        exoPlayer.setPlaybackSpeed(latestPlaybackSpeed)
                                         isSpeedUp = false
                                         wasLongPress = false
                                         break
@@ -2361,7 +3019,7 @@ fun OfflinePlayerScreen(
 
                                     "LONG_PRESS" -> {
                                         if (isUp2) {
-                                            exoPlayer.setPlaybackSpeed(1f)
+                                            exoPlayer.setPlaybackSpeed(latestPlaybackSpeed)
                                             isSpeedUp = false
                                             wasLongPress = false
                                             break
@@ -2636,7 +3294,11 @@ fun OfflinePlayerScreen(
                                             .background(Color.White.copy(alpha = 0.2f))
                                     ) {
                                         Text(
-                                            text = "${selectedVideoFile?.resolution ?: streamResolutionText.removeSuffix("p")}p",
+                                            text = com.aria.stream.utils.QualityLabels
+                                                .compactLabel(
+                                                    selectedVideoFile?.sizeString.orEmpty(),
+                                                    selectedVideoFile?.resolution ?: 0
+                                                ),
                                             color = Color.White,
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold
@@ -2646,12 +3308,21 @@ fun OfflinePlayerScreen(
                                         expanded = landscapeQualityMenuExpanded,
                                         onDismiss = { landscapeQualityMenuExpanded = false }
                                         ) {
-                                        availableVideoFiles.map { it.resolution }.distinct().sorted().forEach { q ->
+                                        qualityRowFiles(
+                                            availableVideoFiles, isExtensionPlayback
+                                        ).forEach { file ->
+                                            val isSelected = if (isExtensionPlayback) {
+                                                file.url == selectedVideoFile?.url
+                                            } else {
+                                                file.resolution ==
+                                                    selectedVideoFile?.resolution
+                                            }
                                             AriaMenuRow(
-                                                label = "${q}p",
-                                                selected = q == (selectedVideoFile?.resolution ?: 0),
+                                                label = com.aria.stream.utils.QualityLabels
+                                                    .rowLabel(file.sizeString, file.resolution),
+                                                selected = isSelected,
                                                 trailing = {
-                                                    if (q == (selectedVideoFile?.resolution ?: 0)) {
+                                                    if (isSelected) {
                                                         Icon(
                                                             imageVector = Icons.Default.Check,
                                                             contentDescription = null,
@@ -2663,10 +3334,13 @@ fun OfflinePlayerScreen(
                                                 onClick = {
                                                     haptics(AriaHaptic.QualitySelect)
                                                     landscapeQualityMenuExpanded = false
-                                                    val targetFile = availableVideoFiles.find { it.resolution == q }
-                                                    if (targetFile != null && targetFile != selectedVideoFile) {
+                                                    if (file != selectedVideoFile) {
                                                         val currentPos = exoPlayer.currentPosition
-                                                        playStreamFile(targetFile, seekPos = currentPos)
+                                                        playStreamFile(
+                                                            file,
+                                                            seekPos = currentPos,
+                                                            preservePause = true
+                                                        )
                                                     }
                                                 }
                                             )
@@ -2818,9 +3492,13 @@ fun OfflinePlayerScreen(
                                     if (nextEp != null) {
                                         AriaIconButton(
                                             onClick = {
-                                                val baseSeriesTitle = activeTitle.substringBefore(" - ")
-                                                val newTitle = "$baseSeriesTitle - الموسم ${nextEp.season} الحلقة ${nextEp.episode}"
-                                                switchEpisode(nextEp.id, newTitle, nextEp.localFilePath)
+                                                if (isExtensionPlayback) {
+                                                    switchExtensionEpisode(nextEp)
+                                                } else {
+                                                    val baseSeriesTitle = activeTitle.substringBefore(" - ")
+                                                    val newTitle = "$baseSeriesTitle - الموسم ${nextEp.season} الحلقة ${nextEp.episode}"
+                                                    switchEpisode(nextEp.id, newTitle, nextEp.localFilePath)
+                                                }
                                             },
                                             modifier = Modifier
                                                 .size(32.dp)
@@ -2887,13 +3565,17 @@ fun OfflinePlayerScreen(
                 onRetryEpisodes = { mbEpisodesRetryTick++ },
                 onSelectSeason = { s -> selectedSeason = s },
                 onSelectEpisode = { epItem ->
-                    val baseSeriesTitle = activeTitle.substringBefore(" - ")
-                    val newTitle = if (epItem.title.contains("الحلقة")) {
-                        "$baseSeriesTitle - ${epItem.title}"
+                    if (isExtensionPlayback) {
+                        switchExtensionEpisode(epItem)
                     } else {
-                        "$baseSeriesTitle - الموسم ${epItem.season} الحلقة ${epItem.episode}"
+                        val baseSeriesTitle = activeTitle.substringBefore(" - ")
+                        val newTitle = if (epItem.title.contains("الحلقة")) {
+                            "$baseSeriesTitle - ${epItem.title}"
+                        } else {
+                            "$baseSeriesTitle - الموسم ${epItem.season} الحلقة ${epItem.episode}"
+                        }
+                        switchEpisode(epItem.id, newTitle, epItem.localFilePath)
                     }
-                    switchEpisode(epItem.id, newTitle, epItem.localFilePath)
                 },
                 parsedSubtitles = parsedSubtitles,
                 subtitleStatusText = subtitleStatusText,
@@ -2909,33 +3591,51 @@ fun OfflinePlayerScreen(
                 isSubtitleHidden = isSubtitleHidden,
                 onToggleSubtitleHidden = { isSubtitleHidden = !isSubtitleHidden },
                 onOpenSubtitleSourceSheet = { openSubtitleDrawer() },
-                // One row per quality: several files can share a height
-                // (different hosts), and listing each one repeats the row.
-                qualityLabels = availableVideoFiles.distinctBy { it.resolution }.map { file ->
-                    val base = if (file.resolution > 0) "${file.resolution}p" else "جودة غير محددة"
-                    if (file.sizeString.isBlank()) base else "$base · ${file.sizeString}"
-                },
-                selectedQualityIndex = availableVideoFiles.distinctBy { it.resolution }
-                    .indexOfFirst { it.resolution == selectedVideoFile?.resolution }
+                // One row per quality for the built-in sources: several
+                // files can share a height (different hosts), and
+                // listing each one repeats the row. Extension links are
+                // listed one per link by name, as CloudStream does:
+                // their heights may all be the Unknown sentinel, and
+                // collapsing by height hid every link but one.
+                qualityLabels = qualityRowFiles(availableVideoFiles, isExtensionPlayback)
+                    .map { file ->
+                        com.aria.stream.utils.QualityLabels
+                            .rowLabel(file.sizeString, file.resolution)
+                    },
+                selectedQualityIndex = qualityRowFiles(availableVideoFiles, isExtensionPlayback)
+                    .indexOfFirst { file ->
+                        if (isExtensionPlayback) {
+                            file.url == selectedVideoFile?.url
+                        } else {
+                            file.resolution == selectedVideoFile?.resolution
+                        }
+                    }
                     .takeIf { it >= 0 },
                 onSelectQualityIndex = { index ->
-                    val target = availableVideoFiles.distinctBy { it.resolution }
+                    val target = qualityRowFiles(availableVideoFiles, isExtensionPlayback)
                         .getOrNull(index)
                     if (target != null && target != selectedVideoFile) {
-                        playStreamFile(target, seekPos = exoPlayer.currentPosition)
+                        playStreamFile(
+                            target,
+                            seekPos = exoPlayer.currentPosition,
+                            preservePause = true
+                        )
                     }
                 },
-                availableQualities = availableVideoFiles.map { it.resolution }.distinct().sorted(),
-                dubQualities = availableVideoFiles
-                    .filter { it.sizeString == "مدبلج" }
-                    .map { it.resolution }
-                    .toSet(),
-                selectedQuality = selectedVideoFile?.resolution ?: streamResolutionText.removeSuffix("p").toIntOrNull(),
+                availableQualities = availableVideoFiles.map { it.resolution }
+                    .filter { it > 0 }.distinct().sorted(),
+                selectedQuality = selectedVideoFile?.resolution?.takeIf { it > 0 }
+                    ?: streamResolutionText.removeSuffix("p").toIntOrNull()
+                        ?.takeIf { it > 0 },
                 onSelectQuality = { res ->
                     val targetFile = availableVideoFiles.find { it.resolution == res }
                     if (targetFile != null && targetFile != selectedVideoFile) {
                         val currentPos = exoPlayer.currentPosition
-                        playStreamFile(targetFile, seekPos = currentPos)
+                        playStreamFile(
+                            targetFile,
+                            seekPos = currentPos,
+                            preservePause = true
+                        )
                     }
                 },
                 playbackSpeed = playbackSpeed,
@@ -2954,50 +3654,70 @@ fun OfflinePlayerScreen(
                 // and the download then shows up in the downloads list like any other.
                 // Opens the very same sheet as the download button on an episode
                 // row, quality choices included; hidden once the episode is here.
-                sourceLabel = com.aria.stream.data.SourcePreference.label(
-                    sourceOverride ?: resolvedSource
-                ),
-                onSourceSelected = { picked ->
-                    // For this playback only; defaults change in Settings.
-                    sourceOverride = picked
-                    availableVideoFiles = emptyList()
-                    selectedVideoFile = null
+                sourceLabel = when {
+                    streamOrigin.startsWith("ext:") ->
+                        streamOrigin.removePrefix("ext:")
+                    isExtensionPlayback ->
+                        extensionSession?.extensionLabel
+                            ?.takeIf { it.isNotBlank() } ?: "إضافة"
+                    else -> "MB"
                 },
-                // MovieBox opens its download sheet. AFY downloads the file
-                // playing now directly: its url already relays through the
-                // ani-api proxy (Mediafire links are IP-bound), and the
-                // existing download queue shows progress and cancel.
+                sourceOptions = if (isMalPlayback) {
+                    malProviders.map { provider ->
+                        com.aria.stream.extensions.ExtensionHost.labelFor(
+                            provider, extensionProviders, installedExtensions
+                        )
+                    }
+                } else {
+                    emptyList()
+                },
+                selectedSourceIndex = malProviders.indexOfFirst { provider ->
+                    provider.providerName == extensionSession?.providerName
+                }.takeIf { it >= 0 },
+                onSelectSourceIndex = if (isMalPlayback) {
+                    { index ->
+                        malProviders.getOrNull(index)
+                            ?.let { switchMalSource(it) }
+                    }
+                } else {
+                    null
+                },
+                sourceSwitching = malSourceSwitching,
+                // MovieBox opens its download sheet; an extension downloads
+                // the file playing now directly through the existing queue.
                 onDownloadClick = if (
                     downloadsList.any {
-                        it.status == "completed" && it.id == when (streamOrigin) {
-                            "animeify" -> "$activeId-afy"
+                        it.status == "completed" &&
+                            completedDownloadFileExists(it) && it.id == when {
+                            streamOrigin.startsWith("ext:") -> "$activeId-ext"
                             else -> activeId
                         }
-                    } ||
-                    selectedVideoFile?.streamType == "hls"
+                    }
                 ) {
                     null
                 } else if (streamOrigin == "moviebox") {
                     { showDownloadSheet = true }
-                } else if (streamOrigin == "animeify" && selectedVideoFile != null) {
+                } else if (streamOrigin.startsWith("ext:") &&
+                    availableVideoFiles.isNotEmpty()
+                ) {
                     {
-                        val file = selectedVideoFile!!
-                        val dlSeason = if (file.season > 0) file.season else currentSeason
-                        val dlEpisode = if (file.episode > 0) file.episode else currentEpisode
-                        viewModel.requestDownload(
-                            mediaId = parentTmdbId,
-                            title = activeTitle.split(" - ").firstOrNull()?.trim() ?: activeTitle,
-                            posterPath = playerPosterPath(downloadsList, parentTmdbId),
-                            stillPath = episodeStillPath(dlSeason, dlEpisode),
-                            mediaType = if (activeTvInfo != null) "tv" else "movie",
-                            season = dlSeason,
-                            episode = dlEpisode,
-                            quality = "${file.resolution}p",
-                            customUrl = file.url,
-                            customHeaders = file.headers,
-                            source = "animeify",
-                            expectedSizeBytes = file.size
-                        )
+                        // HLS never downloads here and never shows in
+                        // the sheet; with nothing else, the button
+                        // says why instead of vanishing silently.
+                        val downloadable = availableVideoFiles
+                            .distinctBy { it.url }
+                            .filter { it.streamType != "hls" }
+                        when {
+                            downloadable.isEmpty() -> Toast.makeText(
+                                context,
+                                "الروابط المتاحة بصيغة HLS فقط، والتنزيل لا يدعمها بعد",
+                                Toast.LENGTH_LONG
+                            ).show()
+                            downloadable.size == 1 ->
+                                startExtensionDownload(downloadable.first())
+                            else ->
+                                extensionDownloadChoices = downloadable
+                        }
                     }
                 } else {
                     null
@@ -3168,6 +3888,118 @@ fun OfflinePlayerScreen(
                                                 Spacer(modifier = Modifier.height(12.dp))
                                             }
 
+                                            // The extension's own subtitles,
+                                            // for a manual pick beside the
+                                            // provider searches.
+                                            val drawerSession =
+                                                com.aria.stream.extensions
+                                                    .ExtensionHost
+                                                    .playbackSession
+                                                    ?.takeIf {
+                                                        it.mediaId == activeId
+                                                    }
+                                            val extensionSubs =
+                                                drawerSession?.subtitles
+                                                    .orEmpty()
+                                            if (extensionSubs.isNotEmpty()) {
+                                                Text(
+                                                    text = "ترجمات " +
+                                                        (drawerSession
+                                                            ?.extensionLabel
+                                                            ?: "الإضافة"),
+                                                    style = MaterialTheme
+                                                        .typography.labelMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme
+                                                        .colorScheme.primary,
+                                                    modifier = Modifier
+                                                        .padding(bottom = 8.dp)
+                                                )
+                                                extensionSubs.forEach { sub ->
+                                                    key(sub.url) {
+                                                        val isSelectedSub =
+                                                            subtitleDownloads
+                                                                .any {
+                                                                    it.isSelected &&
+                                                                        it.originalUrl == sub.url
+                                                                }
+                                                        Row(
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .clip(
+                                                                    RoundedCornerShape(14.dp)
+                                                                )
+                                                                .background(
+                                                                    MaterialTheme
+                                                                        .colorScheme
+                                                                        .surfaceVariant
+                                                                        .copy(alpha = 0.5f)
+                                                                )
+                                                                .pressClickable {
+                                                                    pickExtensionSubtitle(sub)
+                                                                }
+                                                                .padding(
+                                                                    horizontal = 14.dp,
+                                                                    vertical = 12.dp
+                                                                ),
+                                                            verticalAlignment =
+                                                                Alignment.CenterVertically,
+                                                            horizontalArrangement =
+                                                                Arrangement.spacedBy(10.dp)
+                                                        ) {
+                                                            Icon(
+                                                                AriaIcons.ClosedCaptions,
+                                                                contentDescription = null,
+                                                                tint = MaterialTheme
+                                                                    .colorScheme.primary,
+                                                                modifier = Modifier.size(18.dp)
+                                                            )
+                                                            Text(
+                                                                text = sub.lang
+                                                                    .ifBlank { "ترجمة" },
+                                                                fontSize = 13.sp,
+                                                                fontWeight =
+                                                                    FontWeight.SemiBold,
+                                                                modifier =
+                                                                    Modifier.weight(1f)
+                                                            )
+                                                            when {
+                                                                downloadingExtensionSubUrl == sub.url ->
+                                                                    CircularProgressIndicator(
+                                                                        modifier =
+                                                                            Modifier.size(18.dp),
+                                                                        strokeWidth = 2.dp
+                                                                    )
+                                                                isSelectedSub -> Icon(
+                                                                    AriaIcons.Checkmark,
+                                                                    contentDescription = "مفعّلة",
+                                                                    tint = MaterialTheme
+                                                                        .colorScheme.primary,
+                                                                    modifier =
+                                                                        Modifier.size(18.dp)
+                                                                )
+                                                                else -> Icon(
+                                                                    AriaIcons.Download,
+                                                                    contentDescription = "تنزيل",
+                                                                    tint = MaterialTheme
+                                                                        .colorScheme
+                                                                        .onSurfaceVariant,
+                                                                    modifier =
+                                                                        Modifier.size(18.dp)
+                                                                )
+                                                            }
+                                                        }
+                                                        Spacer(
+                                                            modifier =
+                                                                Modifier.height(8.dp)
+                                                        )
+                                                    }
+                                                }
+                                                Spacer(
+                                                    modifier = Modifier.height(4.dp)
+                                                )
+                                            }
+
                                             // Navigation buttons section
                                             val scope = rememberCoroutineScope()
 
@@ -3213,7 +4045,11 @@ fun OfflinePlayerScreen(
                                                                                     releaseName = arSub.releaseName,
                                                                                     fps = arSub.fps,
                                                                                     originalUrl = arSub.url,
-                                                                                    batchId = "series_$activeId"
+                                                                                    batchId = "series_$activeId",
+                                                                                    posterPath = com.aria.stream
+                                                                                        .extensions.ExtensionHost
+                                                                                        .playbackSession
+                                                                                        ?.posterUrl.orEmpty()
                                                                                 )
                                                                             }
                                                                         }
@@ -3335,7 +4171,7 @@ fun OfflinePlayerScreen(
                                             ) {
                                                 Icon(Icons.Default.LibraryBooks, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
                                                 Spacer(modifier = Modifier.width(6.dp))
-                                                Text("الترجمات المنزلة", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                                Text("الترجمات المنزّلة", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                             }
 
                                             Spacer(modifier = Modifier.height(8.dp))
@@ -3347,7 +4183,7 @@ fun OfflinePlayerScreen(
                                             ) {
                                                 Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.secondary)
                                                 Spacer(modifier = Modifier.width(6.dp))
-                                                Text("إدارة الباتشات", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                                Text("إدارة المجموعات", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                             }
 
                                             Spacer(modifier = Modifier.height(16.dp))
@@ -3387,7 +4223,17 @@ fun OfflinePlayerScreen(
                                                 viewModel.saveSubtitleDownload(
                                                     tmdbId = parentTmdbId,
                                                     title = activeTitle,
-                                                    posterPath = "",
+                                                    posterPath = com.aria.stream
+                                                        .extensions.ExtensionHost
+                                                        .playbackSession
+                                                        ?.takeIf {
+                                                            it.mediaId == activeId
+                                                        }?.posterUrl
+                                                        ?.takeIf { it.isNotBlank() }
+                                                        ?: playerPosterPath(
+                                                            downloadsList,
+                                                            parentTmdbId
+                                                        ),
                                                     language = language,
                                                     languageCode = langCode,
                                                     source = source,
@@ -3430,7 +4276,7 @@ fun OfflinePlayerScreen(
                                                         contentAlignment = Alignment.Center
                                                     ) {
                                                         Text(
-                                                            "لا توجد ترجمات محملة",
+                                                            "لا توجد ترجمات محمّلة",
                                                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
                                                         )
                                                     }
@@ -3490,7 +4336,7 @@ fun OfflinePlayerScreen(
                                         ) {
                                             if (batchGroups.isEmpty()) {
                                                 Box(Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) {
-                                                    Text("لا توجد باتشات", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f))
+                                                    Text("لا توجد مجموعات", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f))
                                                 }
                                             } else {
                                                 batchGroups.forEach { batch ->
@@ -3876,7 +4722,7 @@ fun OfflinePlayerScreen(
                             if (episodesList.isEmpty()) {
                                 when {
                                     mbEpisodesLoading -> Text(
-                                        "جاري تحميل الحلقات...",
+                                        "جارٍ تحميل الحلقات...",
                                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
                                     )
                                     mbEpisodesError != null -> Column {
@@ -3936,13 +4782,17 @@ fun OfflinePlayerScreen(
                                                 .clip(RoundedCornerShape(8.dp))
                                                 .background(if (isPlayingThis) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
                                                 .pressClickable(tier = PressTier.Large) {
-                                                    val baseSeriesTitle = activeTitle.substringBefore(" - ")
-                                                    val newTitle = if (ep.title.contains("الحلقة")) {
-                                                        "$baseSeriesTitle - ${ep.title}"
+                                                    if (isExtensionPlayback) {
+                                                        switchExtensionEpisode(ep)
                                                     } else {
-                                                        "$baseSeriesTitle - الموسم ${ep.season} الحلقة ${ep.episode}"
+                                                        val baseSeriesTitle = activeTitle.substringBefore(" - ")
+                                                        val newTitle = if (ep.title.contains("الحلقة")) {
+                                                            "$baseSeriesTitle - ${ep.title}"
+                                                        } else {
+                                                            "$baseSeriesTitle - الموسم ${ep.season} الحلقة ${ep.episode}"
+                                                        }
+                                                        switchEpisode(ep.id, newTitle, ep.localFilePath)
                                                     }
-                                                    switchEpisode(ep.id, newTitle, ep.localFilePath)
                                                     showEpisodesDrawer = false
                                                 }
                                                 .padding(12.dp),
@@ -3997,64 +4847,6 @@ fun OfflinePlayerScreen(
                     }
                 }
             }
-        }
-
-        // Manual ani-api match: close title scores ask once, then remember.
-        aniAmbiguous?.let { (provider, candidates) ->
-            AlertDialog(
-                onDismissRequest = { aniAmbiguous = null },
-                title = {
-                    Text(
-                        "اختار النتيجة الصحيحة — " +
-                            com.aria.stream.data.remote.aniapi.AniApiSource.displayName(provider)
-                    )
-                },
-                text = {
-                    Column {
-                        candidates.forEach { candidate ->
-                            AriaTextButton(
-                                onClick = {
-                                    com.aria.stream.data.remote.aniapi.AniApiSource
-                                        .rememberMatch(
-                                            context,
-                                            parentTmdbId.toIntOrNull(),
-                                            if (isTv) currentSeason else 0,
-                                            provider,
-                                            candidate.id
-                                        )
-                                    aniAmbiguous = null
-                                    aniForced = provider to candidate.id
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(
-                                    buildString {
-                                        append(candidate.title)
-                                        if (candidate.episodes.isNotBlank()) {
-                                            val count = candidate.episodes.toIntOrNull()
-                                            append(" · ")
-                                            append(
-                                                if (count != null) {
-                                                    com.aria.stream.utils.ArabicPlural
-                                                        .episodes(count)
-                                                } else candidate.episodes
-                                            )
-                                        }
-                                        if (candidate.type.isNotBlank()) {
-                                            append(" · ${candidate.type}")
-                                        }
-                                    },
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            }
-                        }
-                    }
-                },
-                confirmButton = {},
-                dismissButton = {
-                    AriaTextButton(onClick = { aniAmbiguous = null }) { Text("إلغاء") }
-                }
-            )
         }
 
         // Manual MovieBox match: opened from the failure path so the user can pick

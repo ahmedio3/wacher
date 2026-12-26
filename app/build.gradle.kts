@@ -15,8 +15,32 @@ android {
     applicationId = "com.aria.stream"
     minSdk = 24
     targetSdk = 36
-    versionCode = 11447
-    versionName = "1.4.47"
+    // Version ladder (do not improvise numbers here):
+    // - The shipped stable 1.5.0 uses the legacy code 11500, so its stable
+    //   code is 11500000: above every 1.4.47 beta (max 11447999), so it
+    //   installs over them without an uninstall.
+    // - A beta build (CI passes ARIA_BETA_SEQ/ARIA_BETA_BRANCH for every
+    //   non-release build) is named "<base>-beta.<run number>" and coded
+    //   legacy * 1000 + min(run number, 999): above the shipped stable, so
+    //   it installs over it, and below the next stable, so the next stable
+    //   installs over every beta without an uninstall. Equal codes between
+    //   late betas are fine; Android allows reinstalling the same code.
+    // - Merging to stable: bump baseVersionName/baseLegacyCode to the next
+    //   release (1.5.1 -> 11501) and build with [release]. Release builds
+    //   get no beta env, so the beta suffix and branch vanish on their own,
+    //   and the stable code becomes legacy * 1000, above every beta of the
+    //   previous base. Any other next-stable name must still use a legacy
+    //   code of at least 11501.
+    val baseVersionName = "1.5.0"
+    val baseLegacyCode = 11500
+    val betaSeq = System.getenv("ARIA_BETA_SEQ")?.toIntOrNull()
+    val betaBranch = System.getenv("ARIA_BETA_BRANCH")?.takeIf { it.isNotBlank() }
+    val isBeta = betaSeq != null && betaBranch != null
+    versionCode = if (isBeta) baseLegacyCode * 1000 + minOf(betaSeq!!, 999)
+                  else baseLegacyCode * 1000
+    versionName = if (isBeta) "$baseVersionName-beta.$betaSeq" else baseVersionName
+    buildConfigField("boolean", "IS_BETA", isBeta.toString())
+    buildConfigField("String", "BETA_BRANCH", "\"${if (isBeta) betaBranch else ""}\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -139,6 +163,12 @@ dependencies {
   implementation(libs.kotlinx.coroutines.core)
   implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
+  // CloudStream extension host (feature branch): HTML parsing, the JSON
+  // mapper extensions expect, and the kotlinx Json instance they reference.
+  implementation(libs.jsoup)
+  implementation(libs.jackson.databind)
+  implementation(libs.jackson.module.kotlin)
+  implementation(libs.kotlinx.serialization.json)
   // implementation(libs.play.services.location)
   implementation(libs.retrofit)
   testImplementation(libs.androidx.compose.ui.test.junit4)

@@ -92,7 +92,7 @@ fun LikersSheet(
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException &&
                 e !is kotlinx.coroutines.TimeoutCancellationException) throw e
-            errorMessage = userMessageFor(e, "تعذّر تحميل القايمة")
+            errorMessage = userMessageFor(e, "تعذّر تحميل القائمة")
         }
         isLoading = false
     }
@@ -110,14 +110,14 @@ fun LikersSheet(
         ) {
             Column(modifier = Modifier.padding(horizontal = 24.dp)) {
                 Text(
-                    text = "اللي عملوا لايك",
+                    text = "من أعجبوا",
                     fontSize = 19.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Spacer(modifier = Modifier.height(3.dp))
                 Text(
-                    text = if (totalCount > 0) "$totalCount حساب · مرتبين بالأحدث" else "لسه محدش عمل لايك",
+                    text = if (totalCount > 0) "$totalCount حساب · مرتّبة من الأحدث" else "لم يُعجب أحد بعد",
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                 )
@@ -147,7 +147,7 @@ fun LikersSheet(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "لسه محدش عمل لايك على العرض ده",
+                        text = "لم يُعجب أحد بهذا العرض بعد",
                         fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                     )
@@ -190,7 +190,7 @@ fun LikersSheet(
                                     if (isLoadingMore) {
                                         CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                                     } else {
-                                        Text("اعرض المزيد", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                        Text("عرض المزيد", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                                     }
                                 }
                             }
