@@ -43,6 +43,9 @@ object ArabicPlural {
     fun days(count: Int): String =
         form(count, "يوم واحد", "يومان", "أيام", "يوم")
 
+    fun works(count: Int): String =
+        form(count, "عمل واحد", "عملان", "أعمال", "عملًا")
+
     fun downloads(count: Int): String =
         form(count, "تنزيل واحد", "تنزيلان", "تنزيلات", "تنزيل")
 

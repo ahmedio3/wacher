@@ -11,7 +11,6 @@ import com.aria.stream.ui.components.floatingMaterial
 
 import com.aria.stream.ui.components.PressTier
 
-import com.aria.stream.ui.components.ShowRow
 
 import com.aria.stream.utils.formatWatchDuration
 
@@ -55,7 +54,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aria.stream.ui.components.SharedAsyncImage
 import com.aria.stream.data.local.DayWatch
-import com.aria.stream.data.local.TitleWatchStat
 import com.aria.stream.data.local.WatchStats
 import com.aria.stream.data.local.WatchStatsStore
 import com.aria.stream.ui.components.AriaIcons
@@ -75,6 +73,7 @@ fun StatsScreen(
     onOpenTitle: (mediaKey: String, mediaType: String, title: String, poster: String) -> Unit =
         { _, _, _, _ -> },
     onOpenLog: () -> Unit = {},
+    onOpenTopTitles: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -108,24 +107,39 @@ fun StatsScreen(
                 item("streak") { StreakCard(stats.streakDays) }
             }
             if (stats.titles.isNotEmpty()) {
-                item("titles-header") {
-                    Text(
-                        text = "أكثر الأعمال مشاهدة",
-                        modifier = Modifier.padding(start = 4.dp, top = 6.dp),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
-                    )
-                }
-                items(stats.titles, key = { it.mediaKey }) { title ->
-                    TitleStatRow(
-                        title = title,
-                        onClick = {
-                            onOpenTitle(
-                                title.mediaKey, title.mediaType, title.title, title.posterPath
+                // The full list has its own page; here it is one row that
+                // opens it, so the statistics stay one calm screen.
+                item("titles-entry") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(MaterialTheme.colorScheme.surface)
+                            .pressClickable(tier = PressTier.Large, onClick = onOpenTopTitles)
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "أكثر الأعمال مشاهدة",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onBackground
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = com.aria.stream.utils.ArabicPlural.works(stats.titles.size),
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                             )
                         }
-                    )
+                        Text(
+                            text = "عرض الكل",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                 }
             }
             if (stats.sessions.isNotEmpty()) {
@@ -362,33 +376,6 @@ private fun StreakCard(streakDays: Int) {
         }
     }
 }
-
-@Composable
-private fun TitleStatRow(title: TitleWatchStat, onClick: () -> Unit) {
-    // Every origin opens now: TMDB, MovieBox subject, MAL, extension.
-    val openable = title.mediaKey.isNotBlank()
-    ShowRow(
-        title = title.title,
-        posterRaw = title.posterPath,
-        subtitle = buildString {
-            append(if (title.mediaType == "tv") "مسلسل" else "فيلم")
-            if (title.episodes > 0) {
-                append(" · ")
-                append(com.aria.stream.utils.ArabicPlural.episodes(title.episodes))
-            }
-        },
-        onClick = if (openable) onClick else null,
-        trailing = {
-            Text(
-                text = formatWatchDuration(title.watchedMs),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f)
-            )
-        }
-    )
-}
-
 
 @Composable
 private fun MiniStat(value: String, label: String, modifier: Modifier = Modifier) {

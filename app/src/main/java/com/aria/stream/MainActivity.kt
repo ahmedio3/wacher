@@ -803,7 +803,22 @@ fun MainAppContainer(deepLinkState: androidx.compose.runtime.MutableState<String
                     onOpenTitle = { mediaKey, mediaType, workTitle, poster ->
                         openWork(mediaKey, mediaType, workTitle, poster)
                     },
-                    onOpenLog = { navController.navigate("watch-log") }
+                    onOpenLog = { navController.navigate("watch-log") },
+                    onOpenTopTitles = { navController.navigate("top-titles") }
+                )
+            }
+
+            composable("top-titles") {
+                val stats by movieViewModel.watchStats.collectAsStateWithLifecycle()
+                com.aria.stream.ui.screens.TopTitlesScreen(
+                    titles = stats.titles,
+                    onBackClick = { navController.popBackStack() },
+                    onOpenTitle = { mediaKey, mediaType, workTitle, poster ->
+                        openWork(mediaKey, mediaType, workTitle, poster)
+                    },
+                    onDeleteTitles = { keys ->
+                        movieViewModel.deleteWatchStatsTitles(keys)
+                    }
                 )
             }
 

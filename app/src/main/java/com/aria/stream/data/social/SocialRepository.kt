@@ -74,6 +74,7 @@ object SocialRepository {
     private const val LIKED_SHOWS = "likedShows"
     private const val WATCH_STATS = "watchStats"
     private const val STATS_DOC = "summary"
+    private const val CONTINUE_DOC = "continueWatching"
 
     /** Names and photos already fetched, so a likers list is one query per page. */
     private val profileCache = com.aria.stream.utils.BoundedCache<String, Pair<String?, String?>>(128)
@@ -376,6 +377,57 @@ object SocialRepository {
                 caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
             false
         }
+    }
+
+    // ------------------------------------------------------- continue watching
+
+    /**
+     * The continue-watching shelf lives as one document beside the stats
+     * summary, inside the same owner-only collection the rules already
+     * allow, so no rules change is needed for it to sync. The JSON carries
+     * the items plus deletion tombstones; merging is the store's job.
+     */
+    suspend fun pushContinueWatching(json: String): Boolean {
+        val user = FirebaseAuth.getInstance().currentUser ?: return false
+        return try {
+            db.collection(USERS).document(user.uid)
+                .collection(WATCH_STATS).document(CONTINUE_DOC)
+                .set(
+                    mapOf("json" to json, "updatedAt" to System.currentTimeMillis()),
+                    SetOptions.merge()
+                )
+                .await()
+            true
+        } catch (caught: Exception) {
+            if (caught is kotlinx.coroutines.CancellationException &&
+                caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
+            false
+        }
+    }
+
+    suspend fun pullContinueWatching(): String? {
+        val user = FirebaseAuth.getInstance().currentUser ?: return null
+        return try {
+            val doc = db.collection(USERS).document(user.uid)
+                .collection(WATCH_STATS).document(CONTINUE_DOC)
+                .get()
+                .await()
+            doc.getString("json")?.takeIf { it.isNotBlank() }
+        } catch (caught: Exception) {
+            if (caught is kotlinx.coroutines.CancellationException &&
+                caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
+            null
+        }
+    }
+
+    /** Live shelf document, so a second device sees changes as they land. */
+    fun observeContinueWatching(accountUid: String): Flow<String?> = callbackFlow {
+        val registration = db.collection(USERS).document(accountUid)
+            .collection(WATCH_STATS).document(CONTINUE_DOC)
+            .addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, _ ->
+                trySend(snapshot?.getString("json")?.takeIf { it.isNotBlank() })
+            }
+        awaitClose { registration.remove() }
     }
 
     suspend fun pullWatchStats(): String? {

@@ -445,6 +445,61 @@ class WatchStatsStore(
         _stats.value = buildStats(data)
     }
 
+    /**
+     * Removes works from the statistics entirely: title rows, their
+     * watch-log sessions, the completed-episode marks those sessions
+     * carried, and their share of the totals and day buckets. The
+     * caller pushes the pruned blob to the account.
+     */
+    fun deleteTitles(mediaKeys: Set<String>) {
+        if (mediaKeys.isEmpty()) return
+        mutatedBeforeRoomLoad = true
+        val titles = data.optJSONObject("titles") ?: JSONObject()
+        val sessions = data.optJSONArray("sessions") ?: JSONArray()
+        val episodes = data.optJSONObject("episodes") ?: JSONObject()
+        val days = data.optJSONObject("days") ?: JSONObject()
+
+        var removedMs = 0L
+        var removedEpisodes = 0
+        mediaKeys.forEach { key ->
+            val entry = titles.optJSONObject(key) ?: return@forEach
+            removedMs += entry.optLong("ms")
+            removedEpisodes += entry.optInt("episodes")
+            titles.remove(key)
+        }
+
+        val keptSessions = JSONArray()
+        for (i in 0 until sessions.length()) {
+            val session = sessions.optJSONObject(i) ?: continue
+            if (session.optString("k") in mediaKeys) {
+                if (session.optBoolean("c")) episodes.remove(session.optString("id"))
+                val day = days.optJSONObject(dayKeyFor(session.optLong("a")))
+                if (day != null) {
+                    day.put("ms", (day.optLong("ms") - session.optLong("w")).coerceAtLeast(0L))
+                    if (session.optBoolean("c")) {
+                        day.put("episodes", (day.optInt("episodes") - 1).coerceAtLeast(0))
+                    }
+                }
+            } else {
+                keptSessions.put(session)
+            }
+        }
+        // The open session may have been one of the deleted; close it so
+        // the next report starts fresh instead of extending a ghost.
+        openIndex = -1
+        openMediaId = ""
+        data.put("titles", titles)
+        data.put("sessions", keptSessions)
+        data.put("episodes", episodes)
+        data.put("days", days)
+        data.put("totalMs", (data.optLong("totalMs") - removedMs).coerceAtLeast(0L))
+        data.put(
+            "totalEpisodes",
+            (data.optInt("totalEpisodes") - removedEpisodes).coerceAtLeast(0)
+        )
+        persist()
+    }
+
     private fun buildStats(source: JSONObject): WatchStats {
         val totalMs = source.optLong("totalMs")
         val totalEpisodes = source.optInt("totalEpisodes")

@@ -62,6 +62,9 @@ object PrefsKeys {
     const val RECENT_SEARCH_MODES = "recent_search_modes"
     const val RECENT_VIEWED_SHOWS = "recent_viewed_shows"
     const val CONTINUE_WATCHING = "continue_watching_v1"
+    // Shelf deletions, so a removed/finished work does not come back
+    // from the account copy on another device ({"tv:<parent>":ts}).
+    const val CONTINUE_WATCHING_DELETED = "continue_watching_deleted_v1"
     const val HAS_FETCHED_SUBTITLE_ONCE = "has_fetched_subtitle_once"
     const val WATCH_STATS = "watch_stats_v1"
 

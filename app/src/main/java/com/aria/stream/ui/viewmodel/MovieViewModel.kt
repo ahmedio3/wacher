@@ -439,6 +439,7 @@ class MovieViewModel(
     // Runs after the stores above are built, so it can read the local cache.
     init {
         startLikesSync()
+        startContinueWatchingSync()
         // The search word and its mode are kept on disk, so the system killing
         // the process does not put an empty box back. Typing waits 400 ms before
         // it becomes a write.
@@ -528,6 +529,63 @@ class MovieViewModel(
         }
     }
 
+    /**
+     * Keeps the continue-watching shelf on the account: on sign-in the
+     * account copy merges with this device's (union, newest wins,
+     * deletions stay deleted) and the merged shelf is pushed back; after
+     * that, local changes push debounced and account changes merge in
+     * live. Signed out, the shelf is local exactly as before.
+     */
+    private fun startContinueWatchingSync() {
+        viewModelScope.launch {
+            authUidFlow().collectLatest { uid ->
+                if (uid == null) return@collectLatest
+                var lastPushed: String? = null
+                try {
+                    val remote = SocialRepository.pullContinueWatching()
+                    val merged = remote?.let { continueWatchingStore.mergeCloud(it) }
+                    val snapshot = merged ?: continueWatchingStore.cloudSnapshotJson()
+                    if (SocialRepository.pushContinueWatching(snapshot)) {
+                        lastPushed = snapshot
+                    }
+                } catch (caught: Exception) {
+                    if (caught is kotlinx.coroutines.CancellationException &&
+                        caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
+                    // Offline: the local shelf stands, next launch retries.
+                }
+                launch {
+                    try {
+                        SocialRepository.observeContinueWatching(uid).collect { json ->
+                            if (json == null || json == lastPushed) return@collect
+                            val merged = continueWatchingStore.mergeCloud(json)
+                                ?: return@collect
+                            if (merged != json &&
+                                SocialRepository.pushContinueWatching(merged)
+                            ) {
+                                lastPushed = merged
+                            }
+                        }
+                    } catch (caught: Exception) {
+                        if (caught is kotlinx.coroutines.CancellationException &&
+                            caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
+                    }
+                }
+                // Local changes (progress, removal, a finished film) push
+                // after a short quiet window, so playback is not a write
+                // every few seconds but a deletion lands promptly.
+                continueWatchingStore.continueWatching.collectLatest {
+                    delay(3_000L)
+                    val snapshot = continueWatchingStore.cloudSnapshotJson()
+                    if (snapshot != lastPushed &&
+                        SocialRepository.pushContinueWatching(snapshot)
+                    ) {
+                        lastPushed = snapshot
+                    }
+                }
+            }
+        }
+    }
+
     private fun authUidFlow(): Flow<String?> = callbackFlow {
         val auth = FirebaseAuth.getInstance()
         trySend(auth.currentUser?.uid)
@@ -546,6 +604,19 @@ class MovieViewModel(
 
     /** The stats page reads this; it never waits on the network. */
     fun refreshWatchStats() = watchStatsStore.refresh()
+
+    /**
+     * Deletes works from the statistics for good: their title rows and
+     * every watch-log session go locally, and the pruned blob is pushed
+     * to the account at once so the cloud copy loses them too.
+     */
+    fun deleteWatchStatsTitles(mediaKeys: Set<String>) {
+        if (mediaKeys.isEmpty()) return
+        watchStatsStore.deleteTitles(mediaKeys)
+        viewModelScope.launch {
+            SocialRepository.pushWatchStats(watchStatsStore.snapshotJson())
+        }
+    }
 
     /**
      * Fills the store from the account once per launch, and only when this device
