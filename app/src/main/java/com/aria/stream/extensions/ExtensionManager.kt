@@ -297,25 +297,28 @@ class ExtensionManager(context: Context) {
             return@providerCall ExtensionSearchResult(emptyList(), false)
         }
         val timeout = providerTimeout(provider.searchTimeoutMs, MAX_SEARCH_TIMEOUT_MS)
-        val result = withTimeoutOrNull(timeout) {
-            try {
+        // CloudStream semantics: a null return means "no results", not a
+        // failure. Keep timeout and null apart so a healthy provider with
+        // an empty answer is not shown to the user as broken.
+        var completed = false
+        var found: com.lagradost.cloudstream3.SearchResponseList? = null
+        withTimeoutOrNull(timeout) {
+            found = try {
                 provider.search(query, page)
             } catch (_: NotImplementedError) {
                 provider.search(query)?.let {
                     com.lagradost.cloudstream3.SearchResponseList(it, false)
                 }
             }
-        } ?: throw ExtensionException(
+            completed = true
+        }
+        if (!completed) throw ExtensionException(
             ExtensionErrorKind.ProviderFailed,
             "$providerName search timed out after ${timeout}ms"
         )
-        val found = result ?: throw ExtensionException(
-            ExtensionErrorKind.ProviderFailed,
-            "$providerName returned no search result"
-        )
         ExtensionSearchResult(
-            items = found.items.map { it.toSearchItem() },
-            hasNext = found.hasNext,
+            items = found?.items?.map { it.toSearchItem() } ?: emptyList(),
+            hasNext = found?.hasNext ?: false,
         )
     }
 
@@ -324,11 +327,17 @@ class ExtensionManager(context: Context) {
         query: String,
     ): Result<List<ExtensionSearchItem>> = providerCall(providerName) { provider ->
         val timeout = providerTimeout(provider.quickSearchTimeoutMs, MAX_SEARCH_TIMEOUT_MS)
-        val result = withTimeoutOrNull(timeout) { provider.quickSearch(query) }
-            ?: throw ExtensionException(
-                ExtensionErrorKind.ProviderFailed,
-                "$providerName quick search timed out after ${timeout}ms"
-            )
+        // Same null-means-empty rule as search; only a real timeout fails.
+        var completed = false
+        var result: List<com.lagradost.cloudstream3.SearchResponse>? = null
+        withTimeoutOrNull(timeout) {
+            result = provider.quickSearch(query)
+            completed = true
+        }
+        if (!completed) throw ExtensionException(
+            ExtensionErrorKind.ProviderFailed,
+            "$providerName quick search timed out after ${timeout}ms"
+        )
         result?.map { it.toSearchItem() } ?: emptyList()
     }
 

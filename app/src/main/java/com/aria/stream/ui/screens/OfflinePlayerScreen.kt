@@ -1043,6 +1043,17 @@ fun OfflinePlayerScreen(
         val mediaSourceFactory = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(context, extractorsFactory)
         ExoPlayer.Builder(context)
             .setMediaSourceFactory(mediaSourceFactory)
+            // Own the audio focus like every other video app: a call or
+            // another app pauses/ducks us instead of mixing sounds, and
+            // unplugging headphones pauses instead of blasting the speaker.
+            .setAudioAttributes(
+                androidx.media3.common.AudioAttributes.Builder()
+                    .setUsage(androidx.media3.common.C.USAGE_MEDIA)
+                    .setContentType(androidx.media3.common.C.AUDIO_CONTENT_TYPE_MOVIE)
+                    .build(),
+                true,
+            )
+            .setHandleAudioBecomingNoisy(true)
             // Time-to-first-frame matters more than a deep buffer here: start on the
             // first segment that arrives and fill the rest in behind playback.
             .setLoadControl(

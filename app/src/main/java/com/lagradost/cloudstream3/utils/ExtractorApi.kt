@@ -78,10 +78,18 @@ enum class Qualities(var value: Int, val defaultPriority: Int) {
 
 fun getQualityFromName(qualityName: String?): Int {
     if (qualityName == null) return Qualities.Unknown.value
-    val match = qualityName.lowercase().replace("p", "").trim()
+    // Extractors label the same heights many ways ("Full HD", "1080i",
+    // "UHD"); CloudStream maps them all, and an unmapped name used to
+    // surface as a bogus 400 in the quality picker and break sorting.
+    val match = qualityName.lowercase().replace(" ", "").trim()
     return when (match) {
-        "4k" -> Qualities.P2160.value
-        else -> match.toIntOrNull() ?: Qualities.Unknown.value
+        "4k", "uhd" -> Qualities.P2160.value
+        "qhd", "2k" -> Qualities.P1440.value
+        "fhd", "fullhd" -> Qualities.P1080.value
+        "hd" -> Qualities.P720.value
+        "sd" -> Qualities.P480.value
+        else -> match.removeSuffix("p").removeSuffix("i").toIntOrNull()
+            ?: Qualities.Unknown.value
     }
 }
 

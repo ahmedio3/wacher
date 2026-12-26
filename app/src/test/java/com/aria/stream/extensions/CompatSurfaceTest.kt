@@ -8,6 +8,8 @@ import com.lagradost.cloudstream3.addEpisodes
 import com.lagradost.cloudstream3.amap
 import com.lagradost.cloudstream3.newSubtitleFile
 import com.lagradost.cloudstream3.utils.JsUnpacker
+import com.lagradost.cloudstream3.utils.Qualities
+import com.lagradost.cloudstream3.utils.getQualityFromName
 import com.lagradost.nicehttp.NiceResponse
 import com.lagradost.nicehttp.Requests
 import kotlinx.coroutines.runBlocking
@@ -97,5 +99,22 @@ class CompatSurfaceTest {
         assertTrue(
             message(NotImplementedError()).contains("لا تدعم")
         )
+    }
+
+    @Test
+    fun qualityNamesMapLikeCloudStream() {
+        assertEquals(2160, getQualityFromName("4K"))
+        assertEquals(2160, getQualityFromName("UHD"))
+        assertEquals(1440, getQualityFromName("QHD"))
+        assertEquals(1440, getQualityFromName("2k"))
+        assertEquals(1080, getQualityFromName("FHD"))
+        assertEquals(1080, getQualityFromName("Full HD"))
+        assertEquals(720, getQualityFromName("HD"))
+        assertEquals(480, getQualityFromName("SD"))
+        assertEquals(1080, getQualityFromName("1080p"))
+        assertEquals(720, getQualityFromName("720i"))
+        assertEquals(360, getQualityFromName("360"))
+        assertEquals(Qualities.Unknown.value, getQualityFromName(null))
+        assertEquals(Qualities.Unknown.value, getQualityFromName("cam"))
     }
 }
