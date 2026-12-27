@@ -1,7 +1,6 @@
 package com.aria.stream.ui.theme
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.OverscrollEffect
 import androidx.compose.foundation.OverscrollFactory
@@ -20,6 +19,7 @@ import androidx.compose.ui.node.LayoutModifierNode
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Velocity
 import kotlin.math.abs
+import kotlin.math.exp
 import kotlin.math.min
 import kotlin.math.sign
 import kotlinx.coroutines.CancellationException
@@ -41,7 +41,11 @@ import kotlinx.coroutines.launch
  * screen opts in or can be forgotten. Android 12 and above keep
  * the platform effect, which already stretches.
  *
- * The pull is tracked per axis in pixels after rubber-band damping.
+ * The pull is tracked per axis in raw pixels, and the elongation
+ * follows the platform's own curve (AOSP EdgeEffect since Android
+ * 12): at most 3.2% of the container, easing in exponentially, so
+ * the feel matches a newer phone instead of inventing a stronger
+ * one.
  * Rendering scales the container's content along the pulled axis,
  * anchored at the pulled edge, exactly like the platform effect:
  * pulling down at the top stretches the content downward from the
@@ -59,62 +63,51 @@ internal object StretchOverscrollFactory : OverscrollFactory {
 
 /** Pure pull/stretch arithmetic, kept separate so it can be unit tested. */
 internal object StretchOverscrollMath {
-    /** Fraction of a drag delta that becomes visible pull at rest. */
-    const val DAMPING = 0.38f
-
-    /** Pull (px) the rubber band approaches but never passes. */
-    const val MAX_PULL_PX = 320f
-
-    /** Largest vertical elongation, as a fraction of the height. */
-    const val MAX_STRETCH_Y = 0.085f
-
-    /** Largest horizontal elongation, as a fraction of the width. */
-    const val MAX_STRETCH_X = 0.07f
+    /** Largest elongation on either axis, as a fraction of its length. */
+    const val MAX_STRETCH = 0.032f
 
     /**
      * Consumes the part of [delta] that relaxes an existing [pull]
      * when the user drags back against it. Returns the new pull and
      * the delta consumed by relaxing; any delta left over belongs to
-     * the scroll itself. Relaxing uses the same damping as pulling,
-     * so the content follows the finger at the same rate both ways
-     * and hands over to real scrolling the moment the pull is gone.
+     * the scroll itself. The pull is raw drag distance, so relaxing
+     * hands over to real scrolling the moment the pull is gone and
+     * the content never jumps.
      */
     fun relax(pull: Float, delta: Float): Pair<Float, Float> {
         if (pull == 0f || delta == 0f || sign(delta) == sign(pull)) return pull to 0f
-        val deltaToZero = -pull / DAMPING
-        return if (abs(delta) <= abs(deltaToZero)) {
-            (pull + delta * DAMPING) to delta
+        return if (abs(delta) <= abs(pull)) {
+            (pull + delta) to delta
         } else {
-            0f to deltaToZero
+            0f to -pull
         }
     }
 
     /**
-     * Adds an unconsumed drag [leftover] to [pull] with rubber-band
-     * resistance: the further the content is already stretched, the
-     * less each extra pixel of drag moves it.
+     * Adds an unconsumed drag [leftover] to [pull] at face value, as
+     * the platform does; the resistance lives in [scale], not here.
+     * The pull is clamped to the container's own length so a long
+     * drag past the edge does not have to be dragged all the way
+     * back before scrolling resumes.
      */
-    fun pullBy(pull: Float, leftover: Float): Float {
+    fun pullBy(pull: Float, leftover: Float, maxPullPx: Float): Float {
         if (leftover == 0f) return pull
-        val resistance = (1f - abs(pull) / MAX_PULL_PX).coerceIn(0f, 1f)
-        return (pull + leftover * DAMPING * resistance)
-            .coerceIn(-MAX_PULL_PX, MAX_PULL_PX)
-    }
-
-    /** Scale factor for [pull] on an axis of length [sizePx]. */
-    fun scale(pull: Float, sizePx: Int, maxStretch: Float): Float {
-        if (pull == 0f || sizePx <= 0) return 1f
-        val stretch = min(abs(pull) / sizePx * 0.55f, maxStretch)
-        return 1f + stretch
+        val cap = if (maxPullPx > 0f) maxPullPx else Float.MAX_VALUE
+        return (pull + leftover).coerceIn(-cap, cap)
     }
 
     /**
-     * Peak pull for a fling that hits the edge with [velocityPxPerSec]
-     * left over: a short stretch pulse proportional to the impact,
-     * capped so a hard fling cannot distort the content.
+     * Scale factor for [pull] on an axis of length [sizePx]: the
+     * platform curve, half linear and half exponential in the pulled
+     * fraction, reaching [MAX_STRETCH] only when the pull equals the
+     * whole container.
      */
-    fun flingPeak(velocityPxPerSec: Float): Float =
-        sign(velocityPxPerSec) * min(150f, abs(velocityPxPerSec) * 0.035f)
+    fun scale(pull: Float, sizePx: Int): Float {
+        if (pull == 0f || sizePx <= 0) return 1f
+        val fraction = min(abs(pull) / sizePx, 1f)
+        val stretch = 0.016f * fraction + 0.016f * (1f - exp(-8.242f * fraction))
+        return 1f + stretch
+    }
 }
 
 private class StretchOverscrollEffect : OverscrollEffect {
@@ -122,6 +115,8 @@ private class StretchOverscrollEffect : OverscrollEffect {
     private var pullY by mutableFloatStateOf(0f)
     private var flingJobX: Job? = null
     private var flingJobY: Job? = null
+    private var containerWidthPx = 0
+    private var containerHeightPx = 0
 
     override val isInProgress: Boolean
         get() = pullX != 0f || pullY != 0f
@@ -149,16 +144,17 @@ private class StretchOverscrollEffect : OverscrollEffect {
         val consumedByScroll = performScroll(leftForScroll)
         val leftover = leftForScroll - consumedByScroll
 
-        // Only the finger stretches the content. Fling leftovers are
-        // handled as a pulse in applyToFling, and programmatic
+        // Only the finger stretches the content here. Fling
+        // leftovers settle through the spring in applyToFling, and
+        // programmatic
         // scrolls must never leave the content stretched. The
         // leftover is deliberately not reported as consumed, the
         // same contract as the platform effect, so a parent
         // scroller (a sheet being dragged, an outer page) still
         // receives what this container could not use.
         if (source == NestedScrollSource.UserInput) {
-            pullX = StretchOverscrollMath.pullBy(pullX, leftover.x)
-            pullY = StretchOverscrollMath.pullBy(pullY, leftover.y)
+            pullX = StretchOverscrollMath.pullBy(pullX, leftover.x, containerWidthPx.toFloat())
+            pullY = StretchOverscrollMath.pullBy(pullY, leftover.y, containerHeightPx.toFloat())
         }
 
         return consumedByRelax + consumedByScroll
@@ -185,30 +181,22 @@ private class StretchOverscrollEffect : OverscrollEffect {
         }
         try {
             val start = pull()
-            var pulsed = false
-            if (start == 0f) {
-                pulsed = true
-                // A fling that reached the edge with speed left
-                // stretches briefly, then springs back, mirroring
-                // the platform effect on Android 12+.
-                val peak = StretchOverscrollMath.flingPeak(remainingVelocity)
-                if (abs(peak) < 1f) return
-                Animatable(0f).animateTo(
-                    targetValue = peak,
-                    animationSpec = spring(dampingRatio = 1f, stiffness = 900f)
-                ) { setPull(value) }
+            // A negligible pull released slowly just ends, with no
+            // animation, as on the platform.
+            if (abs(remainingVelocity) <= 200f && abs(start) < 8f) {
+                setPull(0f)
+                return
             }
-            Animatable(pull()).animateTo(
+            // One spring for both endings: released from a drag it
+            // carries the finger's speed, and a fling that hits the
+            // edge stretches from rest under its leftover velocity
+            // before settling back. Stiffness and damping are the
+            // platform's (omega 24.657, zeta 0.98).
+            Animatable(start).animateTo(
                 targetValue = 0f,
-                // After a pulse the spring starts from rest at the
-                // peak; after a drag it keeps the finger's speed.
-                initialVelocity = if (pulsed) 0f else
-                    (remainingVelocity * StretchOverscrollMath.DAMPING)
-                        .coerceIn(-2500f, 2500f),
-                animationSpec = spring(
-                    dampingRatio = 1f,
-                    stiffness = Spring.StiffnessMediumLow
-                )
+                initialVelocity = (remainingVelocity * 4f)
+                    .coerceIn(-16_000f, 16_000f),
+                animationSpec = spring(dampingRatio = 0.98f, stiffness = 608f)
             ) { setPull(value) }
             setPull(0f)
         } catch (_: CancellationException) {
@@ -230,16 +218,14 @@ private class StretchOverscrollEffect : OverscrollEffect {
             val placeable = measurable.measure(constraints)
             widthPx = placeable.width
             heightPx = placeable.height
+            containerWidthPx = placeable.width
+            containerHeightPx = placeable.height
             return layout(placeable.width, placeable.height) {
                 placeable.placeWithLayer(0, 0) {
                     val currentPullX = pullX
                     val currentPullY = pullY
-                    scaleX = StretchOverscrollMath.scale(
-                        currentPullX, widthPx, StretchOverscrollMath.MAX_STRETCH_X
-                    )
-                    scaleY = StretchOverscrollMath.scale(
-                        currentPullY, heightPx, StretchOverscrollMath.MAX_STRETCH_Y
-                    )
+                    scaleX = StretchOverscrollMath.scale(currentPullX, widthPx)
+                    scaleY = StretchOverscrollMath.scale(currentPullY, heightPx)
                     // Anchor the stretch at the edge being pulled:
                     // a positive pull comes from the start edge
                     // (top / left), a negative pull from the end
