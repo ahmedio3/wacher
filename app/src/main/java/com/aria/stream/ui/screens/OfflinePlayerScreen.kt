@@ -108,7 +108,9 @@ import com.aria.stream.ui.components.player.PlayerEpisodeItem
 import com.aria.stream.ui.components.player.PortraitPlayerBottomContent
 import com.aria.stream.ui.components.player.PortraitPlayerVideoOverlay
 import com.aria.stream.ui.components.player.PLAYER_PROGRESS_SAVE_INTERVAL_MS
+import com.aria.stream.ui.components.player.PlayPauseToggleAction
 import com.aria.stream.ui.components.player.PlayerPlayPauseButton
+import com.aria.stream.ui.components.player.playPauseToggleAction
 import com.aria.stream.ui.components.player.PlayerSeekBar
 import com.aria.stream.ui.components.player.PlayerSubtitleOverlay
 import com.aria.stream.ui.components.player.PlayerTimeRow
@@ -254,6 +256,11 @@ fun OfflinePlayerScreen(
     // Landscape quality menu lives here so the system-bar effect can watch it.
     var landscapeQualityMenuExpanded by remember { mutableStateOf(false) }
     var isPlaying by remember { mutableStateOf(true) }
+    // The viewer's intent, fed by onPlayWhenReadyChanged: true while
+    // buffering toward playback, where isPlaying is still false. The
+    // play/pause buttons and the controls auto-hide key on this, so a
+    // tap mid-buffer pauses instead of re-asking for playback.
+    var playWhenReady by remember { mutableStateOf(true) }
     var isBuffering by remember { mutableStateOf(false) }
     // The playing video's real aspect (width / height), reported by
     // the player; the portrait container follows it so a vertical
@@ -418,7 +425,11 @@ fun OfflinePlayerScreen(
         prefs.edit().putBoolean("sub_hidden_$activeId", isSubtitleHidden).apply()
     }
 
-    val downloadsList by viewModel.downloads.collectAsStateWithLifecycle(initialValue = emptyList())
+    // Stripped of progress/bytes/speed: a running download rewrites
+    // those every tick, and this root read none of them, yet the whole
+    // screen recomposed on each write. The active-downloads sheet
+    // collects the raw list itself for its live rows.
+    val downloadsList by viewModel.playerDownloads.collectAsStateWithLifecycle(initialValue = emptyList())
     val subtitleDownloads by viewModel.subtitleDownloads.collectAsStateWithLifecycle(initialValue = emptyList())
     // Local file used for hash/FPS/release matching in the subtitle sources.
     val resolvedLocalVideoPath = remember(activeId, activeLocalFilePath, downloadsList) {
@@ -734,12 +745,21 @@ fun OfflinePlayerScreen(
     }
 
     // One listing of the downloads folder, so building the episode list costs no
-    // disk call per episode. Rebuilt only when the downloads themselves change.
-    val subtitleFilesOnDisk: Set<String> = remember(seriesEpisodes, subtitleDownloads) {
-        context.filesDir.resolve("downloads").listFiles()
-            ?.map { it.name }
-            ?.toSet()
-            ?: emptySet()
+    // disk call per episode. Rebuilt only when the downloads themselves change,
+    // and listed on IO: the folder holds every download, so the listing
+    // itself does not belong on the main thread during composition. The
+    // previous set stays up until the new listing lands.
+    val subtitleFilesOnDisk: Set<String> by produceState(
+        emptySet<String>(),
+        seriesEpisodes,
+        subtitleDownloads
+    ) {
+        value = withContext(Dispatchers.IO) {
+            context.filesDir.resolve("downloads").listFiles()
+                ?.map { it.name }
+                ?.toSet()
+                ?: emptySet()
+        }
     }
 
     val episodesList: List<PlayerEpisodeItem> = remember(
@@ -927,29 +947,40 @@ fun OfflinePlayerScreen(
         } ?: subtitleDownloads.firstOrNull { it.mediaId == activeId }
     }
 
-    // Subtitle status info text
-    val subtitleStatusText = remember(parsedSubtitles, activeId, activeSubtitleRow, subtitleDownloads) {
-        val episodeExists = activeSubtitleRow?.let { File(it.localFilePath).exists() } == true ||
-            SUBTITLE_EXTENSIONS.any { File(context.filesDir, "downloads/$activeId$it").exists() }
+    // Subtitle status info text. The file checks and the folder count
+    // run on IO instead of during composition; the previous text stays
+    // up until the new count lands.
+    val subtitleStatusText: String by produceState(
+        "",
+        parsedSubtitles,
+        activeId,
+        activeSubtitleRow,
+        subtitleDownloads,
+        parentTmdbId
+    ) {
+        value = withContext(Dispatchers.IO) {
+            val episodeExists = activeSubtitleRow?.let { File(it.localFilePath).exists() } == true ||
+                SUBTITLE_EXTENSIONS.any { File(context.filesDir, "downloads/$activeId$it").exists() }
 
-        // Check if full series subtitle folder exists
-        val baseIdOnly = parentTmdbId
-        val seriesSubCount = File(context.filesDir, "downloads").listFiles()
-            ?.count { file ->
-                file.name.startsWith(baseIdOnly) &&
-                    SUBTITLE_EXTENSIONS.any { ext -> file.name.lowercase().endsWith(ext) }
-            } ?: 0
+            // Check if full series subtitle folder exists
+            val baseIdOnly = parentTmdbId
+            val seriesSubCount = File(context.filesDir, "downloads").listFiles()
+                ?.count { file ->
+                    file.name.startsWith(baseIdOnly) &&
+                        SUBTITLE_EXTENSIONS.any { ext -> file.name.lowercase().endsWith(ext) }
+                } ?: 0
 
-        buildString {
-            if (parsedSubtitles.isNotEmpty() && episodeExists) {
-                append("✓ ترجمة هذه الحلقة محمّلة")
-                if (seriesSubCount > 1) {
-                    append(" (+$seriesSubCount ترجمات للمسلسل)")
+            buildString {
+                if (parsedSubtitles.isNotEmpty() && episodeExists) {
+                    append("✓ ترجمة هذه الحلقة محمّلة")
+                    if (seriesSubCount > 1) {
+                        append(" (+$seriesSubCount ترجمات للمسلسل)")
+                    }
+                } else if (seriesSubCount > 0) {
+                    append("✓ تم تنزيل $seriesSubCount ترجمة للمسلسل (ليس لهذه الحلقة)")
+                } else {
+                    append("لم يتم تنزيل ترجمة بعد")
                 }
-            } else if (seriesSubCount > 0) {
-                append("✓ تم تنزيل $seriesSubCount ترجمة للمسلسل (ليس لهذه الحلقة)")
-            } else {
-                append("لم يتم تنزيل ترجمة بعد")
             }
         }
     }
@@ -987,8 +1018,8 @@ fun OfflinePlayerScreen(
     }
 
     // Auto-hide controls
-    LaunchedEffect(showControls, isPlaying, showEpisodesDrawer, showSubtitleDrawer, isDraggingSlider, landscapeQualityMenuExpanded) {
-        if (showControls && isPlaying && !showEpisodesDrawer && !showSubtitleDrawer && !isDraggingSlider && !landscapeQualityMenuExpanded) {
+    LaunchedEffect(showControls, playWhenReady, showEpisodesDrawer, showSubtitleDrawer, isDraggingSlider, landscapeQualityMenuExpanded) {
+        if (showControls && playWhenReady && !showEpisodesDrawer && !showSubtitleDrawer && !isDraggingSlider && !landscapeQualityMenuExpanded) {
             delay(4000)
             showControls = false
         }
@@ -1493,7 +1524,10 @@ fun OfflinePlayerScreen(
     DisposableEffect(lifecycleOwner, exoPlayer) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) {
-                if (exoPlayer.isPlaying) exoPlayer.pause()
+                // Intent, not audibility: buffering with playWhenReady
+                // set would otherwise start sounding in the background
+                // once the buffer filled.
+                if (exoPlayer.playWhenReady) exoPlayer.pause()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -1524,6 +1558,13 @@ fun OfflinePlayerScreen(
             }
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
+            }
+
+            override fun onPlayWhenReadyChanged(
+                playWhenReadyChanged: Boolean,
+                reason: Int
+            ) {
+                playWhenReady = playWhenReadyChanged
             }
 
             // A dead host has to say so, with the source that owns the line, instead
@@ -2236,6 +2277,13 @@ fun OfflinePlayerScreen(
             null
         }
         val listener = object : Player.Listener {
+            override fun onPlayWhenReadyChanged(
+                playWhenReadyChanged: Boolean,
+                reason: Int
+            ) {
+                playWhenReady = playWhenReadyChanged
+            }
+
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
                 if (!playing &&
@@ -2737,14 +2785,17 @@ fun OfflinePlayerScreen(
                     // Portrait In-Video Overlay (Back, Play/Pause/Spinner, Seekbar, Duration, Fullscreen expand)
                     PortraitPlayerVideoOverlay(
                         showControls = showControls,
-                        isPlaying = isPlaying,
+                        isPlaying = playWhenReady,
                         isLoading = isStreamLoading || isBuffering,
+                        playPauseEnabled = !isStreamLoading,
                         positionState = currentPositionState,
                         durationState = totalDurationState,
                         bufferedState = bufferedPositionState,
                         onPlayPause = {
-                            if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
-                            isPlaying = exoPlayer.isPlaying
+                            when (playPauseToggleAction(exoPlayer.playWhenReady)) {
+                                PlayPauseToggleAction.PAUSE -> exoPlayer.pause()
+                                PlayPauseToggleAction.PLAY -> exoPlayer.play()
+                            }
                         },
                         onSeek = { targetMs ->
                             exoPlayer.seekTo(targetMs)
@@ -3339,7 +3390,14 @@ fun OfflinePlayerScreen(
                                     ) {
                                         Column(Modifier.padding(16.dp)) {
                                             Text("التنزيلات النشطة", fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(bottom = 16.dp))
-                                            val activeDls = downloadsList.filter { it.status == "downloading" || it.status == "queued" || it.status == "paused" }
+                                            // The raw list, collected here only: these
+                                            // rows show live progress, while the player
+                                            // root behind the sheet stays on the
+                                            // stripped list and does not recompose
+                                            // on every download tick.
+                                            val liveDownloads by viewModel.downloads
+                                                .collectAsStateWithLifecycle(initialValue = downloadsList)
+                                            val activeDls = liveDownloads.filter { it.status == "downloading" || it.status == "queued" || it.status == "paused" }
                                             LazyColumn(
                                                 modifier = Modifier,
                                                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -3478,11 +3536,14 @@ fun OfflinePlayerScreen(
                         }
 
                         PlayerPlayPauseButton(
-                            isPlaying = isPlaying,
+                            isPlaying = playWhenReady,
                             isLoading = isStreamLoading || isBuffering,
+                            enabled = !isStreamLoading,
                             onClick = {
-                                if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
-                                isPlaying = exoPlayer.isPlaying
+                                when (playPauseToggleAction(exoPlayer.playWhenReady)) {
+                                    PlayPauseToggleAction.PAUSE -> exoPlayer.pause()
+                                    PlayPauseToggleAction.PLAY -> exoPlayer.play()
+                                }
                             },
                             modifier = Modifier.size(72.dp),
                             iconSize = 40.dp,
@@ -3548,11 +3609,14 @@ fun OfflinePlayerScreen(
                             ) {
                                 // Play/Pause or buffering indicator (shared button)
                                 PlayerPlayPauseButton(
-                                    isPlaying = isPlaying,
+                                    isPlaying = playWhenReady,
                                     isLoading = isStreamLoading || isBuffering,
+                                    enabled = !isStreamLoading,
                                     onClick = {
-                                        if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
-                                        isPlaying = exoPlayer.isPlaying
+                                        when (playPauseToggleAction(exoPlayer.playWhenReady)) {
+                                            PlayPauseToggleAction.PAUSE -> exoPlayer.pause()
+                                            PlayPauseToggleAction.PLAY -> exoPlayer.play()
+                                        }
                                     },
                                     modifier = Modifier.size(32.dp),
                                     iconSize = 28.dp,

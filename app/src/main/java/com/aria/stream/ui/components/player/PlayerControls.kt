@@ -299,9 +299,25 @@ fun PlayerTimeRow(
     }
 }
 
+/** What tapping play/pause should do, given the viewer's intent. */
+enum class PlayPauseToggleAction { PLAY, PAUSE }
+
+/**
+ * The toggle follows playWhenReady (intent), not isPlaying (actual
+ * output): while buffering, isPlaying is false, so keying on it made
+ * a tap call play() again instead of pausing, and the icon showed
+ * "play" for a video the viewer had asked to play.
+ */
+fun playPauseToggleAction(playWhenReady: Boolean): PlayPauseToggleAction =
+    if (playWhenReady) PlayPauseToggleAction.PAUSE else PlayPauseToggleAction.PLAY
+
 /**
  * The one play/pause (or buffering) button: portrait centre, landscape centre
- * and the landscape bottom row all draw this, sized by the caller.
+ * and the landscape bottom row all draw this, sized by the caller. The
+ * icon always shows the intent; buffering adds a small spinner badge
+ * instead of replacing the icon and swallowing the tap, so pausing
+ * mid-buffer works. [enabled] is only for a stream still resolving,
+ * where there is nothing to pause yet.
  */
 @Composable
 fun PlayerPlayPauseButton(
@@ -309,6 +325,7 @@ fun PlayerPlayPauseButton(
     isLoading: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     iconSize: Dp = 36.dp,
     containerColor: Color = Color.Black.copy(alpha = 0.5f),
     loadingContainerColor: Color = containerColor,
@@ -327,23 +344,24 @@ fun PlayerPlayPauseButton(
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
-                enabled = !isLoading,
+                enabled = enabled,
                 onClick = onClick
             ),
         contentAlignment = Alignment.Center
     ) {
+        Icon(
+            imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+            contentDescription = if (isPlaying) "إيقاف مؤقت" else "تشغيل",
+            tint = iconTint,
+            modifier = Modifier.size(iconSize)
+        )
         if (isLoading) {
             CircularProgressIndicator(
                 color = loadingColor,
-                strokeWidth = 3.dp,
-                modifier = Modifier.size(loadingSize)
-            )
-        } else {
-            Icon(
-                imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                contentDescription = if (isPlaying) "إيقاف مؤقت" else "تشغيل",
-                tint = iconTint,
-                modifier = Modifier.size(iconSize)
+                strokeWidth = 2.dp,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .size(loadingSize * 0.5f)
             )
         }
     }

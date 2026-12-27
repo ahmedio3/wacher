@@ -55,6 +55,25 @@ data class SubtitleBatchGroup(
     val items: List<SubtitleDownloadEntity>
 )
 
+/**
+ * The downloads with the per-tick fields zeroed. A running download
+ * rewrites progress/bytes/speed about once a second, and every
+ * collector of the raw list recomposes on each write; the player
+ * only reads identity, status and paths, so it collects this
+ * stripped copy and stays still between real changes. Rows that
+ * show live progress keep collecting the raw list.
+ */
+internal fun stripVolatileDownloadFields(
+    downloads: List<DownloadEntity>
+): List<DownloadEntity> = downloads.map {
+    it.copy(
+        progress = 0,
+        downloadedBytes = 0L,
+        totalBytes = 0L,
+        downloadSpeed = ""
+    )
+}
+
 sealed interface RequestState<out T> {
     object Idle : RequestState<Nothing>
     object Loading : RequestState<Nothing>
@@ -125,6 +144,8 @@ class MovieViewModel(
     private val _watchlistSettled = MutableStateFlow(false)
     val watchlistSettled: StateFlow<Boolean> = _watchlistSettled.asStateFlow()
     val downloads: StateFlow<List<DownloadEntity>>
+    /** [downloads] minus the per-tick fields; see [stripVolatileDownloadFields]. */
+    val playerDownloads: StateFlow<List<DownloadEntity>>
     val subtitleDownloads: StateFlow<List<SubtitleDownloadEntity>>
     val subtitleBatchGroups: StateFlow<List<SubtitleBatchGroup>>
 
@@ -394,6 +415,11 @@ class MovieViewModel(
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
         downloads = repository.downloads
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+        playerDownloads = downloads
+            .map { stripVolatileDownloadFields(it) }
+            .distinctUntilChanged()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
         subtitleDownloads = repository.subtitleDownloads

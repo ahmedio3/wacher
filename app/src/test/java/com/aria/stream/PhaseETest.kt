@@ -4,9 +4,14 @@ import com.aria.stream.ui.components.player.PLAYER_BACK_BUFFER_MS
 import com.aria.stream.ui.components.player.PLAYER_PROGRESS_SAVE_INTERVAL_MS
 import com.aria.stream.ui.components.player.playerTickerDelayMs
 import com.aria.stream.ui.components.player.portraitVideoContainerAspect
+import com.aria.stream.data.local.DownloadEntity
+import com.aria.stream.ui.components.player.PlayPauseToggleAction
+import com.aria.stream.ui.components.player.playPauseToggleAction
+import com.aria.stream.ui.viewmodel.stripVolatileDownloadFields
 import com.aria.stream.ui.viewmodel.SubtitleLine
 import com.aria.stream.ui.viewmodel.activeSubtitleTextAt
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.random.Random
@@ -66,6 +71,50 @@ class PhaseETest {
     @Test
     fun progressSaveIntervalIsTenSeconds() {
         assertEquals(10_000L, PLAYER_PROGRESS_SAVE_INTERVAL_MS)
+    }
+
+    @Test
+    fun playPauseToggleFollowsIntentNotAudibility() {
+        // Buffering toward playback: intent is play, so a tap pauses.
+        assertEquals(
+            PlayPauseToggleAction.PAUSE,
+            playPauseToggleAction(playWhenReady = true)
+        )
+        assertEquals(
+            PlayPauseToggleAction.PLAY,
+            playPauseToggleAction(playWhenReady = false)
+        )
+    }
+
+    @Test
+    fun strippedDownloadsIgnoreProgressTicksButNotStatus() {
+        fun row(progress: Int, status: String) = DownloadEntity(
+            id = "42-s1-e1",
+            mediaId = "42",
+            title = "Work",
+            posterPath = "/poster.jpg",
+            mediaType = "tv",
+            season = 1,
+            episode = 1,
+            progress = progress,
+            status = status,
+            localFilePath = "/downloads/42-s1-e1.mp4",
+            downloadedBytes = progress * 1_000L,
+            totalBytes = 100_000L,
+            downloadSpeed = "1 MB/s",
+            addedAt = 1_000L
+        )
+        // A progress-only tick strips to the same list, so the player
+        // root collecting it does not recompose.
+        assertEquals(
+            stripVolatileDownloadFields(listOf(row(10, "downloading"))),
+            stripVolatileDownloadFields(listOf(row(11, "downloading")))
+        )
+        // A real change still comes through.
+        assertNotEquals(
+            stripVolatileDownloadFields(listOf(row(10, "downloading"))),
+            stripVolatileDownloadFields(listOf(row(10, "completed")))
+        )
     }
 
     @Test
