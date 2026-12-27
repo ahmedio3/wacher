@@ -204,11 +204,13 @@ class WatchStatsStore(
                 while (pendingMutations.isNotEmpty()) {
                     pendingMutations.removeAt(0).invoke()
                 }
-                _loaded.value = true
             }
             backgroundMutex.withLock {
                 _stats.value = synchronized(dataLock) { buildStats(data) }
             }
+            // Loaded means the parsed stats are published, not just
+            // parsed: awaiters read stats.value right after this.
+            _loaded.value = true
         }
     }
 

@@ -60,9 +60,13 @@ object ExtensionHost {
      */
     val operations: StateFlow<Set<String>> = _operations.asStateFlow()
 
-    /** Dispatcher operations run on; a test seam, Main in the app. */
-    internal var operationDispatcher: CoroutineDispatcher =
-        Dispatchers.Main.immediate
+    /**
+     * Dispatcher operations run on; a test seam, Main in the app.
+     * Resolved lazily at call time: touching Dispatchers.Main in the
+     * initializer would break every plain JVM test that loads this
+     * object, where no Main dispatcher exists.
+     */
+    internal var operationDispatcher: CoroutineDispatcher? = null
 
     /**
      * Runs one extension operation in an app-scoped scope, guarded by
@@ -79,7 +83,8 @@ object ExtensionHost {
     ): Boolean {
         if (!tryBeginOperation(internalName)) return false
         val appContext = context.applicationContext
-        CoroutineScope(SupervisorJob() + operationDispatcher).launch {
+        val dispatcher = operationDispatcher ?: Dispatchers.Main.immediate
+        CoroutineScope(SupervisorJob() + dispatcher).launch {
             try {
                 block()
             } finally {
