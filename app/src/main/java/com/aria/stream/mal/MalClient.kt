@@ -89,7 +89,10 @@ object MalClient {
             return Result.success(it)
         }
         val official = searchOfficial(query, offset)
-        val result = if (official.isSuccess) official else searchKitsu(query, offset)
+        // Kitsu can map two entries to the same MAL id; duplicate ids
+        // crash keyed lists, so dedupe whichever source answered.
+        val result = (if (official.isSuccess) official else searchKitsu(query, offset))
+            .map { items -> items.distinctBy { it.malId } }
         return result.onSuccess { items ->
             synchronized(searchCache) {
                 searchCache[key] = items
@@ -141,9 +144,15 @@ object MalClient {
         ).mapCatching { root ->
             root.path("data").mapNotNull { parseMalAnime(it.path("node")) }
         }
-        return result.onSuccess { items ->
-            rankingCache = items
-            rankingCacheAt = System.currentTimeMillis()
+        return result.map { items -> items.distinctBy { it.malId } }
+            .onSuccess { items ->
+            // An empty success must not poison the cache for ten
+            // minutes (rail vanishes, no retry) nor overwrite a
+            // previous good ranking.
+            if (items.isNotEmpty()) {
+                rankingCache = items
+                rankingCacheAt = System.currentTimeMillis()
+            }
             synchronized(detailCache) {
                 items.forEach { detailCache[it.malId] = it }
                 trim(detailCache)

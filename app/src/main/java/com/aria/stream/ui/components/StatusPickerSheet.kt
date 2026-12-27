@@ -27,7 +27,9 @@ fun StatusPickerSheet(
      * sheet then marks the title's current status and offers no
      * "make default" action, which would mean nothing there.
      */
-    showDefaultOption: Boolean = true
+    showDefaultOption: Boolean = true,
+    /** True for a TMDB series: «تم» also marks every episode watched. */
+    isTvSeries: Boolean = false
 ) {
 
     AriaSheet(
@@ -70,7 +72,10 @@ fun StatusPickerSheet(
 
             StatusOption(
                 label = "تم",
-                subtitle = "شاهدته بالكامل",
+                subtitle = if (isTvSeries)
+                    "شاهدته بالكامل، وستُعلَّم كل حلقاته كمشاهدة"
+                else
+                    "شاهدته بالكامل",
                 icon = AriaIcons.CheckmarkCircle,
                 color = Color(0xFF32A852),
                 isDefault = currentDefault == "COMPLETED",

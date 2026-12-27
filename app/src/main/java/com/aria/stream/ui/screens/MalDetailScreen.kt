@@ -192,7 +192,10 @@ fun MalDetailScreen(
 
     LaunchedEffect(malId, retryTrigger) {
         isLoading = true
-        episodesSettled = false
+        // A retry keeps the already-shown (fallback) episodes on
+        // screen instead of collapsing to skeletons and losing
+        // the scroll position.
+        if (episodes.isEmpty()) episodesSettled = false
         episodesError = null
         errorMessage = null
         val detailDeferred = async { MalClient.detail(malId) }
@@ -1258,6 +1261,9 @@ private fun MalSourceSheet(
         )
         manualFor = null
         manualError = null
+        // Mark checking at once: the row must not stay actionable
+        // while verification runs, or a second pick races the first.
+        states[provider.providerName] = ProviderState.Checking
         scope.launch {
             // Saved only after the pick verifies, like the automatic
             // match: a dead detail page must not pin the choice.
@@ -1420,32 +1426,39 @@ private fun MalSourceSheet(
                         )
                     }
                 }
-                providers.forEach { provider ->
-                    val state = states[provider.providerName]
-                        ?: ProviderState.Checking
-                    ProviderSourceRow(
-                        label = labelFor(provider),
-                        state = state,
-                        resolving = resolvingProvider == provider.providerName,
-                        onPlay = {
-                            if (state is ProviderState.Matched) {
-                                playFrom(provider, state, download = false)
-                            } else if (state is ProviderState.Ambiguous ||
-                                state is ProviderState.NotFound ||
-                                state is ProviderState.EpisodeMissing
-                            ) {
-                                openManual(provider)
-                            } else if (state is ProviderState.Failed) {
-                                scope.launch { resolveProvider(provider) }
-                            }
-                        },
-                        onDownload = {
-                            if (state is ProviderState.Matched) {
-                                playFrom(provider, state, download = true)
-                            }
-                        },
-                        onChangeMatch = { openManual(provider) },
-                    )
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 420.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    providers.forEach { provider ->
+                        val state = states[provider.providerName]
+                            ?: ProviderState.Checking
+                        ProviderSourceRow(
+                            label = labelFor(provider),
+                            state = state,
+                            resolving = resolvingProvider == provider.providerName,
+                            onPlay = {
+                                if (state is ProviderState.Matched) {
+                                    playFrom(provider, state, download = false)
+                                } else if (state is ProviderState.Ambiguous ||
+                                    state is ProviderState.NotFound ||
+                                    state is ProviderState.EpisodeMissing
+                                ) {
+                                    openManual(provider)
+                                } else if (state is ProviderState.Failed) {
+                                    scope.launch { resolveProvider(provider) }
+                                }
+                            },
+                            onDownload = {
+                                if (state is ProviderState.Matched) {
+                                    playFrom(provider, state, download = true)
+                                }
+                            },
+                            onChangeMatch = { openManual(provider) },
+                        )
+                    }
                 }
             }
         }

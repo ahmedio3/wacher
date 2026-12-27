@@ -88,6 +88,7 @@ fun DetailActionCapsule(
     imageTitle: String = "",
     onViewImage: ((String, String, String) -> Unit)? = null,
     extraMenuItems: List<AppMenuItem> = emptyList(),
+    isTvSeries: Boolean = false,
     extraActions: @Composable RowScope.() -> Unit = {},
 ) {
     var showStatusPicker by remember { mutableStateOf(false) }
@@ -140,6 +141,7 @@ fun DetailActionCapsule(
             .collectAsStateWithLifecycle()
         StatusPickerSheet(
             currentDefault = defaultStatus,
+            isTvSeries = isTvSeries,
             onDismiss = { showStatusPicker = false },
             onStatusSelected = { status ->
                 onSaveWithStatus(status)

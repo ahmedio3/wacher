@@ -182,6 +182,8 @@ fun DetailHeader(
                     textDirection = if (isLatinText(year ?: "")) TextDirection.Ltr else TextDirection.Unspecified
                 )
             )
+            // Unrated works show no star at all instead of «0.0».
+            if (rating > 0.0) {
             Text(
                 text = "•",
                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
@@ -208,6 +210,7 @@ fun DetailHeader(
                 text = "•",
                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
             )
+            }
             Text(
                 text = metaText,
                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),

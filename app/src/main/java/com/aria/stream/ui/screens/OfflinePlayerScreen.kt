@@ -2770,7 +2770,7 @@ fun OfflinePlayerScreen(
                             contentAlignment = Alignment.TopCenter
                         ) {
                             Text(
-                                text = "2× Speed",
+                                text = "سرعة مضاعفة",
                                 color = Color.White,
                                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                                 modifier = Modifier
@@ -3190,7 +3190,7 @@ fun OfflinePlayerScreen(
                 contentAlignment = Alignment.TopCenter
             ) {
                 Text(
-                    text = "2× Speed",
+                    text = "سرعة مضاعفة",
                     color = Color.White,
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                     modifier = Modifier

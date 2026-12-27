@@ -164,7 +164,7 @@ object MalMatching {
         ) {
             Decision.Confident(topItem, topScore)
         } else {
-            Decision.Ambiguous(scored.take(8).map { it.first })
+            Decision.Ambiguous(scored.take(24).map { it.first })
         }
     }
 

@@ -138,6 +138,18 @@ class WatchlistController(
         }
     }
 
+    /** Undo a watchlist removal, keeping status and added date. */
+    fun restoreToWatchlist(item: WatchlistEntity) {
+        scope.launch {
+            repository.addToWatchlist(
+                item.copy(
+                    isDeleted = false,
+                    updatedAt = System.currentTimeMillis()
+                )
+            )
+        }
+    }
+
     fun isItemInWatchlist(id: String, mediaType: String = ""): Flow<Boolean> {
         val key = WorkKeys.keyFor(id, mediaType)
         val raw = WorkKeys.rawId(id)
