@@ -172,6 +172,9 @@ fun ImageViewerScreen(
                 state = pagerState,
                 userScrollEnabled = currentPageScale <= 1.01f,
                 beyondViewportPageCount = 1,
+                // No stretch here: the viewer owns zoom and
+                // swipe-to-dismiss gestures on these pages.
+                overscrollEffect = null,
                 modifier = pageModifier
             ) { page ->
                 val item = savedImages[page]

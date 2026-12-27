@@ -112,7 +112,10 @@ fun FeaturedCarousel(
                 .fillMaxWidth()
                 .height(200.dp),
             contentPadding = PaddingValues(horizontal = 20.dp),
-            pageSpacing = 12.dp
+            pageSpacing = 12.dp,
+            // No stretch here: this carousel auto-advances, and a
+            // stretched last page would fight the page turn.
+            overscrollEffect = null
         ) { page ->
             val item = items[page]
             FeaturedBackdropCard(

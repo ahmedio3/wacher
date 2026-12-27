@@ -1,6 +1,9 @@
 package com.aria.stream.ui.theme
 
+import android.os.Build
 import androidx.compose.foundation.IndicationNodeFactory
+import androidx.compose.foundation.LocalOverscrollFactory
+import androidx.compose.foundation.rememberPlatformOverscrollFactory
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -123,9 +126,21 @@ fun MyApplicationTheme(
         // scale-and-fade from ui/components/Feel.kt, for foundation
         // clickables and Material components alike. LocalIndication is
         // non-null in this Compose version, so it gets a no-op.
+        // One overscroll for the whole app: Android 12+ already
+        // stretches content at the edge, so it keeps the platform
+        // effect; below that the platform only draws the old glow,
+        // so every scrolling container gets the stretch backport
+        // from StretchOverscroll.kt instead. Providing the factory
+        // here covers lazy lists, grids, rows, scroll modifiers,
+        // pagers, sheets and menus alike — nothing opts in per
+        // screen, so nothing can be missed.
+        val platformOverscroll = rememberPlatformOverscrollFactory()
         CompositionLocalProvider(
             LocalIndication provides NoIndication,
             LocalRippleConfiguration provides null,
+            LocalOverscrollFactory provides
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) platformOverscroll
+                else StretchOverscrollFactory,
             content = content
         )
     }
