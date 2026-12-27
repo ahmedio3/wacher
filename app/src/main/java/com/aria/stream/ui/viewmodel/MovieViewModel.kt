@@ -1169,6 +1169,9 @@ class MovieViewModel(
 
     fun deleteFromWatchlist(id: String) = watchlistController.deleteFromWatchlist(id)
 
+    fun restoreToWatchlist(item: com.aria.stream.data.local.WatchlistEntity) =
+        watchlistController.restoreToWatchlist(item)
+
     fun isItemInWatchlist(id: String, mediaType: String = ""): Flow<Boolean> =
         watchlistController.isItemInWatchlist(id, mediaType)
 

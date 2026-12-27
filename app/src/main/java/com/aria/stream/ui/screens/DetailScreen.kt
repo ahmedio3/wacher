@@ -356,6 +356,7 @@ fun DetailScreen(
                                 watchlistTarget.rating, status
                             )
                         },
+                        isTvSeries = watchlistTarget.mediaType == "tv",
                         onShare = {
                             pendingShare = shareTarget
                             showShareSheet = true

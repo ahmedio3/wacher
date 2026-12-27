@@ -40,6 +40,7 @@ import com.aria.stream.ui.viewmodel.MovieViewModel
 import com.aria.stream.utils.WorkKeys
 import com.aria.stream.utils.itemsByKey
 import com.aria.stream.utils.watchStatusLabel
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.statusBarsPadding
 import com.aria.stream.ui.components.navigation.FloatingControlsHeight
 import com.aria.stream.ui.components.navigation.FloatingScreenControls
@@ -65,6 +66,8 @@ fun WatchlistScreen(
     val context = LocalContext.current
     var pendingShare by remember { mutableStateOf<PendingShare?>(null) }
     var statusTarget by remember { mutableStateOf<WatchlistEntity?>(null) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val snackbarScope = rememberCoroutineScope()
     val settledEmpty = rememberSettledEmpty(items.isEmpty())
 
     var query by rememberSaveable { mutableStateOf("") }
@@ -73,6 +76,20 @@ fun WatchlistScreen(
     var sortName by rememberSaveable { mutableStateOf(WatchlistSort.NEWEST.name) }
     val sort = WatchlistSort.entries.firstOrNull { it.name == sortName } ?: WatchlistSort.NEWEST
     var sortMenuExpanded by remember { mutableStateOf(false) }
+
+    fun removeWithUndo(item: WatchlistEntity) {
+        viewModel.deleteFromWatchlist(item.id)
+        snackbarScope.launch {
+            val result = snackbarHostState.showSnackbar(
+                message = "حُذف من قائمتك",
+                actionLabel = "تراجع",
+                duration = SnackbarDuration.Short
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                viewModel.restoreToWatchlist(item)
+            }
+        }
+    }
 
     val counts = remember(items) { watchlistStatusCounts(items) }
     val visible = remember(items, query, statusFilter, typeFilter, sort) {
@@ -305,9 +322,9 @@ fun WatchlistScreen(
                                 onClick = {
                                     onOpenWork(item.id, item.mediaType, item.title, item.posterPath)
                                 },
-                                onRemove = { viewModel.deleteFromWatchlist(item.id) },
+                                onRemove = { removeWithUndo(item) },
                                 isInMyList = true,
-                                onToggleMyList = { viewModel.deleteFromWatchlist(item.id) },
+                                onToggleMyList = { removeWithUndo(item) },
                                 onShare = {
                                     when {
                                         item.id.startsWith("ext_mal") ->
@@ -341,12 +358,21 @@ fun WatchlistScreen(
             onBack = onBackClick,
             modifier = Modifier.align(Alignment.TopCenter)
         )
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+        )
     }
 
     statusTarget?.let { item ->
         StatusPickerSheet(
             currentDefault = item.status,
             showDefaultOption = false,
+            isTvSeries = item.mediaType == "tv",
             onDismiss = { statusTarget = null },
             onStatusSelected = { status ->
                 viewModel.saveToWatchlistWithStatus(
