@@ -13,7 +13,17 @@ suspend fun <A, B> List<A>.amap(transform: suspend (A) -> B): List<B> =
 /** Parallel map that drops failures instead of failing the whole list. */
 suspend fun <A, B> List<A>.apmap(transform: suspend (A) -> B?): List<B> =
     coroutineScope {
-        map { async { runCatching { transform(it) }.getOrNull() } }
+        map {
+            async {
+                try {
+                    transform(it)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    null
+                }
+            }
+        }
             .awaitAll()
             .filterNotNull()
     }

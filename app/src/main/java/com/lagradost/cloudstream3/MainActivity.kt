@@ -22,10 +22,12 @@ var app = Requests(responseParser = jsonResponseParser).apply {
 }
 
 /**
- * Same helper under the name extensions use for sites with broken SSL.
- * This host does not bypass certificate checks, so it behaves like [app].
+ * Same helper under the name extensions use for sites with broken SSL:
+ * certificate checks are off, as in CloudStream, even when the
+ * extension passes verify=true explicitly.
  */
 @UnsafeSSL
 var insecureApp = Requests(responseParser = jsonResponseParser).apply {
     defaultHeaders = mapOf("user-agent" to USER_AGENT)
+    defaultVerify = false
 }

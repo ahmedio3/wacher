@@ -980,8 +980,13 @@ class MovieViewModel(
         homeFetchRunning = true
         viewModelScope.launch {
             try {
-                launch { fetchTrendingMovies() }
-                launch { fetchTrendingTv() }
+                // Join both children: the guard used to reset the
+                // moment they were launched, so every retry tap
+                // started another fetch over the running one.
+                kotlinx.coroutines.coroutineScope {
+                    launch { fetchTrendingMovies() }
+                    launch { fetchTrendingTv() }
+                }
             } finally {
                 homeFetchRunning = false
             }
@@ -1028,7 +1033,11 @@ class MovieViewModel(
     private fun searchMedia(query: String) = performSearch(query)
 
     private suspend fun fetchTrendingMovies() {
-        _trendingMovies.value = RequestState.Loading
+        // Keep loaded rails on screen while a retry runs; only a
+        // first load shows the skeleton.
+        if (_trendingMovies.value !is RequestState.Success) {
+            _trendingMovies.value = RequestState.Loading
+        }
         try {
             val response = repository.getTrendingMovies(language = currentLang)
             val list = response.results?.map { it.copy(mediaType = "movie") } ?: emptyList()
@@ -1036,12 +1045,16 @@ class MovieViewModel(
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException &&
                 e !is kotlinx.coroutines.TimeoutCancellationException) throw e
-            _trendingMovies.value = RequestState.Error(userMessageFor(e, "خطأ"))
+            if (_trendingMovies.value !is RequestState.Success) {
+                _trendingMovies.value = RequestState.Error(userMessageFor(e, "خطأ"))
+            }
         }
     }
 
     private suspend fun fetchTrendingTv() {
-        _trendingTv.value = RequestState.Loading
+        if (_trendingTv.value !is RequestState.Success) {
+            _trendingTv.value = RequestState.Loading
+        }
         try {
             val response = repository.getTrendingTv(language = currentLang)
             val list = response.results?.map { it.copy(mediaType = "tv") } ?: emptyList()
@@ -1049,7 +1062,9 @@ class MovieViewModel(
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException &&
                 e !is kotlinx.coroutines.TimeoutCancellationException) throw e
-            _trendingTv.value = RequestState.Error(userMessageFor(e, "خطأ"))
+            if (_trendingTv.value !is RequestState.Success) {
+                _trendingTv.value = RequestState.Error(userMessageFor(e, "خطأ"))
+            }
         }
     }
 

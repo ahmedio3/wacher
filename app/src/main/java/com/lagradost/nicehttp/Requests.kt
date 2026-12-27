@@ -29,6 +29,9 @@ class Requests(
     var defaultCacheTime: Int = 0,
     var defaultCacheTimeUnit: TimeUnit = TimeUnit.MINUTES,
     var defaultTimeout: Long = 0L,
+    /** False for the insecure helper: certificate checks stay off even
+     *  when a compiled extension passes verify=true explicitly. */
+    var defaultVerify: Boolean = true,
 ) {
     suspend fun get(
         url: String,
@@ -203,7 +206,7 @@ class Requests(
             method, url, headers, referer, params, cookies, data,
             files, json, requestBody, effectiveParser,
         )
-        val client = clientFor(allowRedirects, timeout, interceptor, verify)
+        val client = clientFor(allowRedirects, timeout, interceptor, verify && defaultVerify)
         return withContext(Dispatchers.IO) {
             val response = client.newCall(request).execute()
             // Read the whole body now and hand back a response carrying those

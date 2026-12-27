@@ -444,12 +444,27 @@ fun TvDetailContent(
                         }
                     }
                     is RequestState.Error -> {
-                        Text(
-                            text = "فشل تحميل الحلقات لهذا الموسم.",
-                            color = MaterialTheme.colorScheme.error,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = "فشل تحميل الحلقات لهذا الموسم.",
+                                color = MaterialTheme.colorScheme.error,
+                                textAlign = TextAlign.Center
+                            )
+                            com.aria.stream.ui.components.AriaOutlinedButton(
+                                onClick = {
+                                    viewModel.fetchSeasonDetails(
+                                        tv.id, selectedSeasonNumber
+                                    )
+                                },
+                                shape = RoundedCornerShape(50)
+                            ) {
+                                Text(text = "إعادة المحاولة")
+                            }
+                        }
                     }
                     else -> {}
                 }

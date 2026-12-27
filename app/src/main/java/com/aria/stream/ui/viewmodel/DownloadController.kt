@@ -420,7 +420,12 @@ class DownloadController private constructor(
             pausedForNetwork = pausedForNetworkAfterCheck(
                 com.aria.stream.utils.NetworkMonitor.isOnline
             )
-            if (pausedForNetwork) return@launch
+            if (pausedForNetwork) {
+                // Nothing is running; the foreground notification must
+                // not stay frozen on the last active item.
+                _activeState.value = null
+                return@launch
+            }
             // Wi-Fi-only (1.4.3): on mobile data the queue waits, and the
             // waiting rows say so instead of looking stuck. The onWifi
             // collector releases this the moment Wi-Fi returns.
@@ -433,6 +438,7 @@ class DownloadController private constructor(
                     .forEach {
                         repository.addDownload(it.copy(downloadSpeed = "في انتظار Wi-Fi"))
                     }
+                _activeState.value = null
                 return@launch
             }
             pausedForWifi = false

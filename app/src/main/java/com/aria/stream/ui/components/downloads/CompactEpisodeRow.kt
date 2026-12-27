@@ -384,16 +384,38 @@ fun CompactEpisodeRow(
                         // Download progress — NO transparency
                         val formattedDownloaded = formatBytes(item.downloadedBytes)
                         val formattedTotal = formatBytes(item.totalBytes)
-                        Text(
-                            text = when {
-                                item.totalBytes <= 0L -> "$formattedDownloaded • جارٍ حساب الحجم"
-                                item.totalBytes == item.downloadedBytes -> formattedDownloaded
-                                else -> "$formattedDownloaded / $formattedTotal"
-                            },
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
-                            fontFamily = JetBrainsMonoFontFamily
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = when {
+                                    item.totalBytes <= 0L -> "$formattedDownloaded • جارٍ حساب الحجم"
+                                    item.totalBytes == item.downloadedBytes -> formattedDownloaded
+                                    else -> "$formattedDownloaded / $formattedTotal"
+                                },
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
+                                fontFamily = JetBrainsMonoFontFamily
+                            )
+                            // State, speed or the failure reason, the
+                            // same line the movie row shows: without it
+                            // «مساحة غير كافية» was invisible here.
+                            if (item.downloadSpeed.isNotBlank()) {
+                                Text(
+                                    text = item.downloadSpeed,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (item.status == "error") {
+                                        MaterialTheme.colorScheme.error
+                                    } else {
+                                        MaterialTheme.colorScheme.primary
+                                    },
+                                    maxLines = 1
+                                )
+                            }
+                        }
                         // How far into the episode he got, in the same shape the
                         // continue-watching card uses.
                         if (progress > 0f) {

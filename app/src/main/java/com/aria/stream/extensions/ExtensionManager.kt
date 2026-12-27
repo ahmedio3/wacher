@@ -103,6 +103,7 @@ class ExtensionManager(context: Context) {
             )
         }
         val computedHash = "sha256-" + RepositoryClient.sha256Hex(bytes)
+        val previousRecord = store.installed(plugin.internalName)
         val prepared = withContext(Dispatchers.IO) {
             store.extensionsDir.mkdirs()
             val tmp = File(store.extensionsDir, "download-${System.nanoTime()}.cs3")
@@ -123,11 +124,24 @@ class ExtensionManager(context: Context) {
                     ?.fileName?.takeIf { it.isNotBlank() }
                     ?: ExtensionStore.fileNameFor(plugin.internalName)
                 val target = File(store.extensionsDir, fileName)
+                // Keep the working version until the new one has
+                // loaded: a failed update must not destroy it. The
+                // old file moves aside and only goes away after a
+                // successful load (see the fold below).
+                val backup = File(store.extensionsDir, "$fileName.bak")
+                if (backup.exists()) {
+                    backup.setWritable(true)
+                    backup.delete()
+                }
                 synchronized(loaded) { loaded.remove(plugin.internalName) }
                     ?.let { ExtensionLoader.unload(it) }
                 if (target.exists()) {
                     target.setWritable(true)
-                    target.delete()
+                    if (!target.renameTo(backup)) {
+                        target.copyTo(backup, overwrite = true)
+                        target.delete()
+                    }
+                    backup.setReadOnly()
                 }
                 if (!tmp.renameTo(target)) {
                     tmp.copyTo(target, overwrite = true)
@@ -152,14 +166,49 @@ class ExtensionManager(context: Context) {
             }
         }
         val record = prepared.getOrElse { return@withLock Result.failure(it) }
+        val previous = previousRecord
         // Plugin.load receives the Activity and may touch UI, so it runs
         // on the main thread even though the download did not.
         withContext(Dispatchers.Main) { loadLocked(activity, record) }.fold(
-            onSuccess = { Result.success(record) },
+            onSuccess = {
+                // The new version works; the backup can go.
+                withContext(Dispatchers.IO) {
+                    val backup = File(store.extensionsDir, "${record.fileName}.bak")
+                    if (backup.exists()) {
+                        backup.setWritable(true)
+                        backup.delete()
+                    }
+                }
+                Result.success(record)
+            },
             onFailure = { error ->
-                // Keep the file and record, disabled, so the UI can
-                // show why it failed instead of it vanishing.
-                store.setEnabled(record.internalName, false)
+                if (previous != null) {
+                    // Roll the working version back: restore its file
+                    // and record, and load it again, so a broken
+                    // update leaves the extension as it was.
+                    withContext(Dispatchers.IO) {
+                        val target = store.extensionFile(record)
+                        val backup = File(store.extensionsDir, "${record.fileName}.bak")
+                        if (backup.exists()) {
+                            if (target.exists()) {
+                                target.setWritable(true)
+                                target.delete()
+                            }
+                            if (!backup.renameTo(target)) {
+                                backup.copyTo(target, overwrite = true)
+                                backup.delete()
+                            }
+                            target.setReadOnly()
+                        }
+                    }
+                    store.upsertInstalled(previous)
+                    withContext(Dispatchers.Main) { loadLocked(activity, previous) }
+                } else {
+                    // First install: keep the file and record, disabled,
+                    // so the UI can show why it failed instead of it
+                    // vanishing.
+                    store.setEnabled(record.internalName, false)
+                }
                 Result.failure(error)
             }
         )
@@ -414,15 +463,27 @@ class ExtensionManager(context: Context) {
                     data,
                     isCasting,
                     { subtitle ->
+                        // Same URL in another language is a different
+                        // subtitle, not a duplicate.
                         if (subtitle.url.isNotBlank() &&
-                            subtitles.none { it.url == subtitle.url }
+                            subtitles.none {
+                                it.url == subtitle.url && it.lang == subtitle.lang
+                            }
                         ) {
                             subtitles.add(subtitle)
                         }
                     },
                     { link ->
+                        // Same URL at another quality, or with other
+                        // headers/referer, is a different link.
                         if (link.url.isNotBlank() &&
-                            streams.none { it.url == link.url }
+                            streams.none {
+                                it.url == link.url &&
+                                    it.quality == link.quality &&
+                                    it.name == link.name &&
+                                    it.referer == link.referer &&
+                                    it.headers == link.headers
+                            }
                         ) {
                             streams.add(link)
                         }

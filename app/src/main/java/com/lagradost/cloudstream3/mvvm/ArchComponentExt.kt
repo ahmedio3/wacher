@@ -24,6 +24,8 @@ fun logError(throwable: Throwable) {
 
 fun <T> safe(apiCall: () -> T): T? = try {
     apiCall.invoke()
+} catch (throwable: CancellationException) {
+    throw throwable
 } catch (throwable: Throwable) {
     logError(throwable)
     null
@@ -31,6 +33,8 @@ fun <T> safe(apiCall: () -> T): T? = try {
 
 suspend fun <T> safeAsync(apiCall: suspend () -> T): T? = try {
     apiCall.invoke()
+} catch (throwable: CancellationException) {
+    throw throwable
 } catch (throwable: Throwable) {
     logError(throwable)
     null
@@ -88,6 +92,8 @@ fun <T> throwAbleToResource(throwable: Throwable): Resource<T> = when (throwable
 
 suspend fun <T> safeApiCall(apiCall: suspend () -> T): Resource<T> = try {
     Resource.Success(apiCall.invoke())
+} catch (throwable: CancellationException) {
+    throw throwable
 } catch (throwable: Throwable) {
     logError(throwable)
     throwAbleToResource(throwable)
@@ -100,6 +106,8 @@ fun CoroutineScope.launchSafe(
 ): Job = launch(context, start) {
     try {
         block()
+    } catch (throwable: CancellationException) {
+        throw throwable
     } catch (throwable: Throwable) {
         logError(throwable)
     }

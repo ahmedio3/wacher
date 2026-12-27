@@ -69,12 +69,30 @@ class CloudStreamApp {
         fun <T> getKey(key: String, defValue: T? = null): T? {
             val prefs = prefs() ?: return defValue
             if (!prefs.contains(key)) return defValue
-            val value: Any? = when (defValue) {
-                is Int -> prefs.getInt(key, defValue)
-                is Long -> prefs.getLong(key, defValue)
-                is Boolean -> prefs.getBoolean(key, defValue)
-                is Float -> prefs.getFloat(key, defValue)
-                else -> prefs.getString(key, defValue as? String)
+            // Read the stored value by its real type first: a typed
+            // getter on a differently-typed entry throws
+            // ClassCastException, which used to crash extensions that
+            // changed a key's type between versions.
+            val stored = prefs.all[key]
+            val value: Any? = when {
+                defValue == null -> stored
+                stored == null -> defValue
+                defValue::class.isInstance(stored) -> stored
+                // setKey JSON-encodes non-primitives; decode them back
+                // into the default's type when that is what was asked.
+                stored is String && defValue !is String ->
+                    runCatching {
+                        com.lagradost.cloudstream3.utils.AppUtils
+                            .parseJson(stored, defValue::class as kotlin.reflect.KClass<Any>)
+                    }.getOrNull() ?: defValue
+                stored is Number && defValue is Number -> when (defValue) {
+                    is Int -> stored.toInt()
+                    is Long -> stored.toLong()
+                    is Float -> stored.toFloat()
+                    is Double -> stored.toDouble()
+                    else -> defValue
+                }
+                else -> defValue
             }
             return value as? T ?: defValue
         }
