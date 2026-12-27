@@ -65,6 +65,7 @@ class CloudStreamApp {
             editor.apply()
         }
 
+        @OptIn(InternalAPI::class)
         @Suppress("UNCHECKED_CAST")
         fun <T> getKey(key: String, defValue: T? = null): T? {
             val prefs = prefs() ?: return defValue
