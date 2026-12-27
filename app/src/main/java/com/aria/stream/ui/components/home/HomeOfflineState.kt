@@ -107,7 +107,7 @@ fun HomeOfflineBanner(
                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f)
             )
         }
-        androidx.compose.material3.TextButton(onClick = onRetry) {
+        com.aria.stream.ui.components.AriaTextButton(onClick = onRetry) {
             Text(text = "إعادة المحاولة", style = MaterialTheme.typography.labelMedium)
         }
     }

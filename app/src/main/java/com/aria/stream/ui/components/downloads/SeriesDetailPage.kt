@@ -194,7 +194,7 @@ fun SeriesDetailPage(
     val tvDetailsState = tvDetailsMap[parsedSeriesIntId]
 
     // Extracted seasons list: network authoritative; else Room season_meta fallback; else downloaded-only
-    val seasons = remember(tvDetailsState, seasonMetaList) {
+    val seasons = remember(tvDetailsState, seasonMetaList, downloadedEpisodes) {
         if (tvDetailsState is RequestState.Success) {
             tvDetailsState.data.seasons?.filter { it.seasonNumber > 0 } ?: emptyList()
         } else if (seasonMetaList.isNotEmpty()) {
@@ -376,9 +376,9 @@ fun SeriesDetailPage(
                     contentAlignment = Alignment.Center
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(imageVector = Icons.Default.CloudQueue, contentDescription = null, tint = Color.Gray, modifier = Modifier.size(48.dp))
+                        Icon(imageVector = Icons.Default.CloudQueue, contentDescription = null, tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f), modifier = Modifier.size(48.dp))
                         Spacer(modifier = Modifier.height(10.dp))
-                        Text(text = "لا توجد حلقات منزّلة في هذا الموسم حاليًا", color = Color.Gray, fontSize = 13.sp)
+                        Text(text = "لا توجد حلقات منزّلة في هذا الموسم حاليًا", color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f), fontSize = 13.sp)
                     }
                 }
             } else {
@@ -394,7 +394,7 @@ fun SeriesDetailPage(
                             Text(
                                 text = "اضغط مطوّلًا على الحلقة ثم اختر تنزيل الترجمة. تُنزَّل الترجمة تلقائيًا عند فتح الحلقة، لكن ذلك يتطلب اتصالًا بالإنترنت، لذا فإن تنزيل الترجمة مسبقًا أكثر ضمانًا.",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Color.Black,
+                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
                                 modifier = Modifier.padding(bottom = 8.dp, start = 4.dp, end = 4.dp)
                             )
                         }

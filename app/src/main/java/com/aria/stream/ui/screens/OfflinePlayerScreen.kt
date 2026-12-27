@@ -426,8 +426,9 @@ fun OfflinePlayerScreen(
         }.orEmpty()
         remembered.ifBlank {
             downloadsList.find {
-                it.status == "completed" && completedDownloadFileExists(it) &&
-                    (it.id == activeId || it.id == "$activeId-ext" || it.id == "$activeId-afy")
+                it.status == "completed" &&
+                    (it.id == activeId || it.id == "$activeId-ext" || it.id == "$activeId-afy") &&
+                    completedDownloadFileExists(it)
             }?.localFilePath.orEmpty()
         }
     }
@@ -1739,8 +1740,9 @@ fun OfflinePlayerScreen(
             // The download row may carry its source suffix; the
             // canonical episode id still finds its local file.
             val localDl = downloadsList.find {
-                it.status == "completed" && completedDownloadFileExists(it) &&
-                    (it.id == activeId || it.id == "$activeId-ext" || it.id == "$activeId-afy")
+                it.status == "completed" &&
+                    (it.id == activeId || it.id == "$activeId-ext" || it.id == "$activeId-afy") &&
+                    completedDownloadFileExists(it)
             }
             if (localDl != null) {
                 pathToPlay = localDl.localFilePath
@@ -2418,9 +2420,9 @@ fun OfflinePlayerScreen(
                         alreadyDownloaded = { _, _, _ ->
                             downloadsList.any {
                                 it.status == "completed" &&
-                                    completedDownloadFileExists(it) &&
                                     (it.id == activeId || it.id == "$activeId-ext" ||
-                                        it.id == "$activeId-afy")
+                                        it.id == "$activeId-afy") &&
+                                    completedDownloadFileExists(it)
                             }
                         }
                     )
@@ -3695,11 +3697,10 @@ fun OfflinePlayerScreen(
                 // the file playing now directly through the existing queue.
                 onDownloadClick = if (
                     downloadsList.any {
-                        it.status == "completed" &&
-                            completedDownloadFileExists(it) && it.id == when {
+                        it.status == "completed" && it.id == when {
                             streamOrigin.startsWith("ext:") -> "$activeId-ext"
                             else -> activeId
-                        }
+                        } && completedDownloadFileExists(it)
                     }
                 ) {
                     null

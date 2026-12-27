@@ -156,7 +156,7 @@ fun HomeScreen(
                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
                     textAlign = TextAlign.Center
                 )
-                androidx.compose.material3.OutlinedButton(
+                com.aria.stream.ui.components.AriaOutlinedButton(
                     onClick = retryHome,
                     shape = androidx.compose.foundation.shape.RoundedCornerShape(50)
                 ) {

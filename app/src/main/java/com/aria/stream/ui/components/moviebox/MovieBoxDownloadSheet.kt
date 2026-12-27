@@ -169,6 +169,7 @@ fun MovieBoxDownloadSheet(
     // strings, which the saved-state bundle can carry, and only ever read back
     // for the season it was made in.
     var selectedEpisodes by rememberSaveable(
+        movieTitle, seasonInfo, episodeInfo,
         stateSaver = listSaver<Set<EpisodeKey>, String>(
             save = { keys -> keys.map { "${it.season}:${it.episode}" } },
             restore = { saved ->
@@ -192,7 +193,7 @@ fun MovieBoxDownloadSheet(
     // True once he has ticked or cleared something: from then on the auto-select
     // below stops putting the opened episode back, because an empty selection is
     // then a choice, not an untouched sheet.
-    var selectionTouched by rememberSaveable { mutableStateOf(false) }
+    var selectionTouched by rememberSaveable(movieTitle, seasonInfo, episodeInfo) { mutableStateOf(false) }
 
     fun selectedInSeason(season: Int): Set<Int> =
         selectedEpisodes.filter { it.season == season }.map { it.episode }.toSet()
@@ -215,7 +216,7 @@ fun MovieBoxDownloadSheet(
     // loads used to rebuild those branches and silently reset the choice back to season 1.
     var seasonNumbers by remember { mutableStateOf<List<Int>>(emptyList()) }
     // Saved too: the ticks belong to this season, so it has to come back with them.
-    var selectedSeason by rememberSaveable {
+    var selectedSeason by rememberSaveable(movieTitle, seasonInfo, episodeInfo) {
         mutableStateOf(seasonInfo?.takeIf { it > 0 } ?: 1)
     }
     // The ticks that count right now: the ones made in the season on screen.
@@ -315,15 +316,23 @@ fun MovieBoxDownloadSheet(
     LaunchedEffect(searchState) {
         if (!hasDirectLinks && effectiveSubjectId.isNullOrEmpty() && searchState is MovieBoxState.Success) {
             val results = (searchState as MovieBoxState.Success).data
-            val matchedResult = results.firstOrNull { 
-                it.title.equals(movieTitle, ignoreCase = true) && 
-                (movieYear == null || it.year == movieYear.toString())
-            } ?: results.firstOrNull() // Fallback to first
+            // Never fall back to the first hit: a remake or sequel with a
+            // similar name would download the wrong work silently. An
+            // exact title (year-checked when known) downloads; anything
+            // else goes to the manual pick.
+            val exactTitle = results.filter {
+                it.title.equals(movieTitle, ignoreCase = true)
+            }
+            val matchedResult = exactTitle.firstOrNull {
+                movieYear == null || it.year == movieYear.toString()
+            } ?: exactTitle.singleOrNull()
 
             if (matchedResult != null) {
                 // Setting the subject is enough: the loader effect fetches the
                 // requested episode's chunk for it.
                 subjectId = matchedResult.subjectId
+            } else if (results.isNotEmpty()) {
+                onRequestOverride()
             } else {
                 Toast.makeText(context, "لم يتم العثور على نتائج في MovieBox", Toast.LENGTH_SHORT).show()
                 onTryOtherMethod()

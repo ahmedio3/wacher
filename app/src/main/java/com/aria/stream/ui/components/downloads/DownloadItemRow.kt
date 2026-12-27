@@ -242,7 +242,13 @@ fun DownloadItemRow(
                     )
                     Text(
                         text = item.downloadSpeed,
-                        color = MaterialTheme.colorScheme.primary,
+                        // This field also carries the error message
+                        // («مساحة غير كافية»); it must not read as progress.
+                        color = if (item.status == "error") {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        },
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -278,20 +284,32 @@ fun DownloadItemRow(
                     ?: com.aria.stream.data.local.PlaybackPositionStore.position(item.id)
                 val hasProgress = lastPos > 0
                 
-                // Get video duration from MediaMetadataRetriever (cached via File length estimate)
-                val durationSecs = try {
-                    val file = File(item.localFilePath)
-                    if (file.exists()) {
-                        val retriever = android.media.MediaMetadataRetriever()
-                        retriever.setDataSource(file.absolutePath)
-                        val durStr = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)
-                        retriever.release()
-                        durStr?.toLongOrNull()?.let { it / 1000 } ?: 0L
-                    } else 0L
-                } catch (caught: Exception) {
-                    if (caught is kotlinx.coroutines.CancellationException &&
-                        caught !is kotlinx.coroutines.TimeoutCancellationException) throw caught
-                    0L }
+                // Duration off the main thread: opening a retriever in
+                // composition blocked every recomposition of this row.
+                var durationSecs by remember(item.id) { mutableLongStateOf(0L) }
+                LaunchedEffect(item.id, item.localFilePath) {
+                    durationSecs = withContext(Dispatchers.IO) {
+                        val file = File(item.localFilePath)
+                        if (!file.exists()) {
+                            0L
+                        } else {
+                            val retriever = android.media.MediaMetadataRetriever()
+                            try {
+                                retriever.setDataSource(file.absolutePath)
+                                retriever.extractMetadata(
+                                    android.media.MediaMetadataRetriever.METADATA_KEY_DURATION
+                                )?.toLongOrNull()?.let { it / 1000 } ?: 0L
+                            } catch (caught: Exception) {
+                                if (caught is kotlinx.coroutines.CancellationException &&
+                                    caught !is kotlinx.coroutines.TimeoutCancellationException
+                                ) throw caught
+                                0L
+                            } finally {
+                                retriever.release()
+                            }
+                        }
+                    }
+                }
                 
                 if (hasProgress && durationSecs > 0) {
                     val posSecs = lastPos / 1000

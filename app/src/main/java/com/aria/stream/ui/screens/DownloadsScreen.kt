@@ -125,7 +125,7 @@ fun DownloadsScreen(
                                         val parentTitle = playlistEpisodes.firstOrNull()?.title?.substringBefore(" - ") ?: "مسلسل"
                                         val posterPath = playlistEpisodes.firstOrNull { it.posterPath.isNotBlank() }?.posterPath ?: ""
                                         val completedCount = playlistEpisodes.count { it.status == "completed" }
-                                        val downloadingCount = playlistEpisodes.size - completedCount
+                                        val downloadingCount = playlistEpisodes.count { it.status == "downloading" || it.status == "queued" }
 
                                         Box {
                                             PlaylistFolderCard(

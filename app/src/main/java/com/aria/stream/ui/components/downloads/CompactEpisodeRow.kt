@@ -28,6 +28,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
@@ -131,7 +132,7 @@ fun CompactEpisodeRow(
     // to hold an infinite transition of its own, animating forever in the list.
     val pulseAlpha = if (isDownloading) {
         val infiniteTransition = rememberInfiniteTransition(label = "downloadPulse")
-        val animated by infiniteTransition.animateFloat(
+        val animated = infiniteTransition.animateFloat(
             initialValue = 0.3f,
             targetValue = 0.7f,
             animationSpec = infiniteRepeatable(
@@ -142,7 +143,7 @@ fun CompactEpisodeRow(
         )
         animated
     } else {
-        1f
+        null
     }
     // Use stillPath for episode thumbnail, fall back to posterPath
     val thumbUrl = if (item.stillPath.isNotEmpty()) {
@@ -230,7 +231,7 @@ fun CompactEpisodeRow(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .alpha(pulseAlpha)
+                                .graphicsLayer { alpha = pulseAlpha?.value ?: 1f }
                                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
                         )
                     }

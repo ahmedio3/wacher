@@ -1021,12 +1021,35 @@ class DownloadController private constructor(
     private fun completedFileStillThere(row: DownloadEntity): Boolean =
         completedDownloadFileExists(row)
 
-    /** The notification's cancel action: stop the running item and keep the queue moving. */
+    /**
+     * The notification's stop action (and the service timeout): hold the
+     * whole queue. Pausing only the running item let processQueue start
+     * the next queued download, so "stop" spent the data/battery it was
+     * pressed to save. Queued rows become paused first, in the same
+     * coroutine, so nothing can start while the writer stops.
+     */
     fun pauseActiveFromNotification() {
-        val running = currentDownloadId
-        if (running != null) {
-            pauseDownload(running, "notification")
-        } else {
+        scope.launch {
+            repository.downloads.first()
+                .filter { it.status == "queued" }
+                .forEach {
+                    repository.addDownload(
+                        it.copy(status = "paused", downloadSpeed = "متوقف مؤقتاً")
+                    )
+                }
+            val running = currentDownloadId
+            if (running != null) {
+                com.aria.stream.utils.DownloadTrace.note(running, "pause requested by notification")
+                com.aria.stream.utils.MultiThreadDownloader.pauseDownload(running)
+                val entity = repository.getDownload(running)
+                if (entity != null && entity.status != "completed") {
+                    repository.addDownload(
+                        entity.copy(status = "paused", downloadSpeed = "متوقف مؤقتاً")
+                    )
+                }
+                com.aria.stream.utils.MultiThreadDownloader.awaitStopped(running)
+                if (currentDownloadId == running) currentDownloadId = null
+            }
             queuedCount = 0
             _activeState.value = null
         }

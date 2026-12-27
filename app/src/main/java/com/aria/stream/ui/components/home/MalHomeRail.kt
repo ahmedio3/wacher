@@ -19,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -57,14 +58,29 @@ fun MalHomeRail(
         mutableStateOf(MalClient.cachedRanking().orEmpty())
     }
     var settled by remember { mutableStateOf(MalClient.cachedRanking() != null) }
-    LaunchedEffect(Unit) {
-        if (!MalClient.rankingFresh()) {
-            val fresh = MalClient.ranking().getOrNull()
-            if (!fresh.isNullOrEmpty()) malItems = fresh
+    var failed by remember { mutableStateOf(false) }
+    var retryTick by remember { mutableStateOf(0) }
+    val online by com.aria.stream.utils.NetworkMonitor.online
+        .collectAsStateWithLifecycle()
+    // Retries on the button and when the network comes back; a failure
+    // used to delete the rail silently for the whole Home visit.
+    LaunchedEffect(online, retryTick) {
+        if (online && !MalClient.rankingFresh()) {
+            val result = MalClient.ranking()
+            val fresh = result.getOrNull()
+            if (!fresh.isNullOrEmpty()) {
+                malItems = fresh
+                failed = false
+            } else if (malItems.isEmpty()) {
+                failed = true
+            }
             settled = true
+        } else if (!online && malItems.isEmpty()) {
+            settled = true
+            failed = true
         }
     }
-    if (settled && malItems.isEmpty()) return
+    if (settled && malItems.isEmpty() && !failed) return
 
     Column {
         Text(
@@ -77,6 +93,20 @@ fun MalHomeRail(
             color = MaterialTheme.colorScheme.onBackground,
             maxLines = 1,
         )
+        if (failed && malItems.isEmpty()) {
+            Text(
+                text = "تعذر تحميل أنمي MAL",
+                modifier = Modifier.padding(horizontal = 20.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
+            )
+            com.aria.stream.ui.components.AriaTextButton(
+                onClick = { failed = false; settled = false; retryTick++ },
+                modifier = Modifier.padding(horizontal = 12.dp),
+            ) { Text(text = "إعادة المحاولة") }
+            Spacer(modifier = Modifier.height(28.dp))
+            return@Column
+        }
         if (!settled) {
             LazyRow(
                 modifier = Modifier.fillMaxWidth(),

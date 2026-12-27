@@ -323,7 +323,10 @@ class ExtensionManager(context: Context) {
                 "Provider $providerName is not loaded"
             )
         return try {
-            Result.success(block(provider))
+            // Extension CPU (HTML/JSON parsing) must not run on Main:
+            // callers are viewModelScope/LaunchedEffect, so without this
+            // every provider call janks the UI on a low-end phone.
+            Result.success(withContext(Dispatchers.IO) { block(provider) })
         } catch (e: CancellationException) {
             throw e
         } catch (t: Throwable) {

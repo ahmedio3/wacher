@@ -758,8 +758,9 @@ class MovieViewModel(
             existing
         }
         val download = downloads.value.firstOrNull {
-            it.status == "completed" && completedDownloadFileExists(it) &&
-                (it.id == mediaId || it.id == "$mediaId-ext" || it.id == "$mediaId-afy")
+            it.status == "completed" &&
+                (it.id == mediaId || it.id == "$mediaId-ext" || it.id == "$mediaId-afy") &&
+                completedDownloadFileExists(it)
         }
 
         // Statistics are recorded before the shelf cleanup below, because a
