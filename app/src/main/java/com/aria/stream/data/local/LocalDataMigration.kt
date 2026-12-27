@@ -1,10 +1,12 @@
 package com.aria.stream.data.local
 
+import com.aria.stream.data.repository.MovieRepository
 import com.aria.stream.ui.viewmodel.ContinueWatchingStore
 import com.aria.stream.ui.viewmodel.LikedShowsStore
 import com.aria.stream.ui.viewmodel.MovieBoxOverrideStore
 import com.aria.stream.ui.viewmodel.RecentHistoryStore
 import com.aria.stream.utils.CrashReporter
+import com.aria.stream.utils.WorkKeys
 
 /**
  * Phase D migration order: least risky first, statistics last.
@@ -30,7 +32,8 @@ object LocalDataMigration {
         movieBoxOverrides: MovieBoxOverrideStore,
         likedShows: LikedShowsStore,
         continueWatching: ContinueWatchingStore,
-        watchStats: WatchStatsStore
+        watchStats: WatchStatsStore,
+        watchlist: MovieRepository? = null
     ): List<String> {
         val done = mutableListOf<String>()
         suspend fun step(name: String, block: suspend () -> Boolean) {
@@ -51,8 +54,36 @@ object LocalDataMigration {
         step("playback_positions") {
             PlaybackPositionStore.migrateIfNeeded(continueWatching.continueWatching.value)
         }
+        step("watchlist_keys") {
+            watchlist?.let { canonicalizeWatchlist(it) } ?: false
+        }
         // Last, because of the cloud mirror.
         step("watch_stats") { watchStats.syncWithRoom() }
         return done
+    }
+
+    /**
+     * Re-keys legacy watchlist rows from the bare TMDB number to the
+     * typed `movie:<id>` / `tv:<id>` form, so a film and a series
+     * sharing a number stop overwriting each other. Idempotent: a
+     * typed row is left alone, and when both forms exist the newer
+     * [com.aria.stream.data.local.WatchlistEntity.updatedAt] wins
+     * and the other row is removed. Runs every launch; after the
+     * first pass there is nothing bare left to move.
+     */
+    suspend fun canonicalizeWatchlist(repository: MovieRepository): Boolean {
+        val rows = repository.getAllWatchlistItems()
+        val byId = rows.associateBy { it.id }
+        for (row in rows) {
+            if (!WorkKeys.isBareTmdbId(row.id)) continue
+            if (row.mediaType != "movie" && row.mediaType != "tv") continue
+            val key = WorkKeys.keyFor(row.id, row.mediaType)
+            val typed = byId[key]
+            if (typed == null || row.updatedAt > typed.updatedAt) {
+                repository.addToWatchlist(row.copy(id = key))
+            }
+            repository.hardDeleteWatchlist(row.id)
+        }
+        return true
     }
 }

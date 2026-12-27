@@ -25,6 +25,11 @@ class MovieRepository(private val movieDao: MovieDao) {
         movieDao.softDeleteWatchlistById(id, now)
     }
 
+    /** Removes the row outright; only for retiring a legacy bare-id row. */
+    suspend fun hardDeleteWatchlist(id: String) {
+        movieDao.deleteWatchlistById(id)
+    }
+
     fun isItemInWatchlistFlow(id: String): Flow<WatchlistEntity?> {
         return movieDao.getWatchlistByIdFlow(id)
     }

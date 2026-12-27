@@ -37,6 +37,7 @@ import com.aria.stream.ui.components.pressClickable
 import com.aria.stream.ui.components.shareShowUrl
 import com.aria.stream.ui.components.navigation.AriaSegmented
 import com.aria.stream.ui.viewmodel.MovieViewModel
+import com.aria.stream.utils.WorkKeys
 import com.aria.stream.utils.itemsByKey
 import com.aria.stream.utils.watchStatusLabel
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -322,7 +323,7 @@ fun WatchlistScreen(
                                                 )
                                         else -> pendingShare = PendingShare(
                                             item.title,
-                                            item.id.removePrefix("mb_"),
+                                            WorkKeys.rawId(item.id).removePrefix("mb_"),
                                             item.mediaType
                                         )
                                     }

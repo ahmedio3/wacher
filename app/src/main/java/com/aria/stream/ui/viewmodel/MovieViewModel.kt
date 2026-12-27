@@ -725,7 +725,8 @@ class MovieViewModel(
                 movieBoxOverrides = movieBoxOverrideStore,
                 likedShows = likedShowsStore,
                 continueWatching = continueWatchingStore,
-                watchStats = watchStatsStore
+                watchStats = watchStatsStore,
+                watchlist = repository
             )
         }
     }
@@ -1145,7 +1146,9 @@ class MovieViewModel(
      */
     private fun rememberWorkRef(id: String, title: String, posterPath: String, mediaType: String) {
         if (id.isBlank()) return
-        val parentId = SubtitleHelper.parentMediaId(id)
+        val parentId = com.aria.stream.utils.WorkKeys.keyFor(
+            SubtitleHelper.parentMediaId(id), mediaType
+        )
         com.aria.stream.data.local.WorkRefStore.putAsync(
             getApplication(),
             com.aria.stream.data.local.WorkRefEntity(
@@ -1166,7 +1169,8 @@ class MovieViewModel(
 
     fun deleteFromWatchlist(id: String) = watchlistController.deleteFromWatchlist(id)
 
-    fun isItemInWatchlist(id: String): Flow<Boolean> = watchlistController.isItemInWatchlist(id)
+    fun isItemInWatchlist(id: String, mediaType: String = ""): Flow<Boolean> =
+        watchlistController.isItemInWatchlist(id, mediaType)
 
     fun toggleEpisodeWatchStatus(tmdbId: String, season: Int, episode: Int) =
         watchlistController.toggleEpisodeWatchStatus(tmdbId, season, episode)

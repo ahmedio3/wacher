@@ -17,6 +17,11 @@ interface MovieDao {
     @Query("UPDATE watchlist SET isDeleted = 1, updatedAt = :now WHERE id = :id")
     suspend fun softDeleteWatchlistById(id: String, now: Long = System.currentTimeMillis())
 
+    // Hard delete, for retiring a legacy bare-id row once its typed
+    // replacement exists; user removals stay soft deletes above.
+    @Query("DELETE FROM watchlist WHERE id = :id")
+    suspend fun deleteWatchlistById(id: String)
+
     @Query("SELECT * FROM watchlist WHERE id = :id LIMIT 1")
     fun getWatchlistByIdFlow(id: String): Flow<WatchlistEntity?>
 

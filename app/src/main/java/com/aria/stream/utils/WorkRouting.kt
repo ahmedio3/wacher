@@ -10,6 +10,8 @@ package com.aria.stream.utils
  * an extension work opened as a TMDB title with a hashed id. This is
  * the one guess, pure so it can be held by tests:
  *
+ * - `movie:<id>` / `tv:<id>` is a typed TMDB watchlist key; the
+ *   page's own id is the bare number after the prefix.
  * - `ext_mal<id>` is a MAL work.
  * - `mb_<subjectId>` is a MovieBox work (the watchlist form).
  * - `ext_<hash>` is an extension work; reopening it needs the saved
@@ -32,6 +34,7 @@ object WorkRouting {
         val id = parentId.trim()
         if (id.isEmpty()) return Route(Kind.UNKNOWN, id)
         when {
+            WorkKeys.isTyped(id) -> return Route(Kind.TMDB, WorkKeys.rawId(id))
             id.startsWith("ext_mal") -> {
                 // Negative ids are Kitsu-only works; they still open
                 // their MAL page (which reads them back from Kitsu).

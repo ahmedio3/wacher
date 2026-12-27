@@ -32,6 +32,7 @@ import com.aria.stream.ui.components.home.*
 import com.aria.stream.ui.viewmodel.MovieViewModel
 import com.aria.stream.ui.viewmodel.RequestState
 import com.google.firebase.auth.FirebaseAuth
+import com.aria.stream.utils.WorkKeys
 import com.aria.stream.utils.itemsByKey
 import com.aria.stream.ui.components.AriaTextButton
 
@@ -65,7 +66,9 @@ fun HomeScreen(
     val showContinueWatching by viewModel.showContinueWatching.collectAsStateWithLifecycle()
     val showMyList by viewModel.showMyList.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val watchlistIds = remember(watchlistItems) { watchlistItems.mapTo(HashSet()) { it.id } }
+    val watchlistIds = remember(watchlistItems) {
+        watchlistItems.mapTo(HashSet()) { WorkKeys.keyFor(it.id, it.mediaType) }
+    }
 
     // Offline with nothing stored: the carousels below draw nothing, so say why.
     val noLocalContent = (!showContinueWatching || continueWatching.isEmpty()) &&
@@ -359,7 +362,7 @@ fun HomeScreen(
                                 else -> {
                                     pendingShare = PendingShare(
                                         item.title,
-                                        item.id.removePrefix("mb_"),
+                                        WorkKeys.rawId(item.id).removePrefix("mb_"),
                                         item.mediaType
                                     )
                                     showShareSheet = true
@@ -390,7 +393,7 @@ fun HomeScreen(
                 )
                 onNavigateToDetails(item.id, "movie")
             },
-            isInMyList = { it.id.toString() in watchlistIds },
+            isInMyList = { WorkKeys.keyFor(it.id.toString(), "movie") in watchlistIds },
             onToggleMyList = { item ->
                 viewModel.toggleWatchlist(item.id.toString(), item.title ?: item.name ?: "", item.posterPath ?: "", item.mediaType ?: "movie", item.voteAverage ?: 0.0)
             },
@@ -421,12 +424,12 @@ fun HomeScreen(
                 )
                 onNavigateToDetails(item.id, "tv")
             },
-            isInMyList = { it.id.toString() in watchlistIds },
+            isInMyList = { WorkKeys.keyFor(it.id.toString(), "tv") in watchlistIds },
             onToggleMyList = { item ->
-                viewModel.toggleWatchlist(item.id.toString(), item.title ?: item.name ?: "", item.posterPath ?: "", item.mediaType ?: "movie", item.voteAverage ?: 0.0)
+                viewModel.toggleWatchlist(item.id.toString(), item.title ?: item.name ?: "", item.posterPath ?: "", item.mediaType ?: "tv", item.voteAverage ?: 0.0)
             },
             onShare = { item ->
-                pendingShare = PendingShare(item.title ?: item.name ?: "", item.id.toString(), item.mediaType ?: "movie")
+                pendingShare = PendingShare(item.title ?: item.name ?: "", item.id.toString(), item.mediaType ?: "tv")
                 showShareSheet = true
             },
             onRetry = if (showOfflineState || showOfflineBanner) null else retryHome

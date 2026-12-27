@@ -62,6 +62,7 @@ import com.aria.stream.ui.screens.PendingShare
 import com.aria.stream.ui.viewmodel.MovieViewModel
 import com.aria.stream.ui.viewmodel.RequestState
 import com.aria.stream.utils.ArabicPlural
+import com.aria.stream.utils.WorkKeys
 import com.aria.stream.utils.itemsByKey
 import com.aria.stream.ui.components.AriaSwitch
 import com.aria.stream.ui.components.AriaTextButton
@@ -126,7 +127,9 @@ fun FloatingSearchOverlay(
     // One id set for every card's in-list check, instead of each
     // card scanning the whole watchlist during composition.
     val watchlistIds = remember(watchlistItems) {
-        watchlistItems.mapTo(HashSet()) { it.id }
+        // Canonical keys, so a legacy bare TMDB row still matches
+        // its typed check (and only for its own media type).
+        watchlistItems.mapTo(HashSet()) { WorkKeys.keyFor(it.id, it.mediaType) }
     }
 
     val searchResultsState by viewModel.searchResults.collectAsStateWithLifecycle()
@@ -1185,8 +1188,8 @@ fun FloatingSearchOverlay(
                                 ) {
                                     itemsByKey(list, id = { it.id }) { item ->
                                         val rawId = item.id.toString()
-                                        val inList = rawId in watchlistIds
                                         val mediaType = item.mediaType ?: "movie"
+                                        val inList = WorkKeys.keyFor(rawId, mediaType) in watchlistIds
 
                                         SearchGridCard(
                                             item = item,

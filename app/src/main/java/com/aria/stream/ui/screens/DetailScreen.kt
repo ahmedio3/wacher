@@ -279,7 +279,9 @@ fun DetailScreen(
         }
     }
 
-    val favoriteFlow = remember(mediaId) { viewModel.isItemInWatchlist(mediaId.toString()) }
+    val favoriteFlow = remember(mediaId, mediaType) {
+        viewModel.isItemInWatchlist(mediaId.toString(), mediaType)
+    }
     val isFavorited by favoriteFlow.collectAsStateWithLifecycle(initialValue = false)
 
     val openSubtitleSheet: () -> Unit = {

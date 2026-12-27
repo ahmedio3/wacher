@@ -2,6 +2,7 @@ package com.aria.stream.ui.components.detail
 
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aria.stream.ui.components.ShowShareSheet
+import com.aria.stream.utils.WorkKeys
 import com.aria.stream.ui.components.shareShowUrl
 import com.aria.stream.ui.screens.PendingShare
 
@@ -161,7 +162,11 @@ fun MovieDetailContent(
                 ShowsHorizontalRow(
                     shows = similarShows,
                     onItemClick = onNavigateToDetails,
-                    isInMyList = { show -> watchlistItems.any { it.id == show.id.toString() } },
+                    isInMyList = { show ->
+                        watchlistItems.any {
+                            WorkKeys.matches(it.id, it.mediaType, show.id.toString(), show.mediaType ?: "movie")
+                        }
+                    },
                     onToggleMyList = { show ->
                         viewModel.toggleWatchlist(
                             show.id.toString(),

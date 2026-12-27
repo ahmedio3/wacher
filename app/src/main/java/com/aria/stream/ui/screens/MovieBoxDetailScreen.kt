@@ -130,7 +130,7 @@ fun MovieBoxDetailScreen(
     var subtitleEpisode by remember { mutableIntStateOf(0) }
     var subtitleDownloading by remember { mutableStateOf(false) }
 
-    val isFavorited by viewModel.isItemInWatchlist(mbWatchlistId).collectAsStateWithLifecycle(initialValue = false)
+    val isFavorited by viewModel.isItemInWatchlist(mbWatchlistId, mediaType).collectAsStateWithLifecycle(initialValue = false)
     val watchlistItems by viewModel.watchlist.collectAsStateWithLifecycle()
     var pendingSimilarShare by remember { mutableStateOf<PendingShare?>(null) }
     val subtitleDownloads by viewModel.subtitleDownloads.collectAsStateWithLifecycle(initialValue = emptyList())

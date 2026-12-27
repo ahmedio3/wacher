@@ -68,6 +68,7 @@ import com.aria.stream.ui.components.rememberDelayedSkeleton
 import com.aria.stream.ui.theme.JetBrainsMonoFontFamily
 import com.aria.stream.ui.viewmodel.MovieViewModel
 import com.aria.stream.ui.viewmodel.RequestState
+import com.aria.stream.utils.WorkKeys
 import com.aria.stream.utils.itemsByKey
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.material3.CircularProgressIndicator
@@ -217,7 +218,9 @@ fun SimilarShowsScreen(
                     SimilarShowCard(
                         show = show,
                         mediaType = mediaType,
-                        isInMyList = watchlistItems.any { it.id == show.id.toString() },
+                        isInMyList = watchlistItems.any {
+                            WorkKeys.matches(it.id, it.mediaType, show.id.toString(), show.mediaType ?: mediaType)
+                        },
                         onClick = { onOpenShow(show.id, show.mediaType ?: mediaType) },
                         onToggleMyList = {
                             viewModel.toggleWatchlist(
