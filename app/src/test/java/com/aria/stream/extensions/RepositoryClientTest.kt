@@ -86,6 +86,28 @@ class RepositoryClientTest {
     }
 
     @Test
+    fun duplicatePluginsKeepTheHighestVersionOnce() {
+        fun plugin(name: String, version: Int) = SitePluginInfo(
+            url = "https://example.com/$name-$version.cs3",
+            version = version,
+            name = name,
+            internalName = name,
+        )
+        val deduped = RepositoryClient.dedupePlugins(
+            listOf(
+                plugin("Anim3rb", 2),
+                plugin("Other", 1),
+                plugin("Anim3rb", 5),
+                plugin("Anim3rb", 3),
+                plugin("Other", 1),
+            )
+        )
+        assertEquals(listOf("Anim3rb", "Other"), deduped.map { it.internalName })
+        assertEquals(5, deduped[0].version)
+        assertEquals(1, deduped[1].version)
+    }
+
+    @Test
     fun invalidIndexJsonIsRejected() {
         assertNull(RepositoryClient.parseRepositoryJson("{}", "https://example.com/repo"))
         assertNull(RepositoryClient.parseRepositoryJson("not json", "https://example.com/repo"))

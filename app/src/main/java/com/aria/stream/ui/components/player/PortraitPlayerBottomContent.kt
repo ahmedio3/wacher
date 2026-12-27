@@ -276,8 +276,12 @@ fun PortraitPlayerBottomContent(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Quality Dropdown Menu Pill
+            // Quality Dropdown Menu Pill. Extension links often carry
+            // no numeric resolution (0) but do carry labels, so either
+            // list alone is enough to offer switching in portrait.
             var qualityMenuExpanded by remember { mutableStateOf(false) }
+            val canSwitchQuality = isStream &&
+                (qualityLabels.isNotEmpty() || availableQualities.isNotEmpty())
 
             Box(modifier = Modifier.weight(1f)) {
                 Surface(
@@ -290,7 +294,7 @@ fun PortraitPlayerBottomContent(
                         .clip(CircleShape)
                         .touchTargetAtLeast(44.dp)
                         .then(
-                            if (isStream && availableQualities.isNotEmpty()) {
+                            if (canSwitchQuality) {
                                 Modifier.pressable(tier = PressTier.Medium, onClick = {
                                     haptics(AriaHaptic.MenuOpen)
                                     qualityMenuExpanded = true
@@ -308,7 +312,7 @@ fun PortraitPlayerBottomContent(
                         Icon(
                             imageVector = Icons.Default.HighQuality,
                             contentDescription = null,
-                            tint = if (isStream && availableQualities.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = if (canSwitchQuality) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
@@ -328,10 +332,10 @@ fun PortraitPlayerBottomContent(
                             else "محلي",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (isStream && availableQualities.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (canSwitchQuality) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1
                         )
-                        if (isStream && availableQualities.isNotEmpty()) {
+                        if (canSwitchQuality) {
                             Icon(
                                 imageVector = Icons.Default.ArrowDropDown,
                                 contentDescription = null,
@@ -342,7 +346,7 @@ fun PortraitPlayerBottomContent(
                     }
                 }
 
-                if (isStream && availableQualities.isNotEmpty()) {
+                if (canSwitchQuality) {
                     AriaMenu(
                         expanded = qualityMenuExpanded,
                         onDismiss = { qualityMenuExpanded = false }

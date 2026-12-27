@@ -90,7 +90,7 @@ class RepositoryClient(
             plugins.onSuccess { all.addAll(it) }
                 .onFailure { return Result.failure(it) }
         }
-        return Result.success(all)
+        return Result.success(dedupePlugins(all))
     }
 
     /**
@@ -224,6 +224,23 @@ class RepositoryClient(
                 if (repo.pluginLists.isEmpty()) null
                 else repo.copy(sourceUrl = sourceUrl)
             }.getOrNull()
+
+        /**
+         * One entry per internal name, the highest version winning:
+         * a repository whose plugin lists overlap (or list one
+         * plugin twice) must not show or install it twice. First
+         * appearance keeps its place, so list order stays stable.
+         */
+        fun dedupePlugins(plugins: List<SitePluginInfo>): List<SitePluginInfo> {
+            val best = LinkedHashMap<String, SitePluginInfo>()
+            for (plugin in plugins) {
+                val existing = best[plugin.internalName]
+                if (existing == null || plugin.version > existing.version) {
+                    best[plugin.internalName] = plugin
+                }
+            }
+            return best.values.toList()
+        }
 
         fun parsePluginsJson(text: String): List<SitePluginInfo>? =
             runCatching {

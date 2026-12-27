@@ -82,6 +82,21 @@ data class UpdateInfo(
     val repositoryUrl: String,
 )
 
+/**
+ * One update check: what was found, plus how much of the check
+ * could not run — repositories that failed to answer and installed
+ * extensions no answering repository lists. The UI must not claim
+ * «all updated» while either count is above zero.
+ */
+data class UpdateCheckResult(
+    val updates: List<UpdateInfo>,
+    val failedRepositories: Int = 0,
+    val uncheckedExtensions: Int = 0,
+)
+
+/** Opening an extension's own settings: opened, none exist, or it failed. */
+enum class OpenSettingsResult { Opened, None, Failed }
+
 data class MainPageSection(
     val name: String,
     val data: String,

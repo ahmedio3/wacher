@@ -6,9 +6,12 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.contentColorFor
 import androidx.compose.material3.ModalBottomSheetProperties
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -33,9 +36,18 @@ fun AriaSheet(
     contentColor: Color = contentColorFor(containerColor),
     tonalElevation: Dp = 0.dp,
     dragHandle: (@Composable () -> Unit)? = { BottomSheetDefaults.DragHandle() },
+    // False while work the sheet started is still running: swipe,
+    // scrim and back must not dismiss it from under that work.
+    dismissEnabled: Boolean = true,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val dismissEnabledNow by rememberUpdatedState(dismissEnabled)
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { target ->
+            dismissEnabledNow || target != SheetValue.Hidden
+        }
+    )
     val haptics = rememberAriaHaptics()
     LaunchedEffect(Unit) { haptics(AriaHaptic.SheetOpen) }
     ModalBottomSheet(
@@ -47,7 +59,9 @@ fun AriaSheet(
         contentColor = contentColor,
         tonalElevation = tonalElevation,
         dragHandle = dragHandle,
-        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = true),
+        properties = ModalBottomSheetProperties(
+            shouldDismissOnBackPress = dismissEnabled
+        ),
         content = content
     )
 }

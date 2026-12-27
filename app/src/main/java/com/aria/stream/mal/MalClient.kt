@@ -264,9 +264,11 @@ object MalClient {
             ?: detail(malId).getOrNull()?.episodes
         val kitsuId = resolveKitsuId(malId).getOrElse { error ->
             // No Kitsu mapping: the official count still gives the
-            // numbered list, which is all playback needs.
+            // numbered list, which is all playback needs. It is a
+            // degraded answer, so it is returned but never cached:
+            // the next open tries for the real titles again.
             return if (knownCount != null && knownCount > 0) {
-                cacheEpisodes(malId, numbered(knownCount))
+                Result.success(numbered(knownCount))
             } else {
                 Result.failure(error)
             }
@@ -283,9 +285,10 @@ object MalClient {
                     "&fields[episodes]=number,canonicalTitle,airdate,thumbnail"
             ).getOrElse { error ->
                 // Titles are enrichment; the numbered list still
-                // opens the episode when the page fetch fails.
+                // opens the episode when the page fetch fails, but
+                // a fallback born of a failure is not cached.
                 return if (knownCount != null && knownCount > 0) {
-                    cacheEpisodes(malId, numbered(knownCount))
+                    Result.success(numbered(knownCount))
                 } else {
                     Result.failure(error)
                 }
@@ -298,7 +301,14 @@ object MalClient {
             offset += data.size()
             if (offset >= total || offset >= 60) break
         }
-        return cacheEpisodes(malId, all.sortedBy { it.number })
+        // An empty answer may be a hiccup, not the truth; caching
+        // it would pin «no episodes» for the whole session.
+        val sorted = all.sortedBy { it.number }
+        return if (sorted.isEmpty()) {
+            Result.success(sorted)
+        } else {
+            cacheEpisodes(malId, sorted)
+        }
     }
 
     private fun numbered(count: Int): List<MalEpisode> =
@@ -379,9 +389,13 @@ object MalClient {
                 "تعذر الاتصال بكتالوج الأنمي، حاول مرة أخرى"
             )
         )
-        synchronized(watchOrderCache) {
-            watchOrderCache[malId] = order
-            trim(watchOrderCache)
+        // An order built while some relations failed to load may be
+        // missing entries; it is shown once, never cached.
+        if (failure == null) {
+            synchronized(watchOrderCache) {
+                watchOrderCache[malId] = order
+                trim(watchOrderCache)
+            }
         }
         return Result.success(order)
     }

@@ -453,6 +453,8 @@ fun MalDetailScreen(
                                 val resume = shownEpisodes.firstOrNull {
                                     it.number == resumeEpisode
                                 }
+                                val primaryTarget = resume
+                                    ?: shownEpisodes.first()
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -461,14 +463,43 @@ fun MalDetailScreen(
                                         text = when {
                                             resume != null && !loaded.isMovie ->
                                                 "أكمل الحلقة ${resume.number}"
-                                            resume != null -> "أكمل الفيلم"
+                                            // A film's resume row carries
+                                            // no episode number, so the
+                                            // row itself is the signal.
+                                            loaded.isMovie &&
+                                                resumeItem != null ->
+                                                "أكمل الفيلم"
                                             loaded.isMovie -> "مشاهدة الفيلم"
                                             else -> "مشاهدة الحلقة الأولى"
                                         },
                                         icon = AriaIcons.PlayCircle,
                                         onClick = {
-                                            sourceEpisode = resume
-                                                ?: shownEpisodes.first()
+                                            // Like an episode row: a
+                                            // downloaded target plays its
+                                            // file at once (a film is
+                                            // episode 1 on disk), anything
+                                            // else asks for a source.
+                                            val local = downloadedFile(
+                                                primaryTarget.number
+                                            )
+                                            if (local != null) {
+                                                onPlayClick(
+                                                    ExtensionHost.mediaIdFor(
+                                                        malParentId(malId),
+                                                        1,
+                                                        primaryTarget.number,
+                                                        isTv = !loaded.isMovie
+                                                    ),
+                                                    if (loaded.isMovie) {
+                                                        loaded.title
+                                                    } else {
+                                                        "${loaded.title} - الحلقة ${primaryTarget.number}"
+                                                    },
+                                                    local.localFilePath
+                                                )
+                                            } else {
+                                                sourceEpisode = primaryTarget
+                                            }
                                         },
                                         modifier = Modifier.weight(1f)
                                     )
@@ -964,6 +995,7 @@ private fun MalSourceSheet(
         mutableStateOf<List<ExtensionSearchItem>>(emptyList())
     }
     var manualLoading by remember { mutableStateOf(false) }
+    var manualError by remember { mutableStateOf<String?>(null) }
     var downloadChoices by remember {
         mutableStateOf<Triple<ExtensionProviderInfo, ProviderState.Matched,
             List<com.aria.stream.data.remote.moviebox.models.VideoFile>>?>(null)
@@ -1018,8 +1050,16 @@ private fun MalSourceSheet(
                     providerTitle = decided.item.name,
                     manual = false,
                 )
-                MalMatchStore.save(context, anime.malId, match)
-                verifyMatch(provider, match)
+                // Saved only once the match proves itself: a detail
+                // page that fails to load must not pin a guess that
+                // every later open then trusts.
+                val verified = verifyMatch(provider, match)
+                if (verified is ProviderState.Matched ||
+                    verified is ProviderState.EpisodeMissing
+                ) {
+                    MalMatchStore.save(context, anime.malId, match)
+                }
+                verified
             }
             is MalMatching.Decision.Ambiguous ->
                 ProviderState.Ambiguous(decided.candidates)
@@ -1185,6 +1225,7 @@ private fun MalSourceSheet(
 
     fun openManual(provider: ExtensionProviderInfo) {
         manualFor = provider
+        manualError = null
         val state = states[provider.providerName]
         if (state is ProviderState.Ambiguous) {
             manualCandidates = state.candidates
@@ -1195,16 +1236,31 @@ private fun MalSourceSheet(
         manualLoading = true
         scope.launch {
             val found = mutableListOf<ExtensionSearchItem>()
+            var failure: Throwable? = null
             val queries = listOfNotNull(anime.title, anime.titleEnglish)
                 .map { it.trim() }.filter { it.isNotBlank() }.distinct()
             for (query in queries) {
-                manager.search(provider.providerName, query).onSuccess { result ->
-                    result.items.forEach { item ->
-                        if (found.none { it.url == item.url }) found += item
+                manager.search(provider.providerName, query)
+                    .onSuccess { result ->
+                        result.items.forEach { item ->
+                            if (found.none { it.url == item.url }) found += item
+                        }
                     }
-                }
+                    .onFailure { if (failure == null) failure = it }
+            }
+            // A slow search for one provider must not publish into
+            // another provider's manual page opened meanwhile.
+            if (manualFor?.providerName != provider.providerName) {
+                return@launch
             }
             manualCandidates = found
+            // A failed search is not an empty catalogue: say so, and
+            // offer another try instead of «لا توجد نتائج».
+            manualError = if (found.isEmpty()) {
+                failure?.let { ExtensionHost.errorMessage(it) }
+            } else {
+                null
+            }
             manualLoading = false
         }
     }
@@ -1216,10 +1272,17 @@ private fun MalSourceSheet(
             providerTitle = item.name,
             manual = true,
         )
-        MalMatchStore.save(context, anime.malId, match)
         manualFor = null
+        manualError = null
         scope.launch {
+            // Saved only after the pick verifies, like the automatic
+            // match: a dead detail page must not pin the choice.
             val verified = verifyMatch(provider, match)
+            if (verified is ProviderState.Matched ||
+                verified is ProviderState.EpisodeMissing
+            ) {
+                MalMatchStore.save(context, anime.malId, match)
+            }
             states[provider.providerName] = verified
             if (verified is ProviderState.Matched) {
                 playFrom(provider, verified, download = false)
@@ -1263,6 +1326,26 @@ private fun MalSourceSheet(
                             fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onBackground
                         )
+                    }
+                    manualError != null -> Column(
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "تعذّر البحث لدى ${labelFor(manual)}: " +
+                                manualError.orEmpty(),
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                        AriaOutlinedButton(
+                            onClick = { openManual(manual) },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.height(44.dp)
+                        ) {
+                            Text(
+                                text = "إعادة المحاولة",
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
                     manualCandidates.isEmpty() -> Text(
                         text = "لا توجد نتائج لدى ${labelFor(manual)} لهذا العمل",
@@ -1314,7 +1397,10 @@ private fun MalSourceSheet(
                     }
                 }
                 AriaOutlinedButton(
-                    onClick = { manualFor = null },
+                    onClick = {
+                        manualFor = null
+                        manualError = null
+                    },
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth().height(48.dp)
                 ) {
@@ -1458,7 +1544,11 @@ private fun ProviderSourceRow(
                 overflow = TextOverflow.Ellipsis
             )
         }
-        if (state is ProviderState.Matched) {
+        if (state is ProviderState.Matched ||
+            state is ProviderState.Failed
+        ) {
+            // A failed provider may simply be matched to the wrong
+            // work; changing the match is offered beside retrying.
             AriaIconButton(onClick = onChangeMatch, modifier = Modifier.size(44.dp)) {
                 Icon(
                     imageVector = AriaIcons.Refresh,
@@ -1467,6 +1557,8 @@ private fun ProviderSourceRow(
                     modifier = Modifier.size(19.dp)
                 )
             }
+        }
+        if (state is ProviderState.Matched) {
             AriaIconButton(onClick = onDownload, modifier = Modifier.size(44.dp)) {
                 Icon(
                     imageVector = AriaIcons.Download,

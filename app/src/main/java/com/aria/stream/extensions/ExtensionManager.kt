@@ -76,11 +76,21 @@ class ExtensionManager(context: Context) {
         loaded.containsKey(internalName)
     }
 
-    /** Runs the extension's own settings entry point, if it has one. */
-    fun openSettings(internalName: String, activity: Activity): Boolean {
-        val extension = synchronized(loaded) { loaded[internalName] } ?: return false
-        val opener = extension.plugin.openSettings ?: return false
-        return runCatching { opener(activity) }.isSuccess
+    /**
+     * Runs the extension's own settings entry point, if it has one.
+     * «No settings» and «settings crashed» are different answers and
+     * the UI words them differently.
+     */
+    fun openSettings(internalName: String, activity: Activity): OpenSettingsResult {
+        val extension = synchronized(loaded) { loaded[internalName] }
+            ?: return OpenSettingsResult.None
+        val opener = extension.plugin.openSettings
+            ?: return OpenSettingsResult.None
+        return if (runCatching { opener(activity) }.isSuccess) {
+            OpenSettingsResult.Opened
+        } else {
+            OpenSettingsResult.Failed
+        }
     }
 
     /**
@@ -214,28 +224,68 @@ class ExtensionManager(context: Context) {
         )
     }
 
-    /** Reports available updates; installs nothing. */
-    suspend fun checkForUpdates(): Result<List<UpdateInfo>> {
+    /**
+     * Reports available updates; installs nothing. Each repository
+     * answers on its own: one dead repository neither blocks the
+     * others nor lets the result claim everything was checked.
+     * Repositories an installed extension came from are checked
+     * even after they leave the saved list, and the highest
+     * version any repository offers is the one reported.
+     */
+    suspend fun checkForUpdates(): Result<UpdateCheckResult> {
         val installed = store.installed()
-        if (installed.isEmpty()) return Result.success(emptyList())
-        val repositories = fetchAllRepositoryPlugins()
-            .getOrElse { return Result.failure(it) }
+        if (installed.isEmpty()) {
+            return Result.success(UpdateCheckResult(emptyList()))
+        }
+        val urls = (
+            store.repositories().map { it.url } +
+                installed.mapNotNull { it.repositoryUrl }
+            ).map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        val repositories =
+            mutableListOf<Pair<RepositoryInfo, List<SitePluginInfo>>>()
+        var failedRepositories = 0
+        for (url in urls) {
+            fetchRepositoryPlugins(url)
+                .onSuccess { repositories.add(it) }
+                .onFailure { failedRepositories++ }
+        }
         val updates = mutableListOf<UpdateInfo>()
+        var uncheckedExtensions = 0
         for (record in installed) {
-            for ((repository, plugins) in repositories) {
-                val available = plugins.firstOrNull { it.internalName == record.internalName }
-                    ?: continue
-                val newerVersion = available.version > record.version
-                val changedHash = !available.fileHash.isNullOrBlank() &&
+            val candidates = repositories.flatMap { (repository, plugins) ->
+                plugins
+                    .filter { it.internalName == record.internalName }
+                    .map { repository to it }
+            }
+            if (candidates.isEmpty()) {
+                // No answering repository lists it, so its update
+                // state is unknown, not «up to date».
+                uncheckedExtensions++
+                continue
+            }
+            fun changedHash(available: SitePluginInfo): Boolean =
+                !available.fileHash.isNullOrBlank() &&
                     !record.fileHash.isNullOrBlank() &&
-                    available.fileHash.lowercase() != record.fileHash.lowercase()
-                if (newerVersion || (available.version == record.version && changedHash)) {
-                    updates.add(UpdateInfo(record, available, repository.sourceUrl))
-                }
-                break
+                    available.fileHash.lowercase() !=
+                    record.fileHash.lowercase()
+            val (repository, available) = candidates.maxWithOrNull(
+                compareBy<Pair<RepositoryInfo, SitePluginInfo>> {
+                    it.second.version
+                }.thenBy { changedHash(it.second) }
+            ) ?: continue
+            if (available.version > record.version ||
+                (available.version == record.version && changedHash(available))
+            ) {
+                updates.add(UpdateInfo(record, available, repository.sourceUrl))
             }
         }
-        return Result.success(updates)
+        return Result.success(
+            UpdateCheckResult(
+                updates = updates,
+                failedRepositories = failedRepositories,
+                uncheckedExtensions = uncheckedExtensions,
+            )
+        )
     }
 
     suspend fun uninstall(internalName: String): Result<Unit> = mutex.withLock {
@@ -266,7 +316,16 @@ class ExtensionManager(context: Context) {
                 ExtensionErrorKind.NotFound, "Extension $internalName is not installed"
             )
         if (enabled) {
-            loadLocked(activity, record).map { record }
+            // The persisted switch must tell the truth: an extension
+            // that failed to load is not enabled, whatever was
+            // written before the attempt.
+            loadLocked(activity, record).fold(
+                onSuccess = { Result.success(record) },
+                onFailure = { error ->
+                    store.setEnabled(internalName, false)
+                    Result.failure(error)
+                }
+            )
         } else {
             synchronized(loaded) { loaded.remove(internalName) }
                 ?.let { ExtensionLoader.unload(it) }

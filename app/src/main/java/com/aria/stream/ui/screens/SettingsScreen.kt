@@ -1161,11 +1161,15 @@ internal fun AuthSheet(
     var passwordVisible by rememberSaveable { mutableStateOf(false) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var resetMessage by remember { mutableStateOf<String?>(null) }
 
     AriaSheet(
-        onDismissRequest = onDismiss,
+        // While a sign-in is running the sheet stays: dismissing it
+        // would strand the result with nowhere to land.
+        onDismissRequest = { if (!isLoading) onDismiss() },
         containerColor = MaterialTheme.colorScheme.surface,
-        dragHandle = { BottomSheetDefaults.DragHandle() }
+        dragHandle = { BottomSheetDefaults.DragHandle() },
+        dismissEnabled = !isLoading
     ) {
         Column(
             modifier = Modifier
@@ -1193,6 +1197,7 @@ internal fun AuthSheet(
                 onValueChange = {
                     email = it
                     errorMessage = null
+                    resetMessage = null
                 },
                 label = { Text("البريد الإلكتروني") },
                 singleLine = true,
@@ -1250,6 +1255,47 @@ internal fun AuthSheet(
                 )
             }
 
+            if (resetMessage != null) {
+                Text(
+                    text = resetMessage.orEmpty(),
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+            }
+
+            AriaTextButton(
+                onClick = {
+                    if (email.isBlank()) {
+                        errorMessage = "اكتب بريدك الإلكتروني أولًا"
+                        return@AriaTextButton
+                    }
+                    errorMessage = null
+                    resetMessage = null
+                    isLoading = true
+                    FirebaseAuth.getInstance()
+                        .sendPasswordResetEmail(email.trim())
+                        .addOnCompleteListener { task ->
+                            isLoading = false
+                            if (task.isSuccessful) {
+                                resetMessage =
+                                    "أُرسل رابط إعادة تعيين كلمة المرور " +
+                                        "إلى بريدك الإلكتروني"
+                            } else {
+                                errorMessage = authMessageFor(task.exception)
+                            }
+                        }
+                },
+                enabled = !isLoading,
+                modifier = Modifier.align(Alignment.End)
+            ) {
+                Text(
+                    text = "نسيت كلمة المرور؟",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+
             AriaButton(
                 onClick = {
                     errorMessage = null
@@ -1288,11 +1334,17 @@ internal fun AuthSheet(
                                                 errorMessage = if (
                                                     createCode == "ERROR_EMAIL_ALREADY_IN_USE"
                                                 ) {
-                                                    // The account exists, so the
-                                                    // sign-in failure was the
-                                                    // password, not a missing
-                                                    // account.
-                                                    "كلمة المرور غير صحيحة"
+                                                    // The account exists, but
+                                                    // it may have been made
+                                                    // with Google and have no
+                                                    // password at all, so this
+                                                    // is not proof the typed
+                                                    // password was wrong.
+                                                    "هذا البريد مسجل من قبل، " +
+                                                        "وربما سجلت به عبر Google؛ " +
+                                                        "جرّب الاستمرار باستخدام " +
+                                                        "Google أو إعادة تعيين " +
+                                                        "كلمة المرور"
                                                 } else {
                                                     authMessageFor(createTask.exception)
                                                 }

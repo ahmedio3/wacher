@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -112,8 +113,9 @@ fun ExtensionsHomeScreen(
         mutableStateOf<List<ExtensionRail?>>(emptyList())
     }
     var railsSettled by remember { mutableStateOf(false) }
+    var railsRetry by remember { mutableIntStateOf(0) }
     val providersKey = mainPageProviders.joinToString(",") { it.providerName }
-    LaunchedEffect(providersKey) {
+    LaunchedEffect(providersKey, railsRetry) {
         if (mainPageProviders.isEmpty()) {
             railSlots = emptyList()
             railsSettled = true
@@ -332,6 +334,17 @@ fun ExtensionsHomeScreen(
                                     .copy(alpha = 0.65f),
                                 textAlign = TextAlign.Center
                             )
+                            if (mainPageProviders.isNotEmpty()) {
+                                // Providers exist but every rail came
+                                // back empty or failed: another try,
+                                // not only the management page.
+                                AriaOutlinedButton(
+                                    onClick = { railsRetry++ },
+                                    shape = RoundedCornerShape(50)
+                                ) {
+                                    Text("إعادة المحاولة")
+                                }
+                            }
                             AriaOutlinedButton(
                                 onClick = onOpenManagement,
                                 shape = RoundedCornerShape(50)
@@ -391,6 +404,10 @@ fun ExtensionBrowseScreen(
 ) {
     val context = LocalContext.current
     val providers by ExtensionHost.providers.collectAsStateWithLifecycle()
+    // Collected as state and keyed into the effect below: reading
+    // the flow's value once left a missing provider on the skeleton
+    // forever when startup loading finished after this page opened.
+    val loadFinished by ExtensionHost.loadFinished.collectAsStateWithLifecycle()
     val watchlistItems by viewModel.watchlist.collectAsStateWithLifecycle()
     val (wide, setWide) = rememberWideListMode()
     val scope = rememberCoroutineScope()
@@ -400,11 +417,14 @@ fun ExtensionBrowseScreen(
         mutableStateOf<List<BrowseSection>>(emptyList())
     }
     var settled by remember(providerName) { mutableStateOf(false) }
+    var retryTrigger by remember(providerName) { mutableIntStateOf(0) }
 
-    LaunchedEffect(providerName, provider?.mainPage) {
+    LaunchedEffect(
+        providerName, provider?.mainPage, loadFinished, retryTrigger
+    ) {
         val declared = provider?.mainPage.orEmpty()
         if (declared.isEmpty()) {
-            if (ExtensionHost.loadFinished.value) settled = true
+            if (loadFinished) settled = true
             return@LaunchedEffect
         }
         settled = false
@@ -627,6 +647,15 @@ fun ExtensionBrowseScreen(
                         color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
                         textAlign = TextAlign.Center
                     )
+                    if (provider != null) {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        AriaOutlinedButton(
+                            onClick = { retryTrigger++ },
+                            shape = RoundedCornerShape(50)
+                        ) {
+                            Text("إعادة المحاولة")
+                        }
+                    }
                 }
             }
         }

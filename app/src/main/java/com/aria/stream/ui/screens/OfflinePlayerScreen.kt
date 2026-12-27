@@ -244,14 +244,6 @@ fun OfflinePlayerScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    BackHandler {
-        if (!isPortrait) {
-            isPortrait = true
-        } else {
-            onBack()
-        }
-    }
-
     val prefs = context.getSharedPreferences("player_prefs", android.content.Context.MODE_PRIVATE)
     val haptics = rememberAriaHaptics()
     val latestHaptics by rememberUpdatedState(haptics)
@@ -354,6 +346,17 @@ fun OfflinePlayerScreen(
     // Short trail of what the player did for this stream, attached to a failure
     // report so the issue carries the steps without a reproduction.
     val playbackSteps = remember { mutableStateListOf<String>() }
+
+    // Back closes an open drawer first; only then does it leave
+    // landscape or the player, so one press never throws away both.
+    BackHandler {
+        when {
+            showSubtitleDrawer -> showSubtitleDrawer = false
+            showEpisodesDrawer -> showEpisodesDrawer = false
+            !isPortrait -> isPortrait = true
+            else -> onBack()
+        }
+    }
 
     // Opened automatically when this title has no MovieBox match or no links.
     var showOverrideSheet by remember { mutableStateOf(false) }
@@ -1782,7 +1785,15 @@ fun OfflinePlayerScreen(
                 }
 
                 exoPlayer.setMediaItem(mediaItemBuilder.build())
-                val lastPos = com.aria.stream.data.local.PlaybackPositionStore.position(activeId)
+                // A legacy row saved at the very end restarts instead
+                // of trapping the viewer in the tail.
+                val lastPos = com.aria.stream.data.local.PlaybackPositionStore
+                    .resumePositionMs(
+                        com.aria.stream.data.local.PlaybackPositionStore
+                            .position(activeId),
+                        com.aria.stream.data.local.PlaybackPositionStore
+                            .duration(activeId)
+                    )
                 exoPlayer.seekTo(if (lastPos > 0L) lastPos else 0L)
                 exoPlayer.prepare()
                 loadedMediaId = activeId
@@ -1829,8 +1840,16 @@ fun OfflinePlayerScreen(
                 val startEpisode = if (isTv) currentEpisode else 0
                 val isTmdb = parentTmdbId.length < 10 && parentTmdbId.toLongOrNull() != null
 
-                // A manual MovieBox match wins over the automatic name search.
-                val manualMatch = if (isTmdb) viewModel.movieBoxOverrideFor(parentTmdbId) else null
+                // A manual MovieBox match wins over the automatic name
+                // search — unless its type no longer matches this work
+                // (a movie match saved under a series id, or the
+                // reverse), which would fetch the wrong title's links.
+                val manualMatch = if (isTmdb) {
+                    viewModel.movieBoxOverrideFor(parentTmdbId)
+                        ?.takeIf { it.type == if (isTv) "series" else "movie" }
+                } else {
+                    null
+                }
                 val mbSeason = if (isTv) (manualMatch?.seasonOverride ?: startSeason) else 0
                 val mbEpisode = if (isTv) (startEpisode + (manualMatch?.episodeOffset ?: 0)) else 0
 
@@ -1977,7 +1996,13 @@ fun OfflinePlayerScreen(
                     ?: videoList.firstOrNull()
 
                 if (chosenQuality != null) {
-                    val lastPos = com.aria.stream.data.local.PlaybackPositionStore.position(activeId)
+                    val lastPos = com.aria.stream.data.local.PlaybackPositionStore
+                        .resumePositionMs(
+                            com.aria.stream.data.local.PlaybackPositionStore
+                                .position(activeId),
+                            com.aria.stream.data.local.PlaybackPositionStore
+                                .duration(activeId)
+                        )
                     playStreamFile(chosenQuality, seekPos = if (lastPos > 0) lastPos else -1L)
 
                     // Auto-fetch Arabic subtitle for online stream
@@ -2317,19 +2342,28 @@ fun OfflinePlayerScreen(
 
     val handleDoubleTapSeek: (Boolean) -> Unit = { isForward ->
         val dir = if (isForward) SeekDirection.FORWARD else SeekDirection.REWIND
+        val beforePos = exoPlayer.currentPosition
+        // An unknown duration (live or still loading) must not clamp
+        // a forward seek back to 0; only a real duration bounds it.
         val targetPos = if (isForward) {
-            (exoPlayer.currentPosition + 10000L).coerceAtMost(exoPlayer.duration)
+            val wanted = beforePos + 10000L
+            val duration = exoPlayer.duration
+            if (duration > 0L) wanted.coerceAtMost(duration) else wanted
         } else {
-            (exoPlayer.currentPosition - 10000L).coerceAtLeast(0L)
+            (beforePos - 10000L).coerceAtLeast(0L)
         }
         exoPlayer.seekTo(targetPos)
         currentPositionState.longValue = targetPos
 
+        // The overlay counts what actually moved: near the start or
+        // the end a double tap moves less than ten seconds.
+        val appliedSeconds =
+            (kotlin.math.abs(targetPos - beforePos) / 1000L).toInt()
         if (seekOverlayDirection == dir) {
-            seekOverlaySeconds += 10
+            seekOverlaySeconds += appliedSeconds
         } else {
             seekOverlayDirection = dir
-            seekOverlaySeconds = 10
+            seekOverlaySeconds = appliedSeconds
         }
         seekOverlayTrigger++
         showControls = false

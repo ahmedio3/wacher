@@ -209,7 +209,11 @@ fun DetailScreen(
 
     // Manual MovieBox match for this title (keyed by the TMDB id).
     val movieBoxOverrides by viewModel.movieBoxOverrides.collectAsStateWithLifecycle()
+    // A saved match whose type disagrees with this page (movie match
+    // under a series id or the reverse) is not this work's match: it
+    // is neither shown nor used, matching the player's guard.
     val currentMovieBoxOverride = movieBoxOverrides[mediaId.toString()]
+        ?.takeIf { it.type == if (mediaType == "tv") "series" else "movie" }
     var showOverrideSheet by remember { mutableStateOf(false) }
     var showOverrideInfo by remember { mutableStateOf(false) }
 
@@ -590,6 +594,13 @@ fun DetailScreen(
         // CUSTOM iOS PREMIUM QUALITY SELECTION BOTTOM SHEET / CARD DIALOG
         if (showMovieBoxSheet) {
             val downloadOverride = movieBoxOverrides[pendingDownloadId]
+                ?.takeIf {
+                    it.type == if (pendingDownloadMediaType == "tv") {
+                        "series"
+                    } else {
+                        "movie"
+                    }
+                }
             val episodeStillPaths = remember(seasonDetailsMap) {
                 val map = mutableMapOf<Pair<Int, Int>, String>()
                 seasonDetailsMap.values.forEach { st ->

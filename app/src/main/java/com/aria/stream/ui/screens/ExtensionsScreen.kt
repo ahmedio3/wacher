@@ -1,6 +1,7 @@
 package com.aria.stream.ui.screens
 
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aria.stream.extensions.ExtensionHost
 import com.aria.stream.extensions.InstalledExtension
+import com.aria.stream.extensions.OpenSettingsResult
 import com.aria.stream.extensions.RepositoryInfo
 import com.aria.stream.extensions.SavedRepository
 import com.aria.stream.extensions.SitePluginInfo
@@ -199,11 +201,33 @@ fun ExtensionsScreen(onBackClick: () -> Unit) {
         bannerError = null
         scope.launch {
             manager.checkForUpdates()
-                .onSuccess { found ->
-                    updates = found.associateBy { it.installed.internalName }
+                .onSuccess { result ->
+                    updates = result.updates
+                        .associateBy { it.installed.internalName }
+                    // «All updated» only when the whole check ran:
+                    // a dead repository or an extension no answering
+                    // repository lists leaves the answer partial.
+                    val incomplete = result.failedRepositories > 0 ||
+                        result.uncheckedExtensions > 0
                     toast(
-                        if (found.isEmpty()) "كل الإضافات محدّثة"
-                        else "توجد تحديثات متاحة: ${ArabicPlural.extensions(found.size)}"
+                        when {
+                            result.updates.isNotEmpty() && incomplete ->
+                                "توجد تحديثات متاحة: " +
+                                    ArabicPlural.extensions(
+                                        result.updates.size
+                                    ) +
+                                    "، ولم يكتمل فحص كل المستودعات"
+                            result.updates.isNotEmpty() ->
+                                "توجد تحديثات متاحة: " +
+                                    ArabicPlural.extensions(
+                                        result.updates.size
+                                    )
+                            incomplete ->
+                                "لم يكتمل الفحص: تعذّر الوصول إلى بعض " +
+                                    "المستودعات، فلا يمكن تأكيد أن كل " +
+                                    "الإضافات محدّثة"
+                            else -> "كل الإضافات محدّثة"
+                        }
                     )
                 }
                 .onFailure { bannerError = ExtensionHost.errorMessage(it) }
@@ -214,6 +238,14 @@ fun ExtensionsScreen(onBackClick: () -> Unit) {
     val installedByName = remember(installed) { installed.associateBy { it.internalName } }
 
     val openSaved = repositories.firstOrNull { it.url == openRepoUrl }
+
+    // Each repository page starts unfiltered; a filter typed in one
+    // must not hide another repository's plugins.
+    LaunchedEffect(openRepoUrl) { filter = "" }
+
+    // Back from a repository page returns to the repository list,
+    // like the floating back button, instead of leaving the screen.
+    BackHandler(enabled = openSaved != null) { openRepoUrl = null }
 
     Box(
         modifier = Modifier
@@ -418,9 +450,21 @@ fun ExtensionsScreen(onBackClick: () -> Unit) {
                                         AriaOutlinedButton(
                                             onClick = {
                                                 val act = activity
-                                                val opened = act != null &&
-                                                    manager.openSettings(record.internalName, act)
-                                                if (!opened) toast("لا توجد إعدادات لهذه الإضافة")
+                                                when (
+                                                    if (act == null) {
+                                                        OpenSettingsResult.Failed
+                                                    } else {
+                                                        manager.openSettings(
+                                                            record.internalName, act
+                                                        )
+                                                    }
+                                                ) {
+                                                    OpenSettingsResult.Opened -> Unit
+                                                    OpenSettingsResult.None ->
+                                                        toast("لا توجد إعدادات لهذه الإضافة")
+                                                    OpenSettingsResult.Failed ->
+                                                        toast("تعذّر فتح إعدادات الإضافة")
+                                                }
                                             },
                                             shape = RoundedCornerShape(12.dp),
                                             modifier = Modifier.height(44.dp)

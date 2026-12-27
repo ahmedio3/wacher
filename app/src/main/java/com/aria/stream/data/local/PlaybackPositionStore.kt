@@ -111,6 +111,19 @@ object PlaybackPositionStore {
     }
 
     /**
+     * Where a saved position may resume from: a stop inside the last
+     * five seconds (or past 95%) is a finished work, and resuming
+     * there only replays the tail and ends again — it restarts at 0.
+     */
+    internal fun resumePositionMs(positionMs: Long, durationMs: Long): Long {
+        val position = positionMs.coerceAtLeast(0L)
+        if (durationMs <= 0L || position <= 0L) return position
+        val atEnd = position >= durationMs - 5_000L ||
+            position * 100L >= durationMs * 95L
+        return if (atEnd) 0L else position
+    }
+
+    /**
      * Records where playback stopped. A non-positive [durationMs] keeps the
      * duration already known, matching the player's old behaviour of only
      * writing `dur_` when it had a real duration.
@@ -121,7 +134,7 @@ object PlaybackPositionStore {
         val knownDuration = if (durationMs > 0L) durationMs else duration(mediaId)
         val entry = PlaybackPositionEntity(
             mediaId = mediaId,
-            positionMs = positionMs.coerceAtLeast(0L),
+            positionMs = resumePositionMs(positionMs, knownDuration),
             durationMs = knownDuration,
             updatedAt = System.currentTimeMillis()
         )
