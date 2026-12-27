@@ -39,6 +39,12 @@ object ExtensionHost {
     private val _repositories = MutableStateFlow<List<SavedRepository>>(emptyList())
     val repositories: StateFlow<List<SavedRepository>> = _repositories.asStateFlow()
 
+    private val _loadFailures =
+        MutableStateFlow<Map<String, String>>(emptyMap())
+    /** Startup load failure per internal name, for the installed row. */
+    val loadFailures: StateFlow<Map<String, String>> =
+        _loadFailures.asStateFlow()
+
     private val _loadFinished = MutableStateFlow(false)
     /** True once the startup load of enabled extensions has settled. */
     val loadFinished: StateFlow<Boolean> = _loadFinished.asStateFlow()
@@ -50,6 +56,15 @@ object ExtensionHost {
     /** Re-reads installed/repositories/providers after any change. */
     fun refresh(context: Context) {
         val manager = manager(context)
+        // A failure note dies once the extension actually loads
+        // (toggle/install retry) or is uninstalled.
+        if (_loadFailures.value.isNotEmpty()) {
+            val installedNames = manager.installed()
+                .map { it.internalName }.toSet()
+            _loadFailures.value = _loadFailures.value.filterKeys {
+                it in installedNames && !manager.isLoaded(it)
+            }
+        }
         _installed.value = manager.installed()
         _repositories.value = manager.repositories()
         _providers.value = manager.providers()
@@ -63,7 +78,14 @@ object ExtensionHost {
         loadMutex.withLock {
             if (_loadFinished.value) return
             try {
-                manager(activity).loadAllEnabled(activity) { refresh(activity) }
+                val results = manager(activity)
+                    .loadAllEnabled(activity) { refresh(activity) }
+                _loadFailures.value = results
+                    .filter { it.second.isFailure }
+                    .associate {
+                        it.first.internalName to
+                            errorMessage(it.second.exceptionOrNull())
+                    }
             } finally {
                 refresh(activity)
                 _loadFinished.value = true

@@ -147,18 +147,24 @@ class ContinueWatchingStore(
         writeToRoom(items)
     }
 
-    /** Replaces the whole shelf and persists it. */
-    fun replace(items: List<ContinueWatchingItem>) {
+    /**
+     * Replaces the whole shelf and persists it. Only [tombstoneKeys]
+     * (explicit removal, a finished film) leave tombstones: a work
+     * merely pushed past the storage cap is not a deletion, and
+     * tombstoning it would delete it on the user's other devices.
+     */
+    fun replace(
+        items: List<ContinueWatchingItem>,
+        tombstoneKeys: Set<String> = emptySet()
+    ) {
         if (!applyingCloud) {
             val now = System.currentTimeMillis()
-            val before = _continueWatching.value.map { continueWatchingKey(it) }.toSet()
             val after = items.associateBy { continueWatchingKey(it) }
             var changed = false
-            // A work that leaves the shelf here (removed by hand, or a
-            // finished film) leaves a tombstone, so the account copy on
-            // another device cannot resurrect it at the next merge.
-            (before - after.keys).forEach { key ->
-                tombstones[key] = now; changed = true
+            tombstoneKeys.forEach { key ->
+                if (key !in after) {
+                    tombstones[key] = now; changed = true
+                }
             }
             // Watching again after a deletion clears its tombstone.
             after.forEach { (key, item) ->
@@ -252,7 +258,11 @@ class ContinueWatchingStore(
             else SubtitleHelper.canonicalMediaId(it.id) == canonical
         }
         if (cleaned.size != current.size) {
-            replace(cleaned)
+            val removedKeys = current
+                .filterNot { it in cleaned }
+                .map { continueWatchingKey(it) }
+                .toSet()
+            replace(cleaned, tombstoneKeys = removedKeys)
         }
     }
 
@@ -349,7 +359,9 @@ class ContinueWatchingStore(
 
 /**
  * The shelf rules, pure so they are unit-tested: one entry per
- * series, newest first, at most twelve. An entry may sit at
+ * series, newest first. Storage keeps up to [limit] works so two
+ * devices' shelves can union without truncating each other; the
+ * home rail displays the newest twelve. An entry may sit at
  * position 0 with an unknown duration — that is the «next episode,
  * not started» state a finished episode leaves behind, and the
  * «just opened» state before the player knows the length. The old
@@ -358,7 +370,8 @@ class ContinueWatchingStore(
  * made the whole work vanish from continue watching.
  */
 internal fun shapeContinueWatching(
-    list: List<ContinueWatchingItem>
+    list: List<ContinueWatchingItem>,
+    limit: Int = 60
 ): List<ContinueWatchingItem> =
     list.filter {
         val progress = if (it.durationMs > 0L) {
@@ -375,7 +388,7 @@ internal fun shapeContinueWatching(
             if (it.mediaType == "tv") "tv:${it.parentId}"
             else "movie:${it.id}"
         }
-        .take(12)
+        .take(limit)
 
 /**
  * What a finished episode leaves on the shelf: the same work at

@@ -69,12 +69,19 @@ fun DownloadsScreen(
     // tab instead of jumping to the first one.
     var activeSegmentTab by rememberSaveable { mutableStateOf(0) }
     // Grouping series downloads by family name/id
-    val tvShowDownloads = downloads.filter { it.mediaType == "tv" }
-    val playlistGroups = tvShowDownloads.groupBy { it.mediaId }
-    val seriesPlaylists = playlistGroups.filter { it.value.isNotEmpty() }
+    // Grouping remembered: progress ticks re-emit the whole list,
+    // and re-grouping it on every recomposition is wasted work.
+    val playlistGroups = remember(downloads) {
+        downloads.filter { it.mediaType == "tv" }.groupBy { it.mediaId }
+    }
+    val seriesPlaylists = remember(playlistGroups) {
+        playlistGroups.filter { it.value.isNotEmpty() }
+    }
 
     // Movies are kept individual
-    val individualDownloads = downloads.filter { it.mediaType == "movie" }
+    val individualDownloads = remember(downloads) {
+        downloads.filter { it.mediaType == "movie" }
+    }
     val settledEmpty = rememberSettledEmpty(downloads.isEmpty())
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -203,8 +210,11 @@ fun DownloadsScreen(
                 FloatingScreenControls(title = "التنزيلات دون اتصال")
                 AriaSegmented(
                     options = listOf(
-                        "المسلسلات (${seriesPlaylists.size})",
-                        "الأفلام (${individualDownloads.size})",
+                        // No (0) flash before Room's first answer.
+                        if (downloads.isEmpty() && !settledEmpty) "المسلسلات"
+                        else "المسلسلات (${seriesPlaylists.size})",
+                        if (downloads.isEmpty() && !settledEmpty) "الأفلام"
+                        else "الأفلام (${individualDownloads.size})",
                         "محلي"
                     ),
                     selected = activeSegmentTab,

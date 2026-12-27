@@ -82,6 +82,7 @@ fun ExtensionsScreen(onBackClick: () -> Unit) {
     val manager = remember { ExtensionHost.manager(context) }
 
     val installed by ExtensionHost.installed.collectAsStateWithLifecycle()
+    val loadFailures by ExtensionHost.loadFailures.collectAsStateWithLifecycle()
     val repositories by ExtensionHost.repositories.collectAsStateWithLifecycle()
     val providers by ExtensionHost.providers.collectAsStateWithLifecycle()
 
@@ -414,6 +415,9 @@ fun ExtensionsScreen(onBackClick: () -> Unit) {
                                                     "يوجد تحديث متاح (نسخة ${update.available.version})"
                                                 record.enabled && loadedProviders.isNotEmpty() ->
                                                     "مفعّلة • ${loadedProviders.joinToString("، ") { it.providerName }}"
+                                                record.enabled &&
+                                                    loadFailures[record.internalName] != null ->
+                                                    "مفعّلة لكن لم تعمل: ${loadFailures[record.internalName]}"
                                                 record.enabled -> "مفعّلة"
                                                 else -> "معطّلة"
                                             },

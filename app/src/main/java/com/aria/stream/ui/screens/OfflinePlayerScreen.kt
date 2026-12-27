@@ -497,9 +497,16 @@ fun OfflinePlayerScreen(
         }
         if (downloadingExtensionSubUrl != null) return
         downloadingExtensionSubUrl = sub.url
+        // Snapshot the episode this pick belongs to: autoplay may
+        // switch episodes while the download runs, and the result
+        // must never register under (or show on) the new episode.
+        val forId = activeId
+        val forTitle = activeTitle
+        val forSeason = if (isTv) currentSeason else 0
+        val forEpisode = if (isTv) currentEpisode else 0
         scope.launch(Dispatchers.IO) {
             val subFile = SubtitleDownloader.downloadAndExtractSubtitle(
-                context, sub.url, activeId, headers = sub.headers
+                context, sub.url, forId, headers = sub.headers
             )
             if (subFile != null && subFile.exists()) {
                 val isArabic = sub.langTag == "ar"
@@ -507,22 +514,25 @@ fun OfflinePlayerScreen(
                     context = context,
                     file = subFile,
                     tmdbId = parentTmdbId,
-                    mediaId = activeId,
-                    title = session?.title ?: activeTitle,
+                    mediaId = forId,
+                    title = session?.title ?: forTitle,
                     mediaType = if (isTv) "tv" else "movie",
-                    season = if (isTv) currentSeason else 0,
-                    episode = if (isTv) currentEpisode else 0,
+                    season = forSeason,
+                    episode = forEpisode,
                     language = if (isArabic) "العربية" else sub.lang,
                     languageCode = sub.langTag ?: sub.lang.lowercase().take(2),
                     source = session?.extensionLabel ?: "إضافة",
                     fileName = subFile.name,
                     releaseName = sub.lang,
                     originalUrl = sub.url,
-                    batchId = "ext_$activeId",
+                    batchId = "ext_$forId",
                     posterPath = session?.posterUrl.orEmpty()
                 )
                 val parsed = SubtitleParser.parseBlock(subFile)
-                if (parsed.isEmpty()) {
+                if (activeId != forId) {
+                    // Registered under its own episode above; the
+                    // screen has moved on, so do not apply it here.
+                } else if (parsed.isEmpty()) {
                     withContext(Dispatchers.Main) {
                         Toast.makeText(
                             context,
@@ -1190,6 +1200,11 @@ fun OfflinePlayerScreen(
         activeLocalFilePath = newLocalPath
         availableVideoFiles = emptyList()
         selectedVideoFile = null
+        // The outgoing episode's lines must not show over the new
+        // episode (or over its error sheet if resolving fails).
+        parsedSubtitles = emptyList()
+        subtitleProvenance = null
+        activeSubtitleTextState.value = ""
     }
 
     // Switching episode inside an extension title resolves the new
@@ -1432,6 +1447,13 @@ fun OfflinePlayerScreen(
     // on. Kept in rememberUpdatedState because the player listener below
     // is registered once and would otherwise capture a stale episode list.
     var autoNextFiredFor by remember { mutableStateOf<String?>(null) }
+    // Returning to an episode that once auto-advanced must be able
+    // to auto-advance again when it ends a second time.
+    LaunchedEffect(activeId) {
+        if (autoNextFiredFor != null && autoNextFiredFor != activeId) {
+            autoNextFiredFor = null
+        }
+    }
     val latestAutoPlayNext by rememberUpdatedState {
         if (isTv &&
             com.aria.stream.utils.PlaybackSettings.autoPlayNextEpisode(context) &&
@@ -1768,7 +1790,9 @@ fun OfflinePlayerScreen(
 
                 val resolvedSubtitle = resolveActiveSubtitleFile()
                 parsedSubtitles = if (resolvedSubtitle != null) {
-                    SubtitleParser.parseBlock(resolvedSubtitle)
+                    withContext(Dispatchers.IO) {
+                        SubtitleParser.parseBlock(resolvedSubtitle)
+                    }
                 } else {
                     emptyList()
                 }
@@ -2008,7 +2032,9 @@ fun OfflinePlayerScreen(
                     // Auto-fetch Arabic subtitle for online stream
                     val resolvedStreamSubtitle = resolveActiveSubtitleFile()
                     parsedSubtitles = if (resolvedStreamSubtitle != null) {
-                        SubtitleParser.parseBlock(resolvedStreamSubtitle)
+                        withContext(Dispatchers.IO) {
+                            SubtitleParser.parseBlock(resolvedStreamSubtitle)
+                        }
                     } else {
                         emptyList()
                     }
@@ -2608,6 +2634,27 @@ fun OfflinePlayerScreen(
                                 }
                             }
                         }
+                    }
+                }
+
+                // Episode switch through an extension resolves links
+                // first; without a sign the tap reads as dead.
+                if (extensionSwitching) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .zIndex(5f)
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(Color.Black.copy(alpha = 0.78f))
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                    ) {
+                        Text(
+                            text = "جارٍ تحميل الحلقة…",
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                 }
 

@@ -76,6 +76,16 @@ class ContinueWatchingSyncTest {
     }
 
     @Test
+    fun mergeOfTwoFullShelvesKeepsBothSides() {
+        // Twelve works on each device, none shared: the merged
+        // snapshot pushed back must not truncate either side.
+        val local = (1..12).map { series("a$it", 1, 1_000L + it) }
+        val remote = (1..12).map { series("b$it", 1, 2_000L + it) }
+        val merged = mergeContinueWatching(local, remote, emptyMap())
+        assertEquals(24, merged.size)
+    }
+
+    @Test
     fun cloudShelfParsesItemsAndTombstones() {
         val json = """
             {"items":[{"id":"ext_mal1-s1-e2","parentId":"ext_mal1","title":"T",

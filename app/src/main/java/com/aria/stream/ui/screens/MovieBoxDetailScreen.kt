@@ -124,6 +124,11 @@ fun MovieBoxDetailScreen(
     val subtitleScope = androidx.compose.runtime.rememberCoroutineScope()
     var showSubtitleSheet by remember { mutableStateOf(false) }
     var subtitleFiles by remember { mutableStateOf<List<Subtitle>>(emptyList()) }
+    // Which episode the subtitle sheet belongs to, so a pick saves
+    // under that episode instead of merely showing its raw link.
+    var subtitleSeason by remember { mutableIntStateOf(0) }
+    var subtitleEpisode by remember { mutableIntStateOf(0) }
+    var subtitleDownloading by remember { mutableStateOf(false) }
 
     val isFavorited by viewModel.isItemInWatchlist(mbWatchlistId).collectAsStateWithLifecycle(initialValue = false)
     val watchlistItems by viewModel.watchlist.collectAsStateWithLifecycle()
@@ -491,21 +496,27 @@ fun MovieBoxDetailScreen(
                                                 showMovieBoxSheet = true
                                             },
                                             onDownloadSubtitle = {
+                                                subtitleSeason = selectedSeason
+                                                subtitleEpisode = episodeNum
                                                 subtitleScope.launch {
-                                                    val links = viewModel.movieBoxRepository
+                                                    val result = viewModel.movieBoxRepository
                                                         .getDownloadLinks(
                                                             subjectId = subjectId,
                                                             season = selectedSeason,
                                                             episode = episodeNum
-                                                        ).getOrNull().orEmpty()
-                                                    val allSubs = links
+                                                        )
+                                                    val allSubs = result.getOrNull().orEmpty()
                                                         .flatMap { it.allSubtitles }
                                                         .distinctBy { it.languageCode }
-                                                    if (allSubs.isNotEmpty()) {
-                                                        subtitleFiles = allSubs
-                                                        showSubtitleSheet = true
-                                                    } else {
-                                                        Toast.makeText(appContext, "لا توجد ترجمات متوفرة", Toast.LENGTH_SHORT).show()
+                                                    when {
+                                                        allSubs.isNotEmpty() -> {
+                                                            subtitleFiles = allSubs
+                                                            showSubtitleSheet = true
+                                                        }
+                                                        result.isFailure ->
+                                                            Toast.makeText(appContext, "تعذّر جلب الترجمات، تحقق من الاتصال وحاول مجددًا", Toast.LENGTH_LONG).show()
+                                                        else ->
+                                                            Toast.makeText(appContext, "لا توجد ترجمات متوفرة", Toast.LENGTH_SHORT).show()
                                                     }
                                                 }
                                             }
@@ -659,7 +670,44 @@ fun MovieBoxDetailScreen(
                     subtitleFiles.forEach { sub ->
                         Row(
                             modifier = Modifier.fillMaxWidth().pressClickable(tier = PressTier.Large) {
-                                Toast.makeText(appContext, "رابط الترجمة: ${sub.url}", Toast.LENGTH_LONG).show()
+                                if (subtitleDownloading) return@pressClickable
+                                subtitleDownloading = true
+                                val mediaId =
+                                    "$subjectId-s$subtitleSeason-e$subtitleEpisode"
+                                subtitleScope.launch {
+                                    val file = com.aria.stream.ui.viewmodel
+                                        .SubtitleDownloader
+                                        .downloadAndExtractSubtitle(
+                                            appContext, sub.url, mediaId
+                                        )
+                                    if (file != null && file.exists()) {
+                                        com.aria.stream.ui.viewmodel
+                                            .SubtitleDownloader
+                                            .registerDownloadedSubtitle(
+                                                context = appContext,
+                                                file = file,
+                                                tmdbId = subjectId,
+                                                mediaId = mediaId,
+                                                title = displayTitle,
+                                                mediaType = "tv",
+                                                season = subtitleSeason,
+                                                episode = subtitleEpisode,
+                                                language = sub.languageName,
+                                                languageCode = sub.languageCode,
+                                                source = "MovieBox",
+                                                fileName = file.name,
+                                                releaseName = sub.languageName,
+                                                originalUrl = sub.url,
+                                                batchId = "mb_$mediaId",
+                                                posterPath = displayPoster
+                                            )
+                                        showSubtitleSheet = false
+                                        Toast.makeText(appContext, "✓ تم تنزيل الترجمة", Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        Toast.makeText(appContext, "تعذّر تنزيل الترجمة", Toast.LENGTH_LONG).show()
+                                    }
+                                    subtitleDownloading = false
+                                }
                             }.padding(vertical = 8.dp),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {

@@ -833,7 +833,9 @@ class MovieViewModel(
                 rest
             }
             continueWatchingStore.replace(
-                shapeContinueWatching(updated)
+                shapeContinueWatching(updated),
+                tombstoneKeys = if (isTv) emptySet()
+                else setOf("movie:$mediaId")
             )
             return
         }

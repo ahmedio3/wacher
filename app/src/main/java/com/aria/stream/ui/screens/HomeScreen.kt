@@ -253,7 +253,7 @@ fun HomeScreen(
       if (showContinueWatching && continueWatching.isNotEmpty()) {
         item(key = "home-continue-watching", contentType = "home-continue-watching") {
             ContinueWatchingSection(
-                items = continueWatching,
+                items = continueWatching.take(12),
                 onResume = { item ->
                     val playbackTitle = if (item.mediaType == "tv") {
                         "${item.title} - الموسم ${item.season} الحلقة ${item.episode}"

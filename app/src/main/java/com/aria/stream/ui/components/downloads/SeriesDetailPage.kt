@@ -366,10 +366,14 @@ fun SeriesDetailPage(
             },
             label = "seasonList"
         ) { season ->
-            val listForSeason = downloadedEpisodes
-                .filter { it.season == season }
-                .sortedBy { it.episode }
-            if (listForSeason.isEmpty()) {
+            val listForSeason = remember(downloadedEpisodes, season) {
+                downloadedEpisodes
+                    .filter { it.season == season }
+                    .sortedBy { it.episode }
+            }
+            val settledEmpty = com.aria.stream.ui.components
+                .rememberSettledEmpty(listForSeason.isEmpty())
+            if (listForSeason.isEmpty() && settledEmpty) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize(),

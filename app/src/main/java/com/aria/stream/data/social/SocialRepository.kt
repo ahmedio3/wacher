@@ -178,6 +178,9 @@ object SocialRepository {
                 val currentCount = showSnapshot.getLong("likeCount") ?: 0L
 
                 if (liked) {
+                    // Already liked (stale UI, second device): refresh
+                    // metadata only, never count the same like twice.
+                    val alreadyLiked = likeSnapshot.exists()
                     transaction.set(
                         showRef,
                         mapOf(
@@ -185,7 +188,8 @@ object SocialRepository {
                             "mediaType" to mediaType,
                             "title" to title,
                             "posterPath" to posterPath,
-                            "likeCount" to currentCount + 1L,
+                            "likeCount" to
+                                currentCount + if (alreadyLiked) 0L else 1L,
                             "updatedAt" to FieldValue.serverTimestamp()
                         ),
                         SetOptions.merge()
