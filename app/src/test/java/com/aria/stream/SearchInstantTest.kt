@@ -2,6 +2,7 @@ package com.aria.stream
 
 import com.aria.stream.ui.components.navigation.malBadgeLabel
 import com.aria.stream.ui.viewmodel.isCurrentSearch
+import com.aria.stream.ui.viewmodel.resolveSearchMode
 import com.aria.stream.ui.viewmodel.searchDebounceMillis
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -70,6 +71,34 @@ class SearchInstantTest {
         )
         // Other entries have no tabs, so the tab value cannot block them.
         assertTrue(current(tab = "movie_tv"))
+    }
+
+    @Test
+    fun deletedExtensionModeFallsBackOnlyAfterLoadSettles() {
+        // Gone provider, load settled: TMDB, so a recent search for a
+        // deleted extension cannot loop on an impossible retry.
+        assertEquals(
+            "tmdb",
+            resolveSearchMode("ext:Gone", loadFinished = true, listOf("Alive")),
+        )
+        // Still loading: the saved choice is not judged yet.
+        assertEquals(
+            "ext:Gone",
+            resolveSearchMode("ext:Gone", loadFinished = false, emptyList()),
+        )
+        // Present provider and built-in entries pass through.
+        assertEquals(
+            "ext:Alive",
+            resolveSearchMode("ext:Alive", loadFinished = true, listOf("Alive")),
+        )
+        assertEquals(
+            "moviebox",
+            resolveSearchMode("moviebox", loadFinished = true, emptyList()),
+        )
+        assertEquals(
+            "tmdb",
+            resolveSearchMode("nonsense", loadFinished = true, emptyList()),
+        )
     }
 
     @Test

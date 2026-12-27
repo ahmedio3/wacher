@@ -148,8 +148,9 @@ fun MovieBoxDetailScreen(
                 viewModel.movieBoxRepository.itemDetails(subjectId, includeSeasons = true)
             }
             detailsRes.onSuccess { itemDetail = it }
+                .onFailure { errorMessage = userMessageFor(it) }
 
-            if (itemDetail == null) {
+            if (itemDetail == null && errorMessage == null) {
                 errorMessage = "لم يتم العثور على بيانات لهذا المحتوى."
             }
         } catch (_: kotlinx.coroutines.TimeoutCancellationException) {

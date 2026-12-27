@@ -169,7 +169,7 @@ class ExtensionManager(context: Context) {
         val previous = previousRecord
         // Plugin.load receives the Activity and may touch UI, so it runs
         // on the main thread even though the download did not.
-        withContext(Dispatchers.Main) { loadLocked(activity, record) }.fold(
+        loadLocked(activity, record).fold(
             onSuccess = {
                 // The new version works; the backup can go.
                 withContext(Dispatchers.IO) {
@@ -202,7 +202,7 @@ class ExtensionManager(context: Context) {
                         }
                     }
                     store.upsertInstalled(previous)
-                    withContext(Dispatchers.Main) { loadLocked(activity, previous) }
+                    loadLocked(activity, previous)
                 } else {
                     // First install: keep the file and record, disabled,
                     // so the UI can show why it failed instead of it
@@ -266,7 +266,7 @@ class ExtensionManager(context: Context) {
                 ExtensionErrorKind.NotFound, "Extension $internalName is not installed"
             )
         if (enabled) {
-            withContext(Dispatchers.Main) { loadLocked(activity, record) }.map { record }
+            loadLocked(activity, record).map { record }
         } else {
             synchronized(loaded) { loaded.remove(internalName) }
                 ?.let { ExtensionLoader.unload(it) }
@@ -274,25 +274,42 @@ class ExtensionManager(context: Context) {
         }
     }
 
-    /** Loads every enabled extension; each failure stays its own. */
+    /**
+     * Loads every enabled extension; each failure stays its own.
+     * [onEachLoaded] fires after each one so the UI can publish the
+     * providers that are ready instead of waiting for the slowest.
+     */
     suspend fun loadAllEnabled(
         activity: Activity,
+        onEachLoaded: () -> Unit = {},
     ): List<Pair<InstalledExtension, Result<Unit>>> = mutex.withLock {
         store.installed().filter { it.enabled }.map { record ->
-            record to withContext(Dispatchers.Main) {
-                loadLocked(activity, record)
-            }.map { }
+            val result = loadLocked(activity, record).map { }
+            onEachLoaded()
+            record to result
         }
     }
 
-    private fun loadLocked(
+    /**
+     * Caller holds [mutex], so loads stay sequential and the rollback
+     * snapshots cannot interleave. The package/dex work runs on IO;
+     * only Plugin.load (which may touch UI) runs on the main thread.
+     */
+    private suspend fun loadLocked(
         activity: Activity,
         record: InstalledExtension,
     ): Result<LoadedExtension> {
         synchronized(loaded) { loaded[record.internalName] }?.let {
             return Result.success(it)
         }
-        val result = ExtensionLoader.load(activity, record, store.extensionFile(record))
+        val prepared = withContext(Dispatchers.IO) {
+            ExtensionLoader.prepare(
+                activity.classLoader, record, store.extensionFile(record),
+            )
+        }.getOrElse { return Result.failure(it) }
+        val result = withContext(Dispatchers.Main) {
+            ExtensionLoader.activate(activity, record, prepared)
+        }
         result.onSuccess { extension ->
             synchronized(loaded) { loaded[record.internalName] = extension }
         }

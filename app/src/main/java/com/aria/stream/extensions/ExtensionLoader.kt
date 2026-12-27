@@ -20,6 +20,20 @@ data class ExtensionManifest(
     val version: Int?,
 )
 
+/**
+ * An extension whose package was read and whose plugin class was created
+ * off the main thread, waiting for [ExtensionLoader.activate]. The
+ * provider/extractor snapshots are taken before the class loads, so a
+ * registration made by a static initializer or the constructor is still
+ * attributed to this extension and rolled back with it.
+ */
+class PreparedExtension(
+    val plugin: Plugin,
+    val classLoader: PathClassLoader,
+    val providersBefore: Set<MainAPI>,
+    val extractorsBefore: Set<ExtractorApi>,
+)
+
 class LoadedExtension(
     val installed: InstalledExtension,
     val plugin: Plugin,
@@ -60,18 +74,16 @@ object ExtensionLoader {
     }.mapError(ExtensionErrorKind.InvalidPackage)
 
     /**
-     * [activity] is required: extensions receive it in Plugin.load and
-     * some cast it, so an application context is not a substitute.
+     * The heavy half of loading — zip, manifest, dex class loading and
+     * plugin construction — with no UI access, so the caller runs it off
+     * the main thread. Startup used to do all of this for every enabled
+     * extension in one unbroken block on the UI thread.
      */
-    fun load(
-        activity: Activity,
+    fun prepare(
+        parentClassLoader: ClassLoader,
         installed: InstalledExtension,
         file: File,
-    ): Result<LoadedExtension> {
-        // Extensions reach for the foreground activity and app context
-        // through these holders, exactly as they do in CloudStream.
-        com.lagradost.cloudstream3.CommonActivity.activity = activity
-        com.lagradost.cloudstream3.CloudStreamApp.context = activity
+    ): Result<PreparedExtension> {
         val manifest = readManifest(file).getOrElse { return Result.failure(it) }
         if (manifest.requiresResources) {
             return failure(
@@ -100,7 +112,7 @@ object ExtensionLoader {
         val extractorsBefore = synchronized(extractorApis) { extractorApis.toSet() }
 
         return runCatching {
-            val classLoader = PathClassLoader(file.absolutePath, activity.classLoader)
+            val classLoader = PathClassLoader(file.absolutePath, parentClassLoader)
             val pluginClass = classLoader.loadClass(pluginClassName)
             if (!Plugin::class.java.isAssignableFrom(pluginClass)) {
                 throw ExtensionException(
@@ -110,15 +122,39 @@ object ExtensionLoader {
             }
             val plugin = pluginClass.getDeclaredConstructor().newInstance() as Plugin
             plugin.filename = file.absolutePath
-            // Mandatory entry point, isolated so a throwing extension
-            // cannot crash the host or leave half-registrations behind.
-            plugin.load(activity)
+            PreparedExtension(plugin, classLoader, providersBefore, extractorsBefore)
+        }.fold(
+            onSuccess = { Result.success(it) },
+            onFailure = { error ->
+                rollback(providersBefore, extractorsBefore)
+                Result.failure(loadFailure(installed, error))
+            }
+        )
+    }
+
+    /**
+     * The main-thread half: [activity] is required, extensions receive
+     * it in Plugin.load and some cast it, so an application context is
+     * not a substitute. Isolated so a throwing extension cannot crash
+     * the host or leave half-registrations behind.
+     */
+    fun activate(
+        activity: Activity,
+        installed: InstalledExtension,
+        prepared: PreparedExtension,
+    ): Result<LoadedExtension> {
+        // Extensions reach for the foreground activity and app context
+        // through these holders, exactly as they do in CloudStream.
+        com.lagradost.cloudstream3.CommonActivity.activity = activity
+        com.lagradost.cloudstream3.CloudStreamApp.context = activity
+        return runCatching {
+            prepared.plugin.load(activity)
 
             val providers = synchronized(APIHolder.allProviders) {
-                APIHolder.allProviders.filter { it !in providersBefore }
+                APIHolder.allProviders.filter { it !in prepared.providersBefore }
             }
             val extractors = synchronized(extractorApis) {
-                extractorApis.filter { it !in extractorsBefore }
+                extractorApis.filter { it !in prepared.extractorsBefore }
             }
             if (providers.isEmpty() && extractors.isEmpty()) {
                 throw ExtensionException(
@@ -127,23 +163,30 @@ object ExtensionLoader {
                 )
             }
             providers.forEach { provider -> runCatching { provider.init() } }
-            LoadedExtension(installed, plugin, providers, extractors, classLoader)
+            LoadedExtension(
+                installed, prepared.plugin, providers, extractors,
+                prepared.classLoader,
+            )
         }.fold(
             onSuccess = { Result.success(it) },
             onFailure = { error ->
-                rollback(providersBefore, extractorsBefore)
-                Result.failure(
-                    if (error is ExtensionException) error
-                    else ExtensionException(
-                        ExtensionErrorKind.LoadFailed,
-                        "Extension ${installed.name} failed to load: " +
-                            (error.cause?.message ?: error.message ?: error.javaClass.simpleName),
-                        error,
-                    )
-                )
+                rollback(prepared.providersBefore, prepared.extractorsBefore)
+                Result.failure(loadFailure(installed, error))
             }
         )
     }
+
+    private fun loadFailure(
+        installed: InstalledExtension,
+        error: Throwable,
+    ): ExtensionException =
+        if (error is ExtensionException) error
+        else ExtensionException(
+            ExtensionErrorKind.LoadFailed,
+            "Extension ${installed.name} failed to load: " +
+                (error.cause?.message ?: error.message ?: error.javaClass.simpleName),
+            error,
+        )
 
     fun unload(loaded: LoadedExtension) {
         runCatching { loaded.plugin.beforeUnload() }

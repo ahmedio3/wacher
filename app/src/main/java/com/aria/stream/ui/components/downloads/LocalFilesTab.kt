@@ -56,6 +56,9 @@ fun LocalFilesTab(
     // Scan /storage/emulated/0/Movies/ for video files + user-picked files
     val prefs = context.getSharedPreferences(PrefsKeys.FILE_LOCAL_VIDEOS, android.content.Context.MODE_PRIVATE)
     var localFiles by remember { mutableStateOf<List<com.aria.stream.data.local.LocalVideoFile>>(emptyList()) }
+    // Until the first scan settles the tab must not claim "(0)" or
+    // flash its empty state on every entry.
+    var scanned by remember { mutableStateOf(false) }
     var selectedVideoForPlaylist by remember { mutableStateOf<String?>(null) }
     var playlists by remember { mutableStateOf<List<com.aria.stream.data.local.LocalPlaylist>>(emptyList()) }
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
@@ -155,6 +158,7 @@ fun LocalFilesTab(
         }
             files.distinctBy { it.id }
         }
+        scanned = true
     }
 
     // File picker launcher
@@ -218,7 +222,7 @@ fun LocalFilesTab(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "فيديوهات الجهاز (${localFiles.size})",
+                text = if (scanned) "فيديوهات الجهاز (${localFiles.size})" else "فيديوهات الجهاز",
                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
             )
             AriaIconButton(onClick = {
@@ -350,7 +354,10 @@ fun LocalFilesTab(
         }
 
         // Video list
-        if (localFiles.isEmpty()) {
+        if (!scanned && localFiles.isEmpty()) {
+            // First scan still running; reserve the space quietly.
+            Box(modifier = Modifier.weight(1f))
+        } else if (localFiles.isEmpty()) {
             EmptyState(message = "لا توجد فيديوهات. اضغط + لإضافة فيديو")
         } else {
             LazyColumn(

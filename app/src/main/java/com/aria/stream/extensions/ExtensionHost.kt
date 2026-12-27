@@ -63,7 +63,7 @@ object ExtensionHost {
         loadMutex.withLock {
             if (_loadFinished.value) return
             try {
-                manager(activity).loadAllEnabled(activity)
+                manager(activity).loadAllEnabled(activity) { refresh(activity) }
             } finally {
                 refresh(activity)
                 _loadFinished.value = true

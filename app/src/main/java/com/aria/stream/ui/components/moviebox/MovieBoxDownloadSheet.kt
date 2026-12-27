@@ -782,8 +782,10 @@ fun MovieBoxDownloadSheet(
                                                         )
                                                         val displaySize = if (isExact) getDisplaySize(exactFile, files) else 0L
                                                         Text(
-                                                            text = if (isExact) {
+                                                            text = if (isExact && displaySize > 0L) {
                                                                 "${formatBytes(displaySize)} · ${exactFile.resolution}p"
+                                                            } else if (isExact) {
+                                                                "${exactFile.resolution}p"
                                                             } else {
                                                                 "غير متوفر بـ ${selectedQuality}p"
                                                             },
@@ -968,7 +970,7 @@ private fun ErrorState(message: String, onTryOtherMethod: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             AriaButton(onClick = onTryOtherMethod) {
-                Text("جرّب الطريقة الأخرى")
+                Text("إغلاق")
             }
             AriaButton(
                 onClick = {
@@ -1018,7 +1020,7 @@ private fun QualityItem(
                 color = MaterialTheme.colorScheme.onSurface
             )
             val displaySize = getDisplaySize(videoFile, allFiles)
-            Text(
+            if (displaySize > 0L) Text(
                 text = formatBytes(displaySize),
                 fontSize = 14.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1039,18 +1041,18 @@ private fun QualityItem(
     }
 }
 
+/**
+ * The size to show, or 0 for "unknown" (callers hide it). When the API
+ * repeats one size for every quality that size cannot be trusted for
+ * any of them, so nothing is shown instead of invented percentages.
+ */
 private fun getDisplaySize(file: VideoFile, allFiles: List<VideoFile>): Long {
     if (file.size <= 0L) return 0L
     val distinctSizes = allFiles.map { it.size }.filter { it > 0L }.distinct()
-    if (distinctSizes.size == 1 && allFiles.map { it.resolution }.distinct().size > 1) {
-        val baseSize = distinctSizes.first()
-        return when (file.resolution) {
-            1080 -> baseSize
-            720 -> (baseSize * 0.54).toLong()
-            480 -> (baseSize * 0.28).toLong()
-            360 -> (baseSize * 0.16).toLong()
-            else -> baseSize
-        }
+    if (distinctSizes.size == 1 &&
+        allFiles.map { it.resolution }.distinct().size > 1
+    ) {
+        return 0L
     }
     return file.size
 }

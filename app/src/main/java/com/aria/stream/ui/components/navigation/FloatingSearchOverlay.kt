@@ -441,6 +441,26 @@ fun FloatingSearchOverlay(
                         RequestState.Loading -> {
                             // The popular block simply appears once the request resolves.
                         }
+                        is RequestState.Error -> {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = popularState.message,
+                                    fontSize = 13.sp,
+                                    color = textColor.copy(alpha = 0.65f),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                AriaTextButton(
+                                    onClick = {
+                                        viewModel.fetchPopularSearches(force = true)
+                                    }
+                                ) { Text(text = "إعادة المحاولة") }
+                            }
+                            Spacer(modifier = Modifier.height(20.dp))
+                        }
                         else -> Unit
                     }
 

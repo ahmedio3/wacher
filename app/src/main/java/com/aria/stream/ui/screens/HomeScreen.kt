@@ -242,7 +242,13 @@ fun HomeScreen(
             else -> {}
         }
 
-        Spacer(modifier = Modifier.height(28.dp))
+        // No orphan gap when the featured carousel drew nothing.
+        if (trendingMoviesState is RequestState.Loading ||
+            (trendingMoviesState as? RequestState.Success)
+                ?.data?.isNotEmpty() == true
+        ) {
+            Spacer(modifier = Modifier.height(28.dp))
+        }
       }
       if (showContinueWatching && continueWatching.isNotEmpty()) {
         item(key = "home-continue-watching", contentType = "home-continue-watching") {
@@ -386,7 +392,7 @@ fun HomeScreen(
                 pendingShare = PendingShare(item.title ?: item.name ?: "", item.id.toString(), item.mediaType ?: "movie")
                 showShareSheet = true
             },
-            onRetry = if (showOfflineState) null else retryHome
+            onRetry = if (showOfflineState || showOfflineBanner) null else retryHome
         )
 
         Spacer(modifier = Modifier.height(28.dp))
@@ -417,7 +423,7 @@ fun HomeScreen(
                 pendingShare = PendingShare(item.title ?: item.name ?: "", item.id.toString(), item.mediaType ?: "movie")
                 showShareSheet = true
             },
-            onRetry = if (showOfflineState) null else retryHome
+            onRetry = if (showOfflineState || showOfflineBanner) null else retryHome
         )
 
       }

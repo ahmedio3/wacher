@@ -1,6 +1,9 @@
 package com.aria.stream.ui.components.home
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -92,7 +95,19 @@ fun MediaCategoryCarousel(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(5) {
-                        SkeletonItem(width = 120.dp, height = 180.dp, cornerRadius = 16.dp)
+                        // Same bounds as the real card (175 poster + 6 +
+                        // 16 title line + 14 year line) so the rail does
+                        // not jump taller when the data lands.
+                        Column {
+                            SkeletonItem(width = 120.dp, height = 175.dp, cornerRadius = 16.dp)
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Box(modifier = Modifier.height(16.dp)) {
+                                SkeletonItem(width = 96.dp, height = 12.dp, cornerRadius = 6.dp)
+                            }
+                            Box(modifier = Modifier.height(14.dp)) {
+                                SkeletonItem(width = 48.dp, height = 10.dp, cornerRadius = 5.dp)
+                            }
+                        }
                     }
                 }
             }

@@ -119,11 +119,16 @@ class MovieBoxViewModel(private val repository: MovieBoxRepository) : ViewModel(
         limit: Int? = 10,
         onComplete: ((Boolean) -> Unit)? = null
     ) {
+        // A season switch or a reopened sheet bumps the generation via
+        // getDownloadLinks/setDownloadLinks; a slow page from before
+        // that must not merge its links into the new state.
+        val generation = downloadLinksGeneration
         viewModelScope.launch {
             try {
                 val result = withTimeout(25_000L) {
                     repository.getDownloadLinks(subjectId, resolution, season, null, page, limit, forceRefresh = false)
                 }
+                if (generation != downloadLinksGeneration) return@launch
                 result.onSuccess { newLinks ->
                     if (newLinks.isNotEmpty()) {
                         val current = (_downloadLinks.value as? MovieBoxState.Success)?.data ?: emptyList()
@@ -152,11 +157,16 @@ class MovieBoxViewModel(private val repository: MovieBoxRepository) : ViewModel(
         limit: Int? = 10,
         onComplete: ((Boolean) -> Unit)? = null
     ) {
+        // A season switch or a reopened sheet bumps the generation via
+        // getDownloadLinks/setDownloadLinks; a slow page from before
+        // that must not merge its links into the new state.
+        val generation = downloadLinksGeneration
         viewModelScope.launch {
             try {
                 val result = withTimeout(25_000L) {
                     repository.getDownloadLinks(subjectId, resolution, season, null, page, limit, forceRefresh = false)
                 }
+                if (generation != downloadLinksGeneration) return@launch
                 result.onSuccess { newLinks ->
                     if (newLinks.isNotEmpty()) {
                         val current = (_downloadLinks.value as? MovieBoxState.Success)?.data ?: emptyList()

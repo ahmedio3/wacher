@@ -1,6 +1,7 @@
 package com.aria.stream.ui.components.home
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -117,8 +118,13 @@ fun MalHomeRail(
                 items(4) {
                     Column {
                         SkeletonItem(width = 120.dp, height = 175.dp, cornerRadius = 16.dp)
-                        Spacer(modifier = Modifier.height(8.dp))
-                        SkeletonItem(width = 96.dp, height = 12.dp, cornerRadius = 6.dp)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Box(modifier = Modifier.height(16.dp)) {
+                            SkeletonItem(width = 96.dp, height = 12.dp, cornerRadius = 6.dp)
+                        }
+                        Box(modifier = Modifier.height(14.dp)) {
+                            SkeletonItem(width = 48.dp, height = 10.dp, cornerRadius = 5.dp)
+                        }
                     }
                 }
             }

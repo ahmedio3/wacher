@@ -3,6 +3,7 @@ package com.aria.stream.ui.components.downloads
 
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
+import com.aria.stream.ui.components.AriaIconButton
 import com.aria.stream.ui.components.EpisodeRowBase
 import com.aria.stream.ui.components.SharedAsyncImage
 import com.aria.stream.utils.formatBytes
@@ -391,6 +392,25 @@ fun DownloadItemRow(
                         )
                     }
                 }
+            }
+        }
+
+        // Same visible pause/resume the episode rows have; the row tap
+        // alone was undiscoverable and unlabelled for TalkBack.
+        if (!isCompleted) {
+            AriaIconButton(
+                onClick = {
+                    if (isPaused) viewModel.resumeDownload(item.id)
+                    else viewModel.pauseDownload(item.id, "row_button")
+                },
+                modifier = Modifier.size(36.dp)
+            ) {
+                Icon(
+                    imageVector = if (isPaused) AriaIcons.Play else Icons.Default.Pause,
+                    contentDescription = if (isPaused) "استئناف" else "إيقاف مؤقت",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(24.dp)
+                )
             }
         }
 

@@ -140,7 +140,14 @@ class SearchController(
 
     /** Switches the search entry: "tmdb", "moviebox" or one extension. */
     fun updateSearchMode(mode: String) {
-        val safe = safeMode(mode)
+        // A recent search (or any caller) can name an extension that
+        // was deleted after it was saved; resolveSearchMode falls back
+        // to TMDB instead of searching a provider that is gone.
+        val safe = resolveSearchMode(
+            mode,
+            ExtensionHost.loadFinished.value,
+            ExtensionHost.providers.value.map { it.providerName },
+        )
         _searchMode.value = safe
         _isMovieBoxSearchMode.value = safe == "moviebox"
         _searchV2Tabs.value = emptyList()
@@ -182,6 +189,42 @@ class SearchController(
             _searchV2Tabs.value = emptyList()
             _searchV2Groups.value = emptyList()
             _selectedSearchTab.value = "all"
+        } else if (query.trim() to _searchMode.value != lastExecutedSearch) {
+            // The text moved past the executed search, but the debounced
+            // run has not fired yet: the screen must not keep claiming
+            // the old query's empty/error answer for the new text, nor
+            // offer load-more into the old list. Previous results stay
+            // under the refresh bar; anything else becomes Loading.
+            loadMoreJob?.cancel()
+            loadMoreJob = null
+            _searchHasNext.value = false
+            _searchLoadMoreError.value = null
+            // Typing back to the executed text must re-run it, not sit
+            // on the Loading this branch just published.
+            lastExecutedSearch = null
+            val keepingPrevious = when (_searchMode.value) {
+                "mal" -> (_malSearchResults.value as? RequestState.Success)
+                    ?.data?.isNotEmpty() == true
+                "moviebox" -> (_movieBoxSearchResults.value
+                    as? RequestState.Success)?.data?.isNotEmpty() == true
+                "tmdb" -> (_searchResults.value as? RequestState.Success)
+                    ?.data?.isNotEmpty() == true
+                else -> (_extensionSearchResults.value
+                    as? RequestState.Success)?.data?.isNotEmpty() == true
+            }
+            if (keepingPrevious) {
+                _searchLoadingMore.value = true
+            } else {
+                _searchLoadingMore.value = false
+                when (_searchMode.value) {
+                    "mal" -> _malSearchResults.value = RequestState.Loading
+                    "moviebox" -> _movieBoxSearchResults.value =
+                        RequestState.Loading
+                    "tmdb" -> _searchResults.value = RequestState.Loading
+                    else -> _extensionSearchResults.value =
+                        RequestState.Loading
+                }
+            }
         }
     }
 
@@ -246,7 +289,11 @@ class SearchController(
             if (_searchQuery.value.trim() != query ||
                 _searchMode.value != "moviebox"
             ) return@launch
-            response.onSuccess { _searchSuggestions.value = it }
+            response
+                .onSuccess { _searchSuggestions.value = it }
+                // A failed fetch must not leave the previous query's
+                // chips tappable under the new text.
+                .onFailure { _searchSuggestions.value = emptyList() }
         }
     }
 
@@ -653,6 +700,22 @@ internal fun isCurrentSearch(
         capturedQuery == currentQuery &&
         capturedMode == currentMode &&
         (capturedMode != "moviebox" || capturedTab == currentTab)
+
+/**
+ * A picked mode resolved against the loaded providers: an extension
+ * mode whose provider is gone (deleted/disabled after it was saved)
+ * falls back to TMDB, but only once the startup load has settled —
+ * before that nothing is judged, so a saved choice survives.
+ */
+internal fun resolveSearchMode(
+    mode: String,
+    loadFinished: Boolean,
+    providerNames: List<String>,
+): String {
+    val safe = safeMode(mode)
+    val picked = ExtensionHost.providerFromMode(safe) ?: return safe
+    return if (loadFinished && picked !in providerNames) "tmdb" else safe
+}
 
 /** A stored or picked mode, kept only when it names a real entry. */
 private fun safeMode(mode: String): String = when {
