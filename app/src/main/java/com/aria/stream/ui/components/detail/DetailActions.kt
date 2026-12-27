@@ -88,8 +88,8 @@ fun DetailActionCapsule(
     imageTitle: String = "",
     onViewImage: ((String, String, String) -> Unit)? = null,
     extraMenuItems: List<AppMenuItem> = emptyList(),
-    extraActions: @Composable RowScope.() -> Unit = {},
     isTvSeries: Boolean = false,
+    extraActions: @Composable RowScope.() -> Unit = {},
 ) {
     var showStatusPicker by remember { mutableStateOf(false) }
     val context = LocalContext.current
