@@ -6,7 +6,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,13 +25,17 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -42,15 +45,28 @@ import kotlinx.coroutines.delay
  *
  * Each skeleton used to run its own infinite transition, so a grid of
  * placeholders meant a grid of animations all waking the frame clock. Now
- * [ShimmerAnimationHost] at the root owns a single transition and hands the
- * same brush to every skeleton through [LocalShimmerState]. The transition
- * only exists while at least one skeleton is on screen: skeletons register
- * themselves in [users], and the host stops animating when the count falls
- * back to zero, so an idle app pays nothing for it.
+ * [ShimmerAnimationHost] at the root owns a single transition and hands
+ * its animation state to every skeleton through [LocalShimmerState]. The
+ * transition only exists while at least one skeleton is on screen:
+ * skeletons register themselves in [users], and the host stops animating
+ * when the count falls back to zero, so an idle app pays nothing for it.
+ *
+ * The animation value is read only inside the draw phase
+ * ([Modifier.shimmerBackground]'s drawBehind), never in composition:
+ * a brush built in composition changed identity every frame and
+ * recomposed every skeleton on screen at frame rate. Now a frame
+ * only redraws the skeleton boxes.
  */
 class ShimmerState {
     var users by mutableIntStateOf(0)
-    var brush by mutableStateOf<Brush?>(null)
+
+    /**
+     * The host transition's value; read in draw phase only. It is
+     * snapshot state so a skeleton drawn before the host transition
+     * starts still subscribes (in draw phase) and picks the
+     * animation up when the host publishes it.
+     */
+    var translate by mutableStateOf<State<Float>?>(null)
 }
 
 val LocalShimmerState = compositionLocalOf<ShimmerState?> { null }
@@ -59,8 +75,6 @@ val LocalShimmerState = compositionLocalOf<ShimmerState?> { null }
 fun ShimmerAnimationHost(content: @Composable () -> Unit) {
     val state = remember { ShimmerState() }
     if (state.users > 0) {
-        val baseColor = MaterialTheme.colorScheme.surface
-        val shimmerColor = MaterialTheme.colorScheme.surfaceVariant
         val transition = rememberInfiniteTransition(label = "shimmer")
         val translateAnimation = transition.animateFloat(
             initialValue = 0f,
@@ -71,65 +85,67 @@ fun ShimmerAnimationHost(content: @Composable () -> Unit) {
             ),
             label = "shimmer_anim"
         )
-        val brush = Brush.linearGradient(
-            colors = listOf(baseColor, shimmerColor, baseColor),
-            start = Offset.Zero,
-            end = Offset(x = translateAnimation.value, y = translateAnimation.value)
-        )
-        SideEffect { state.brush = brush }
+        SideEffect { state.translate = translateAnimation }
+    } else {
+        SideEffect { state.translate = null }
     }
     CompositionLocalProvider(LocalShimmerState provides state, content = content)
 }
 
+/**
+ * Paints the shared shimmer gradient behind this element, clipped to
+ * [shape]. The gradient endpoint comes from the animation state read
+ * inside drawBehind, so frames invalidate drawing only.
+ */
 @Composable
-fun shimmerBrush(
+fun Modifier.shimmerBackground(
     showShimmer: Boolean = true,
-    targetValue: Float = 1000f
-): Brush {
-    if (!showShimmer) {
-        return Brush.linearGradient(
-            colors = listOf(Color.Transparent, Color.Transparent),
-            start = Offset.Zero,
-            end = Offset.Zero
-        )
-    }
+    shape: Shape = RectangleShape
+): Modifier {
+    if (!showShimmer) return this
+    val baseColor = MaterialTheme.colorScheme.surface
+    val shimmerColor = MaterialTheme.colorScheme.surfaceVariant
     val state = LocalShimmerState.current
     if (state == null) {
         // No host above (a preview or a test): fall back to a private
         // animation so the skeleton still shimmers on its own.
-        val baseColor = MaterialTheme.colorScheme.surface
-        val shimmerColor = MaterialTheme.colorScheme.surfaceVariant
         val transition = rememberInfiniteTransition(label = "shimmer")
         val translateAnimation = transition.animateFloat(
             initialValue = 0f,
-            targetValue = targetValue,
+            targetValue = 1000f,
             animationSpec = infiniteRepeatable(
                 animation = tween(durationMillis = 1200, easing = LinearEasing),
                 repeatMode = RepeatMode.Restart
             ),
             label = "shimmer_anim"
         )
-        return Brush.linearGradient(
-            colors = listOf(baseColor, shimmerColor, baseColor),
-            start = Offset.Zero,
-            end = Offset(x = translateAnimation.value, y = translateAnimation.value)
-        )
+        return this.clip(shape).drawBehind {
+            val offset = translateAnimation.value
+            drawRect(
+                brush = Brush.linearGradient(
+                    colors = listOf(baseColor, shimmerColor, baseColor),
+                    start = Offset.Zero,
+                    end = Offset(x = offset, y = offset)
+                )
+            )
+        }
     }
     DisposableEffect(state) {
         state.users++
         onDispose { state.users-- }
     }
-    // The shared brush, or the same gradient at rest for the first frame
-    // before the host's transition has produced a value.
-    return state.brush ?: Brush.linearGradient(
-        colors = listOf(
-            MaterialTheme.colorScheme.surface,
-            MaterialTheme.colorScheme.surfaceVariant,
-            MaterialTheme.colorScheme.surface
-        ),
-        start = Offset.Zero,
-        end = Offset(x = targetValue, y = targetValue)
-    )
+    return this.clip(shape).drawBehind {
+        // The shared animation, or the same gradient at rest for the
+        // first frame before the host's transition has started.
+        val offset = state.translate?.value ?: 1000f
+        drawRect(
+            brush = Brush.linearGradient(
+                colors = listOf(baseColor, shimmerColor, baseColor),
+                start = Offset.Zero,
+                end = Offset(x = offset, y = offset)
+            )
+        )
+    }
 }
 
 @Composable
@@ -143,7 +159,7 @@ fun SkeletonItem(
     Box(
         modifier = modifier
             .size(width = width, height = height)
-            .background(shimmerBrush(showShimmer), shape = RoundedCornerShape(cornerRadius))
+            .shimmerBackground(showShimmer, RoundedCornerShape(cornerRadius))
     )
 }
 
@@ -163,7 +179,7 @@ fun SkeletonBlock(
         modifier = modifier
             .fillMaxWidth()
             .height(height)
-            .background(shimmerBrush(showShimmer), shape = RoundedCornerShape(cornerRadius))
+            .shimmerBackground(showShimmer, RoundedCornerShape(cornerRadius))
     )
 }
 

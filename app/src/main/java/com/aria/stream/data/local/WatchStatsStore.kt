@@ -5,7 +5,10 @@ import com.aria.stream.utils.CrashReporter
 import com.aria.stream.utils.JsonPrefsBackup
 import com.aria.stream.utils.PrefsKeys
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -135,8 +138,45 @@ class WatchStatsStore(
         }
     }
 
-    private val data: JSONObject = load()
+    /**
+     * The blob, filled by the background load in init: parsing it
+     * (up to 800 sessions) must not block the main thread at
+     * startup. Every access holds [dataLock], because the
+     * serialize/build work now runs on a background thread while
+     * the player keeps reporting progress on Main.
+     */
+    private val data: JSONObject = JSONObject()
+    private val dataLock = Any()
     private val lastPositions = HashMap<String, Long>()
+
+    /** Mutations that arrived before the initial parse finished. */
+    private val pendingMutations = mutableListOf<() -> Unit>()
+
+    @Volatile
+    private var initialLoaded = false
+
+    private val _loaded = MutableStateFlow(false)
+    /** True once the stored blob has been parsed and queued work applied. */
+    val loaded: StateFlow<Boolean> = _loaded.asStateFlow()
+
+    /** Serializes background serialize/build/publish so stats never go backwards. */
+    private val backgroundMutex = Mutex()
+
+    /** Suspends until the initial parse (and any queued mutation) is in. */
+    suspend fun awaitLoaded() {
+        _loaded.first { it }
+    }
+
+    /**
+     * Runs [block] now, or queues it behind the initial parse so an
+     * early progress report is applied on top of the stored blob
+     * instead of being overwritten by it (or overwriting it).
+     */
+    private fun enqueueOrRun(block: () -> Unit) {
+        synchronized(dataLock) {
+            if (initialLoaded) block() else pendingMutations.add(block)
+        }
+    }
 
     private val roomMutex = Mutex()
 
@@ -150,8 +190,27 @@ class WatchStatsStore(
     private var openLastAt = 0L
     private var lastPersistAt = 0L
 
-    private val _stats = MutableStateFlow(buildStats(data))
+    private val _stats = MutableStateFlow(WatchStats())
     val stats: StateFlow<WatchStats> = _stats.asStateFlow()
+
+    init {
+        val loadScope = scope ?: CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        loadScope.launch(Dispatchers.IO) {
+            val parsed = load()
+            synchronized(dataLock) {
+                parsed.keys().asSequence().toList()
+                    .forEach { key -> data.put(key, parsed.get(key)) }
+                initialLoaded = true
+                while (pendingMutations.isNotEmpty()) {
+                    pendingMutations.removeAt(0).invoke()
+                }
+                _loaded.value = true
+            }
+            backgroundMutex.withLock {
+                _stats.value = synchronized(dataLock) { buildStats(data) }
+            }
+        }
+    }
 
     private fun load(): JSONObject {
         val raw = prefs.getString(KEY, "{}") ?: "{}"
@@ -178,15 +237,19 @@ class WatchStatsStore(
      * with the session, so every session quietly leaves a number behind.
      */
     fun notePlayback(source: String, quality: String, ttffMs: Long) {
-        pendingSource = source
-        pendingQuality = quality
-        pendingTtffMs = ttffMs
+        enqueueOrRun {
+            pendingSource = source
+            pendingQuality = quality
+            pendingTtffMs = ttffMs
+        }
     }
 
     /** Records the stream that failed, so the log shows the host without a repro. */
     fun notePlaybackFailure(url: String, host: String, reason: String) {
-        pendingFailedUrl = url
-        pendingFailedReason = if (host.isBlank()) reason else "$host — $reason"
+        enqueueOrRun {
+            pendingFailedUrl = url
+            pendingFailedReason = if (host.isBlank()) reason else "$host — $reason"
+        }
     }
 
     /**
@@ -204,6 +267,26 @@ class WatchStatsStore(
         nowMs: Long = System.currentTimeMillis(),
         season: Int = 0,
         episode: Int = 0
+    ) {
+        enqueueOrRun {
+            recordProgressLocked(
+                mediaId, title, mediaType, parentKey, posterPath,
+                positionMs, durationMs, nowMs, season, episode
+            )
+        }
+    }
+
+    private fun recordProgressLocked(
+        mediaId: String,
+        title: String,
+        mediaType: String,
+        parentKey: String,
+        posterPath: String,
+        positionMs: Long,
+        durationMs: Long,
+        nowMs: Long,
+        season: Int,
+        episode: Int
     ) {
         if (mediaId.isBlank() || durationMs <= 0L || positionMs <= 0L) return
         mutatedBeforeRoomLoad = true
@@ -332,13 +415,33 @@ class WatchStatsStore(
      */
     private fun persist(force: Boolean = true) {
         val now = System.currentTimeMillis()
-        if (!force && now - lastPersistAt < 10_000L) return
-        lastPersistAt = now
+        synchronized(dataLock) {
+            if (!force && now - lastPersistAt < 10_000L) return
+            lastPersistAt = now
+        }
+        // Serializing the whole blob and rebuilding the totals every
+        // ~10s of playback must not run on Main. The snapshot is
+        // taken under dataLock on the background thread, so it is
+        // always a consistent, current copy.
+        val s = scope
+        if (s == null) {
+            persistNow()
+        } else {
+            s.launch(Dispatchers.Default) {
+                backgroundMutex.withLock { persistNow() }
+            }
+        }
+    }
+
+    private fun persistNow() {
         // Dual-write this release: the blob mirror stays current beside the
         // Room tables, so rolling back to the previous build loses nothing.
-        val snapshot = data.toString()
+        val snapshot = synchronized(dataLock) {
+            val text = data.toString()
+            _stats.value = buildStats(data)
+            text
+        }
         prefs.edit().putString(KEY, snapshot).apply()
-        _stats.value = buildStats(data)
         writeToRoom(snapshot)
     }
 
@@ -367,31 +470,37 @@ class WatchStatsStore(
      */
     suspend fun syncWithRoom(): Boolean {
         val d = dao ?: return false
+        // Migrating before the initial parse would write an empty
+        // blob over Room and call it verified.
+        awaitLoaded()
         return roomMutex.withLock {
             if (prefs.getBoolean(PrefsKeys.ROOM_MIGRATED_STATS, false)) {
                 val tables = readTables(d)
                 if (!mutatedBeforeRoomLoad) {
-                    if (tables.isEmpty && !WatchStatsTables.decompose(data).isEmpty) {
+                    val current = WatchStatsTables.decompose(JSONObject(snapshotJson()))
+                    if (tables.isEmpty && !current.isEmpty) {
                         // Empty tables beside a non-empty mirror: a write was
                         // lost, the mirror wins and Room is rewritten.
-                        d.replaceWatchStats(WatchStatsTables.decompose(data))
+                        d.replaceWatchStats(current)
                     } else if (!tables.isEmpty) {
                         val composed = WatchStatsTables.compose(tables)
-                        data.keys().asSequence().toList().forEach { data.remove(it) }
-                        composed.keys().asSequence().toList()
-                            .forEach { key -> data.put(key, composed.get(key)) }
-                        // A session open across the load would point into the
-                        // old blob's array; close it so the next report
-                        // starts a fresh entry instead of extending a ghost.
-                        openIndex = -1
-                        openMediaId = ""
-                        _stats.value = buildStats(data)
+                        synchronized(dataLock) {
+                            data.keys().asSequence().toList().forEach { data.remove(it) }
+                            composed.keys().asSequence().toList()
+                                .forEach { key -> data.put(key, composed.get(key)) }
+                            // A session open across the load would point into the
+                            // old blob's array; close it so the next report
+                            // starts a fresh entry instead of extending a ghost.
+                            openIndex = -1
+                            openMediaId = ""
+                            _stats.value = buildStats(data)
+                        }
                     }
                 }
                 mutatedBeforeRoomLoad = false
                 true
             } else {
-                val tables = WatchStatsTables.decompose(data)
+                val tables = WatchStatsTables.decompose(JSONObject(snapshotJson()))
                 d.replaceWatchStats(tables)
                 val stored = readTables(d)
                 val verified = stored.totals == tables.totals &&
@@ -420,20 +529,43 @@ class WatchStatsStore(
             sessions = d.allWatchStatsSessions()
         )
 
-    /** The blob as stored, for the cloud mirror. */
-    fun snapshotJson(): String = data.toString()
+    /**
+     * The blob as stored, for the cloud mirror. Serializes on the
+     * caller's thread, so callers keep it off Main.
+     */
+    fun snapshotJson(): String = synchronized(dataLock) { data.toString() }
 
     /**
      * Replaces the local blob with one pulled from the account. Only used when the
      * device has nothing of its own, so a reinstall comes back with its history.
      */
     fun restoreFrom(json: String) {
+        mutatedBeforeRoomLoad = true
+        enqueueOrRun {
+            val s = scope
+            if (s == null) {
+                restoreNow(json)
+            } else {
+                // Parsing a pulled blob is background work too.
+                s.launch(Dispatchers.Default) {
+                    backgroundMutex.withLock { restoreNow(json) }
+                }
+            }
+        }
+    }
+
+    private fun restoreNow(json: String) {
         try {
             val incoming = JSONObject(json)
             if (incoming.length() == 0) return
             mutatedBeforeRoomLoad = true
-            data.keys().asSequence().toList().forEach { data.remove(it) }
-            incoming.keys().asSequence().toList().forEach { key -> data.put(key, incoming.get(key)) }
+            synchronized(dataLock) {
+                data.keys().asSequence().toList().forEach { data.remove(it) }
+                incoming.keys().asSequence().toList()
+                    .forEach { key -> data.put(key, incoming.get(key)) }
+                openIndex = -1
+                openMediaId = ""
+            }
             persist()
         } catch (caught: Exception) {
             if (caught is kotlinx.coroutines.CancellationException &&
@@ -442,7 +574,18 @@ class WatchStatsStore(
     }
 
     fun refresh() {
-        _stats.value = buildStats(data)
+        enqueueOrRun {
+            val s = scope
+            if (s == null) {
+                _stats.value = synchronized(dataLock) { buildStats(data) }
+            } else {
+                s.launch(Dispatchers.Default) {
+                    backgroundMutex.withLock {
+                        _stats.value = synchronized(dataLock) { buildStats(data) }
+                    }
+                }
+            }
+        }
     }
 
     /**
@@ -453,6 +596,11 @@ class WatchStatsStore(
      */
     fun deleteTitles(mediaKeys: Set<String>) {
         if (mediaKeys.isEmpty()) return
+        mutatedBeforeRoomLoad = true
+        enqueueOrRun { deleteTitlesLocked(mediaKeys) }
+    }
+
+    private fun deleteTitlesLocked(mediaKeys: Set<String>) {
         mutatedBeforeRoomLoad = true
         val titles = data.optJSONObject("titles") ?: JSONObject()
         val sessions = data.optJSONArray("sessions") ?: JSONArray()

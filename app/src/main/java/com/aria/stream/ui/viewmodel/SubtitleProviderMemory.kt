@@ -51,10 +51,33 @@ object SubtitleProviderMemory {
 
     private fun prefs(context: Context) = AriaPrefs.get(context)
 
-    /** The provider remembered for this title, or null for a new title. */
-    fun forWork(context: Context, workId: String): String? {
+    /**
+     * Typed memory key for one work: a film and a series sharing a
+     * numeric TMDB id must not inherit each other's provider.
+     * Without a known type the bare id is used, as before.
+     */
+    fun workKey(workId: String, isTv: Boolean?): String = when (isTv) {
+        true -> "tv:$workId"
+        false -> "movie:$workId"
+        null -> workId
+    }
+
+    /**
+     * The provider remembered for this title, or null for a new
+     * title. The typed entry wins; the legacy bare-id entry is a
+     * read fallback only and is never deleted or rewritten, so a
+     * downgrade keeps the memory it understands.
+     */
+    fun forWork(context: Context, workId: String, isTv: Boolean? = null): String? {
         if (workId.isBlank()) return null
-        return prefs(context)
+        val prefs = prefs(context)
+        val typed = if (isTv != null) {
+            prefs.getString(PrefsKeys.subtitleProviderFor(workKey(workId, isTv)), null)
+                ?.takeIf { it in providers }
+        } else {
+            null
+        }
+        return typed ?: prefs
             .getString(PrefsKeys.subtitleProviderFor(workId), null)
             ?.takeIf { it in providers }
     }
@@ -70,9 +93,16 @@ object SubtitleProviderMemory {
      * the picker can show what will actually be read before downloading
      * anything again. Empty when nothing is remembered.
      */
-    fun previewFor(context: Context, workId: String): String {
+    fun previewFor(context: Context, workId: String, isTv: Boolean? = null): String {
         if (workId.isBlank()) return ""
-        return prefs(context).getString(PrefsKeys.subtitlePreviewFor(workId), "") ?: ""
+        val prefs = prefs(context)
+        if (isTv != null) {
+            val typed = prefs.getString(
+                PrefsKeys.subtitlePreviewFor(workKey(workId, isTv)), ""
+            ).orEmpty()
+            if (typed.isNotBlank()) return typed
+        }
+        return prefs.getString(PrefsKeys.subtitlePreviewFor(workId), "") ?: ""
     }
 
     /**
@@ -80,15 +110,26 @@ object SubtitleProviderMemory {
      * title's provider and the most recent one overall, and the first
      * lines of [file] become the title's preview.
      */
-    fun remember(context: Context, workId: String, provider: String, file: File?) {
+    fun remember(
+        context: Context,
+        workId: String,
+        provider: String,
+        file: File?,
+        isTv: Boolean? = null,
+    ) {
         if (provider !in providers) return
         val preview = file?.let { previewLines(it) }.orEmpty()
+        // Writes go to the typed key only; the legacy bare-id entry
+        // is left exactly as it was (never deleted, never updated
+        // to this work's provider, which the other type sharing the
+        // id would then inherit through the read fallback).
+        val key = workKey(workId, isTv)
         prefs(context).edit().apply {
             putString(PrefsKeys.SUBTITLE_PROVIDER_LAST, provider)
             if (workId.isNotBlank()) {
-                putString(PrefsKeys.subtitleProviderFor(workId), provider)
+                putString(PrefsKeys.subtitleProviderFor(key), provider)
                 if (preview.isNotBlank()) {
-                    putString(PrefsKeys.subtitlePreviewFor(workId), preview)
+                    putString(PrefsKeys.subtitlePreviewFor(key), preview)
                 }
             }
         }.apply()

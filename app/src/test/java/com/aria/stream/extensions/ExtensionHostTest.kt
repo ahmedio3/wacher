@@ -1,6 +1,7 @@
 package com.aria.stream.extensions
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -16,6 +17,21 @@ class ExtensionHostTest {
         assertNull(ExtensionHost.providerFromMode("moviebox"))
         assertNull(ExtensionHost.providerFromMode("ext:"))
         assertTrue(ExtensionHost.isExtensionMode("ext:Anime3rb"))
+    }
+
+    @Test
+    fun `operation guard rejects a duplicate until the first ends`() {
+        val name = "guard-test-${System.nanoTime()}"
+        assertTrue(ExtensionHost.tryBeginOperation(name))
+        assertTrue(name in ExtensionHost.operations.value)
+        // A second install/toggle/uninstall for the same extension
+        // (for example after leaving and re-entering the page) is
+        // refused while the first is still in flight.
+        assertFalse(ExtensionHost.tryBeginOperation(name))
+        ExtensionHost.endOperation(name)
+        assertFalse(name in ExtensionHost.operations.value)
+        assertTrue(ExtensionHost.tryBeginOperation(name))
+        ExtensionHost.endOperation(name)
     }
 
     @Test

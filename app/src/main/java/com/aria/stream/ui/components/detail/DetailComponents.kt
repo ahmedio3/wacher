@@ -1,6 +1,6 @@
 package com.aria.stream.ui.components.detail
 
-import com.aria.stream.ui.components.shimmerBrush
+import com.aria.stream.ui.components.shimmerBackground
 
 import com.aria.stream.ui.components.SkeletonItem
 
@@ -155,7 +155,7 @@ fun DetailSkeleton() {
             modifier = Modifier
                 .fillMaxWidth()
                 .height(290.dp)
-                .background(shimmerBrush())
+                .shimmerBackground()
         )
         Spacer(modifier = Modifier.height(16.dp))
         Column(

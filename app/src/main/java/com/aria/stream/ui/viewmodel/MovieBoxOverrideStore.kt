@@ -17,7 +17,9 @@ import kotlinx.coroutines.sync.withLock
 
 /**
  * A MovieBox title the user picked by hand for one TMDB title.
- * Keyed by the TMDB id, so it survives restarts and title-language changes.
+ * Keyed by the typed TMDB id ("movie:<id>" / "tv:<id>"), so a film
+ * and a series that share a numeric TMDB id keep separate matches,
+ * and the match survives restarts and title-language changes.
  */
 data class MovieBoxOverride(
     val subjectId: String,
@@ -44,6 +46,59 @@ class MovieBoxOverrideStore(
     private val scope: CoroutineScope? = null
 ) {
 
+    companion object {
+        /** Canonical typed key for one TMDB work. */
+        fun keyFor(parentId: String, isTv: Boolean): String =
+            (if (isTv) "tv:" else "movie:") + rawId(parentId)
+
+        /** Typed key from a stored override type ("series" is TV). */
+        fun keyForType(parentId: String, type: String): String =
+            keyFor(parentId, type == "series" || type == "tv")
+
+        /** The bare TMDB id inside a typed or legacy raw key. */
+        fun rawId(key: String): String = when {
+            key.startsWith("movie:") -> key.removePrefix("movie:")
+            key.startsWith("tv:") -> key.removePrefix("tv:")
+            else -> key
+        }
+
+        fun isTypedKey(key: String): Boolean =
+            key.startsWith("movie:") || key.startsWith("tv:")
+    }
+
+    /**
+     * Canonicalizes a loaded map: legacy raw keys are renamed using
+     * the type stored with the match, and a typed entry always
+     * wins over the raw mirror of the same work.
+     */
+    private fun canonicalize(
+        entries: Map<String, MovieBoxOverride>
+    ): Map<String, MovieBoxOverride> {
+        val result = mutableMapOf<String, MovieBoxOverride>()
+        // Raw mirrors first, typed entries second so typed wins.
+        entries.entries.sortedBy { isTypedKey(it.key) }.forEach { (key, item) ->
+            result[keyForType(key, item.type)] = item
+        }
+        return result
+    }
+
+    /**
+     * The persisted shape: every typed entry plus its legacy raw
+     * mirror, so a downgrade to a build that only knows raw keys
+     * still finds the match. When a film and a series share an id
+     * the newer match owns the single raw mirror; both typed
+     * entries stay intact either way.
+     */
+    private fun withRawMirrors(
+        map: Map<String, MovieBoxOverride>
+    ): Map<String, MovieBoxOverride> {
+        val result = LinkedHashMap<String, MovieBoxOverride>()
+        map.entries.sortedBy { it.value.createdAt }.forEach { (key, item) ->
+            result[rawId(key)] = item
+        }
+        result.putAll(map)
+        return result
+    }
     private val roomMutex = Mutex()
 
     @Volatile
@@ -73,7 +128,7 @@ class MovieBoxOverrideStore(
                     createdAt = obj.optLong("createdAt", 0L)
                 )
             }
-            map
+            canonicalize(map)
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException &&
                 e !is kotlinx.coroutines.TimeoutCancellationException) throw e
@@ -85,7 +140,7 @@ class MovieBoxOverrideStore(
     private fun persist(map: Map<String, MovieBoxOverride>) {
         try {
             val root = org.json.JSONObject()
-            map.forEach { (key, item) ->
+            withRawMirrors(map).forEach { (key, item) ->
                 val obj = org.json.JSONObject()
                 obj.put("subjectId", item.subjectId)
                 obj.put("title", item.title)
@@ -104,18 +159,45 @@ class MovieBoxOverrideStore(
         writeToRoom(map)
     }
 
-    fun get(parentId: String): MovieBoxOverride? = _overrides.value[parentId]
+    /**
+     * The match for one work. [isTv] picks the typed key; without
+     * it a typed [parentId] reads directly and a bare id falls back
+     * to whichever typed entry exists (legacy callers only — new
+     * callers pass the type so a shared numeric id cannot cross).
+     */
+    fun get(parentId: String, isTv: Boolean? = null): MovieBoxOverride? {
+        val map = _overrides.value
+        return when {
+            isTv != null -> map[keyFor(parentId, isTv)]
+            isTypedKey(parentId) -> map[parentId]
+            else -> map[keyFor(parentId, true)] ?: map[keyFor(parentId, false)]
+        }
+    }
 
     fun put(parentId: String, override: MovieBoxOverride) {
         val next = _overrides.value.toMutableMap()
-        next[parentId] = override
+        next[keyForType(parentId, override.type)] = override
         _overrides.value = next
         persist(next)
     }
 
-    fun remove(parentId: String) {
+    /**
+     * Removes one work's match. Without [isTv] both typed entries
+     * for the bare id go (the legacy single-entry meaning); the
+     * raw mirror is rewritten by the next persist either way.
+     */
+    fun remove(parentId: String, isTv: Boolean? = null) {
         val next = _overrides.value.toMutableMap()
-        if (next.remove(parentId) != null) {
+        val removed = when {
+            isTv != null -> next.remove(keyFor(parentId, isTv)) != null
+            isTypedKey(parentId) -> next.remove(parentId) != null
+            else -> {
+                val tv = next.remove(keyFor(parentId, true)) != null
+                val movie = next.remove(keyFor(parentId, false)) != null
+                tv || movie
+            }
+        }
+        if (removed) {
             _overrides.value = next
             persist(next)
         }
@@ -124,7 +206,7 @@ class MovieBoxOverrideStore(
     // ---- Room (phase D) ----
 
     private fun entities(map: Map<String, MovieBoxOverride>): List<MovieBoxOverrideEntity> =
-        map.map { (parentId, item) ->
+        withRawMirrors(map).map { (parentId, item) ->
             MovieBoxOverrideEntity(
                 parentId = parentId,
                 subjectId = item.subjectId,
@@ -167,7 +249,7 @@ class MovieBoxOverrideStore(
                     if (rows.isEmpty() && _overrides.value.isNotEmpty()) {
                         d.replaceMovieBoxOverrides(entities(_overrides.value))
                     } else {
-                        _overrides.value = rows.associate { row ->
+                        _overrides.value = canonicalize(rows.associate { row ->
                             row.parentId to MovieBoxOverride(
                                 subjectId = row.subjectId,
                                 title = row.title,
@@ -177,7 +259,7 @@ class MovieBoxOverrideStore(
                                 episodeOffset = row.episodeOffset,
                                 createdAt = row.createdAt
                             )
-                        }
+                        })
                     }
                 }
                 mutatedBeforeRoomLoad = false
@@ -185,7 +267,11 @@ class MovieBoxOverrideStore(
             } else {
                 val current = _overrides.value
                 d.replaceMovieBoxOverrides(entities(current))
-                val verified = d.allMovieBoxOverrides().size == current.size
+                // Rows include the raw mirrors, so verification
+                // counts canonical works, not physical rows.
+                val stored = d.allMovieBoxOverrides()
+                val verified = stored.map { keyForType(it.parentId, it.type) }
+                    .distinct().size == current.size
                 if (verified) {
                     sharedPrefs.edit()
                         .putBoolean(PrefsKeys.ROOM_MIGRATED_OVERRIDES, true)

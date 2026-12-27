@@ -58,6 +58,7 @@ import com.aria.stream.ui.components.shareShowUrl
 import com.aria.stream.ui.components.detail.*
 import com.aria.stream.ui.components.moviebox.MovieBoxOverrideInfoSheet
 import com.aria.stream.ui.components.moviebox.MovieBoxOverrideSheet
+import com.aria.stream.ui.viewmodel.MovieBoxOverrideStore
 import com.aria.stream.ui.viewmodel.MovieViewModel
 import com.aria.stream.ui.viewmodel.RequestState
 import com.aria.stream.ui.components.moviebox.MovieBoxDownloadSheet
@@ -212,8 +213,9 @@ fun DetailScreen(
     // A saved match whose type disagrees with this page (movie match
     // under a series id or the reverse) is not this work's match: it
     // is neither shown nor used, matching the player's guard.
-    val currentMovieBoxOverride = movieBoxOverrides[mediaId.toString()]
-        ?.takeIf { it.type == if (mediaType == "tv") "series" else "movie" }
+    val currentMovieBoxOverride = movieBoxOverrides[
+        MovieBoxOverrideStore.keyFor(mediaId.toString(), mediaType == "tv")
+    ]?.takeIf { it.type == if (mediaType == "tv") "series" else "movie" }
     var showOverrideSheet by remember { mutableStateOf(false) }
     var showOverrideInfo by remember { mutableStateOf(false) }
 
@@ -229,8 +231,12 @@ fun DetailScreen(
     // the exact content offset of the resume row before scrolling once.
     var scrollViewportTop by remember { mutableFloatStateOf(0f) }
     val continueWatchingNow by viewModel.continueWatching.collectAsStateWithLifecycle()
-    val resumeItem = remember(continueWatchingNow, mediaId) {
-        continueWatchingNow.firstOrNull { it.parentId == mediaId.toString() }
+    val resumeItem = remember(continueWatchingNow, mediaId, mediaType) {
+        // A film and a series can share a numeric TMDB id; the
+        // resume row must be this page's type, not the other's.
+        continueWatchingNow.firstOrNull {
+            it.parentId == mediaId.toString() && it.mediaType == mediaType
+        }
     }
     // Where the resume episode sits relative to the screen, reported by the
     // season list as he scrolls. Null until the list first answers; the
@@ -593,8 +599,11 @@ fun DetailScreen(
 
         // CUSTOM iOS PREMIUM QUALITY SELECTION BOTTOM SHEET / CARD DIALOG
         if (showMovieBoxSheet) {
-            val downloadOverride = movieBoxOverrides[pendingDownloadId]
-                ?.takeIf {
+            val downloadOverride = movieBoxOverrides[
+                MovieBoxOverrideStore.keyFor(
+                    pendingDownloadId, pendingDownloadMediaType == "tv"
+                )
+            ]?.takeIf {
                     it.type == if (pendingDownloadMediaType == "tv") {
                         "series"
                     } else {
@@ -686,6 +695,7 @@ fun DetailScreen(
             MovieBoxOverrideInfoSheet(
                 visible = showOverrideInfo,
                 parentTmdbId = mediaId.toString(),
+                isTv = mediaType == "tv",
                 tmdbTitle = watchlistTarget?.title ?: "",
                 tmdbPosterUrl = watchlistTarget?.posterPath ?: "",
                 viewModel = viewModel,

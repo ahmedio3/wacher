@@ -452,7 +452,8 @@ fun OfflinePlayerScreen(
     // 8 subf2m, 9 Mirai (the sheet's own pages differ for the last three).
     fun openSubtitleDrawer() {
         subtitlePage = when (
-            com.aria.stream.ui.viewmodel.SubtitleProviderMemory.forWork(context, parentTmdbId)
+            com.aria.stream.ui.viewmodel.SubtitleProviderMemory
+                .forWork(context, parentTmdbId, isTv)
         ) {
             "moviebox" -> 1
             "subdl" -> 2
@@ -1869,7 +1870,7 @@ fun OfflinePlayerScreen(
                 // (a movie match saved under a series id, or the
                 // reverse), which would fetch the wrong title's links.
                 val manualMatch = if (isTmdb) {
-                    viewModel.movieBoxOverrideFor(parentTmdbId)
+                    viewModel.movieBoxOverrideFor(parentTmdbId, isTv)
                         ?.takeIf { it.type == if (isTv) "series" else "movie" }
                 } else {
                     null

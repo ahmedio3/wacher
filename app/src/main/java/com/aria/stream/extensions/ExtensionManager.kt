@@ -9,6 +9,7 @@ import com.lagradost.cloudstream3.fixUrl
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -39,11 +40,14 @@ class ExtensionManager(context: Context) {
             .getOrElse { return Result.failure(it) }
         val repository = repositoryClient.fetchRepository(url)
             .getOrElse { return Result.failure(it) }
-        store.addRepository(SavedRepository(url = url, name = repository.name))
+        withContext(Dispatchers.IO) {
+            store.addRepository(SavedRepository(url = url, name = repository.name))
+        }
         return Result.success(repository)
     }
 
-    fun removeRepository(url: String) = store.removeRepository(url)
+    suspend fun removeRepository(url: String) =
+        withContext(Dispatchers.IO) { store.removeRepository(url) }
 
     suspend fun fetchRepositoryPlugins(
         repositoryUrl: String,
@@ -104,124 +108,140 @@ class ExtensionManager(context: Context) {
     ): Result<InstalledExtension> = mutex.withLock {
         val bytes = repositoryClient.downloadBytes(plugin.url)
             .getOrElse { return@withLock Result.failure(it) }
-        if (!plugin.fileHash.isNullOrBlank() &&
-            !RepositoryClient.verifyHash(plugin.fileHash, bytes)
-        ) {
+        // Hashing up to 50 MB must not run on the caller's thread,
+        // which is Main when the settings page asks.
+        val (hashMatches, computedHash) = withContext(Dispatchers.Default) {
+            val matches = plugin.fileHash.isNullOrBlank() ||
+                RepositoryClient.verifyHash(plugin.fileHash, bytes)
+            matches to "sha256-" + RepositoryClient.sha256Hex(bytes)
+        }
+        if (!hashMatches) {
             return@withLock failure(
                 ExtensionErrorKind.HashMismatch,
                 "Downloaded ${plugin.name} does not match the index hash; not installed"
             )
         }
-        val computedHash = "sha256-" + RepositoryClient.sha256Hex(bytes)
-        val previousRecord = store.installed(plugin.internalName)
-        val prepared = withContext(Dispatchers.IO) {
-            store.extensionsDir.mkdirs()
-            val tmp = File(store.extensionsDir, "download-${System.nanoTime()}.cs3")
-            try {
-                tmp.writeBytes(bytes)
-                val manifest = ExtensionLoader.readManifest(tmp)
-                    .getOrElse { return@withContext Result.failure(it) }
-                if (manifest.requiresResources) {
-                    return@withContext failure(
-                        ExtensionErrorKind.RequiresResources,
-                        "Extension ${plugin.name} needs bundled resources, which this host does not support"
-                    )
-                }
-                // An update keeps the file name it was installed
-                // under; only a new install gets the fingerprinted
-                // name, so nothing already on disk is orphaned.
-                val fileName = store.installed(plugin.internalName)
-                    ?.fileName?.takeIf { it.isNotBlank() }
-                    ?: ExtensionStore.fileNameFor(plugin.internalName)
-                val target = File(store.extensionsDir, fileName)
-                // Keep the working version until the new one has
-                // loaded: a failed update must not destroy it. The
-                // old file moves aside and only goes away after a
-                // successful load (see the fold below).
-                val backup = File(store.extensionsDir, "$fileName.bak")
-                if (backup.exists()) {
-                    backup.setWritable(true)
-                    backup.delete()
-                }
-                synchronized(loaded) { loaded.remove(plugin.internalName) }
-                    ?.let { ExtensionLoader.unload(it) }
-                if (target.exists()) {
-                    target.setWritable(true)
-                    if (!target.renameTo(backup)) {
-                        target.copyTo(backup, overwrite = true)
-                        target.delete()
-                    }
-                    backup.setReadOnly()
-                }
-                if (!tmp.renameTo(target)) {
-                    tmp.copyTo(target, overwrite = true)
-                    tmp.delete()
-                }
-                target.setReadOnly()
-                val record = InstalledExtension(
-                    internalName = plugin.internalName,
-                    name = plugin.name,
-                    version = plugin.version,
-                    fileName = fileName,
-                    fileHash = plugin.fileHash ?: computedHash,
-                    repositoryUrl = repositoryUrl,
-                    pluginUrl = plugin.url,
-                    enabled = true,
-                    installedAt = System.currentTimeMillis(),
-                )
-                store.upsertInstalled(record)
-                Result.success(record)
-            } finally {
-                if (tmp.exists()) tmp.delete()
-            }
+        val previousRecord = withContext(Dispatchers.IO) {
+            store.installed(plugin.internalName)
         }
-        val record = prepared.getOrElse { return@withLock Result.failure(it) }
-        val previous = previousRecord
-        // Plugin.load receives the Activity and may touch UI, so it runs
-        // on the main thread even though the download did not.
-        loadLocked(activity, record).fold(
-            onSuccess = {
-                // The new version works; the backup can go.
-                withContext(Dispatchers.IO) {
-                    val backup = File(store.extensionsDir, "${record.fileName}.bak")
+        // Commit window: from here the file on disk, the stored
+        // record and the loaded provider must move together, so a
+        // cancellation (leaving the page, rotation) must not strand
+        // a half-swapped install or skip the rollback.
+        return@withLock withContext(NonCancellable) {
+            val prepared = withContext(Dispatchers.IO) {
+                store.extensionsDir.mkdirs()
+                val tmp = File(store.extensionsDir, "download-${System.nanoTime()}.cs3")
+                try {
+                    tmp.writeBytes(bytes)
+                    val manifest = ExtensionLoader.readManifest(tmp)
+                        .getOrElse { return@withContext Result.failure(it) }
+                    if (manifest.requiresResources) {
+                        return@withContext failure(
+                            ExtensionErrorKind.RequiresResources,
+                            "Extension ${plugin.name} needs bundled resources, which this host does not support"
+                        )
+                    }
+                    // An update keeps the file name it was installed
+                    // under; only a new install gets the fingerprinted
+                    // name, so nothing already on disk is orphaned.
+                    val fileName = store.installed(plugin.internalName)
+                        ?.fileName?.takeIf { it.isNotBlank() }
+                        ?: ExtensionStore.fileNameFor(plugin.internalName)
+                    val target = File(store.extensionsDir, fileName)
+                    // Keep the working version until the new one has
+                    // loaded: a failed update must not destroy it. The
+                    // old file moves aside and only goes away after a
+                    // successful load (see the fold below).
+                    val backup = File(store.extensionsDir, "$fileName.bak")
                     if (backup.exists()) {
                         backup.setWritable(true)
                         backup.delete()
                     }
+                    synchronized(loaded) { loaded.remove(plugin.internalName) }
+                        ?.let { ExtensionLoader.unload(it) }
+                    if (target.exists()) {
+                        target.setWritable(true)
+                        if (!target.renameTo(backup)) {
+                            target.copyTo(backup, overwrite = true)
+                            target.delete()
+                        }
+                        backup.setReadOnly()
+                    }
+                    if (!tmp.renameTo(target)) {
+                        tmp.copyTo(target, overwrite = true)
+                        tmp.delete()
+                    }
+                    target.setReadOnly()
+                    val record = InstalledExtension(
+                        internalName = plugin.internalName,
+                        name = plugin.name,
+                        version = plugin.version,
+                        fileName = fileName,
+                        fileHash = plugin.fileHash ?: computedHash,
+                        repositoryUrl = repositoryUrl,
+                        pluginUrl = plugin.url,
+                        enabled = true,
+                        installedAt = System.currentTimeMillis(),
+                    )
+                    store.upsertInstalled(record)
+                    Result.success(record)
+                } finally {
+                    if (tmp.exists()) tmp.delete()
                 }
-                Result.success(record)
-            },
-            onFailure = { error ->
-                if (previous != null) {
-                    // Roll the working version back: restore its file
-                    // and record, and load it again, so a broken
-                    // update leaves the extension as it was.
+            }
+            val record = prepared.getOrElse { return@withContext Result.failure(it) }
+            val previous = previousRecord
+            // Plugin.load receives the Activity and may touch UI, so it runs
+            // on the main thread even though the download did not.
+            loadLocked(activity, record).fold(
+                onSuccess = {
+                    // The new version works; the backup can go.
                     withContext(Dispatchers.IO) {
-                        val target = store.extensionFile(record)
                         val backup = File(store.extensionsDir, "${record.fileName}.bak")
                         if (backup.exists()) {
-                            if (target.exists()) {
-                                target.setWritable(true)
-                                target.delete()
-                            }
-                            if (!backup.renameTo(target)) {
-                                backup.copyTo(target, overwrite = true)
-                                backup.delete()
-                            }
-                            target.setReadOnly()
+                            backup.setWritable(true)
+                            backup.delete()
                         }
                     }
-                    store.upsertInstalled(previous)
-                    loadLocked(activity, previous)
-                } else {
-                    // First install: keep the file and record, disabled,
-                    // so the UI can show why it failed instead of it
-                    // vanishing.
-                    store.setEnabled(record.internalName, false)
+                    Result.success(record)
+                },
+                onFailure = { error ->
+                    if (previous != null) {
+                        // Roll the working version back: restore its file
+                        // and record, and load it again, so a broken
+                        // update leaves the extension as it was.
+                        withContext(Dispatchers.IO) {
+                            val target = store.extensionFile(record)
+                            val backup = File(store.extensionsDir, "${record.fileName}.bak")
+                            if (backup.exists()) {
+                                if (target.exists()) {
+                                    target.setWritable(true)
+                                    target.delete()
+                                }
+                                if (!backup.renameTo(target)) {
+                                    backup.copyTo(target, overwrite = true)
+                                    backup.delete()
+                                }
+                                target.setReadOnly()
+                            }
+                        }
+                        withContext(Dispatchers.IO) {
+                            store.upsertInstalled(previous)
+                        }
+                        loadLocked(activity, previous)
+                    } else {
+                        // First install: keep the file and record, disabled,
+                        // so the UI can show why it failed instead of it
+                        // vanishing.
+                        withContext(Dispatchers.IO) {
+                            store.setEnabled(record.internalName, false)
+                        }
+                    }
+                    Result.failure(error)
                 }
-                Result.failure(error)
-            }
-        )
+            )
+        }
     }
 
     /**
@@ -289,20 +309,23 @@ class ExtensionManager(context: Context) {
     }
 
     suspend fun uninstall(internalName: String): Result<Unit> = mutex.withLock {
-        val record = store.installed(internalName)
+        val record = withContext(Dispatchers.IO) { store.installed(internalName) }
             ?: return@withLock failure(
                 ExtensionErrorKind.NotFound, "Extension $internalName is not installed"
             )
-        synchronized(loaded) { loaded.remove(internalName) }
-            ?.let { ExtensionLoader.unload(it) }
-        withContext(Dispatchers.IO) {
-            val file = store.extensionFile(record)
-            if (file.exists()) {
-                file.setWritable(true)
-                file.delete()
+        // Provider, file and record go together or not at all.
+        withContext(NonCancellable) {
+            synchronized(loaded) { loaded.remove(internalName) }
+                ?.let { ExtensionLoader.unload(it) }
+            withContext(Dispatchers.IO) {
+                val file = store.extensionFile(record)
+                if (file.exists()) {
+                    file.setWritable(true)
+                    file.delete()
+                }
+                store.removeInstalled(internalName)
             }
         }
-        store.removeInstalled(internalName)
         Result.success(Unit)
     }
 
@@ -311,25 +334,33 @@ class ExtensionManager(context: Context) {
         enabled: Boolean,
         activity: Activity,
     ): Result<InstalledExtension> = mutex.withLock {
-        val record = store.setEnabled(internalName, enabled)
-            ?: return@withLock failure(
+        // The persisted switch and the loaded provider must agree,
+        // so the write, the load/unload and any revert are one
+        // commit window a cancellation cannot split.
+        withContext(NonCancellable) {
+            val record = withContext(Dispatchers.IO) {
+                store.setEnabled(internalName, enabled)
+            } ?: return@withContext failure(
                 ExtensionErrorKind.NotFound, "Extension $internalName is not installed"
             )
-        if (enabled) {
-            // The persisted switch must tell the truth: an extension
-            // that failed to load is not enabled, whatever was
-            // written before the attempt.
-            loadLocked(activity, record).fold(
-                onSuccess = { Result.success(record) },
-                onFailure = { error ->
-                    store.setEnabled(internalName, false)
-                    Result.failure(error)
-                }
-            )
-        } else {
-            synchronized(loaded) { loaded.remove(internalName) }
-                ?.let { ExtensionLoader.unload(it) }
-            Result.success(record)
+            if (enabled) {
+                // The persisted switch must tell the truth: an extension
+                // that failed to load is not enabled, whatever was
+                // written before the attempt.
+                loadLocked(activity, record).fold(
+                    onSuccess = { Result.success(record) },
+                    onFailure = { error ->
+                        withContext(Dispatchers.IO) {
+                            store.setEnabled(internalName, false)
+                        }
+                        Result.failure(error)
+                    }
+                )
+            } else {
+                synchronized(loaded) { loaded.remove(internalName) }
+                    ?.let { ExtensionLoader.unload(it) }
+                Result.success(record)
+            }
         }
     }
 

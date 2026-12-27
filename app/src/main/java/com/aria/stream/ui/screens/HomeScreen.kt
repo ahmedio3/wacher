@@ -58,6 +58,7 @@ fun HomeScreen(
     val listState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
 
     val watchlistItems by viewModel.watchlist.collectAsStateWithLifecycle()
+    val watchlistSettled by viewModel.watchlistSettled.collectAsStateWithLifecycle()
     val trendingMoviesState by viewModel.trendingMovies.collectAsStateWithLifecycle()
     val trendingTvState by viewModel.trendingTv.collectAsStateWithLifecycle()
     val continueWatching by viewModel.continueWatching.collectAsStateWithLifecycle()
@@ -73,7 +74,7 @@ fun HomeScreen(
         trendingTvState is RequestState.Error
     // Loaded fine but nothing came back and nothing is saved locally: say so
     // plainly instead of leaving a blank page under the header.
-    val homeEmpty = noLocalContent &&
+    val homeEmpty = watchlistSettled && noLocalContent &&
         (trendingMoviesState as? RequestState.Success)?.data?.isEmpty() == true &&
         (trendingTvState as? RequestState.Success)?.data?.isEmpty() == true
     // The phone itself says there is no network: that is worth saying at once,
@@ -81,8 +82,13 @@ fun HomeScreen(
     val online by com.aria.stream.utils.NetworkMonitor.online.collectAsStateWithLifecycle()
     // The big block only when there is nothing stored to show; with local
     // content the page stays and a small strip carries the fact instead.
-    val showOfflineState = noLocalContent && (!online || trendingFailed)
-    val showOfflineBanner = !noLocalContent && (!online || trendingFailed)
+    // Until Room's first watchlist emission lands the list only
+    // looks empty; gating on it stops the empty/offline block (and
+    // the banner swap) flashing at every cold start.
+    val showOfflineState = watchlistSettled && noLocalContent &&
+        (!online || trendingFailed)
+    val showOfflineBanner = watchlistSettled && !noLocalContent &&
+        (!online || trendingFailed)
     val retryHome = {
         // A tap on retry is a real attempt, whatever the monitor believes.
         com.aria.stream.utils.NetworkMonitor.requestRetry()

@@ -12,7 +12,9 @@ import com.aria.stream.data.local.WatchStatsTables
 import com.aria.stream.ui.viewmodel.ContinueWatchingStore
 import com.aria.stream.ui.viewmodel.LikedShowsStore
 import com.aria.stream.ui.viewmodel.MovieBoxOverrideStore
+import com.aria.stream.ui.viewmodel.MovieBoxOverride
 import com.aria.stream.ui.viewmodel.RecentHistoryStore
+import com.aria.stream.ui.viewmodel.SubtitleProviderMemory
 import com.aria.stream.utils.AriaPrefs
 import com.aria.stream.utils.JsonPrefsBackup
 import com.aria.stream.utils.PrefsKeys
@@ -191,7 +193,10 @@ class PhaseDTest {
         assertEquals(likedJson, prefs.getString(PrefsKeys.LIKED_SHOWS, null))
         assertEquals(continueJson, prefs.getString(PrefsKeys.CONTINUE_WATCHING, null))
 
-        val overrideRow = db.localDataDao.allMovieBoxOverrides().single()
+        // Typed row plus its legacy raw mirror for downgrade.
+        val overrideRows = db.localDataDao.allMovieBoxOverrides()
+        assertEquals(setOf("tv:1399", "1399"), overrideRows.map { it.parentId }.toSet())
+        val overrideRow = overrideRows.single { it.parentId == "tv:1399" }
         assertEquals("mb-1", overrideRow.subjectId)
         assertEquals(2, overrideRow.episodeOffset)
         assertEquals(null, overrideRow.seasonOverride)
@@ -278,6 +283,8 @@ class PhaseDTest {
         prefs.edit().putString(PrefsKeys.WATCH_STATS, blob).commit()
         val db = freshDb()
         val store = WatchStatsStore(prefs, db.localDataDao, scope)
+        // The blob parses in the background now, not on Main.
+        awaitTrue("stats blob parsed") { store.loaded.value }
         assertEquals(3_600_000L, store.stats.value.totalWatchedMs)
 
         assertTrue(store.syncWithRoom())
@@ -414,5 +421,87 @@ class PhaseDTest {
                 as kotlinx.coroutines.flow.MutableStateFlow<
                     Map<String, com.aria.stream.data.local.PlaybackPositionEntity>>
         positions.value = emptyMap()
+    }
+
+    @Test
+    fun movieBoxOverridesKeepMovieAndSeriesWithSameIdApart() {
+        val prefs = freshPrefs("typed-overrides")
+        // Legacy raw entry: renamed by its stored type on load.
+        prefs.edit().putString(
+            PrefsKeys.MOVIEBOX_OVERRIDES,
+            """{"42":{"subjectId":"mb-series","title":"Series","posterUrl":"u",""" +
+                """"type":"series","seasonOverride":null,"episodeOffset":0,"createdAt":1}}"""
+        ).commit()
+        val store = MovieBoxOverrideStore(prefs)
+        assertEquals("mb-series", store.get("42", isTv = true)?.subjectId)
+        assertEquals(null, store.get("42", isTv = false))
+
+        store.put(
+            "42",
+            MovieBoxOverride("mb-movie", "Movie", "u", "movie", createdAt = 2L)
+        )
+        assertEquals("mb-series", store.get("42", isTv = true)?.subjectId)
+        assertEquals("mb-movie", store.get("42", isTv = false)?.subjectId)
+
+        // Persisted shape carries both typed entries and one raw
+        // mirror (the newer match) for a downgrade.
+        val persisted = JSONObject(prefs.getString(PrefsKeys.MOVIEBOX_OVERRIDES, "{}"))
+        assertEquals("mb-series", persisted.getJSONObject("tv:42").getString("subjectId"))
+        assertEquals("mb-movie", persisted.getJSONObject("movie:42").getString("subjectId"))
+        assertEquals("mb-movie", persisted.getJSONObject("42").getString("subjectId"))
+
+        // Removing the film leaves the series match untouched.
+        store.remove("42", isTv = false)
+        assertEquals(null, store.get("42", isTv = false))
+        assertEquals("mb-series", store.get("42", isTv = true)?.subjectId)
+        val afterRemove = JSONObject(prefs.getString(PrefsKeys.MOVIEBOX_OVERRIDES, "{}"))
+        assertEquals("mb-series", afterRemove.getJSONObject("42").getString("subjectId"))
+    }
+
+    @Test
+    fun subtitleProviderMemoryIsTypedWithRawFallback() {
+        val workId = "typed-${System.nanoTime()}"
+        val prefs = AriaPrefs.get(context)
+        // Legacy bare-id memory is a read fallback for either type.
+        prefs.edit()
+            .putString(PrefsKeys.subtitleProviderFor(workId), "subdl")
+            .commit()
+        assertEquals("subdl", SubtitleProviderMemory.forWork(context, workId, isTv = true))
+        assertEquals("subdl", SubtitleProviderMemory.forWork(context, workId, isTv = false))
+
+        SubtitleProviderMemory.remember(context, workId, "moviebox", null, isTv = false)
+        assertEquals(
+            "moviebox",
+            SubtitleProviderMemory.forWork(context, workId, isTv = false)
+        )
+        // The series sharing the id still reads the legacy entry,
+        // and that entry was neither deleted nor rewritten.
+        assertEquals("subdl", SubtitleProviderMemory.forWork(context, workId, isTv = true))
+        assertEquals(
+            "subdl",
+            prefs.getString(PrefsKeys.subtitleProviderFor(workId), null)
+        )
+    }
+
+    @Test
+    fun watchStatsQueuesProgressReportedBeforeInitialParse() {
+        val prefs = freshPrefs("stats-queue")
+        prefs.edit().putString(
+            PrefsKeys.WATCH_STATS,
+            """{"totalMs":1000,"totalEpisodes":1,"episodes":{},"days":{},""" +
+                """"titles":{},"sessions":[]}"""
+        ).commit()
+        val store = WatchStatsStore(prefs, null, scope)
+        // Reported before the background parse lands: it must apply
+        // on top of the stored blob, not replace or be replaced.
+        store.recordProgress(
+            mediaId = "777", title = "Film", mediaType = "movie",
+            parentKey = "777", posterPath = "",
+            positionMs = 900L, durationMs = 1000L
+        )
+        awaitTrue("queued progress applied") {
+            store.loaded.value && store.stats.value.totalEpisodes == 2
+        }
+        assertEquals(1000L, store.stats.value.totalWatchedMs)
     }
 }

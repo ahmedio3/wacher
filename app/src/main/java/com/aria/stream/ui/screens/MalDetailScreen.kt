@@ -1,5 +1,6 @@
 package com.aria.stream.ui.screens
 
+import com.aria.stream.ui.components.shimmerBackground
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -441,10 +442,7 @@ fun MalDetailScreen(
                                         .fillMaxWidth()
                                         .height(52.dp)
                                         .clip(RoundedCornerShape(14.dp))
-                                        .background(
-                                            com.aria.stream.ui.components
-                                                .shimmerBrush()
-                                        )
+                                        .shimmerBackground()
                                 )
                             }
                             if (shownEpisodes.isNotEmpty() &&
@@ -523,10 +521,7 @@ fun MalDetailScreen(
                                         .fillMaxWidth()
                                         .height(48.dp)
                                         .clip(RoundedCornerShape(50))
-                                        .background(
-                                            com.aria.stream.ui.components
-                                                .shimmerBrush()
-                                        )
+                                        .shimmerBackground()
                                 )
                             } else {
                                 watchOrder?.takeIf { it.hasOrder }
@@ -610,10 +605,7 @@ fun MalDetailScreen(
                                         modifier = Modifier
                                             .size(width = 100.dp, height = 64.dp)
                                             .clip(RoundedCornerShape(10.dp))
-                                            .background(
-                                                com.aria.stream.ui.components
-                                                    .shimmerBrush()
-                                            )
+                                            .shimmerBackground()
                                     )
                                     Column(
                                         modifier = Modifier.weight(1f),
@@ -625,22 +617,14 @@ fun MalDetailScreen(
                                                 .fillMaxWidth(0.7f)
                                                 .height(14.dp)
                                                 .clip(RoundedCornerShape(6.dp))
-                                                .background(
-                                                    com.aria.stream.ui
-                                                        .components
-                                                        .shimmerBrush()
-                                                )
+                                                .shimmerBackground()
                                         )
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxWidth(0.4f)
                                                 .height(11.dp)
                                                 .clip(RoundedCornerShape(6.dp))
-                                                .background(
-                                                    com.aria.stream.ui
-                                                        .components
-                                                        .shimmerBrush()
-                                                )
+                                                .shimmerBackground()
                                         )
                                     }
                                 }

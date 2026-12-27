@@ -1,6 +1,5 @@
 package com.aria.stream.ui.components.home
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,7 +19,7 @@ import androidx.compose.ui.unit.dp
 import com.aria.stream.data.remote.TmdbMediaItem
 import com.aria.stream.ui.components.SearchResultCard
 import com.aria.stream.ui.components.PosterLabelBadge
-import com.aria.stream.ui.components.shimmerBrush
+import com.aria.stream.ui.components.shimmerBackground
 
 /** Search grid card: a thin variant of the unified [PosterCard]. */
 @Composable
@@ -74,7 +73,7 @@ fun SearchGridSkeleton() {
                         .fillMaxWidth()
                         .aspectRatio(0.7f)
                         .clip(RoundedCornerShape(16.dp))
-                        .background(shimmerBrush())
+                        .shimmerBackground()
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Box(
@@ -82,7 +81,7 @@ fun SearchGridSkeleton() {
                         .height(14.dp)
                         .fillMaxWidth(0.8f)
                         .clip(RoundedCornerShape(4.dp))
-                        .background(shimmerBrush())
+                        .shimmerBackground()
                 )
             }
         }

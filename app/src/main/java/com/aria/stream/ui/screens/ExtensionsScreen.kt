@@ -91,7 +91,10 @@ fun ExtensionsScreen(onBackClick: () -> Unit) {
     }
     var loadingRepos by remember { mutableStateOf<Set<String>>(emptySet()) }
     var repoErrors by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
-    var busy by remember { mutableStateOf<Set<String>>(emptySet()) }
+    // Busy marks live in ExtensionHost: an operation keeps running
+    // (and stays marked) after leaving this page, so returning can
+    // neither lose it nor start a duplicate.
+    val busy by ExtensionHost.operations.collectAsStateWithLifecycle()
     var updates by remember { mutableStateOf<Map<String, UpdateInfo>>(emptyMap()) }
     var checkingUpdates by remember { mutableStateOf(false) }
     var bannerError by remember { mutableStateOf<String?>(null) }
@@ -140,12 +143,10 @@ fun ExtensionsScreen(onBackClick: () -> Unit) {
     fun install(plugin: SitePluginInfo, repositoryUrl: String?, isUpdate: Boolean) {
         val act = activity ?: return
         withTrust {
-            if (plugin.internalName in busy) return@withTrust
             val wasEnabled = installed
                 .firstOrNull { it.internalName == plugin.internalName }?.enabled
-            busy = busy + plugin.internalName
             bannerError = null
-            scope.launch {
+            ExtensionHost.runOperation(context, plugin.internalName) {
                 manager.install(plugin, repositoryUrl, act)
                     .onSuccess {
                         // An update keeps the switch where the user left it.
@@ -159,8 +160,6 @@ fun ExtensionsScreen(onBackClick: () -> Unit) {
                         )
                     }
                     .onFailure { bannerError = ExtensionHost.errorMessage(it) }
-                ExtensionHost.refresh(context)
-                busy = busy - plugin.internalName
             }
         }
     }
@@ -168,31 +167,22 @@ fun ExtensionsScreen(onBackClick: () -> Unit) {
     fun toggle(record: InstalledExtension, enabled: Boolean) {
         val act = activity ?: return
         val run: () -> Unit = {
-            if (record.internalName !in busy) {
-                busy = busy + record.internalName
-                bannerError = null
-                scope.launch {
-                    manager.setEnabled(record.internalName, enabled, act)
-                        .onFailure { bannerError = ExtensionHost.errorMessage(it) }
-                    ExtensionHost.refresh(context)
-                    busy = busy - record.internalName
-                }
+            bannerError = null
+            ExtensionHost.runOperation(context, record.internalName) {
+                manager.setEnabled(record.internalName, enabled, act)
+                    .onFailure { bannerError = ExtensionHost.errorMessage(it) }
             }
         }
         if (enabled) withTrust(run) else run()
     }
 
     fun uninstall(record: InstalledExtension) {
-        if (record.internalName in busy) return
-        busy = busy + record.internalName
         bannerError = null
-        scope.launch {
+        ExtensionHost.runOperation(context, record.internalName) {
             manager.uninstall(record.internalName)
                 .onSuccess { toast("تم حذف ${record.name}") }
                 .onFailure { bannerError = ExtensionHost.errorMessage(it) }
             updates = updates - record.internalName
-            ExtensionHost.refresh(context)
-            busy = busy - record.internalName
         }
     }
 
@@ -966,11 +956,13 @@ fun ExtensionsScreen(onBackClick: () -> Unit) {
             confirmButton = {
                 AriaTextButton(onClick = {
                     pendingRepoDelete = null
-                    manager.removeRepository(saved.url)
                     if (openRepoUrl == saved.url) openRepoUrl = null
                     repoPlugins = repoPlugins - saved.url
                     repoErrors = repoErrors - saved.url
-                    ExtensionHost.refresh(context)
+                    scope.launch {
+                        manager.removeRepository(saved.url)
+                        ExtensionHost.refresh(context)
+                    }
                 }) {
                     Text(
                         text = "حذف",

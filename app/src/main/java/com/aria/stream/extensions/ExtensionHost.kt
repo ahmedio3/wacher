@@ -5,9 +5,15 @@ import android.content.Context
 import com.aria.stream.data.remote.moviebox.models.VideoFile
 import com.aria.stream.utils.AriaPrefs
 import com.aria.stream.utils.PrefsKeys
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.security.MessageDigest
@@ -45,6 +51,62 @@ object ExtensionHost {
     val loadFailures: StateFlow<Map<String, String>> =
         _loadFailures.asStateFlow()
 
+    private val _operations = MutableStateFlow<Set<String>>(emptySet())
+    /**
+     * Internal names with an install/toggle/uninstall in flight. This
+     * lives here, not in the settings page composition: leaving the
+     * page must neither cancel the operation nor forget it is busy,
+     * or a return visit could start a second one on top of it.
+     */
+    val operations: StateFlow<Set<String>> = _operations.asStateFlow()
+
+    /** Dispatcher operations run on; a test seam, Main in the app. */
+    internal var operationDispatcher: CoroutineDispatcher =
+        Dispatchers.Main.immediate
+
+    /**
+     * Runs one extension operation in an app-scoped scope, guarded by
+     * [internalName]: a second call for the same extension while one
+     * is in flight does nothing and returns false. The busy mark and
+     * the final [refresh] happen here so they survive the caller
+     * leaving the page; [block] only does the work and its own
+     * user feedback.
+     */
+    fun runOperation(
+        context: Context,
+        internalName: String,
+        block: suspend () -> Unit,
+    ): Boolean {
+        if (!tryBeginOperation(internalName)) return false
+        val appContext = context.applicationContext
+        CoroutineScope(SupervisorJob() + operationDispatcher).launch {
+            try {
+                block()
+            } finally {
+                refresh(appContext)
+                endOperation(internalName)
+            }
+        }
+        return true
+    }
+
+    /** Marks [internalName] busy; false when it already was. */
+    internal fun tryBeginOperation(internalName: String): Boolean =
+        synchronized(lock) {
+            if (internalName in _operations.value) {
+                false
+            } else {
+                _operations.value = _operations.value + internalName
+                true
+            }
+        }
+
+    internal fun endOperation(internalName: String) {
+        synchronized(lock) {
+            _operations.value = _operations.value - internalName
+        }
+    }
+
     private val _loadFinished = MutableStateFlow(false)
     /** True once the startup load of enabled extensions has settled. */
     val loadFinished: StateFlow<Boolean> = _loadFinished.asStateFlow()
@@ -77,19 +139,24 @@ object ExtensionHost {
     suspend fun loadAllEnabled(activity: Activity) {
         loadMutex.withLock {
             if (_loadFinished.value) return
-            try {
-                val results = manager(activity)
+            val results = try {
+                manager(activity)
                     .loadAllEnabled(activity) { refresh(activity) }
-                _loadFailures.value = results
-                    .filter { it.second.isFailure }
-                    .associate {
-                        it.first.internalName to
-                            errorMessage(it.second.exceptionOrNull())
-                    }
-            } finally {
+            } catch (e: CancellationException) {
+                // A cancelled startup load has not settled: publish
+                // what did load, but leave the flag down so a later
+                // call retries the rest instead of claiming done.
                 refresh(activity)
-                _loadFinished.value = true
+                throw e
             }
+            _loadFailures.value = results
+                .filter { it.second.isFailure }
+                .associate {
+                    it.first.internalName to
+                        errorMessage(it.second.exceptionOrNull())
+                }
+            refresh(activity)
+            _loadFinished.value = true
         }
     }
 

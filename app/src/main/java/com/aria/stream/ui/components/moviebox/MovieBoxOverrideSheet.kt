@@ -37,6 +37,7 @@ import com.aria.stream.ui.components.SharedAsyncImage
 import com.aria.stream.data.remote.moviebox.models.SearchResult
 import com.aria.stream.ui.theme.JetBrainsMonoFontFamily
 import com.aria.stream.ui.viewmodel.MovieBoxOverride
+import com.aria.stream.ui.viewmodel.MovieBoxOverrideStore
 import com.aria.stream.ui.viewmodel.MovieViewModel
 import kotlinx.coroutines.delay
 import com.aria.stream.utils.itemsByKey
@@ -71,7 +72,7 @@ fun MovieBoxOverrideSheet(
 
     val context = LocalContext.current
     val overrides by viewModel.movieBoxOverrides.collectAsStateWithLifecycle()
-    val current = overrides[parentTmdbId]
+    val current = overrides[MovieBoxOverrideStore.keyFor(parentTmdbId, isTv)]
     val wantedType = if (isTv) "series" else "movie"
 
     var query by remember(parentTmdbId, originalTitle) {
@@ -133,7 +134,7 @@ fun MovieBoxOverrideSheet(
 
     // Numbering changes on an existing override are saved right away.
     fun saveNumbering() {
-        val existing = viewModel.movieBoxOverrideFor(parentTmdbId) ?: return
+        val existing = viewModel.movieBoxOverrideFor(parentTmdbId, isTv) ?: return
         viewModel.setMovieBoxOverride(
             parentTmdbId,
             existing.copy(
@@ -407,6 +408,7 @@ private fun OverrideResultRow(
 fun MovieBoxOverrideInfoSheet(
     visible: Boolean,
     parentTmdbId: String,
+    isTv: Boolean,
     tmdbTitle: String,
     tmdbPosterUrl: String,
     viewModel: MovieViewModel,
@@ -416,7 +418,7 @@ fun MovieBoxOverrideInfoSheet(
 
     val context = LocalContext.current
     val overrides by viewModel.movieBoxOverrides.collectAsStateWithLifecycle()
-    val current = overrides[parentTmdbId] ?: return
+    val current = overrides[MovieBoxOverrideStore.keyFor(parentTmdbId, isTv)] ?: return
 
     AriaSheet(
         onDismissRequest = onDismiss,
@@ -468,7 +470,7 @@ fun MovieBoxOverrideInfoSheet(
 
                 AriaButton(
                     onClick = {
-                        viewModel.clearMovieBoxOverride(parentTmdbId)
+                        viewModel.clearMovieBoxOverride(parentTmdbId, isTv)
                         Toast.makeText(context, "تم إرجاع المطابقة التلقائية", Toast.LENGTH_SHORT).show()
                         onDismiss()
                     },

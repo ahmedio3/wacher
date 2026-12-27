@@ -123,6 +123,11 @@ fun FloatingSearchOverlay(
     val recentSearches by viewModel.recentSearches.collectAsStateWithLifecycle()
     val recentViewedShows by viewModel.recentViewedShows.collectAsStateWithLifecycle()
     val watchlistItems by viewModel.watchlist.collectAsStateWithLifecycle()
+    // One id set for every card's in-list check, instead of each
+    // card scanning the whole watchlist during composition.
+    val watchlistIds = remember(watchlistItems) {
+        watchlistItems.mapTo(HashSet()) { it.id }
+    }
 
     val searchResultsState by viewModel.searchResults.collectAsStateWithLifecycle()
     val movieBoxSearchResults by viewModel.movieBoxSearchResults.collectAsStateWithLifecycle()
@@ -742,9 +747,7 @@ fun FloatingSearchOverlay(
                                                 item.genres.joinToString("، ")
                                             ),
                                             description = item.synopsis.orEmpty(),
-                                            isInMyList = watchlistItems.any {
-                                                it.id == parentId
-                                            },
+                                            isInMyList = parentId in watchlistIds,
                                             onToggleMyList = {
                                                 com.aria.stream.data.local
                                                     .WorkRefStore.putAsync(
@@ -894,9 +897,7 @@ fun FloatingSearchOverlay(
                                                         ?.joinToString("، ")
                                                 ).joinToString(" • ")
                                             ),
-                                            isInMyList = watchlistItems.any {
-                                                it.id == parentId
-                                            },
+                                            isInMyList = parentId in watchlistIds,
                                             onToggleMyList = {
                                                 com.aria.stream.data.local
                                                     .WorkRefStore.putAsync(
@@ -1019,7 +1020,7 @@ fun FloatingSearchOverlay(
                                                 val isTv = item.type == "series"
                                                 val mediaType = if (isTv) "tv" else "movie"
                                                 val watchlistId = "mb_${item.subjectId}"
-                                                val inList = watchlistItems.any { it.id == watchlistId }
+                                                val inList = watchlistId in watchlistIds
 
                                                 SearchResultCard(
                                                     wide = wide,
@@ -1126,9 +1127,7 @@ fun FloatingSearchOverlay(
                                                                     ExplorePosterCard(
                                                                         item = groupItem,
                                                                         onClick = { openMovieBoxItem(groupItem) },
-                                                                        isInMyList = watchlistItems.any {
-                                                                            it.id == "mb_${groupItem.subjectId}"
-                                                                        },
+                                                                        isInMyList = "mb_${groupItem.subjectId}" in watchlistIds,
                                                                         onToggleMyList = {
                                                                             viewModel.toggleWatchlist(
                                                                                 "mb_${groupItem.subjectId}",
@@ -1186,7 +1185,7 @@ fun FloatingSearchOverlay(
                                 ) {
                                     itemsByKey(list, id = { it.id }) { item ->
                                         val rawId = item.id.toString()
-                                        val inList = watchlistItems.any { it.id == rawId }
+                                        val inList = rawId in watchlistIds
                                         val mediaType = item.mediaType ?: "movie"
 
                                         SearchGridCard(

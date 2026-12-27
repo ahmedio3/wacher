@@ -116,6 +116,14 @@ class MovieViewModel(
 
     // Reactively observe local database Watchlist and Downloads
     val watchlist: StateFlow<List<WatchlistEntity>>
+    /**
+     * False until Room's first watchlist emission lands. The flow
+     * starts as an empty list, so without this the home screen
+     * flashes its empty/offline state at every cold start for
+     * viewers whose list simply has not loaded yet.
+     */
+    private val _watchlistSettled = MutableStateFlow(false)
+    val watchlistSettled: StateFlow<Boolean> = _watchlistSettled.asStateFlow()
     val downloads: StateFlow<List<DownloadEntity>>
     val subtitleDownloads: StateFlow<List<SubtitleDownloadEntity>>
     val subtitleBatchGroups: StateFlow<List<SubtitleBatchGroup>>
@@ -382,6 +390,7 @@ class MovieViewModel(
         repository = MovieRepository(database.movieDao)
         
         watchlist = repository.watchlist
+            .onEach { _watchlistSettled.value = true }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
         downloads = repository.downloads
@@ -612,9 +621,14 @@ class MovieViewModel(
      */
     fun deleteWatchStatsTitles(mediaKeys: Set<String>) {
         if (mediaKeys.isEmpty()) return
-        watchStatsStore.deleteTitles(mediaKeys)
         viewModelScope.launch {
-            SocialRepository.pushWatchStats(watchStatsStore.snapshotJson())
+            watchStatsStore.awaitLoaded()
+            watchStatsStore.deleteTitles(mediaKeys)
+            // Serializing the blob is background work, not Main's.
+            val snapshot = withContext(Dispatchers.Default) {
+                watchStatsStore.snapshotJson()
+            }
+            SocialRepository.pushWatchStats(snapshot)
         }
     }
 
@@ -626,8 +640,12 @@ class MovieViewModel(
     fun ensureWatchStatsRestored() {
         if (statsRestoreAttempted) return
         statsRestoreAttempted = true
-        if (watchStatsStore.stats.value.hasAnything) return
         viewModelScope.launch {
+            // The stored blob parses in the background now; asking
+            // hasAnything before it lands would mistake a full
+            // history for an empty device and restore over it.
+            watchStatsStore.awaitLoaded()
+            if (watchStatsStore.stats.value.hasAnything) return@launch
             val remote = SocialRepository.pullWatchStats() ?: return@launch
             watchStatsStore.restoreFrom(remote)
         }
@@ -641,7 +659,10 @@ class MovieViewModel(
         if (statsSyncJob?.isActive == true) return
         statsSyncJob = viewModelScope.launch {
             delay(20_000L)
-            SocialRepository.pushWatchStats(watchStatsStore.snapshotJson())
+            val snapshot = withContext(Dispatchers.Default) {
+                watchStatsStore.snapshotJson()
+            }
+            SocialRepository.pushWatchStats(snapshot)
         }
     }
 
@@ -681,16 +702,16 @@ class MovieViewModel(
     val movieBoxOverrides: StateFlow<Map<String, MovieBoxOverride>> =
         movieBoxOverrideStore.overrides
 
-    fun movieBoxOverrideFor(parentId: String): MovieBoxOverride? =
-        movieBoxOverrideStore.get(parentId)
+    fun movieBoxOverrideFor(parentId: String, isTv: Boolean? = null): MovieBoxOverride? =
+        movieBoxOverrideStore.get(parentId, isTv)
 
     fun setMovieBoxOverride(parentId: String, override: MovieBoxOverride) {
         if (parentId.isBlank() || override.subjectId.isBlank()) return
         movieBoxOverrideStore.put(parentId, override)
     }
 
-    fun clearMovieBoxOverride(parentId: String) {
-        movieBoxOverrideStore.remove(parentId)
+    fun clearMovieBoxOverride(parentId: String, isTv: Boolean? = null) {
+        movieBoxOverrideStore.remove(parentId, isTv)
     }
 
     // Phase D: migrate the JSON stores to Room, least risky first and the

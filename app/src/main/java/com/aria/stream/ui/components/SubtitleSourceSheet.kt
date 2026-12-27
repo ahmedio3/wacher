@@ -91,14 +91,14 @@ fun SubtitleSourceSheet(
     // Per-title provider memory (1.4.3): a title that already has a
     // provider opens straight on it; a new title starts at the picker,
     // where the most recently used provider is marked instead.
-    var rememberedProvider by remember(tmdbId) {
-        mutableStateOf(SubtitleProviderMemory.forWork(context, tmdbId))
+    var rememberedProvider by remember(tmdbId, isTv) {
+        mutableStateOf(SubtitleProviderMemory.forWork(context, tmdbId, isTv))
     }
     var lastUsedProvider by remember(tmdbId) {
         mutableStateOf(SubtitleProviderMemory.lastUsed(context))
     }
-    var rememberedPreview by remember(tmdbId) {
-        mutableStateOf(SubtitleProviderMemory.previewFor(context, tmdbId))
+    var rememberedPreview by remember(tmdbId, isTv) {
+        mutableStateOf(SubtitleProviderMemory.previewFor(context, tmdbId, isTv))
     }
     // The file a download just produced, held until its batch completes so
     // the memory records the provider only on a real success.
@@ -123,10 +123,12 @@ fun SubtitleSourceSheet(
     fun batchFor(provider: String): (String, Int, String) -> Unit =
         { batchId, count, releaseName ->
             if (count > 0) {
-                SubtitleProviderMemory.remember(context, tmdbId, provider, pendingDownloadFile)
+                SubtitleProviderMemory.remember(
+                    context, tmdbId, provider, pendingDownloadFile, isTv
+                )
                 rememberedProvider = provider
                 lastUsedProvider = provider
-                rememberedPreview = SubtitleProviderMemory.previewFor(context, tmdbId)
+                rememberedPreview = SubtitleProviderMemory.previewFor(context, tmdbId, isTv)
             }
             pendingDownloadFile = null
             onBatchComplete(batchId, count, releaseName)
