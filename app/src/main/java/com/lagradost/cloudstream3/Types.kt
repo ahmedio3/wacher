@@ -154,10 +154,20 @@ data class SubtitleFile(
     constructor(lang: String, url: String) : this(lang, url, null)
 
     val langTag: String?
-        get() = when (lang.lowercase()) {
-            "arabic", "ar", "ara" -> "ar"
-            "english", "en", "eng" -> "en"
-            else -> lang.takeIf { it.length in 2..5 }
+        get() {
+            // Extensions label Arabic many ways ("ara", "ar-EG",
+            // "Arabic (Egypt)", "عربي"); all of them must read as "ar"
+            // or the player's Arabic-first pick misses the subtitle.
+            val normalized = lang.trim().lowercase()
+            return when {
+                normalized.contains("arab") || normalized.contains("عرب") ||
+                    normalized == "ar" || normalized == "ara" ||
+                    normalized.startsWith("ar-") || normalized.startsWith("ar_") -> "ar"
+                normalized.contains("english") || normalized == "en" ||
+                    normalized == "eng" || normalized.startsWith("en-") ||
+                    normalized.startsWith("en_") -> "en"
+                else -> normalized.takeIf { it.length in 2..5 }
+            }
         }
 }
 

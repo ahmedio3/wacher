@@ -213,7 +213,7 @@ private fun TotalCard(stats: WatchStats) {
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = " ساعة",
+                    text = " " + com.aria.stream.utils.ArabicPlural.hoursUnit(hours),
                     modifier = Modifier.padding(bottom = 7.dp),
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
@@ -227,7 +227,7 @@ private fun TotalCard(stats: WatchStats) {
                 color = MaterialTheme.colorScheme.onBackground
             )
             Text(
-                text = " دقيقة",
+                text = " " + com.aria.stream.utils.ArabicPlural.minutesUnit(minutes),
                 modifier = Modifier.padding(bottom = 7.dp),
                 fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
@@ -239,17 +239,17 @@ private fun TotalCard(stats: WatchStats) {
         Row(modifier = Modifier.fillMaxWidth()) {
             MiniStat(
                 value = stats.totalEpisodes.toString(),
-                label = "حلقة",
+                label = com.aria.stream.utils.ArabicPlural.episodesUnit(stats.totalEpisodes),
                 modifier = Modifier.weight(1f)
             )
             MiniStat(
                 value = stats.totalTitles.toString(),
-                label = "عمل",
+                label = com.aria.stream.utils.ArabicPlural.worksUnit(stats.totalTitles),
                 modifier = Modifier.weight(1f)
             )
             MiniStat(
                 value = stats.streakDays.toString(),
-                label = "يوم متواصل",
+                label = com.aria.stream.utils.ArabicPlural.streakDaysUnit(stats.streakDays),
                 modifier = Modifier.weight(1f)
             )
         }
@@ -340,7 +340,7 @@ private fun WeekCard(days: List<DayWatch>) {
                         text = weekdayShort(day.dayKey),
                         fontSize = 10.sp,
                         fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
-                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = if (isToday) 0.85f else 0.45f)
+                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = if (isToday) 0.85f else 0.65f)
                     )
                 }
             }

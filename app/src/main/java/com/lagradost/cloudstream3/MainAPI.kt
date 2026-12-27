@@ -277,16 +277,21 @@ abstract class MainAPI {
     open suspend fun getLoadUrl(name: SyncIdName, id: String): String? = null
 }
 
-fun base64Decode(string: String): String {
-    val bytes = base64DecodeArray(string)
-    return buildString(bytes.size) {
-        for (b in bytes) append((b.toInt() and 0xFF).toChar())
-    }
-}
+fun base64Decode(string: String): String =
+    // UTF-8, as in CloudStream: a Latin-1 reading mangles every
+    // non-ASCII title or token an extension decodes.
+    String(base64DecodeArray(string), Charsets.UTF_8)
 
 @OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
-fun base64DecodeArray(string: String): ByteArray =
-    kotlin.io.encoding.Base64.decode(string)
+fun base64DecodeArray(string: String): ByteArray {
+    // Extensions hand over urlsafe alphabets and missing padding;
+    // normalize both instead of throwing on a readable payload.
+    val cleaned = string.trim()
+        .replace('-', '+').replace('_', '/')
+        .filterNot { it.isWhitespace() }
+    val padded = cleaned + "=".repeat((4 - cleaned.length % 4) % 4)
+    return kotlin.io.encoding.Base64.decode(padded)
+}
 
 @OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
 fun base64Encode(array: ByteArray): String =

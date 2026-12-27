@@ -268,9 +268,14 @@ fun SubtitleSourceSheet(
 
             // Error banner
             val activeError = downloadError
-                ?: if (subtitlePage == 2) subdlError
-                else if (subtitlePage == 3) openSubError
-                else null
+                ?: when (subtitlePage) {
+                    2 -> subdlError
+                    3 -> openSubError
+                    4 -> tsdbError
+                    5 -> subf2mError
+                    6 -> miraiError
+                    else -> null
+                }
 
             activeError?.let { message ->
                 Surface(
@@ -289,7 +294,11 @@ fun SubtitleSourceSheet(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(message, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
                         AriaIconButton(
-                            onClick = { downloadError = null; subdlError = null; openSubError = null },
+                            onClick = {
+                                downloadError = null; subdlError = null
+                                openSubError = null; tsdbError = null
+                                subf2mError = null; miraiError = null
+                            },
                             modifier = Modifier.size(28.dp)
                         ) {
                             Icon(AriaIcons.Close, "إغلاق", modifier = Modifier.size(14.dp))

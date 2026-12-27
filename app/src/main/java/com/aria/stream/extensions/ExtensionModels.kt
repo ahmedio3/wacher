@@ -192,6 +192,8 @@ data class ExtensionSubtitleItem(
     val lang: String,
     val url: String,
     val headers: Map<String, String>?,
+    /** Normalized language tag ("ar", "en", ...); null when unknown. */
+    val langTag: String? = null,
 )
 
 data class ExtensionLinksResult(

@@ -498,9 +498,7 @@ fun OfflinePlayerScreen(
                 context, sub.url, activeId, headers = sub.headers
             )
             if (subFile != null && subFile.exists()) {
-                val isArabic = sub.lang.contains("arab", ignoreCase = true) ||
-                    sub.lang.contains("عرب") ||
-                    sub.lang.equals("ar", ignoreCase = true)
+                val isArabic = sub.langTag == "ar"
                 SubtitleDownloader.registerDownloadedSubtitle(
                     context = context,
                     file = subFile,
@@ -511,11 +509,7 @@ fun OfflinePlayerScreen(
                     season = if (isTv) currentSeason else 0,
                     episode = if (isTv) currentEpisode else 0,
                     language = if (isArabic) "العربية" else sub.lang,
-                    languageCode = if (isArabic) {
-                        "ar"
-                    } else {
-                        sub.lang.lowercase().take(2)
-                    },
+                    languageCode = sub.langTag ?: sub.lang.lowercase().take(2),
                     source = session?.extensionLabel ?: "إضافة",
                     fileName = subFile.name,
                     releaseName = sub.lang,
@@ -523,17 +517,28 @@ fun OfflinePlayerScreen(
                     batchId = "ext_$activeId",
                     posterPath = session?.posterUrl.orEmpty()
                 )
-                parsedSubtitles = SubtitleParser.parseBlock(subFile)
-                subtitleProvenance = SubtitleProvenance(
-                    source = session?.extensionLabel ?: "إضافة",
-                    name = subFile.name,
-                    automatic = false
-                )
-                withContext(Dispatchers.Main) {
-                    showSubtitleDrawer = false
-                    Toast.makeText(
-                        context, "✓ تم تنزيل الترجمة", Toast.LENGTH_SHORT
-                    ).show()
+                val parsed = SubtitleParser.parseBlock(subFile)
+                if (parsed.isEmpty()) {
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(
+                            context,
+                            "تعذّر قراءة ترجمة هذه الإضافة",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                } else {
+                    parsedSubtitles = parsed
+                    subtitleProvenance = SubtitleProvenance(
+                        source = session?.extensionLabel ?: "إضافة",
+                        name = subFile.name,
+                        automatic = false
+                    )
+                    withContext(Dispatchers.Main) {
+                        showSubtitleDrawer = false
+                        Toast.makeText(
+                            context, "✓ تم تنزيل الترجمة", Toast.LENGTH_SHORT
+                        ).show()
+                    }
                 }
             } else {
                 withContext(Dispatchers.Main) {
@@ -2012,9 +2017,7 @@ fun OfflinePlayerScreen(
                     ) {
                         launch(Dispatchers.IO) {
                             val preferred = sessionSubtitles.firstOrNull {
-                                it.lang.contains("arab", ignoreCase = true) ||
-                                    it.lang.contains("عرب") ||
-                                    it.lang.equals("ar", ignoreCase = true)
+                                it.langTag == "ar"
                             } ?: sessionSubtitles.first()
                             val subFile = SubtitleDownloader
                                 .downloadAndExtractSubtitle(
@@ -2022,10 +2025,7 @@ fun OfflinePlayerScreen(
                                     headers = preferred.headers
                                 )
                             if (subFile != null && subFile.exists()) {
-                                val isArabic = preferred.lang
-                                    .contains("arab", ignoreCase = true) ||
-                                    preferred.lang.contains("عرب") ||
-                                    preferred.lang.equals("ar", ignoreCase = true)
+                                val isArabic = preferred.langTag == "ar"
                                 // A Room row like every other
                                 // downloaded subtitle, so it shows in
                                 // the downloaded-subtitles list with
@@ -2045,11 +2045,8 @@ fun OfflinePlayerScreen(
                                     } else {
                                         preferred.lang
                                     },
-                                    languageCode = if (isArabic) {
-                                        "ar"
-                                    } else {
-                                        preferred.lang.lowercase().take(2)
-                                    },
+                                    languageCode = preferred.langTag
+                                        ?: preferred.lang.lowercase().take(2),
                                     source = sessionForSubtitles
                                         ?.extensionLabel
                                         ?: streamOrigin.removePrefix("ext:"),
@@ -4317,11 +4314,22 @@ fun OfflinePlayerScreen(
                                                     },
                                                     onSelect = { item ->
                                                         val file = File(item.localFilePath)
-                                                        if (file.exists()) {
+                                                        val parsed = if (file.exists()) {
+                                                            SubtitleParser.parseBlock(file)
+                                                        } else {
+                                                            emptyList()
+                                                        }
+                                                        if (parsed.isEmpty()) {
+                                                            Toast.makeText(
+                                                                context,
+                                                                "تعذّر قراءة ملف الترجمة",
+                                                                Toast.LENGTH_SHORT
+                                                            ).show()
+                                                        } else {
                                                             viewModel.selectSubtitleDownload(item.id)
-                                                            parsedSubtitles = SubtitleParser.parseBlock(file)
+                                                            parsedSubtitles = parsed
                                                             subtitleProvenance = SubtitleProvenance(
-                                                                source = item.source.ifBlank { "ترجمة محمّلة" },
+                                                                source = item.source.ifBlank { "ترجمة منزّلة" },
                                                                 name = file.name,
                                                                 automatic = false
                                                             )
@@ -4339,6 +4347,7 @@ fun OfflinePlayerScreen(
                                     // ===== PAGE 5: Batch management overview =====
                                     5 -> {
                                         val batchGroups by viewModel.subtitleBatchGroups.collectAsStateWithLifecycle(initialValue = emptyList())
+                                        var expandedBatchKey by remember { mutableStateOf<String?>(null) }
                                         val scrollState = rememberScrollState()
                                         Column(
                                             modifier = Modifier.fillMaxSize().verticalScroll(scrollState)
@@ -4353,8 +4362,15 @@ fun OfflinePlayerScreen(
                                                 batchGroups.forEach { batch ->
                                                     SubtitleBatchCard(
                                                         batchGroup = batch,
-                                                        expanded = false,
-                                                        onToggle = { },
+                                                        expanded = expandedBatchKey == batch.batchId,
+                                                        onToggle = {
+                                                            expandedBatchKey =
+                                                                if (expandedBatchKey == batch.batchId) {
+                                                                    null
+                                                                } else {
+                                                                    batch.batchId
+                                                                }
+                                                        },
                                                         onDeleteAll = {
                                                             val deletesActive = batch.items.any { it.id == activeSubtitleRow?.id }
                                                             batch.items.forEach { viewModel.deleteSubtitleDownload(it.id) }
@@ -4374,11 +4390,22 @@ fun OfflinePlayerScreen(
                                                         onClickOne = { index ->
                                                             val item = batch.items[index]
                                                             val file = File(item.localFilePath)
-                                                            if (file.exists()) {
+                                                            val parsed = if (file.exists()) {
+                                                                SubtitleParser.parseBlock(file)
+                                                            } else {
+                                                                emptyList()
+                                                            }
+                                                            if (parsed.isEmpty()) {
+                                                                Toast.makeText(
+                                                                    context,
+                                                                    "تعذّر قراءة ملف الترجمة",
+                                                                    Toast.LENGTH_SHORT
+                                                                ).show()
+                                                            } else {
                                                                 viewModel.selectSubtitleDownload(item.id)
-                                                                parsedSubtitles = SubtitleParser.parseBlock(file)
+                                                                parsedSubtitles = parsed
                                                                 subtitleProvenance = SubtitleProvenance(
-                                                                    source = "ترجمة محمّلة",
+                                                                    source = "ترجمة منزّلة",
                                                                     name = file.name,
                                                                     automatic = false
                                                                 )

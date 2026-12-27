@@ -6,6 +6,8 @@ import com.lagradost.cloudstream3.Episode
 import com.lagradost.cloudstream3.TvType
 import com.lagradost.cloudstream3.addEpisodes
 import com.lagradost.cloudstream3.amap
+import com.lagradost.cloudstream3.SubtitleFile
+import com.lagradost.cloudstream3.base64Decode
 import com.lagradost.cloudstream3.newSubtitleFile
 import com.lagradost.cloudstream3.utils.JsUnpacker
 import com.lagradost.cloudstream3.utils.Qualities
@@ -14,6 +16,7 @@ import com.lagradost.nicehttp.NiceResponse
 import com.lagradost.nicehttp.Requests
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -116,5 +119,72 @@ class CompatSurfaceTest {
         assertEquals(360, getQualityFromName("360"))
         assertEquals(Qualities.Unknown.value, getQualityFromName(null))
         assertEquals(Qualities.Unknown.value, getQualityFromName("cam"))
+    }
+
+    @Test
+    fun subtitleLangTagNormalizesArabicLabels() {
+        for (label in listOf("Arabic", "ar", "ara", "ar-EG", "Arabic (Egypt)", "عربي")) {
+            assertEquals(label, "ar", SubtitleFile(label, "https://e.com/a.srt").langTag)
+        }
+        assertEquals("en", SubtitleFile("eng", "https://e.com/a.srt").langTag)
+        assertEquals("fr", SubtitleFile("fr", "https://e.com/a.srt").langTag)
+    }
+
+    @Test
+    fun base64DecodeIsUtf8AndTolerant() {
+        // "ترجمة" in UTF-8 base64, plus urlsafe/no-padding variants.
+        assertEquals("ترجمة", base64Decode("2KrYsdis2YXYqQ=="))
+        assertEquals("ترجمة", base64Decode("2KrYsdis2YXYqQ"))
+        assertEquals("hello?", base64Decode("aGVsbG8_"))
+    }
+
+    @Test
+    fun loadExtractorNeedsHostBoundaryAndDelivery() = runBlocking {
+        val delivered = mutableListOf<String>()
+        val extractor = object : com.lagradost.cloudstream3.utils.ExtractorApi() {
+            override val name = "FakeHost"
+            override val mainUrl = "https://fakehost.example"
+            override val requiresReferer = false
+            override suspend fun getUrl(
+                url: String,
+                referer: String?,
+                subtitleCallback: (SubtitleFile) -> Unit,
+                callback: (com.lagradost.cloudstream3.utils.ExtractorLink) -> Unit,
+            ) {
+                if (url.contains("empty")) return
+                callback(
+                    com.lagradost.cloudstream3.utils.ExtractorLink(
+                        source = name, name = name,
+                        url = "https://cdn.example/v.mp4", referer = "",
+                        quality = 720,
+                        type = com.lagradost.cloudstream3.utils.ExtractorLinkType.VIDEO,
+                    )
+                )
+            }
+        }
+        com.lagradost.cloudstream3.utils.extractorApis.add(extractor)
+        try {
+            assertTrue(
+                com.lagradost.cloudstream3.utils.loadExtractor(
+                    "https://fakehost.example/watch/1", null, {},
+                    { delivered.add(it.url) },
+                )
+            )
+            assertEquals(listOf("https://cdn.example/v.mp4"), delivered)
+            // Look-alike host must not be claimed.
+            assertFalse(
+                com.lagradost.cloudstream3.utils.loadExtractor(
+                    "https://fakehost.example.evil.com/watch/1", null, {}, {},
+                )
+            )
+            // Matched but delivered nothing: fallback may run.
+            assertFalse(
+                com.lagradost.cloudstream3.utils.loadExtractor(
+                    "https://fakehost.example/empty", null, {}, {},
+                )
+            )
+        } finally {
+            com.lagradost.cloudstream3.utils.extractorApis.remove(extractor)
+        }
     }
 }

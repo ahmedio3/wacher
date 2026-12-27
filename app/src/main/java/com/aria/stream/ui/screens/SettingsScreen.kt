@@ -6,7 +6,8 @@ import com.aria.stream.utils.PrefsKeys
 
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
-import com.aria.stream.utils.userMessageFor
+import com.aria.stream.utils.authMessageFor
+import com.google.firebase.auth.FirebaseAuthException
 import com.aria.stream.ui.components.AriaIcons
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -436,7 +437,12 @@ fun PlaybackDownloadSettingsScreen(
     var cacheSize by remember { mutableStateOf<Long?>(null) }
     var clearingCache by remember { mutableStateOf(false) }
     val settingsScope = rememberCoroutineScope()
-    LaunchedEffect(downloadList.size) {
+    // Keyed on the completed count too: a download finishing keeps the
+    // count but changes the size on disk.
+    LaunchedEffect(
+        downloadList.size,
+        downloadList.count { it.status == "completed" }
+    ) {
         val (downloads, cache) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             com.aria.stream.utils.PlaybackSettings.downloadsSize(context) to
                 com.aria.stream.utils.PlaybackSettings.cacheSize(context)
@@ -682,13 +688,16 @@ fun PlaybackDownloadSettingsScreen(
                     showClearCacheDialog = false
                     clearingCache = true
                     settingsScope.launch {
-                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                            com.aria.stream.utils.PlaybackSettings.clearCache(context)
+                        try {
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                com.aria.stream.utils.PlaybackSettings.clearCache(context)
+                            }
+                            cacheSize = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                com.aria.stream.utils.PlaybackSettings.cacheSize(context)
+                            }
+                        } finally {
+                            clearingCache = false
                         }
-                        cacheSize = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                            com.aria.stream.utils.PlaybackSettings.cacheSize(context)
-                        }
-                        clearingCache = false
                     }
                 }) {
                     Text(
@@ -1147,7 +1156,8 @@ internal fun AuthSheet(
     val scope = rememberCoroutineScope()
 
     var email by rememberSaveable { mutableStateOf("") }
-    var password by rememberSaveable { mutableStateOf("") }
+    // Plain remember: the password must not enter the saved-state bundle.
+    var password by remember { mutableStateOf("") }
     var passwordVisible by rememberSaveable { mutableStateOf(false) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -1251,16 +1261,44 @@ internal fun AuthSheet(
                                 isLoading = false
                                 onSignedIn(FirebaseAuth.getInstance().currentUser)
                             } else {
-                                FirebaseAuth.getInstance()
-                                    .createUserWithEmailAndPassword(email.trim(), password)
-                                    .addOnCompleteListener { createTask ->
-                                        isLoading = false
-                                        if (createTask.isSuccessful) {
-                                            onSignedIn(FirebaseAuth.getInstance().currentUser)
-                                        } else {
-                                            errorMessage = userMessageFor(createTask.exception, "فشل تسجيل الدخول، تحقق من بياناتك.")
+                                // Only a credential failure may mean "no
+                                // account yet"; network or format errors
+                                // must not fall through to account creation.
+                                val code = (task.exception as? FirebaseAuthException)
+                                    ?.errorCode
+                                if (code !in setOf(
+                                        "ERROR_USER_NOT_FOUND",
+                                        "ERROR_WRONG_PASSWORD",
+                                        "ERROR_INVALID_CREDENTIAL",
+                                    )
+                                ) {
+                                    isLoading = false
+                                    errorMessage = authMessageFor(task.exception)
+                                } else {
+                                    FirebaseAuth.getInstance()
+                                        .createUserWithEmailAndPassword(email.trim(), password)
+                                        .addOnCompleteListener { createTask ->
+                                            isLoading = false
+                                            if (createTask.isSuccessful) {
+                                                onSignedIn(FirebaseAuth.getInstance().currentUser)
+                                            } else {
+                                                val createCode =
+                                                    (createTask.exception as? FirebaseAuthException)
+                                                        ?.errorCode
+                                                errorMessage = if (
+                                                    createCode == "ERROR_EMAIL_ALREADY_IN_USE"
+                                                ) {
+                                                    // The account exists, so the
+                                                    // sign-in failure was the
+                                                    // password, not a missing
+                                                    // account.
+                                                    "كلمة المرور غير صحيحة"
+                                                } else {
+                                                    authMessageFor(createTask.exception)
+                                                }
+                                            }
                                         }
-                                    }
+                                }
                             }
                         }
                 },

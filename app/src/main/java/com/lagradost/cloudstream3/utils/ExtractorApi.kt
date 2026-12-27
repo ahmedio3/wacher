@@ -279,6 +279,7 @@ abstract class ExtractorApi {
         try {
             getUrl(url, referer, subtitleCallback, callback)
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             logError(e)
         }
     }
@@ -325,15 +326,28 @@ suspend fun loadExtractor(
     val snapshot = synchronized(extractorApis) { extractorApis.toList() }
     // Newest registration wins, matching how extensions override each other.
     for (extractor in snapshot.asReversed()) {
-        val host = stripSchema(extractor.mainUrl.lowercase())
-        if (host.isNotBlank() && compareUrl.startsWith(host)) {
+        val host = stripSchema(extractor.mainUrl.lowercase()).trimEnd('/')
+        // Host boundary: "example.com" must not claim
+        // "example.com.evil.com/..." or "example.com@evil.com/...".
+        val boundary = compareUrl.getOrNull(host.length)
+        val matches = host.isNotBlank() && compareUrl.startsWith(host) &&
+            (boundary == null || boundary in "/?#:")
+        if (matches) {
+            var delivered = false
             try {
-                extractor.getUrl(url, referer, subtitleCallback, callback)
+                extractor.getUrl(
+                    url, referer,
+                    { subtitle -> delivered = true; subtitleCallback(subtitle) },
+                    { link -> delivered = true; callback(link) },
+                )
             } catch (e: Exception) {
                 logError(e)
                 if (e is CancellationException) throw e
             }
-            return true
+            // True only when something was delivered: extensions fall
+            // back to their own link when loadExtractor returns false,
+            // and a failed extractor must not block that fallback.
+            return delivered
         }
     }
     return false

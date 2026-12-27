@@ -131,4 +131,4 @@ internal fun ExtractorLink.toStreamItem(): ExtensionStreamItem = ExtensionStream
 )
 
 internal fun SubtitleFile.toSubtitleItem(): ExtensionSubtitleItem =
-    ExtensionSubtitleItem(lang = lang, url = url, headers = headers)
+    ExtensionSubtitleItem(lang = lang, url = url, headers = headers, langTag = langTag)

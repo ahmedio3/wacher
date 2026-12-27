@@ -46,6 +46,20 @@ object ArabicPlural {
     fun works(count: Int): String =
         form(count, "عمل واحد", "عملان", "أعمال", "عملًا")
 
+    /**
+     * Unit word alone, for layouts that already show the number big
+     * beside it: 3-10 takes the plural, everything else the singular.
+     */
+    private fun unit(count: Int, singular: String, plural: String): String =
+        if (count in 3..10) plural else singular
+
+    fun hoursUnit(count: Int): String = unit(count, "ساعة", "ساعات")
+    fun minutesUnit(count: Int): String = unit(count, "دقيقة", "دقائق")
+    fun episodesUnit(count: Int): String = unit(count, "حلقة", "حلقات")
+    fun worksUnit(count: Int): String = unit(count, "عمل", "أعمال")
+    fun streakDaysUnit(count: Int): String =
+        unit(count, "يوم متواصل", "أيام متواصلة")
+
     fun downloads(count: Int): String =
         form(count, "تنزيل واحد", "تنزيلان", "تنزيلات", "تنزيل")
 
