@@ -125,6 +125,11 @@ internal fun tmdbEpisodeCatalog(
         )
     }
 
+/** Today as an ISO date, for air-date comparison (minSdk is 24). */
+internal fun todayIsoDate(): String =
+    java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+        .format(java.util.Date())
+
 /** Downloaded episodes are known to exist, whatever else is loaded. */
 internal fun downloadedEpisodeCatalog(
     episodes: List<Pair<Int, Int>>

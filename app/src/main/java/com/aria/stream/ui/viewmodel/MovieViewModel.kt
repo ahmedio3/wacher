@@ -813,8 +813,7 @@ class MovieViewModel(
                 (state as? RequestState.Success)?.data?.let { number to it }
             }.toMap()
             if (fetched.isNotEmpty()) {
-                val today = java.time.LocalDate.now().toString()
-                catalogs += tmdbEpisodeCatalog(fetched, today)
+                catalogs += tmdbEpisodeCatalog(fetched, todayIsoDate())
             }
             // TMDB only proves the end when no later season exists
             // and the current season's real list is in hand; a later

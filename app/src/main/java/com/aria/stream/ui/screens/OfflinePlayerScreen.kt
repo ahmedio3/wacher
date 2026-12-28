@@ -989,7 +989,7 @@ fun OfflinePlayerScreen(
                 }.toMap()
                 if (fetched.isNotEmpty()) {
                     catalogs += com.aria.stream.ui.viewmodel.tmdbEpisodeCatalog(
-                        fetched, java.time.LocalDate.now().toString()
+                        fetched, com.aria.stream.ui.viewmodel.todayIsoDate()
                     )
                 }
                 if (seasons.none { it > currentSeason } && currentSeason in fetched) {
