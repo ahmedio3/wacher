@@ -392,18 +392,29 @@ internal fun shapeContinueWatching(
 
 /**
  * What a finished episode leaves on the shelf: the same work at
- * the next episode, unstarted. Season boundaries are the detail
- * page's business; the shelf only promises the work stays and
- * points forward, never that episode N+1 exists in this season.
+ * the next episode, unstarted. [next] comes from the episode
+ * catalog when one is loaded, so a season finale points at the
+ * next season's first episode instead of inventing one past the
+ * end of this season, and a series finale leaves nothing at all
+ * (null: the caller removes the work with a tombstone, like a
+ * finished film). Only when the catalog is unknown does the old
+ * blind +1 apply, so finishing an episode whose catalog never
+ * loaded still keeps the work on the shelf pointing forward.
  */
 internal fun nextEpisodeEntry(
     entry: ContinueWatchingItem,
-    nowMs: Long
-): ContinueWatchingItem {
-    val next = entry.episode + 1
+    nowMs: Long,
+    next: NextEpisode = NextEpisode.Unknown
+): ContinueWatchingItem? {
+    val (nextSeason, nextEpisode) = when (next) {
+        is NextEpisode.Found -> next.season to next.episode
+        NextEpisode.EndOfSeries -> return null
+        NextEpisode.Unknown -> entry.season to entry.episode + 1
+    }
     return entry.copy(
-        id = "${entry.parentId}-s${entry.season}-e$next",
-        episode = next,
+        id = "${entry.parentId}-s$nextSeason-e$nextEpisode",
+        season = nextSeason,
+        episode = nextEpisode,
         episodeTitle = "",
         // The finished episode's still and local file are its own:
         // carrying them over played the previous episode under the

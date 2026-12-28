@@ -684,6 +684,9 @@ fun OfflinePlayerScreen(
             }
             result.onSuccess { detail ->
                 mbSeasons = detail.seasons
+                // The shelf needs the same list to know what follows
+                // a finished episode without fetching in its path.
+                viewModel.noteMovieBoxSeasons(parentTmdbId, detail.seasons)
                 if (mbSeasons.isEmpty()) {
                     mbEpisodesError = "MovieBox: تعذر تحميل حلقات هذا المسلسل."
                 }
@@ -700,13 +703,6 @@ fun OfflinePlayerScreen(
             mbEpisodesLoading = false
         }
     }
-    val playerAvailableSeasons = remember(mbSeasons, extensionSession) {
-        val fromExtension = extensionSession?.episodes
-            ?.map { it.season ?: 1 }?.distinct()?.sorted().orEmpty()
-        if (fromExtension.isNotEmpty()) fromExtension
-        else mbSeasons.map { it.number }.sorted()
-    }
-
     val seasonDetailsMap by viewModel.seasonDetails.collectAsStateWithLifecycle()
     LaunchedEffect(parentTmdbId, selectedSeason) {
         val tmdbIdInt = parentTmdbId.toIntOrNull()
@@ -721,6 +717,32 @@ fun OfflinePlayerScreen(
     // Filler flags are numbered across the whole series, so the player needs the
     // earlier seasons' episode counts to place them on this season's rows.
     val tvDetailsMap by viewModel.tvDetails.collectAsStateWithLifecycle()
+    // Every season the source knows, not only the one being browsed:
+    // a TMDB series used to offer exactly one season in the player,
+    // so reaching the next season meant leaving for the detail page.
+    val playerAvailableSeasons = remember(mbSeasons, extensionSession, tvDetailsMap, parentTmdbId) {
+        val fromExtension = extensionSession?.episodes
+            ?.map { it.season ?: 1 }?.distinct()?.sorted().orEmpty()
+        if (fromExtension.isNotEmpty()) fromExtension
+        else if (mbSeasons.isNotEmpty()) mbSeasons.map { it.number }.sorted()
+        else {
+            val state = tvDetailsMap[parentTmdbId.toIntOrNull() ?: 0]
+            (state as? RequestState.Success)?.data?.seasons.orEmpty()
+                .map { it.seasonNumber }.filter { it > 0 }.sorted()
+        }
+    }
+    // Fetch the playing season and the one after it, whatever season
+    // the drawer is browsing, so the next-episode answer (button,
+    // autoplay, shelf) is ready before the episode ends.
+    LaunchedEffect(parentTmdbId, isTv, currentSeason, tvDetailsMap) {
+        val tmdbIdInt = parentTmdbId.toIntOrNull() ?: return@LaunchedEffect
+        if (!isTv) return@LaunchedEffect
+        if (currentSeason > 0) viewModel.fetchSeasonDetails(tmdbIdInt, currentSeason)
+        val state = tvDetailsMap[tmdbIdInt]
+        val nextSeason = (state as? RequestState.Success)?.data?.seasons.orEmpty()
+            .map { it.seasonNumber }.filter { it > currentSeason }.minOrNull()
+        if (nextSeason != null) viewModel.fetchSeasonDetails(tmdbIdInt, nextSeason)
+    }
     var fillerByAbsolute by remember(parentTmdbId) { mutableStateOf<Map<Int, String>>(emptyMap()) }
     LaunchedEffect(parentTmdbId, isTv) {
         if (isTv) parentTmdbId.toIntOrNull()?.let { id -> viewModel.fetchTvDetails(id) }
@@ -929,6 +951,105 @@ fun OfflinePlayerScreen(
         } else {
             -1
         }
+
+    // The one next episode, resolved from the full catalog of
+    // whichever source is playing — not from episodesList, which
+    // follows the season the drawer happens to be browsing and
+    // used to make the next button vanish (and autoplay degrade
+    // to downloads only) whenever another season was open. A
+    // season finale crosses into the next season's first episode;
+    // a series finale offers nothing.
+    val nextEpisodeItem: PlayerEpisodeItem? = remember(
+        isTv, parentTmdbId, currentSeason, currentEpisode,
+        episodesList, seriesEpisodes, mbSeasons, extensionSession,
+        seasonDetailsMap, tvDetailsMap
+    ) {
+        if (!isTv) {
+            null
+        } else {
+            val catalogs = mutableListOf<List<com.aria.stream.ui.viewmodel.SeasonEpisodes>>()
+            var endKnown = false
+            if (extensionSession != null && extensionSession.episodes.isNotEmpty()) {
+                catalogs += com.aria.stream.ui.viewmodel
+                    .extensionEpisodeCatalog(extensionSession.episodes)
+                endKnown = true
+            }
+            if (mbSeasons.isNotEmpty()) {
+                catalogs += com.aria.stream.ui.viewmodel
+                    .movieBoxEpisodeCatalog(mbSeasons)
+                endKnown = true
+            }
+            val tvState = tvDetailsMap[parentTmdbId.toIntOrNull() ?: 0]
+            if (tvState is RequestState.Success) {
+                val seasons = tvState.data.seasons.orEmpty()
+                    .map { it.seasonNumber }.filter { it > 0 }
+                val fetched = seasons.mapNotNull { number ->
+                    val state = seasonDetailsMap["$parentTmdbId-$number"]
+                    (state as? RequestState.Success)?.data?.let { number to it }
+                }.toMap()
+                if (fetched.isNotEmpty()) {
+                    catalogs += com.aria.stream.ui.viewmodel.tmdbEpisodeCatalog(
+                        fetched, java.time.LocalDate.now().toString()
+                    )
+                }
+                if (seasons.none { it > currentSeason } && currentSeason in fetched) {
+                    endKnown = true
+                }
+            }
+            if (seriesEpisodes.isNotEmpty()) {
+                catalogs += com.aria.stream.ui.viewmodel.downloadedEpisodeCatalog(
+                    seriesEpisodes.map { it.season to it.episode }
+                )
+            }
+            val resolved = com.aria.stream.ui.viewmodel.resolveNextEpisode(
+                currentSeason, currentEpisode,
+                com.aria.stream.ui.viewmodel.mergeEpisodeCatalogs(catalogs),
+                endKnown
+            )
+            val found = resolved as? com.aria.stream.ui.viewmodel.NextEpisode.Found
+            if (found == null) {
+                null
+            } else {
+                val download = seriesEpisodes.firstOrNull {
+                    it.season == found.season && it.episode == found.episode
+                }
+                episodesList.firstOrNull {
+                    it.season == found.season && it.episode == found.episode
+                } ?: if (extensionSession != null) {
+                    val ordered = extensionSession.episodes
+                        .filter { (it.season ?: 1) == found.season }
+                        .sortedBy { it.episode ?: Int.MAX_VALUE }
+                    val numbers = com.aria.stream.extensions.ExtensionHost
+                        .displayNumbers(ordered)
+                    val episode = ordered.getOrNull(numbers.indexOf(found.episode))
+                    PlayerEpisodeItem(
+                        id = com.aria.stream.extensions.ExtensionHost.mediaIdFor(
+                            parentTmdbId, found.season, found.episode, true
+                        ),
+                        season = found.season,
+                        episode = found.episode,
+                        title = episode?.name?.takeIf { it.isNotBlank() }
+                            ?: "الحلقة ${found.episode}",
+                        overview = episode?.description.orEmpty(),
+                        stillPath = episode?.posterUrl,
+                        localFilePath = download?.localFilePath ?: "",
+                        isDownloaded = download != null,
+                        extensionData = episode?.data.orEmpty()
+                    )
+                } else {
+                    PlayerEpisodeItem(
+                        id = download?.id
+                            ?: "$parentTmdbId-s${found.season}-e${found.episode}",
+                        season = found.season,
+                        episode = found.episode,
+                        title = download?.title ?: "الحلقة ${found.episode}",
+                        localFilePath = download?.localFilePath ?: "",
+                        isDownloaded = download != null
+                    )
+                }
+            }
+        }
+    }
 
     // Log WATCHED activity once when the player screen is entered
     LaunchedEffect(Unit) {
@@ -1491,22 +1612,7 @@ fun OfflinePlayerScreen(
             com.aria.stream.utils.PlaybackSettings.autoPlayNextEpisode(context) &&
             autoNextFiredFor != activeId
         ) {
-            val fromList = episodesList
-                .filter { it.episode > currentEpisode && it.season == currentSeason }
-                .minByOrNull { it.episode }
-            val nextEp = fromList ?: seriesEpisodes
-                .filter { it.episode > currentEpisode && it.season == currentSeason }
-                .minByOrNull { it.episode }
-                ?.let { dl ->
-                    PlayerEpisodeItem(
-                        id = dl.id,
-                        season = dl.season,
-                        episode = dl.episode,
-                        title = dl.title,
-                        localFilePath = dl.localFilePath,
-                        isDownloaded = true
-                    )
-                }
+            val nextEp = nextEpisodeItem
             if (nextEp != null) {
                 autoNextFiredFor = activeId
                 if (isExtensionPlayback) {
@@ -3627,24 +3733,7 @@ fun OfflinePlayerScreen(
                                 // Next episode (only for TV series). The TMDB episode
                                 // list covers streaming too; downloads are the fallback.
                                 if (isTv) {
-                                    val episodePool: List<PlayerEpisodeItem> =
-                                        if (episodesList.isNotEmpty()) {
-                                            episodesList
-                                        } else {
-                                            seriesEpisodes.map { dl ->
-                                                PlayerEpisodeItem(
-                                                    id = dl.id,
-                                                    season = dl.season,
-                                                    episode = dl.episode,
-                                                    title = dl.title,
-                                                    localFilePath = dl.localFilePath,
-                                                    isDownloaded = true
-                                                )
-                                            }
-                                        }
-                                    val nextEp = episodePool
-                                        .filter { it.episode > currentEpisode && it.season == currentSeason }
-                                        .minByOrNull { it.episode }
+                                    val nextEp = nextEpisodeItem
                                     if (nextEp != null) {
                                         AriaIconButton(
                                             onClick = {

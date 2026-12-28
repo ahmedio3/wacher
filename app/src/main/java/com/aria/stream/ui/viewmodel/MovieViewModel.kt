@@ -765,6 +765,77 @@ class MovieViewModel(
     fun notePlaybackFailure(url: String, host: String, reason: String) =
         watchStatsStore.notePlaybackFailure(url, host, reason)
 
+    // MovieBox season lists the player loaded, by parent id. The
+    // progress path below needs them to know what follows a finished
+    // episode; fetching inside it would race the periodic writes.
+    private val movieBoxSeasonsByParent =
+        mutableMapOf<String, List<MovieBoxSeason>>()
+
+    /** The player hands over a MovieBox series' seasons once loaded. */
+    fun noteMovieBoxSeasons(parentId: String, seasons: List<MovieBoxSeason>) {
+        if (seasons.isNotEmpty()) movieBoxSeasonsByParent[parentId] = seasons
+    }
+
+    /**
+     * What follows this episode, from every catalog already in hand:
+     * the extension session, the MovieBox seasons the player loaded,
+     * fetched TMDB seasons, and downloaded episodes. Nothing is
+     * fetched here; a catalog that never loaded yields Unknown and
+     * the shelf keeps its old forward pointer.
+     */
+    private fun nextEpisodeFor(
+        parentId: String,
+        season: Int,
+        episode: Int
+    ): NextEpisode {
+        val catalogs = mutableListOf<List<SeasonEpisodes>>()
+        var endKnown = false
+
+        val session = com.aria.stream.extensions.ExtensionHost.playbackSession
+            ?.takeIf { it.parentId == parentId && it.episodes.isNotEmpty() }
+        if (session != null) {
+            catalogs += extensionEpisodeCatalog(session.episodes)
+            endKnown = true
+        }
+
+        movieBoxSeasonsByParent[parentId]?.let { seasons ->
+            catalogs += movieBoxEpisodeCatalog(seasons)
+            endKnown = true
+        }
+
+        val parentInt = parentId.toIntOrNull()
+        val tvState = parentInt?.let { details.tvDetails.value[it] }
+        if (parentInt != null && tvState is RequestState.Success) {
+            val seasons = tvState.data.seasons.orEmpty()
+                .map { it.seasonNumber }.filter { it > 0 }
+            val fetched = seasons.mapNotNull { number ->
+                val state = details.seasonDetails.value["$parentId-$number"]
+                (state as? RequestState.Success)?.data?.let { number to it }
+            }.toMap()
+            if (fetched.isNotEmpty()) {
+                val today = java.time.LocalDate.now().toString()
+                catalogs += tmdbEpisodeCatalog(fetched, today)
+            }
+            // TMDB only proves the end when no later season exists
+            // and the current season's real list is in hand; a later
+            // season that has not aired yet is not the end.
+            if (seasons.none { it > season } && season in fetched) {
+                endKnown = true
+            }
+        }
+
+        val downloaded = downloads.value
+            .filter { it.mediaId == parentId && it.status == "completed" }
+            .map { it.season to it.episode }
+        if (downloaded.isNotEmpty()) {
+            catalogs += downloadedEpisodeCatalog(downloaded)
+        }
+
+        return resolveNextEpisode(
+            season, episode, mergeEpisodeCatalogs(catalogs), endKnown
+        )
+    }
+
     /**
      * Called periodically by the player. Keeps one entry per series (latest episode)
      * and one per movie, and drops entries that are effectively finished.
@@ -866,24 +937,30 @@ class MovieViewModel(
                 isMovieBox = playbackSources[parentId]?.isMovieBox
                     ?: false
             )
-            val updated = if (isTv) {
-                listOf(
-                    nextEpisodeEntry(
-                        base.copy(
-                            id = mediaId,
-                            season = season,
-                            episode = episode
-                        ),
-                        System.currentTimeMillis()
-                    )
-                ) + rest
+            // A series finale leaves nothing: the entry is removed
+            // with a tombstone like a finished film, so the deletion
+            // syncs instead of a phantom next episode propagating.
+            val nextEntry = if (isTv) {
+                nextEpisodeEntry(
+                    base.copy(
+                        id = mediaId,
+                        season = season,
+                        episode = episode
+                    ),
+                    System.currentTimeMillis(),
+                    nextEpisodeFor(parentId, season, episode)
+                )
             } else {
-                rest
+                null
             }
+            val updated = listOfNotNull(nextEntry) + rest
             continueWatchingStore.replace(
                 shapeContinueWatching(updated),
-                tombstoneKeys = if (isTv) emptySet()
-                else setOf("movie:$mediaId")
+                tombstoneKeys = when {
+                    !isTv -> setOf("movie:$mediaId")
+                    nextEntry == null -> setOf("tv:$parentId")
+                    else -> emptySet()
+                }
             )
             return
         }

@@ -38,7 +38,7 @@ class ContinueWatchingShelfTest {
                 localFilePath = "/downloads/episode-5.mp4",
                 posterPath = "series-poster.jpg"
             )
-        val next = nextEpisodeEntry(finished, nowMs = 99L)
+        val next = nextEpisodeEntry(finished, nowMs = 99L)!!
         // The next episode inherits neither the finished episode's
         // still nor its file; the series poster stays.
         assertEquals("", next.imagePath)

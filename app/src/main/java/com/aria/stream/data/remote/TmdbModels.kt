@@ -132,5 +132,9 @@ data class TmdbEpisode(
     val name: String?,
     @Json(name = "episode_number") val episodeNumber: Int,
     val overview: String?,
-    @Json(name = "still_path") val stillPath: String?
+    @Json(name = "still_path") val stillPath: String?,
+    // Announced episodes arrive in the season list before they air;
+    // the next-episode resolver excludes future dates so crossing a
+    // season never lands on an episode that does not exist yet.
+    @Json(name = "air_date") val airDate: String? = null
 )
